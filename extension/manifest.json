@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "DevFlow",
+  "description": "Personal developer workspace and project manager",
+  "version": "0.1.0",
+  "permissions": ["storage", "alarms", "contextMenus", "notifications", "sidePanel"],
+  "action": {
+    "default_title": "DevFlow",
+    "default_popup": "popup.html"
+  },
+  "side_panel": {
+    "default_path": "index.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}
