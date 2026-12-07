@@ -7,7 +7,7 @@
     <style>
       :root{font-family:Inter,"Segoe UI",sans-serif;color:#252936;background:#f8f9fb}
       *{box-sizing:border-box}
-      body{width:800px;height:600px;margin:0;overflow:hidden}
+      body{width:800px;height:600px;margin:0;overflow:hidden;font-size:14px}
       .popup-shell{height:600px;display:grid;grid-template-columns:190px 1fr}
       .popup-shell.collapsed{grid-template-columns:58px 1fr}
       .sidebar{position:relative;background:#fff;border-right:1px solid #e8eaef;padding:12px 10px;overflow:hidden}
@@ -21,33 +21,35 @@
       .collapse-row button{width:28px;height:28px;padding:0;background:#fff;color:#737a88;border:1px solid #e7e9ef}
       .popup-shell.collapsed .collapse-row{left:14px}
       .mark{width:28px;height:28px;border-radius:8px;background:#20242d;color:#fff;display:grid;place-items:center}
-      input,select{height:36px;border:1px solid #e7e9ef;border-radius:7px;padding:0 10px;background:#fff}
-      button{height:34px;border:0;border-radius:7px;background:#626af0;color:#fff;font-size:11px;font-weight:650}
+      input,select{height:36px;border:1px solid #e7e9ef;border-radius:7px;padding:0 10px;background:#fff;font:inherit}
+      button{height:34px;border:0;border-radius:7px;background:#626af0;color:#fff;font-size:14px;font-weight:650}
       .workspace-select{width:100%;margin-bottom:10px}
       .nav{display:flex;flex-direction:column;gap:2px}
-      .nav button{height:34px;background:transparent;color:#707785;text-align:left;padding:0 8px}
-      .popup-shell.collapsed .nav button{text-align:center;padding:0;font-size:15px}
+      .nav button{height:34px;background:transparent;color:#707785;text-align:left;padding:0 8px;font-size:14px}
+      .popup-shell.collapsed .nav button{text-align:center;padding:0;font-size:16px}
       .nav button:hover,.nav button.active{background:#eef0ff;color:#5962d4}
       .topline{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
-      .topline h1{font-size:16px;margin:0}.top-actions{display:flex;gap:6px}.top-actions button{padding:0 9px}
+      .topline h1{font-size:18px;margin:0}.top-actions{display:flex;gap:6px}.top-actions button{padding:0 9px}
       .secondary{background:#fff;color:#606775;border:1px solid #e5e7ec}
       .overview{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:10px}
       .stat{border:1px solid #e7e9ef;border-radius:8px;padding:10px;background:#fff}
-      .stat strong{display:block;font-size:18px}.stat span{display:block;margin-top:3px;color:#949aa6;font-size:9px}
+      .stat strong{display:block;font-size:18px}.stat span{display:block;margin-top:3px;color:#777e8a;font-size:14px}
       .panel{background:#fff;border:1px solid #e7e9ef;border-radius:9px;margin-bottom:10px}
       .panel-head{height:42px;border-bottom:1px solid #edf0f3;padding:0 12px;display:flex;align-items:center;justify-content:space-between}
-      .panel-head h2{font-size:12px;margin:0}.panel-head button{height:27px;padding:0 8px}
+      .panel-head h2{font-size:14px;margin:0}.panel-head button{height:32px;padding:0 8px}
       .quick-form{display:grid;grid-template-columns:1fr 88px 36px;gap:6px;padding:10px}
       .quick-form input{width:100%}.quick-form select{width:88px}.quick-form button{width:36px;height:36px;padding:0}
-      .task-list{max-height:235px;overflow:auto;padding:4px 10px}
-      .task-row{min-height:46px;border-bottom:1px solid #f0f1f4;display:grid;grid-template-columns:26px 1fr auto;align-items:center}
+      .task-list{max-height:330px;overflow:auto;padding:4px 10px}
+      .task-row{min-height:54px;border-bottom:1px solid #f0f1f4;display:grid;grid-template-columns:24px minmax(100px,1fr) 116px 78px auto;gap:6px;align-items:center}
       .task-row:last-child{border:0}.task-check{width:18px;height:18px;border:1px solid #d7dae1;border-radius:5px;background:#fff;padding:0}.task-check.done{background:#65b58a;color:#fff}
-      .task-title{display:flex;flex-direction:column;gap:2px}.task-title strong{font-size:11px}.task-title small{font-size:9px;color:#9aa0aa}
-      .priority{font-size:9px;border-radius:10px;padding:3px 7px;background:#eef0f3;color:#747b86}
-      .project-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px}
-      .project-card{border:1px solid #e7e9ef;border-radius:8px;padding:10px}
-      .project-card strong{font-size:11px}.project-card small{display:block;margin-top:5px;color:#9aa0aa;font-size:9px}
-      .empty{padding:24px;text-align:center;color:#969daa;font-size:10px}
+      .task-title{display:flex;flex-direction:column;gap:2px;min-width:0}.task-title strong{font-size:14px;overflow-wrap:anywhere}.task-title small{font-size:13px;color:#727987}
+      .task-status{width:116px;padding:0 5px;font-size:14px}
+      .task-actions{display:flex;gap:3px}.task-actions button{height:30px;padding:0 5px;font-size:14px}
+      .priority{font-size:13px;border-radius:10px;padding:3px 7px;background:#eef0f3;color:#555d6b}
+      .project-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px}
+      .project-card{height:auto;min-height:64px;border:1px solid #e7e9ef;border-radius:8px;padding:10px;background:#fff;color:#252936;text-align:left}
+      .project-card strong{font-size:14px;display:block;overflow-wrap:anywhere}.project-card small{display:block;margin-top:5px;color:#68707e;font-size:14px}
+      .empty{padding:24px;text-align:center;color:#68707e;font-size:14px}
       .bottom-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
       .bottom-actions button{background:#fff;color:#626976;border:1px solid #e7e9ef;height:42px}
     </style>
@@ -73,13 +75,13 @@
       </aside>
       <main class="content">
         <div class="topline"><h1 id="page-title">Overview</h1><div class="top-actions"><button id="side" class="secondary">Side panel</button><button id="open">Open full page</button></div></div>
-        <div class="overview">
+        <div id="overview" class="overview">
           <div class="stat"><strong id="project-count">0</strong><span>Projects</span></div>
           <div class="stat"><strong id="task-count">0</strong><span>Tasks</span></div>
           <div class="stat"><strong id="done-count">0</strong><span>Completed</span></div>
           <div class="stat"><strong id="focus-count">0h</strong><span>Focus today</span></div>
         </div>
-        <section class="panel">
+        <section id="quick-panel" class="panel">
           <div class="panel-head"><h2>Quick task</h2></div>
           <form id="quick" class="quick-form">
             <input id="title" required placeholder="What needs to be done?"/>
@@ -87,11 +89,11 @@
             <button type="submit" title="Add task">+</button>
           </form>
         </section>
-        <section class="panel">
-          <div class="panel-head"><h2 id="task-heading">Recent tasks</h2><button id="show-tasks" class="secondary">View all</button></div>
+        <section id="task-panel" class="panel">
+          <div class="panel-head"><h2 id="task-heading">Recent tasks</h2><div style="display:flex;gap:6px"><button id="back-projects" class="secondary" style="display:none">← Projects</button><button id="add-project-task" class="secondary" style="display:none">+ Add task</button><button id="show-tasks" class="secondary">View all</button></div></div>
           <div id="task-list" class="task-list"></div>
         </section>
-        <section class="panel">
+        <section id="project-panel" class="panel">
           <div class="panel-head"><h2>Projects</h2><div style="display:flex;gap:6px"><button id="add-project" class="secondary">+ Project</button><button id="show-projects" class="secondary">View all</button></div></div>
           <div id="project-list" class="project-grid"></div>
         </section>

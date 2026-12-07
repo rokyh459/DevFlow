@@ -1,6 +1,8 @@
 let db
 let activeWorkspaceId = null
 let workspaces = []
+let activeProjectId = null
+let activePopupPage = 'Dashboard'
 
 const openDatabase = () => new Promise((resolve, reject) => {
   const request = indexedDB.open('DevFlow')
@@ -113,23 +115,26 @@ async function refresh() {
     },
   })
 
-  renderTasks(workspaceTasks)
+  if (activeProjectId !== null) {
+    const project = workspaceProjects.find(item => item.id === activeProjectId)
+    if (project) {
+      renderProjectDetail(project, workspaceTasks)
+      return
+    }
+    activeProjectId = null
+    switchPopupPage('Projects')
+  }
+  if (activePopupPage === 'All Tasks' || activePopupPage === 'My Day') {
+    renderTaskRows(workspaceTasks)
+  } else {
+    renderTasks(workspaceTasks)
+  }
   renderProjects(workspaceProjects)
 }
 
 function renderTasks(tasks) {
-  const list = document.getElementById('task-list')
-  if (!tasks.length) {
-    list.innerHTML = '<div class="empty">No tasks in this workspace yet.</div>'
-    return
-  }
-  list.innerHTML = tasks.slice().reverse().slice(0, 8).map(task => `
-    <div class="task-row">
-      <button class="task-check ${task.status === 'Done' ? 'done' : ''}" data-task-id="${task.id}" title="Toggle complete">${task.status === 'Done' ? '✓' : ''}</button>
-      <div class="task-title"><strong>${escapeHtml(task.title)}</strong><small>${escapeHtml(task.status || 'Todo')} · ${escapeHtml(task.projectId ? 'Project task' : 'Personal task')}</small></div>
-      <span class="priority">${escapeHtml(task.priority || 'Medium')}</span>
-    </div>
-  `).join('')
+  const recentTasks = tasks.slice().reverse().slice(0, 8)
+  renderTaskRows(recentTasks, 'No tasks in this workspace yet.')
 }
 
 function renderProjects(projects) {
@@ -138,8 +143,46 @@ function renderProjects(projects) {
     list.innerHTML = '<div class="empty" style="grid-column:1/-1">No projects in this workspace yet.</div>'
     return
   }
-  list.innerHTML = projects.slice(0, 6).map(project => `
-    <div class="project-card"><strong>${escapeHtml(project.name)}</strong><small>${escapeHtml(project.status || 'Idea')} · ${project.progress || 0}%</small></div>
+  const visibleProjects = activePopupPage === 'Projects' ? projects : projects.slice(0, 6)
+  list.innerHTML = visibleProjects.map(project => `
+    <button class="project-card" data-project-id="${project.id}">
+      <strong>${escapeHtml(project.name)}</strong><small>${escapeHtml(project.status || 'Idea')} · ${project.progress || 0}%</small>
+    </button>
+  `).join('')
+}
+
+function renderProjectDetail(project, tasks) {
+  document.getElementById('page-title').textContent = project.name
+  document.getElementById('overview').style.display = 'none'
+  document.getElementById('quick-panel').style.display = 'none'
+  document.getElementById('project-panel').style.display = 'none'
+  document.querySelector('.bottom-actions').style.display = 'none'
+  const taskPanel = document.getElementById('task-panel')
+  taskPanel.style.display = ''
+  document.getElementById('task-heading').textContent = `${project.name} tasks`
+  document.getElementById('show-tasks').style.display = 'none'
+  document.getElementById('add-project-task').style.display = ''
+  document.getElementById('back-projects').style.display = ''
+  document.getElementById('task-list').innerHTML = ''
+  renderTaskRows(tasks.filter(task => task.projectId === project.id))
+}
+
+function renderTaskRows(tasks, emptyMessage = 'No tasks in this project yet.') {
+  const list = document.getElementById('task-list')
+  if (!tasks.length) {
+    list.innerHTML = `<div class="empty">${escapeHtml(emptyMessage)}</div>`
+    return
+  }
+  list.innerHTML = tasks.slice().reverse().map(task => `
+    <div class="task-row">
+      <button class="task-check ${task.status === 'Done' ? 'done' : ''}" data-task-id="${task.id}" title="Toggle complete">${task.status === 'Done' ? '✓' : ''}</button>
+      <div class="task-title"><strong>${escapeHtml(task.title)}</strong><small>${escapeHtml(task.status || 'Todo')} · ${escapeHtml(task.projectId ? 'Project task' : 'Personal task')}</small></div>
+      <select class="task-status" data-status-task-id="${task.id}" aria-label="Task status">
+        ${['Backlog', 'Todo', 'In Progress', 'In Review', 'Testing', 'Done', 'Blocked', 'Cancelled'].map(status => `<option ${status === (task.status || 'Todo') ? 'selected' : ''}>${status}</option>`).join('')}
+      </select>
+      <span class="priority">${escapeHtml(task.priority || 'Medium')}</span>
+      <div class="task-actions"><button data-edit-task-id="${task.id}">Edit</button><button data-delete-task-id="${task.id}">Delete</button></div>
+    </div>
   `).join('')
 }
 
@@ -165,18 +208,6 @@ document.getElementById('quick').addEventListener('submit', async (event) => {
   await refresh()
 })
 
-document.getElementById('task-list').addEventListener('click', async (event) => {
-  const button = event.target.closest('[data-task-id]')
-  if (!button) return
-  const id = Number(button.dataset.taskId)
-  const tasks = await getAll('tasks')
-  const task = tasks.find(item => item.id === id)
-  if (task) {
-    await updateRecord('tasks', id, { status: task.status === 'Done' ? 'Todo' : 'Done' })
-    await refresh()
-  }
-})
-
 document.getElementById('workspace-select').addEventListener('change', async (event) => {
   activeWorkspaceId = Number(event.target.value)
   await chrome.storage.local.set({ devflow_active_workspace: activeWorkspaceId })
@@ -188,6 +219,8 @@ document.querySelectorAll('[data-page]').forEach(button => {
 })
 
 function switchPopupPage(page) {
+  activeProjectId = null
+  activePopupPage = page
   document.querySelectorAll('[data-page]').forEach(button => {
     button.classList.toggle('active', button.dataset.page === page)
   })
@@ -197,11 +230,14 @@ function switchPopupPage(page) {
       : page === 'Bugs & Issues' ? 'Bugs & Issues'
       : page
 
-  const quickPanel = document.getElementById('quick').closest('.panel')
-  const taskPanel = document.getElementById('task-list').closest('.panel')
-  const projectPanel = document.getElementById('project-list').closest('.panel')
+  const quickPanel = document.getElementById('quick-panel')
+  const taskPanel = document.getElementById('task-panel')
+  const projectPanel = document.getElementById('project-panel')
   const bottomActions = document.querySelector('.bottom-actions')
   const overview = document.querySelector('.overview')
+  document.getElementById('show-tasks').style.display = ''
+  document.getElementById('add-project-task').style.display = 'none'
+  document.getElementById('back-projects').style.display = 'none'
 
   if (page === 'Dashboard') {
     quickPanel.style.display = ''
@@ -209,26 +245,32 @@ function switchPopupPage(page) {
     projectPanel.style.display = ''
     bottomActions.style.display = ''
     overview.style.display = ''
+    document.getElementById('task-heading').textContent = 'Recent tasks'
+    refresh()
   } else if (page === 'All Tasks' || page === 'My Day') {
     overview.style.display = 'none'
     quickPanel.style.display = ''
     taskPanel.style.display = ''
     projectPanel.style.display = 'none'
     bottomActions.style.display = 'none'
+    document.getElementById('task-heading').textContent = page === 'My Day' ? 'My day tasks' : 'All tasks'
+    refresh()
   } else if (page === 'Projects') {
     overview.style.display = 'none'
     quickPanel.style.display = 'none'
     taskPanel.style.display = 'none'
     projectPanel.style.display = ''
     bottomActions.style.display = 'none'
+    refresh()
   } else {
     overview.style.display = 'none'
     quickPanel.style.display = 'none'
     taskPanel.style.display = ''
     projectPanel.style.display = 'none'
     bottomActions.style.display = 'none'
+    document.getElementById('task-heading').textContent = 'Recent tasks'
     document.getElementById('task-list').innerHTML =
-      `<div class="empty">${escapeHtml(page)} is available in the full workspace.<br><br><button class="secondary" id="open-feature">Open ${escapeHtml(page)}</button></div>`
+      `<div class="empty">${escapeHtml(page)} is available in the full workspace.<br><br><button class="secondary" id="open-feature">Open full page</button></div>`
     document.getElementById('open-feature').addEventListener('click', () => openFullPage(page))
   }
 }
@@ -246,8 +288,70 @@ document.getElementById('side').addEventListener('click', async () => {
   await chrome.sidePanel.open({ windowId: currentWindow.id })
   window.close()
 })
-document.getElementById('show-tasks').addEventListener('click', () => openFullPage('All Tasks'))
-document.getElementById('show-projects').addEventListener('click', () => openFullPage('Projects'))
+document.getElementById('show-tasks').addEventListener('click', () => switchPopupPage('All Tasks'))
+document.getElementById('show-projects').addEventListener('click', () => switchPopupPage('Projects'))
+document.getElementById('project-list').addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-project-id]')
+  if (!button) return
+  activeProjectId = Number(button.dataset.projectId)
+  await refresh()
+})
+document.getElementById('back-projects').addEventListener('click', () => switchPopupPage('Projects'))
+document.getElementById('add-project-task').addEventListener('click', async () => {
+  const title = window.prompt('Task title')
+  if (!title || !title.trim() || activeProjectId === null) return
+  await addRecord('tasks', {
+    title: title.trim(),
+    status: 'Todo',
+    priority: 'Medium',
+    projectId: activeProjectId,
+    workspaceId: activeWorkspaceId,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  })
+  await refresh()
+})
+document.getElementById('task-list').addEventListener('click', async (event) => {
+  const editButton = event.target.closest('[data-edit-task-id]')
+  const deleteButton = event.target.closest('[data-delete-task-id]')
+  if (editButton) {
+    const id = Number(editButton.dataset.editTaskId)
+    const tasks = await getAll('tasks')
+    const task = tasks.find(item => item.id === id)
+    if (!task) return
+    const title = window.prompt('Edit task title', task.title)
+    if (title && title.trim()) {
+      await updateRecord('tasks', id, { title: title.trim() })
+      await refresh()
+    }
+    return
+  }
+  if (deleteButton) {
+    const id = Number(deleteButton.dataset.deleteTaskId)
+    if (!window.confirm('Delete this task?')) return
+    const transaction = db.transaction(['tasks'], 'readwrite')
+    transaction.objectStore('tasks').delete(id)
+    transaction.oncomplete = () => refresh()
+    transaction.onerror = () => console.error('Could not delete task:', transaction.error)
+    return
+  }
+  const checkButton = event.target.closest('[data-task-id]')
+  if (checkButton) {
+    const id = Number(checkButton.dataset.taskId)
+    const tasks = await getAll('tasks')
+    const task = tasks.find(item => item.id === id)
+    if (task) {
+      await updateRecord('tasks', id, { status: task.status === 'Done' ? 'Todo' : 'Done' })
+      await refresh()
+    }
+  }
+})
+document.getElementById('task-list').addEventListener('change', async (event) => {
+  const select = event.target.closest('[data-status-task-id]')
+  if (!select) return
+  await updateRecord('tasks', Number(select.dataset.statusTaskId), { status: select.value })
+  await refresh()
+})
 document.getElementById('add-project').addEventListener('click', async () => {
   const name = window.prompt('Project name')
   if (!name || !name.trim()) return

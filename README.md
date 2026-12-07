@@ -2,6 +2,10 @@
 
 DevFlow is a local-first personal developer workspace built as a React Chrome MV3 extension.
 
+## User guide
+
+See the [DevFlow User Guide](./USER_GUIDE.md) for how the popup and full page work, what each menu does, current feature limitations, backup/restore instructions, and ways to report issues or contribute.
+
 ## Development
 
 ```powershell
