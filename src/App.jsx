@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { useDevFlowStore } from './stores/useDevFlowStore'
 import { db } from './database/db'
+import logo from './image/logo.png'
 
 const NAV = [
   { label: 'WORKSPACE', items: [
@@ -70,7 +71,7 @@ function Modal({ title, fields, onClose, onSubmit }) {
 function Sidebar({ active, setActive, workspaces, activeWorkspaceId, switchWorkspace, onAddWorkspace }) {
   return (
     <aside className="sidebar">
-      <div className="brand"><div className="brand-mark"><Code2 size={19}/></div><span>DevFlow</span></div>
+      <div className="brand"><img className="brand-logo" src={logo} alt="DevFlow logo"/><span>DevFlow</span></div>
       <div className="workspace-switcher">
         <div className="workspace-label">WORKSPACE</div>
         <div className="workspace-row">

@@ -15,74 +15,14 @@
 body { margin: 0; min-width: 760px; min-height: 100vh; }
 button, input, textarea, select { font: inherit; }
 button { cursor: pointer; }
-.app-shell .workspace-label,
-.app-shell .workspace-row select,
-.app-shell .nav-label,
-.app-shell .nav-item,
-.app-shell .profile,
-.app-shell .profile strong,
-.app-shell .profile small,
-.app-shell .topbar h1,
-.app-shell .search,
-.app-shell kbd,
-.app-shell .button,
-.app-shell .eyebrow,
-.app-shell .quick-actions button,
-.app-shell .metric-main span,
-.app-shell .metric-card small,
-.app-shell .panel-head h3,
-.app-shell .panel-head p,
-.app-shell .panel-head button,
-.app-shell .empty-state,
-.app-shell .empty-state strong,
-.app-shell .task-row strong,
-.app-shell .task-row small,
-.app-shell .priority,
-.app-shell .project-icon,
-.app-shell .project-row strong,
-.app-shell .project-row small,
-.app-shell .goal-ring span,
-.app-shell .goal-lines,
-.app-shell .tabs button,
-.app-shell .tabs span,
-.app-shell .project-card h3,
-.app-shell .project-card p,
-.app-shell .project-meta,
-.app-shell .card-progress small,
-.app-shell .table-head,
-.app-shell .table-row,
-.app-shell .task-title strong,
-.app-shell .status-pill,
-.app-shell .inline-search input,
-.app-shell .kanban-head div,
-.app-shell .kanban-head small,
-.app-shell .kanban-card h4,
-.app-shell .kanban-card p,
-.app-shell .kanban-card-foot span,
-.app-shell .kanban-card-foot select,
-.app-shell .feature-heading h3,
-.app-shell .feature-heading p,
-.app-shell .modal-head h2,
-.app-shell .modal-fields label,
-.app-shell .modal-fields input,
-.app-shell .modal-fields textarea,
-.app-shell .modal-fields select,
-.app-shell .note-card h3,
-.app-shell .note-card p,
-.app-shell .settings-panel h3,
-.app-shell .setting-row strong,
-.app-shell .setting-row p,
-.app-shell .theme-options button {
-  font-size: 16px;
-}
-.app-shell { min-height: 100vh; display: grid; grid-template-columns: 232px 1fr; background: var(--bg); }
+.app-shell { min-height: 100vh; display: grid; grid-template-columns: 232px 1fr; background: var(--bg); font-size:16px; }
 .sidebar { position: sticky; top: 0; height: 100vh; background: var(--sidebar); border-right: 1px solid var(--border); display:flex; flex-direction:column; padding: 18px 12px 12px; }
 .brand { height: 36px; display:flex; align-items:center; gap:9px; padding:0 10px; margin-bottom:16px; font-size:18px; font-weight:750; }
 .workspace-switcher { margin:0 6px 10px;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--panel); }
 .workspace-label { color:#a2a6b0;font-size:9px;font-weight:800;letter-spacing:.08em;margin:0 0 6px; }
 .workspace-row { display:flex;align-items:center;gap:4px }
 .workspace-row select { min-width:0;flex:1;height:32px;border:0;background:transparent;color:var(--text);font-size:12px;font-weight:700;outline:none }
-.brand-mark { width:28px;height:28px;border-radius:8px;background:#20242d;color:white;display:grid;place-items:center; }
+.brand-logo { width:36px;height:36px;border-radius:8px;object-fit:cover; }
 .sidebar nav { flex:1; overflow:auto; scrollbar-width:none; }
 .nav-section { margin-bottom:15px; }
 .nav-label { height:22px;padding:0 10px;color:#a2a6b0;font-size:10px;font-weight:800;letter-spacing:.09em;display:flex;align-items:center; }
