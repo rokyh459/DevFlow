@@ -1,0 +1,71 @@
+# devflow-chrome-mcp
+
+Connects AI agents (Claude Code, Codex, Cursor, VS Code, Claude Desktop, any MCP client) to the
+**DevFlow** Chrome extension. Once it's set up, your agent gets DevFlow's tools: `overview`, `query`,
+`task_create`, `task_update`, `bug_create`, `undo`, `sync` and one tool for every other DevFlow action.
+Changes show up in DevFlow instantly and can be undone from **Activity → Agents**.
+
+No remote debugging and no open ports: Chrome starts a small helper through
+[native messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging),
+and agents talk to it through a local socket that only your user can open.
+
+## Set up
+
+Needs Node.js 18 or later and DevFlow installed in Chrome.
+
+```sh
+npx devflow-chrome-mcp install
+```
+
+1. Reload DevFlow in `chrome://extensions` (or restart Chrome).
+2. Restart your agent.
+
+**DevFlow → Settings → AI agents** shows *Connected* while an agent is using it. That page also shows the
+install command with your extension's id filled in. You need the id when DevFlow can't be found
+automatically, for example when it's loaded unpacked from somewhere unusual:
+
+```sh
+npx devflow-chrome-mcp install --extension-id <id from chrome://extensions>
+```
+
+`install` does three things:
+
+- copies the helper to `~/.devflow/app`;
+- registers it with every Chromium browser it finds (Chrome, Chrome Beta/Dev, Chromium, Brave, Edge, Vivaldi);
+- adds a `devflow` MCP server to Claude Code if the `claude` CLI is installed.
+
+For other agents it prints the line to add. For example:
+
+```json
+"devflow": { "command": "node", "args": ["~/.devflow/app/bin/devflow-mcp.js"] }
+```
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `devflow-mcp install [--extension-id <id>]… [--dir <NativeMessagingHosts dir>]… [--no-claude]` | Set up, as above. |
+| `devflow-mcp status` | Shows what's installed and whether DevFlow is connected right now. |
+| `devflow-mcp uninstall` | Removes the helper, the browser registrations and the Claude Code entry. |
+| `devflow-mcp` | The MCP server (stdio). Agents run this; you don't need to. |
+
+## How it works
+
+```
+agent ──stdio MCP──▶ devflow-mcp ──local socket──▶ helper ──native messaging──▶ DevFlow (service worker)
+```
+
+- **The helper** is started by Chrome when DevFlow connects to `com.devflow.mcp`, and it stops when Chrome
+  closes. Its socket is `~/.devflow/bridge.sock` (a named pipe on Windows).
+- **Tool calls run in DevFlow's service worker**, so no DevFlow tab has to be open. Each one is recorded as an
+  agent action, with the same permissions, approval setting and undo as anything else.
+- **If Chrome isn't running**, the server still starts and lists the last known tools. Calls explain what to do,
+  and it reconnects on its own when Chrome starts.
+- **Logs** go to `~/.devflow/host.log`. Set `DEVFLOW_HOME` to use another folder.
+
+## Troubleshooting
+
+- **Tools say "DevFlow is not reachable".** Run `npx devflow-chrome-mcp status`. Check that Chrome is open with
+  DevFlow enabled, then reload DevFlow after installing.
+- **Settings says "Not set up" after installing.** The extension id probably didn't match. Copy the command
+  from Settings, which includes the id, and choose **Check again**.

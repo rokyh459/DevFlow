@@ -1,143 +1,123 @@
-# DevFlow User Guide
+# DevFlow user guide
 
-DevFlow is a local-first developer workspace packaged as a Chrome extension. Use it to organize projects, tasks, notes, and workspace data. Information is stored in the browser on this device; there is no account or cloud sync.
+DevFlow is a workspace for developers that lives in Chrome: tasks, projects, bugs, milestones, notes, snippets and
+time tracking. Your data is stored in the browser first. Connect a GitHub repo to back it up, use it on other
+computers, share it with a team, and let AI agents work in it.
 
 ## Open DevFlow
 
-DevFlow has three entry points:
+- **Toolbar popup** (click the DevFlow icon, or press **Alt+Shift+D**): capture a task to the Inbox, see Today,
+  start or stop the timer. "Open DevFlow" opens the full page; the panel icon opens the side panel.
+- **Full page and side panel**: the whole app. In the narrow side panel the sidebar becomes a menu (☰).
+- **Right-click** any page, selection or link → *Add to DevFlow Inbox*.
 
-1. **Popup** — click the DevFlow extension icon. This is the compact view for quick tasks and project work. Popup navigation stays in the popup. Click **Open full page** when you intentionally want a separate browser tab, or **Side panel** to use Chrome's side panel.
-2. **Full page** — click **Open full page** in the popup. This opens the complete dashboard in a browser tab.
-3. **Side panel** — click **Side panel** in the popup. It opens the same full dashboard in Chrome's side panel.
+## Find your way around
 
-The full dashboard and popup use the same local DevFlow database.
+| Sidebar | What it's for |
+|---|---|
+| **Today** | Overdue, due today, marked "On Today", and the next 7 days. |
+| **Inbox** | Quick captures waiting to be sorted: give each a project, put it on Today, or delete it. |
+| **My work** | Everything assigned to you, by status. |
+| **Projects** | Each project has Tasks, Board, Bugs, Milestones, Docs and Repo tabs. |
+| **Roadmap** | Milestones across all projects, by month. |
+| **Bugs** | Every open bug, by severity. |
+| **Repositories** | GitHub repos linked to the workspace: open issues and PRs per repo, and recent commits across all of them. **Link repo** adds one (optionally to a project). |
+| **Issues & PRs** | One tracker for open issues and pull requests from every linked repo. Filter by kind, repo, "Mine" or text; each shows the task it's linked to, or **+ Task** to create one. |
+| **Notes & docs**, **Snippets** | Markdown notes and docs (Write/Preview), and reusable code. |
+| **Time**, **Reports** | Timer, 25-minute focus sessions, logged time; weekly progress. |
+| **Notifications** | Assignments, @mentions, finished focus sessions, and repo changes waiting for an admin. |
+| **Activity** | Every change, by you, teammates, AI agents or the repo. The **Agents** tab lists agent actions with Undo. |
+| **Trash**, **Settings** | Restore deleted items; GitHub, sync, team, agents, appearance, data. |
 
-## Workspaces and data
+### Keyboard
 
-- A **workspace** is a separate container for projects, tasks, notes, bugs, and time entries.
-- Use the workspace selector in the full-page sidebar or popup to switch between workspaces.
-- Use the **+** beside the full-page workspace selector to create a workspace.
-- DevFlow creates a **Personal** workspace the first time it runs.
-- Records are stored in the browser's IndexedDB database named `DevFlow`. The selected workspace is remembered using Chrome local storage.
-- Data stays in this browser profile. Removing the extension or clearing its browser data can remove local records, so export a backup regularly.
+- **⌘K / Ctrl+K** or **/**: search everything and run commands ("Sync now", "Go to Roadmap", "Create task …").
+- In any "Add a task" field: `!high` or `!urgent` sets priority, `@login` assigns, `due:fri`, `due:tomorrow` or
+  `due:2026-12-24` sets the due date.
+- **Esc** closes the detail pane, dialogs and the palette.
 
-## Menu guide
+## Tasks
 
-The full-page sidebar groups its menus into four sections. The status column describes what is currently implemented, not just what the menu name suggests.
+- Click a task to open its detail pane: status, priority, due date, **On Today**, project, milestone, assignees,
+  links, description, subtasks, time, comments and history.
+- **Links**: choose **+ Link**. If the task's project is linked to a GitHub repo, type to search its open issues and
+  pull requests (by title or `#number`). You can also paste `owner/repo#12` or any URL.
+- On a project's **Repo** tab, turn an issue into a task in one click.
+- **Comments**: type `@` to mention a teammate; they get a notification after their next sync.
+- Every change shows a toast with **Undo**. Deleted items go to **Trash**.
 
-### Workspace
+## Time and focus
 
-| Menu | Responsibility | Current behavior |
-| --- | --- | --- |
-| **Dashboard** | A summary of project and task activity. | Shows project/task counts, completed and in-progress tasks, overdue tasks, recent tasks, project progress, and a daily-goals summary. Use **Quick task** or **New project** to go to the corresponding workflow. |
-| **My Day** | A place intended for today's work. | Currently shows the same task list as **All Tasks**; it does not yet filter tasks by today's date. |
-| **Inbox** | A place intended for incoming work. | Currently shows the same task list as **All Tasks**; there is no separate inbox queue yet. |
-| **All Tasks** | Create and review workspace tasks. | Create tasks, search by title, click a task title/check to toggle it between Todo and Done, and delete it with the trash button. |
-| **Projects** | Create and review projects. | Create projects and filter project cards by All, Active, Planning, or Completed. The full-page project cards are currently summaries; use the popup to open a project and manage its tasks. |
-| **Calendar** | A calendar view for scheduled work. | Placeholder page; calendar functionality is not implemented yet. |
-| **Kanban Board** | View tasks by workflow status. | Tasks appear in Backlog, Todo, In Progress, In Review, and Done columns. Change a task's status using the selector on its card. The top-level **Create** button creates a task. |
+Start a timer from a task's detail pane (▶), the popup, or the Time page. **Focus 25m** runs a focus session: it ends
+by itself after 25 minutes, logs exactly 25 minutes and sends a notification, even when DevFlow isn't open.
 
-### Development
+## Back up to GitHub
 
-| Menu | Responsibility | Current behavior |
-| --- | --- | --- |
-| **Roadmap** | Plan longer-term development work. | Placeholder page. |
-| **Milestones** | Track project milestones and dates. | Placeholder page. |
-| **Bugs & Issues** | Record and review defects. | Placeholder page; bug creation and tracking are not connected to this screen yet. |
-| **Git Repositories** | Keep repository information with a project. | Placeholder page; repository management/integration is not implemented yet. |
-| **Git Activity** | Review repository activity. | Placeholder page; Git activity synchronization is not implemented yet. |
-| **Developer Notes** | Capture technical notes and ideas. | Create a note with a title and content, then review it in the notes list. |
-| **Documentation** | Keep project documentation notes. | Currently shares the same notes screen and storage as **Developer Notes**. |
-| **Code Snippets** | Save reusable code snippets. | Placeholder page. |
+1. **Settings → GitHub account**: create a
+   [fine-grained token](https://github.com/settings/personal-access-tokens/new) that can access your data repo,
+   with *Contents: Read and write*. Add *Issues* and *Pull requests: Read* on any code repos you want to link to
+   projects. Paste it and choose **Connect GitHub**. The token stays on this computer and is never synced.
+2. **Settings → Backup & sync**: create an empty **private** repo on GitHub (for example `you/devflow-data`) and
+   connect it.
 
-### Productivity
+From then on DevFlow syncs a few seconds after each change, on the schedule you pick, and when you choose
+**Sync now** (sidebar status, ⌘K, or the Sync page). The repo holds readable files: one per task, note or project.
 
-| Menu | Responsibility | Current behavior |
-| --- | --- | --- |
-| **Time Tracking** | Record time spent on work. | Placeholder page; timer controls are not implemented yet. |
-| **Focus Timer** | Run focused work sessions. | Placeholder page. |
-| **Daily Goals** | Track daily productivity targets. | Placeholder page. The dashboard shows a summary-style goals panel, but goal editing/completion is not implemented yet. |
-| **Analytics** | Review productivity trends. | Placeholder page. |
-| **Reports** | Generate work summaries. | Placeholder page. |
+### When sync needs you
 
-### System
+Open **Sync** from the status line at the bottom of the sidebar.
 
-| Menu | Responsibility | Current behavior |
-| --- | --- | --- |
-| **Notifications** | Review reminders and alerts. | Placeholder page; notification management is not implemented yet. |
-| **Archive** | Find archived records. | Placeholder page; archive actions are not implemented yet. |
-| **Trash** | Review deleted records. | Placeholder page; deleted records are not retained in a trash view. |
-| **Settings** | Appearance and local-data tools. | Toggle the theme and export or import a JSON backup. |
+- **Conflicts**: you and someone else changed the *same field* of the same item before syncing. Pick "Keep yours" or
+  "Use theirs". Changes to *different* fields merge on their own.
+- **Rejected changes**: edits made directly in the repo that DevFlow didn't apply. Either the file didn't match the
+  format (its content is shown so nothing is lost), or the person who made it isn't allowed to (see roles below).
+  An admin can **Accept** a held-back change.
 
-The **Search workspace** control in the full-page header is visual only at present. Task search is available on the **All Tasks** screen.
+## Work as a team
 
-## Common workflows
+1. Connect the workspace to a repo (above), then add teammates as **collaborators** on that repo in GitHub.
+2. **Settings → Team**: add them by GitHub username (or import the repo's collaborators) and choose a role:
+   - **Viewer** reads everything.
+   - **Member** creates and edits.
+   - **Admin** also manages the team and workspace settings.
+3. Each teammate installs DevFlow, connects their own GitHub token, and connects the same repo. They get the same
+   workspace.
 
-### Create a project and manage its tasks
+Roles are enforced by DevFlow, including for edits made directly in the repo: a viewer's change is held back for
+an admin. GitHub's own repo access is the hard limit, so only give write access to people you trust with the data.
 
-**In the full page**
+## Use AI agents
 
-1. Open **Projects** and click **New project**.
-2. Enter a project name. Description, status, category, and priority can also be set.
-3. The created project appears as a card. Full-page cards currently do not open a project detail screen.
+An agent can do anything you can.
 
-**In the popup**
+- **Connect it (recommended).** Open **Settings → AI agents** and copy the command shown there. It looks like
+  `npx devflow-chrome-mcp install --extension-id …`. Run it once in a terminal; it needs Node.js. Then choose
+  **Check again** and restart your agent. Claude Code is set up automatically; for Codex, Cursor and others
+  the command prints the line to add. Your agent now has DevFlow tools, so you can just ask: "add a DevFlow
+  task to review the login PR, due Friday". The panel shows **Connected** while an agent is using DevFlow.
+  Chrome has to be open, but DevFlow's tab doesn't.
+- **In the browser.** Agents with a browser tool (for example Chrome DevTools MCP) can open DevFlow's page and
+  call `await devflow.help()`.
+- **Through the repo.** Any coding agent can edit the data repo. The repo's `AGENTS.md` explains the files, and
+  `schema/` has the exact format. DevFlow checks and pulls the change on the next sync.
 
-1. Click **+ Project** on the dashboard or open **Projects** and use its project list.
-2. The popup asks for a project name and creates it with default values.
-3. Click the project card to enter its task view.
-4. Click **+ Add task** to create a task in that project.
-5. Use the status selector to change a task's status, **Edit** to change its title, or **Delete** to remove it. Deletion asks for confirmation.
-6. Use **← Projects** to return to the project list.
+Every agent action appears under **Activity → Agents** with **Undo**. In **Settings → AI agents** you can require
+your approval before an agent deletes anything.
 
-### Create and update a task
+## Your data
 
-**In the full page**
+- **Settings → Data → Export JSON** downloads this workspace as one file.
+- **Import JSON** adds records from an export, or from an old v0.1 backup. Items that already exist are only
+  replaced when the imported copy is newer. Nothing is deleted, and the import can be undone.
+- The first time you open this version, data from v0.1 is copied over automatically. The old data is left in
+  place as a safety net.
+- Keep exports private: they contain your projects and tasks.
 
-1. Open **All Tasks**, **My Day**, or **Inbox** and click **Create** / **New task**.
-2. Enter a title; optionally set a description, status, priority, and due date.
-3. Search tasks by title. Click a task title/check to toggle it between Todo and Done. Use the trash icon to delete it.
+## Report a problem or help out
 
-The full-page task list does not currently have a general edit form. To edit a task title, use the popup's **Edit** action.
-
-**In the popup**
-
-- Add an independent task using the **Quick task** field.
-- Use **View all** to see all workspace tasks without opening a new tab.
-- Use the task status selector, **Edit**, and **Delete** controls to manage tasks.
-
-### Use the Kanban board
-
-Open **Kanban Board** in the full page. Tasks are grouped by their status. Select a different status on a card to move it to another column. The current board shows Backlog, Todo, In Progress, In Review, and Done.
-
-### Create a note
-
-Open **Developer Notes** or **Documentation**, click **New note**, and provide a title and content. Notes are saved locally in the active workspace. Editing and deleting notes are not available yet.
-
-### Back up or restore data
-
-1. Open **Settings** in the full page.
-2. Under **Local data**, click **Export** to download a JSON snapshot of the local database tables.
-3. To restore, click **Import** and choose a DevFlow JSON backup.
-
-**Important:** importing replaces data in the tables included in the selected file. Export a fresh backup before importing. Keep backup files private because they may contain project and task details.
-
-## How you can help
-
-### Help improve the product
-
-- Try the workflows above, especially creating a project, adding project tasks, changing task statuses, switching workspaces, and exporting a backup.
-- Report a bug or suggest a feature at the repository's [GitHub Issues](https://github.com/rokyh459/dev-flow-chrome-extenction/issues).
-- Include the menu/page, steps to reproduce, what you expected, what happened, your Chrome version, and a screenshot when useful.
-- Do not attach a DevFlow backup or include credentials, private repository URLs, or other sensitive project data in an issue.
-- Clearly mark when a report concerns a page listed as a placeholder above; that may be a feature request rather than a regression.
-
-### Help with development
-
-1. Clone the repository and run `npm install`.
-2. Run `npm run dev` to work on the web application locally.
-3. Run `npm run build` to build the web application.
-4. Run `npm run build:extension` to build the Chrome extension package.
-5. In Chrome, open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select the `dist-extension` folder. After changes, rebuild and reload the extension from that page.
-
-Keep pull requests focused, describe the behavior changed, and include the steps you used to test it.
+- Report bugs and ideas in the repository's
+  [GitHub Issues](https://github.com/rokyh459/dev-flow-chrome-extenction/issues). Include the page, the steps,
+  what you expected and what happened, and your Chrome version. Never attach exports, tokens or private repo
+  names.
+- To build DevFlow yourself, follow the README: `npm install`, `npm run build:extension`, then load
+  `dist-extension/` from `chrome://extensions` with Developer mode on.

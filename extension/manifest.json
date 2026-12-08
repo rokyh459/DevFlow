@@ -1,9 +1,21 @@
 {
   "manifest_version": 3,
   "name": "DevFlow",
-  "description": "Personal developer workspace and project manager",
-  "version": "0.1.0",
-  "permissions": ["storage", "alarms", "contextMenus", "notifications", "sidePanel"],
+  "description": "Developer workspace: projects, tasks, notes and time. Backed up to your GitHub repo; any AI agent can work in it.",
+  "version": "0.2.0",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "alarms",
+    "contextMenus",
+    "notifications",
+    "sidePanel",
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "https://api.github.com/*"
+  ],
   "icons": {
     "16": "images/logo.png",
     "32": "images/logo.png",
@@ -22,6 +34,19 @@
     "default_path": "index.html"
   },
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "commands": {
+    "quick-capture": {
+      "suggested_key": {
+        "default": "Alt+Shift+D",
+        "mac": "Alt+Shift+D"
+      },
+      "description": "Quick capture to DevFlow"
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; img-src 'self' data: https://github.com https://avatars.githubusercontent.com https://*.githubusercontent.com"
   }
 }

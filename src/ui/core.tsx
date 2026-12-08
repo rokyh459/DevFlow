@@ -1,0 +1,79 @@
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+
+/** Join class names, skipping falsy ones. */
+export const cx = (...names: unknown[]) => names.filter(Boolean).join(' ')
+
+/** One callback ref that sets several refs (a forwarded one and our own). */
+export function useMergedRefs<T>(...refs: (React.Ref<T> | undefined)[]) {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useCallback((node: T | null) => {
+    for (const ref of refs) {
+      if (typeof ref === 'function') ref(node)
+      else if (ref) (ref as React.MutableRefObject<T | null>).current = node
+    }
+  }, refs)
+}
+
+export const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/**
+ * Keeps something mounted while it animates out. `state` is 'open' once it has been painted closed for one
+ * frame (so the enter transition runs), and 'closed' while leaving; `mounted` goes false after `exitMs`.
+ */
+export function usePresence(open: boolean, exitMs = 180) {
+  const [mounted, setMounted] = useState(open)
+  const [state, setState] = useState<'open' | 'closed'>(open ? 'open' : 'closed')
+  useEffect(() => {
+    if (open) {
+      setMounted(true)
+      const raf = requestAnimationFrame(() => requestAnimationFrame(() => setState('open')))
+      return () => cancelAnimationFrame(raf)
+    }
+    setState('closed')
+    const t = setTimeout(() => setMounted(false), reducedMotion() ? 0 : exitMs)
+    return () => clearTimeout(t)
+  }, [open, exitMs])
+  return { mounted, state }
+}
+
+/**
+ * Where floating things (menus, dropdowns, tooltips) are portalled. Inside a modal <dialog> they must live in
+ * the dialog itself: everything outside an open modal is inert and drawn below the top layer.
+ */
+const PortalTarget = createContext<HTMLElement | null>(null)
+export const PortalProvider = PortalTarget.Provider
+export function Portal({ children }: { children: ReactNode }) {
+  const target = useContext(PortalTarget)
+  return createPortal(children, target ?? document.body)
+}
+
+/** Every element Tab can reach inside `root`, in order. */
+export function tabbables(root: HTMLElement) {
+  const selector = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]'
+  return [...root.querySelectorAll<HTMLElement>(selector)].filter(el =>
+    !el.hasAttribute('inert') && !el.closest('[inert]') && el.getClientRects().length > 0 && el.tabIndex >= 0)
+}
+
+/** Close on a press outside every element in `refs` (pointerdown, so a drag that ends outside doesn't count as inside). */
+export function useOutsidePress(active: boolean, refs: React.RefObject<HTMLElement | null>[], onOutside: () => void) {
+  const handler = useRef(onOutside)
+  handler.current = onOutside
+  useEffect(() => {
+    if (!active) return
+    const down = (e: PointerEvent) => {
+      const path = e.composedPath()
+      if (refs.some(r => r.current && path.includes(r.current))) return
+      handler.current()
+    }
+    document.addEventListener('pointerdown', down, true)
+    return () => document.removeEventListener('pointerdown', down, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active])
+}
+
+/** A stable id for aria wiring, with an optional one from props winning. */
+export function useStableId(given?: string) {
+  const id = React.useId()
+  return given ?? `df${id.replace(/:/g, '')}`
+}

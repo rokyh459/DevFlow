@@ -1,0 +1,179 @@
+import { execFileSync, spawnSync } from 'node:child_process'
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
+import net from 'node:net'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { HOST_NAME, browsers, findInstalledDevFlow, home, manifestDir, socketPath, unpackedExtensionId } from './paths.js'
+import { line, lineReader } from './framing.js'
+import { VERSION } from './version.js'
+
+const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const appDir = () => path.join(home(), 'app')
+const appBin = () => path.join(appDir(), 'bin', 'devflow-mcp.js')
+const launcher = () => path.join(home(), process.platform === 'win32' ? 'devflow-mcp-host.cmd' : 'devflow-mcp-host')
+const ok = msg => console.log(`  ✓ ${msg}`)
+const warn = msg => console.log(`  ! ${msg}`)
+
+function parseArgs(argv) {
+  const opts = { ids: [], dirs: [], claude: true }
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    if (a === '--extension-id') opts.ids.push(argv[++i])
+    else if (a === '--dir') opts.dirs.push(path.resolve(argv[++i]))
+    else if (a === '--no-claude') opts.claude = false
+    else if (a === '--help' || a === '-h') opts.help = true
+    else throw new Error(`Unknown option ${a}`)
+  }
+  return opts
+}
+
+/** DevFlow ids to allow: given with --extension-id, an unpacked build next to this package, or found in browser profiles. */
+function extensionIds(opts) {
+  const ids = new Set(opts.ids)
+  const repoBuild = path.resolve(packageRoot, '..', '..', 'dist-extension')
+  if (existsSync(path.join(repoBuild, 'manifest.json'))) ids.add(unpackedExtensionId(repoBuild))
+  for (const f of findInstalledDevFlow()) ids.add(f.id)
+  return [...ids].filter(id => /^[a-p]{32}$/.test(id))
+}
+
+/** Which agents can find the server: Claude Code via its CLI, the rest by pasting a config line. */
+function registerClaude() {
+  const which = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['claude'], { encoding: 'utf8' })
+  if (which.status !== 0) return false
+  spawnSync('claude', ['mcp', 'remove', '--scope', 'user', 'devflow'], { stdio: 'ignore' })
+  const add = spawnSync('claude', ['mcp', 'add', '--scope', 'user', 'devflow', '--', process.execPath, appBin()], { encoding: 'utf8' })
+  return add.status === 0
+}
+
+export async function install(argv) {
+  const opts = parseArgs(argv)
+  if (opts.help) {
+    console.log(`devflow-mcp install [--extension-id <id>]... [--dir <NativeMessagingHosts dir>]... [--no-claude]
+
+Connects AI agents to the DevFlow Chrome extension:
+  1. copies this server to ${appDir()}
+  2. registers it with Chrome (and Chromium, Brave, Edge, Vivaldi if installed) as "${HOST_NAME}"
+  3. adds the "devflow" MCP server to Claude Code (if the claude CLI is installed)`)
+    return
+  }
+  console.log(`DevFlow MCP ${VERSION}\n`)
+
+  const ids = extensionIds(opts)
+  if (!ids.length) {
+    warn('Could not find DevFlow in any browser profile. Install it first, or pass --extension-id <id>')
+    warn('(the id is shown in DevFlow → Settings → AI agents, and on chrome://extensions).')
+    process.exitCode = 1
+    return
+  }
+  ok(`DevFlow extension: ${ids.join(', ')}`)
+
+  // 1. A stable copy of this package, so the helper keeps working after npx clears its cache.
+  mkdirSync(home(), { recursive: true })
+  if (path.resolve(packageRoot) !== path.resolve(appDir())) {
+    rmSync(appDir(), { recursive: true, force: true })
+    for (const part of ['bin', 'src', 'package.json']) cpSync(path.join(packageRoot, part), path.join(appDir(), part), { recursive: true })
+  }
+  ok(`Installed to ${appDir()}`)
+
+  // 2. The launcher Chrome runs (manifests can't pass arguments, and Chrome may not have node on its PATH).
+  if (process.platform === 'win32') writeFileSync(launcher(), `@echo off\r\n"${process.execPath}" "${appBin()}" host %*\r\n`)
+  else {
+    writeFileSync(launcher(), `#!/bin/sh\nexec "${process.execPath}" "${appBin()}" host "$@"\n`)
+    chmodSync(launcher(), 0o755)
+  }
+
+  const manifest = {
+    name: HOST_NAME,
+    description: 'Lets AI agents (MCP) use DevFlow',
+    path: launcher(),
+    type: 'stdio',
+    allowed_origins: ids.map(id => `chrome-extension://${id}/`),
+  }
+  const json = `${JSON.stringify(manifest, null, 2)}\n`
+  const targets = []
+  if (opts.dirs.length) targets.push(...opts.dirs.map(dir => ({ name: dir, dir })))
+  else for (const b of browsers()) if (existsSync(b.data)) targets.push({ name: b.name, dir: manifestDir(b), reg: b.reg })
+
+  if (process.platform === 'win32') {
+    const file = path.join(home(), `${HOST_NAME}.json`)
+    writeFileSync(file, json)
+    for (const t of targets.filter(t => t.reg)) {
+      execFileSync('reg', ['add', `HKCU\\Software\\${t.reg}\\NativeMessagingHosts\\${HOST_NAME}`, '/ve', '/t', 'REG_SZ', '/d', file, '/f'], { stdio: 'ignore' })
+      ok(`Registered with ${t.name}`)
+    }
+  } else {
+    for (const t of targets) {
+      mkdirSync(t.dir, { recursive: true })
+      writeFileSync(path.join(t.dir, `${HOST_NAME}.json`), json)
+      ok(`Registered with ${t.name}`)
+    }
+  }
+  if (!targets.length) warn('No Chromium-based browser found to register with.')
+
+  // 3. Agents
+  const server = `${process.execPath} ${appBin()}`
+  if (opts.claude && registerClaude()) ok('Added the "devflow" MCP server to Claude Code')
+  else if (opts.claude) warn('Claude Code CLI not found; add the server to your agent by hand (below).')
+
+  console.log(`
+Next:
+  1. Reload DevFlow in chrome://extensions (or restart Chrome).
+  2. Restart your agent. DevFlow → Settings → AI agents shows “Connected” once it’s in use.
+
+Other agents: add an MCP server named "devflow" that runs
+  ${server}
+  Cursor / VS Code / Claude Desktop:  "devflow": { "command": "${process.execPath}", "args": ["${appBin()}"] }
+  Codex (~/.codex/config.toml):       [mcp_servers.devflow]  command = "${process.execPath}"  args = ["${appBin()}"]
+
+Check it any time with:  npx devflow-chrome-mcp status`)
+}
+
+export async function uninstall() {
+  for (const b of browsers()) {
+    const file = path.join(manifestDir(b), `${HOST_NAME}.json`)
+    if (existsSync(file)) { rmSync(file); ok(`Removed from ${b.name}`) }
+    if (process.platform === 'win32' && b.reg) spawnSync('reg', ['delete', `HKCU\\Software\\${b.reg}\\NativeMessagingHosts\\${HOST_NAME}`, '/f'], { stdio: 'ignore' })
+  }
+  if (spawnSync('claude', ['mcp', 'remove', '--scope', 'user', 'devflow'], { stdio: 'ignore' }).status === 0) ok('Removed from Claude Code')
+  // Only what install and the helper created, in case DEVFLOW_HOME points at a folder with other things in it.
+  for (const name of ['app', path.basename(launcher()), 'tools.json', 'host.log', 'bridge.sock']) rmSync(path.join(home(), name), { recursive: true, force: true })
+  try { rmdirSync(home()) } catch { /* not empty: leave it */ }
+  ok(`Removed the helper from ${home()}`)
+}
+
+/** Ask the running helper whether DevFlow is connected. */
+function probe() {
+  return new Promise(resolve => {
+    const s = net.createConnection(socketPath())
+    const done = v => { clearTimeout(t); s.destroy(); resolve(v) }
+    const t = setTimeout(() => done({ helper: true, extension: null }), 1500)
+    s.on('data', lineReader(m => { if (m.type === 'event' && m.event === 'connected') done({ helper: true, extension: m.extension }) }))
+    s.on('error', () => done({ helper: false, extension: null }))
+  })
+}
+
+export async function status() {
+  console.log(`DevFlow MCP ${VERSION}\n`)
+  const installed = existsSync(appBin())
+  installed ? ok(`Installed at ${appDir()}`) : warn('Not installed. Run: npx devflow-chrome-mcp install')
+
+  let registered = 0
+  for (const b of browsers()) {
+    const file = path.join(manifestDir(b), `${HOST_NAME}.json`)
+    if (!existsSync(file)) continue
+    registered++
+    const m = JSON.parse(readFileSync(file, 'utf8'))
+    ok(`Registered with ${b.name} for ${m.allowed_origins.map(o => o.split('/')[2]).join(', ')}`)
+  }
+  if (!registered && process.platform !== 'win32') warn('Not registered with any browser')
+
+  const found = findInstalledDevFlow()
+  if (found.length) ok(`DevFlow found in ${found.map(f => `${f.browser} (${f.profile}) as ${f.id}`).join('; ')}`)
+
+  const live = await probe()
+  if (live.extension) ok(`Connected: DevFlow ${live.extension.version}${live.extension.workspace ? `, workspace “${live.extension.workspace}”` : ''}`)
+  else if (live.helper) warn('Chrome started the helper, but DevFlow has not connected yet. Reload DevFlow in chrome://extensions.')
+  else warn('DevFlow is not connected. Open Chrome; if it is open, reload DevFlow in chrome://extensions.')
+  if (!live.extension) process.exitCode = 1
+}
+

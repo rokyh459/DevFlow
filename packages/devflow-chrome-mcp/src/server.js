@@ -1,0 +1,126 @@
+import { readFileSync } from 'node:fs'
+import net from 'node:net'
+import path from 'node:path'
+import { createInterface } from 'node:readline'
+import { line, lineReader } from './framing.js'
+import { home, socketPath } from './paths.js'
+import { VERSION } from './version.js'
+
+const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05']
+const CALL_TIMEOUT_MS = 60_000
+
+const NOT_CONNECTED = [
+  'DevFlow is not reachable right now.',
+  'Make sure Chrome is open with the DevFlow extension enabled.',
+  'If it is, run `npx devflow-chrome-mcp status` in a terminal to see what is missing, then',
+  '`npx devflow-chrome-mcp install` and reload DevFlow in chrome://extensions.',
+].join(' ')
+
+/** The one tool answered here rather than by DevFlow: whether DevFlow is reachable, and how to fix it. */
+const STATUS_TOOL = {
+  name: 'status',
+  title: 'DevFlow connection status',
+  description: 'Check whether DevFlow (the Chrome extension) is reachable, and how to fix it if not. Call this first if other DevFlow tools fail.',
+  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  annotations: { readOnlyHint: true },
+}
+
+/**
+ * The MCP server an AI agent starts (stdio). It connects to the helper Chrome runs for DevFlow and
+ * forwards tool listing and calls. It keeps working while Chrome is closed: tools are listed from the last
+ * known set, calls explain how to get connected, and it reconnects on its own when Chrome starts.
+ */
+export function runServer() {
+  const send = message => process.stdout.write(`${JSON.stringify(message)}\n`)
+  const log = msg => process.stderr.write(`[devflow-mcp] ${msg}\n`)
+
+  let socket = null
+  let extension = null
+  let initialized = false
+  let nextId = 1
+  const waiting = new Map()
+
+  const cachedTools = () => {
+    try { return JSON.parse(readFileSync(path.join(home(), 'tools.json'), 'utf8')) } catch { return [] }
+  }
+  const toolsChanged = () => { if (initialized) send({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }) }
+
+  function connect() {
+    const s = net.createConnection(socketPath())
+    s.on('connect', () => { socket = s })
+    s.on('data', lineReader(message => {
+      if (message.type === 'event' && message.event === 'connected') { extension = message.extension; toolsChanged() }
+      if (message.type === 'event' && message.event === 'disconnected') { extension = null; toolsChanged() }
+      if (message.type === 'response' && waiting.has(message.id)) { waiting.get(message.id)(message); waiting.delete(message.id) }
+    }))
+    s.on('close', () => {
+      const was = !!extension
+      socket = null; extension = null
+      for (const [id, resolve] of waiting) { resolve({ error: { message: NOT_CONNECTED } }); waiting.delete(id) }
+      if (was) toolsChanged()
+      setTimeout(connect, 1500)
+    })
+    s.on('error', () => { /* close follows; retry there */ })
+  }
+  connect()
+
+  const ask = (method, params) => new Promise(resolve => {
+    if (!socket || !extension) return resolve({ error: { message: NOT_CONNECTED } })
+    const id = String(nextId++)
+    const timer = setTimeout(() => { waiting.delete(id); resolve({ error: { message: 'DevFlow did not answer in time.' } }) }, CALL_TIMEOUT_MS)
+    waiting.set(id, r => { clearTimeout(timer); resolve(r) })
+    socket.write(line({ type: 'request', id, method, params }))
+  })
+
+  async function handle(request) {
+    const { id, method, params } = request
+    const reply = result => id !== undefined && send({ jsonrpc: '2.0', id, result })
+    const fail = (code, message) => id !== undefined && send({ jsonrpc: '2.0', id, error: { code, message } })
+
+    switch (method) {
+      case 'initialize': {
+        const asked = params?.protocolVersion
+        reply({
+          protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
+          capabilities: { tools: { listChanged: true } },
+          serverInfo: { name: 'devflow', title: 'DevFlow', version: VERSION },
+          instructions: 'DevFlow is the user’s developer workspace (tasks, projects, bugs, notes, milestones, time, linked GitHub repos). '
+            + 'Start with `overview` to see the active workspace and its projects, use `query` to find records, then the *_create / *_update tools. '
+            + 'Every change shows up instantly in DevFlow and can be undone with `undo`. If a tool says DevFlow is not reachable, call `status`.',
+        })
+        return
+      }
+      case 'notifications/initialized': initialized = true; return
+      case 'ping': reply({}); return
+      case 'tools/list': {
+        const live = extension ? await ask('tools/list', {}) : null
+        const tools = live?.result?.tools ?? cachedTools()
+        reply({ tools: [STATUS_TOOL, ...tools] })
+        return
+      }
+      case 'tools/call': {
+        if (params?.name === 'status') {
+          const text = extension
+            ? `Connected to DevFlow ${extension.version} (extension ${extension.id})${extension.workspace ? `, workspace “${extension.workspace}”` : ''}.`
+            : `${NOT_CONNECTED}${socket ? ' (The Chrome helper is running but DevFlow has not said hello yet.)' : ' (The Chrome helper is not running: Chrome is closed, DevFlow is disabled, or setup is incomplete.)'}`
+          reply({ content: [{ type: 'text', text }], isError: !extension })
+          return
+        }
+        const r = await ask('tools/call', params)
+        if (r.error) reply({ content: [{ type: 'text', text: r.error.message }], isError: true })
+        else reply(r.result)
+        return
+      }
+      default:
+        if (method?.startsWith('notifications/')) return
+        fail(-32601, `Method not found: ${method}`)
+    }
+  }
+
+  createInterface({ input: process.stdin }).on('line', text => {
+    let request
+    try { request = JSON.parse(text) } catch { return send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }) }
+    handle(request).catch(error => log(error.stack ?? String(error)))
+  })
+  process.stdin.on('end', () => process.exit(0))
+}

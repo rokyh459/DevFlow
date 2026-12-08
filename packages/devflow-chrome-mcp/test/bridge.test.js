@@ -1,0 +1,110 @@
+import { strict as assert } from 'node:assert'
+import { spawn } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { after, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { createDecoder, encode, lineReader } from '../src/framing.js'
+import { unpackedExtensionId } from '../src/paths.js'
+
+const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'devflow-mcp.js')
+const HOME = mkdtempSync(path.join(tmpdir(), 'dfm-'))
+const env = { ...process.env, DEVFLOW_HOME: HOME }
+const children = []
+after(() => { children.forEach(c => c.kill()); rmSync(HOME, { recursive: true, force: true }) })
+
+test('native framing round-trips, split across chunks', () => {
+  const got = []
+  const feed = createDecoder(m => got.push(m))
+  const bytes = Buffer.concat([encode({ a: 1 }), encode({ b: 'é✓' })])
+  for (let i = 0; i < bytes.length; i += 3) feed(bytes.subarray(i, i + 3))
+  assert.deepEqual(got, [{ a: 1 }, { b: 'é✓' }])
+})
+
+test('line reader handles partial lines', () => {
+  const got = []
+  const feed = lineReader(m => got.push(m))
+  feed(Buffer.from('{"x":1}\n{"y"'))
+  feed(Buffer.from(':2}\n'))
+  assert.deepEqual(got, [{ x: 1 }, { y: 2 }])
+})
+
+test('unpacked extension id matches Chrome’s scheme', () => {
+  const id = unpackedExtensionId('/tmp/ext')
+  assert.match(id, /^[a-p]{32}$/)
+})
+
+/** A fake DevFlow: plays the extension's side of native messaging against the real host. */
+function fakeExtension() {
+  const host = spawn(process.execPath, [BIN, 'host', 'chrome-extension://abc/'], { env, stdio: ['pipe', 'pipe', 'inherit'] })
+  children.push(host)
+  const seen = []
+  host.stdout.on('data', createDecoder(message => {
+    seen.push(message)
+    if (message.type !== 'request') return
+    const result = message.method === 'tools/list'
+      ? { tools: [{ name: 'task_create', description: 'Create a task', inputSchema: { type: 'object' } }] }
+      : { content: [{ type: 'text', text: `created ${message.params.arguments.title}` }] }
+    host.stdin.write(encode({ type: 'response', id: message.id, result }))
+  }))
+  host.stdin.write(encode({ type: 'hello', version: '2.0.0', id: 'abc', workspace: 'Personal', tools: [{ name: 'task_create' }] }))
+  return { host, seen }
+}
+
+/** An MCP client driving the real server over stdio. */
+function mcpClient() {
+  const server = spawn(process.execPath, [BIN], { env, stdio: ['pipe', 'pipe', 'inherit'] })
+  children.push(server)
+  const pending = new Map()
+  const notes = []
+  let id = 0
+  server.stdout.on('data', lineReader(m => {
+    if (m.id !== undefined && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id) } else notes.push(m)
+  }))
+  const request = (method, params = {}) => new Promise(resolve => {
+    const n = ++id
+    pending.set(n, resolve)
+    server.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: n, method, params })}\n`)
+  })
+  const notify = method => server.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method })}\n`)
+  return { server, request, notify, notes }
+}
+
+const until = async (check, ms = 5000) => {
+  const end = Date.now() + ms
+  while (Date.now() < end) { if (await check()) return; await new Promise(r => setTimeout(r, 50)) }
+  throw new Error('timed out')
+}
+
+test('agent ⇄ server ⇄ host ⇄ DevFlow', async () => {
+  const client = mcpClient()
+  const init = await client.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '0' } })
+  assert.equal(init.result.serverInfo.name, 'devflow')
+  client.notify('notifications/initialized')
+
+  // Before DevFlow is up: status says so, calls explain, nothing hangs.
+  const down = await client.request('tools/call', { name: 'status', arguments: {} })
+  assert.equal(down.result.isError, true)
+  const early = await client.request('tools/call', { name: 'task_create', arguments: { title: 'x' } })
+  assert.match(early.result.content[0].text, /not reachable/)
+
+  const { seen } = fakeExtension()
+  await until(async () => !(await client.request('tools/call', { name: 'status', arguments: {} })).result.isError)
+  assert.ok(client.notes.some(n => n.method === 'notifications/tools/list_changed'))
+  await until(() => seen.some(m => m.type === 'clients' && m.count === 1))
+
+  const list = await client.request('tools/list')
+  assert.deepEqual(list.result.tools.map(t => t.name), ['status', 'task_create'])
+
+  const call = await client.request('tools/call', { name: 'task_create', arguments: { title: 'Ship it' } })
+  assert.equal(call.result.content[0].text, 'created Ship it')
+
+  // A second agent at the same time.
+  const other = mcpClient()
+  await other.request('initialize', { protocolVersion: '2025-06-18' })
+  await until(async () => !(await other.request('tools/call', { name: 'status', arguments: {} })).result.isError)
+  const second = await other.request('tools/call', { name: 'task_create', arguments: { title: 'Two' } })
+  assert.equal(second.result.content[0].text, 'created Two')
+  await until(() => seen.some(m => m.type === 'clients' && m.count === 2))
+})

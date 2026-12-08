@@ -1,0 +1,152 @@
+import React, { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { X } from 'lucide-react'
+import { PortalProvider, cx, reducedMotion, tabbables, useStableId } from './core'
+import { Button, IconButton } from './Button'
+import { ScrollArea } from './ScrollArea'
+
+let openCount = 0
+
+export interface ModalProps {
+  open: boolean
+  /** Called when the user asks to close: Escape, the × button, a click on the backdrop. */
+  onClose: () => void
+  title: ReactNode
+  description?: ReactNode
+  children?: ReactNode
+  /** Buttons at the bottom, secondary first, primary last. */
+  footer?: ReactNode
+  size?: 's' | 'm' | 'l'
+  /** false: Escape and the backdrop don't close it (unsaved work); the × still does unless hideClose. */
+  dismissible?: boolean
+  hideClose?: boolean
+  /** Element to focus when it opens. Default: [autofocus] / [data-autofocus], then the first field, then the dialog. */
+  initialFocus?: React.RefObject<HTMLElement | null>
+  /** Wrap the body and footer in a <form> with this submit handler (Enter submits). */
+  onSubmit?: (e: React.FormEvent<HTMLFormElement>) => void
+  className?: string
+  /** Use when the visible title isn't a good accessible name. */
+  label?: string
+  /** Render children straight into the panel: they bring their own heading and buttons. */
+  bare?: boolean
+}
+
+/**
+ * A modal dialog built on the native <dialog> (showModal), which makes the rest of the page inert and puts
+ * the dialog in the top layer. On top of that:
+ * - focus moves in on open (see initialFocus) and goes back to what had it on close;
+ * - Tab and Shift+Tab cycle inside the dialog (it never escapes to the browser's toolbar);
+ * - Escape and a press on the backdrop close it, unless `dismissible` is false;
+ * - the page behind doesn't scroll; nested modals stack;
+ * - it's labelled by its title and described by its description;
+ * - it scales in and fades out (reduced motion: a plain fade).
+ */
+export function Modal({ open, onClose, title, description, children, footer, size = 'm', dismissible = true, hideClose,
+  initialFocus, onSubmit, className, label, bare }: ModalProps) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useStableId()
+  const descId = useStableId()
+  const [mounted, setMounted] = useState(open)
+  const returnTo = useRef<HTMLElement | null>(null)
+  const pressedBackdrop = useRef(false)
+
+  // Open: remember focus, show modally, lock scroll. Close: animate out, then close and restore.
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (open) {
+      setMounted(true)
+      return
+    }
+    if (!el?.open) return
+    el.dataset.state = 'closing'
+    const t = setTimeout(() => {
+      el.close()
+      delete el.dataset.state
+      setMounted(false)
+    }, reducedMotion() ? 0 : 160)
+    return () => clearTimeout(t)
+  }, [open])
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!open || !mounted || !el || el.open) return
+    returnTo.current = document.activeElement as HTMLElement | null
+    el.showModal()
+    el.dataset.state = 'open'
+    if (++openCount === 1) document.documentElement.classList.add('modal-open')
+    const target = initialFocus?.current
+      ?? el.querySelector<HTMLElement>('[autofocus], [data-autofocus]')
+      ?? el.querySelector<HTMLElement>('.modal-body :is(input:not([type="hidden"]), textarea, select, [role="combobox"])')
+      ?? el.querySelector<HTMLElement>('.modal-panel')
+    target?.focus({ preventScroll: true })
+    return () => {
+      if (--openCount === 0) document.documentElement.classList.remove('modal-open')
+      const back = returnTo.current
+      if (back?.isConnected) requestAnimationFrame(() => back.focus({ preventScroll: true }))
+    }
+  }, [open, mounted])
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDialogElement>) => {
+    if (e.key !== 'Tab') return
+    const items = tabbables(e.currentTarget)
+    if (!items.length) { e.preventDefault(); return }
+    const first = items[0]
+    const last = items[items.length - 1]
+    const active = document.activeElement
+    if (e.shiftKey && (active === first || active === e.currentTarget.querySelector('.modal-panel'))) { e.preventDefault(); last.focus() }
+    else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus() }
+  }
+
+  const Body = onSubmit ? 'form' : 'div'
+  return (
+    <dialog ref={ref} className={cx('modal', `modal-${size}`, className)}
+      aria-labelledby={label ? undefined : titleId} aria-label={label} aria-describedby={description ? descId : undefined}
+      onCancel={e => { e.preventDefault(); if (dismissible) onClose() }}
+      onKeyDown={onKeyDown}
+      onPointerDown={e => { pressedBackdrop.current = e.target === ref.current }}
+      onClick={e => { if (dismissible && pressedBackdrop.current && e.target === ref.current) onClose(); pressedBackdrop.current = false }}>
+      {mounted && (
+        <PortalProvider value={ref.current}>
+          <div className="modal-panel" tabIndex={-1}>
+            {bare ? children : <>
+            <header className="modal-head">
+              <div className="modal-titles">
+                <h2 id={titleId}>{title}</h2>
+                {description && <p id={descId} className="muted">{description}</p>}
+              </div>
+              {!hideClose && <IconButton small label="Close" tooltip={false} className="modal-close" onClick={onClose}><X size={16} /></IconButton>}
+            </header>
+            <Body className="modal-form" onSubmit={onSubmit as any} noValidate={onSubmit ? true : undefined}>
+              {children && <ScrollArea className="modal-scroll" innerClassName="modal-body" focusable={false}>{children}</ScrollArea>}
+              {footer && <footer className="modal-foot">{footer}</footer>}
+            </Body>
+            </>}
+          </div>
+        </PortalProvider>
+      )}
+    </dialog>
+  )
+}
+
+/** The old API: a modal whose content brings its own heading and buttons. Prefer Modal. */
+export function Dialog({ open, onClose, children, label }: { open: boolean; onClose: () => void; children: ReactNode; label: string }) {
+  return (
+    <Modal open={open} onClose={onClose} title={label} label={label} className="modal-bare" bare>
+      {children}
+    </Modal>
+  )
+}
+
+/** Confirmation for something destructive. Focus starts on Cancel, the safe choice. */
+export function ConfirmModal({ open, onClose, onConfirm, title, description, confirmLabel, busy }: {
+  open: boolean; onClose: () => void; onConfirm: () => void; title: ReactNode; description: ReactNode; confirmLabel: string; busy?: boolean
+}) {
+  const cancel = useRef<HTMLButtonElement>(null)
+  return (
+    <Modal open={open} onClose={onClose} title={title} description={description} size="s" initialFocus={cancel}
+      footer={<>
+        <Button ref={cancel} variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button variant="danger" solid loading={busy} onClick={onConfirm}>{confirmLabel}</Button>
+      </>} />
+  )
+}
+
