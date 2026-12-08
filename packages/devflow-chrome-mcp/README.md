@@ -17,7 +17,8 @@ Needs Node.js 18 or later and DevFlow installed in Chrome.
 npx devflow-chrome-mcp install
 ```
 
-1. Reload DevFlow in `chrome://extensions` (or restart Chrome).
+1. DevFlow connects by itself within a minute while Chrome is open. To connect at once, choose **Check again**
+   in **DevFlow → Settings → AI agents**.
 2. Restart your agent.
 
 **DevFlow → Settings → AI agents** shows *Connected* while an agent is using it. That page also shows the
@@ -66,6 +67,6 @@ agent ──stdio MCP──▶ devflow-mcp ──local socket──▶ helper �
 ## Troubleshooting
 
 - **Tools say "DevFlow is not reachable".** Run `npx devflow-chrome-mcp status`. Check that Chrome is open with
-  DevFlow enabled, then reload DevFlow after installing.
+  DevFlow enabled. After installing, DevFlow connects within a minute, or at once with **Check again** in Settings.
 - **Settings says "Not set up" after installing.** The extension id probably didn't match. Copy the command
   from Settings, which includes the id, and choose **Check again**.

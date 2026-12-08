@@ -117,8 +117,9 @@ Connects AI agents to the DevFlow Chrome extension:
 
   console.log(`
 Next:
-  1. Reload DevFlow in chrome://extensions (or restart Chrome).
-  2. Restart your agent. DevFlow → Settings → AI agents shows “Connected” once it’s in use.
+  1. DevFlow connects by itself within a minute while Chrome is open. To connect now,
+     choose Check again in DevFlow → Settings → AI agents.
+  2. Restart your agent. That Settings page shows “Connected” once it’s in use.
 
 Other agents: add an MCP server named "devflow" that runs
   ${server}
@@ -172,8 +173,8 @@ export async function status() {
 
   const live = await probe()
   if (live.extension) ok(`Connected: DevFlow ${live.extension.version}${live.extension.workspace ? `, workspace “${live.extension.workspace}”` : ''}`)
-  else if (live.helper) warn('Chrome started the helper, but DevFlow has not connected yet. Reload DevFlow in chrome://extensions.')
-  else warn('DevFlow is not connected. Open Chrome; if it is open, reload DevFlow in chrome://extensions.')
+  else if (live.helper) warn('Chrome started the helper, but DevFlow has not connected yet. Wait a minute, or choose Check again in DevFlow → Settings → AI agents.')
+  else warn('DevFlow is not connected. Open Chrome; it connects within a minute, or choose Check again in DevFlow → Settings → AI agents.')
   if (!live.extension) process.exitCode = 1
 }
 

@@ -13,7 +13,7 @@ const NOT_CONNECTED = [
   'DevFlow is not reachable right now.',
   'Make sure Chrome is open with the DevFlow extension enabled.',
   'If it is, run `npx devflow-chrome-mcp status` in a terminal to see what is missing, then',
-  '`npx devflow-chrome-mcp install` and reload DevFlow in chrome://extensions.',
+  '`npx devflow-chrome-mcp install`. DevFlow connects within a minute, or at once with Check again in DevFlow → Settings → AI agents.',
 ].join(' ')
 
 /** The one tool answered here rather than by DevFlow: whether DevFlow is reachable, and how to fix it. */
