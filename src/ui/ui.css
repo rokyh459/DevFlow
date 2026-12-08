@@ -138,7 +138,12 @@ code, kbd, pre { font-family: var(--ff-mono); }
 }
 /* Press: sink a little, snap back with a spring when released. */
 .btn:not(:disabled):active, .btn[data-pressed='true'] { transform: scale(0.965); transition-duration: var(--dur-1); transition-timing-function: var(--ease-out); box-shadow: var(--inset); }
-.btn:disabled, .btn[aria-disabled='true'] { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+/* Disabled: a flat, quiet surface in both themes rather than a faded copy of the colour (which read as muddy grey). */
+.btn:disabled, .btn[aria-disabled='true'] {
+  --btn-bg: var(--bg-sunk); --btn-fg: var(--text-faint); --btn-border: var(--border-muted);
+  background: var(--btn-bg); cursor: not-allowed; box-shadow: none; filter: none;
+}
+.btn.ghost:disabled, .btn.ghost[aria-disabled='true'] { --btn-bg: transparent; --btn-border: transparent; }
 .btn.loading { cursor: progress; }
 .btn.loading .btn-label { opacity: 0.7; }
 .ripple { position: absolute; z-index: -1; border-radius: 50%; background: currentColor; pointer-events: none; animation: ripple 0.6s var(--ease-out) forwards; }
@@ -278,7 +283,8 @@ code, kbd, pre { font-family: var(--ff-mono); }
 .card a.stretched { color: inherit; text-decoration: none; }
 .card a.stretched:focus-visible { outline: none; }
 .card:has(a.stretched:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
-.card :is(button, a:not(.stretched), input, [role='combobox']) { position: relative; z-index: 2; }
+/* Controls in a card sit above its stretched link; overlays (the card's own link, corner buttons) keep their position. */
+.card :is(button, a:not(.stretched), input, [role='combobox']):not(.row-open, .card-corner) { position: relative; z-index: 2; }
 @media (hover: hover) {
   .card-interactive:hover, .card:has(a.stretched):hover { transform: translateY(-3px); box-shadow: var(--shadow-l); border-color: var(--border); }
 }
@@ -462,7 +468,7 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 .slider input { -webkit-appearance: none; appearance: none; width: 100%; height: 100%; margin: 0; background: transparent; cursor: pointer; }
 .slider input::-webkit-slider-runnable-track {
   height: 6px; border-radius: var(--r-pill); box-shadow: var(--inset);
-  background: linear-gradient(to right, var(--accent) 0 var(--pct), var(--bg-sunk) var(--pct) 100%);
+  background: linear-gradient(to right, var(--accent) 0 var(--pct), var(--track) var(--pct) 100%);
 }
 .slider input::-webkit-slider-thumb {
   -webkit-appearance: none; width: var(--thumb); height: var(--thumb); margin-top: calc((6px - var(--thumb)) / 2); border-radius: 50%;
@@ -552,7 +558,8 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
   display: inline-grid; place-items: center; width: 1.375rem; aspect-ratio: 1; flex: none; border-radius: 50%; overflow: hidden;
   background: var(--accent-soft); color: var(--accent-text); font: var(--t-meta); font-size: 0.625rem; font-weight: 600;
 }
-.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.avatar { position: relative; }
+.avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .avatar.l { width: 2rem; font-size: 0.75rem; }
 .avatars { display: inline-flex; }
 .avatars .avatar + .avatar { margin-left: -6px; box-shadow: 0 0 0 2px var(--bg); }
@@ -578,18 +585,29 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 
 /* ════════════════════════════ Rows and tabs ════════════════════════════ */
 .rows { display: grid; grid-template-columns: minmax(0, 1fr); }
+/* Page-level lists sit on a card, like everything else on the stage. Nested lists (in cards, the detail pane) don't. */
+.main .rows:not(.card .rows):not(.rows .rows), .main .feed {
+  padding: var(--s-2); border-radius: var(--r-card); background: var(--bg); box-shadow: var(--shadow-s);
+  border: 1px solid var(--border-muted);
+}
+.rows:empty { display: none; }
 .row {
   position: relative; display: flex; align-items: center; gap: var(--s-3);
   min-height: 2.5rem; padding: var(--s-1) var(--s-3); border-radius: 12px;
   cursor: default; transition: background-color var(--dur-2) var(--ease-out);
 }
-.row + .row { box-shadow: 0 -1px 0 var(--border-muted); }
-.row[data-selected='true'] { background: var(--bg-selected); box-shadow: none; }
-.row[data-selected='true'] + .row { box-shadow: none; }
+/* Dividers stop short of the rounded corners and hide next to a highlighted row, so they never curve. */
+.row + .row::before {
+  content: ''; position: absolute; top: 0; left: var(--s-3); right: var(--s-3); height: 1px; background: var(--border-muted);
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+.row[data-selected='true'] { background: var(--bg-selected); }
+.row[data-selected='true']::before, .row[data-selected='true'] + .row::before { opacity: 0; }
+@media (hover: hover) { .row:hover::before, .row:hover + .row::before { opacity: 0; } }
 .row .row-main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--s-2); }
 .row .row-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .row-title.done { color: var(--text-faint); text-decoration: line-through; text-decoration-color: var(--border); }
-.row .row-meta { display: flex; align-items: center; gap: var(--s-2); flex: none; color: var(--text-muted); font: var(--t-meta); }
+.row .row-meta { display: flex; align-items: center; gap: var(--s-2); flex: none; color: var(--text-muted); font: var(--t-meta); white-space: nowrap; }
 .row .row-open { position: absolute; inset: 0; border: 0; background: none; cursor: pointer; border-radius: inherit; }
 .row .row-open:focus-visible { outline-offset: -2px; }
 .row > :not(.row-open) { position: relative; z-index: 1; pointer-events: none; }
@@ -626,7 +644,12 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 .toast .btn.ghost:hover { --btn-fg: var(--on-primary); background: color-mix(in oklch, var(--on-primary) 12%, transparent); }
 .toast.error { background: var(--red); color: oklch(0.99 0 0); }
 
-.empty { display: grid; justify-items: start; gap: var(--s-2); padding: var(--s-6) var(--s-4); max-width: 28rem; animation: rise-in var(--dur-4) var(--ease-out); }
+.empty {
+  display: grid; justify-items: center; gap: var(--s-2); padding: var(--s-10) var(--s-6); text-align: center;
+  border: 1px dashed var(--border); border-radius: var(--r-card); animation: rise-in var(--dur-4) var(--ease-out);
+}
+.empty p { max-width: 30rem; text-wrap: pretty; }
+.card .empty, .detail-pane .empty { border: 0; padding: var(--s-6) var(--s-4); }
 .empty .empty-icon { display: grid; place-items: center; width: 2.5rem; aspect-ratio: 1; border-radius: 14px; background: var(--bg-sunk); color: var(--text-muted); margin-bottom: var(--s-1); box-shadow: var(--inset); }
 .empty h3 { font: var(--t-title); }
 .empty p { color: var(--text-muted); }

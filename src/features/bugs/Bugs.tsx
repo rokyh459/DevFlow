@@ -15,8 +15,8 @@ export function newBug(projectId?: string | null, projects: { id: string; name: 
     title: 'Report a bug',
     fields: [
       { key: 'title', label: 'What’s wrong?', required: true, placeholder: 'e.g. Sync fails when the repo is empty' },
-      { key: 'severity', label: 'Severity', type: 'select', options: BUG_SEVERITY, required: true, initial: 'Major' },
-      ...(projectId ? [] : [{ key: 'projectId', label: 'Project', type: 'select' as const, options: projects.map(p => ({ value: p.id, label: p.name })) }]),
+      { key: 'severity', label: 'Severity', type: 'select', options: BUG_SEVERITY, required: true, initial: 'Major', half: true },
+      ...(projectId ? [] : [{ key: 'projectId', label: 'Project', type: 'select' as const, options: projects.map(p => ({ value: p.id, label: p.name })), half: true }]),
       { key: 'stepsToReproduce', label: 'Steps to reproduce', type: 'textarea', placeholder: '1. …\n2. …\nExpected … / Actual …' },
     ],
     submitLabel: 'Report bug',
@@ -41,7 +41,7 @@ export function BugList({ projectId }: { projectId?: string }) {
           { value: 'open', label: <>Open <span className="key">{bugs.filter(b => !CLOSED.includes(b.status)).length}</span></> },
           { value: 'closed', label: 'Closed' },
         ]} />
-        <Button icon={<Plus size={14} />} onClick={() => newBug(projectId, projects)}>Report bug</Button>
+        <Button variant="primary" icon={<Plus size={14} />} onClick={() => newBug(projectId, projects)}>Report bug</Button>
       </div>
       <div className="rows">
         {shown.map(b => (

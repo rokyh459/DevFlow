@@ -16,9 +16,9 @@ export function newProject() {
     fields: [
       { key: 'name', label: 'Name', required: true, placeholder: 'e.g. Billing service' },
       { key: 'description', label: 'What is it for?', type: 'textarea', placeholder: 'One or two lines' },
-      { key: 'status', label: 'Status', type: 'select', options: PROJECT_STATUS, required: true, initial: 'Active' },
-      { key: 'category', label: 'Category', type: 'select', options: PROJECT_CATEGORY, required: true },
-      { key: 'repoFullName', label: 'Code repo (optional)', placeholder: 'owner/repo', hint: 'Shows its issues, PRs and commits on the project’s Repo tab.' },
+      { key: 'status', label: 'Status', type: 'select', options: PROJECT_STATUS, required: true, initial: 'Active', half: true },
+      { key: 'category', label: 'Category', type: 'select', options: PROJECT_CATEGORY, required: true, half: true },
+      { key: 'repoFullName', label: 'Code repo', placeholder: 'owner/repo', hint: 'Shows its issues, PRs and commits on the project’s Repo tab.' },
     ],
     submitLabel: 'Create project',
     onSubmit: async v => {
@@ -43,7 +43,8 @@ export function Projects() {
       : ['Active', 'Planning', 'Idea', 'On Hold', 'Completed', 'Archived'].indexOf(a.status) - ['Active', 'Planning', 'Idea', 'On Hold', 'Completed', 'Archived'].indexOf(b.status))
 
   return (
-    <Page title="Projects" actions={<>
+    // With nothing yet, the empty state carries the one primary action and there's nothing to filter.
+    <Page title="Projects" actions={projects.length > 0 && <>
       <Segmented label="Show projects" value={filter} onChange={setFilter} options={[{ value: 'open', label: 'Open' }, { value: 'done', label: 'Done' }, { value: 'all', label: 'All' }]} />
       <Button variant="primary" icon={<Plus size={14} />} onClick={newProject}>New project</Button>
     </>}>

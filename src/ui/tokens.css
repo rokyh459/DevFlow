@@ -122,6 +122,7 @@
   --tint: 13%;
   --chart: oklch(0.58 0.18 var(--accent-hue));
   --scrim: oklch(0.15 0.01 var(--hue) / 0.42);
+  --track: oklch(0.2 0.012 var(--hue) / 0.09);   /* empty part of bars and meters: readable on any surface */
 
   --shadow-s: inset 0 1px 0 var(--highlight), 0 1px 2px oklch(0.2 0.02 var(--hue) / 0.07), 0 1px 3px oklch(0.2 0.02 var(--hue) / 0.04);
   --shadow-m: 0 2px 4px oklch(0.2 0.02 var(--hue) / 0.05), 0 6px 16px oklch(0.2 0.02 var(--hue) / 0.07);
@@ -179,6 +180,7 @@
   --tint: 18%;
   --chart: oklch(0.72 0.15 var(--accent-hue));
   --scrim: oklch(0.08 0.01 var(--hue) / 0.6);
+  --track: oklch(1 0 0 / 0.1);
 
   --shadow-s: inset 0 1px 0 var(--highlight), 0 1px 2px oklch(0 0 0 / 0.35);
   --shadow-m: inset 0 1px 0 var(--highlight), 0 2px 8px oklch(0 0 0 / 0.38);

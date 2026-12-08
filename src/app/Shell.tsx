@@ -132,8 +132,22 @@ function useNotch(list: React.RefObject<HTMLElement | null>, deps: unknown[]) {
       setBox(active ? { top: active.offsetTop, height: active.offsetHeight } : null)
     }
     measure()
+    // Re-measure whenever anything above the active link changes size: counts arriving, the web font loading,
+    // the timer chip appearing. Observing the list alone misses moves that don't change its height.
     const ro = new ResizeObserver(measure)
     ro.observe(root)
+    root.querySelectorAll('a, .nav-group').forEach(el => ro.observe(el))
+    document.fonts?.ready.then(measure)
+    // Keep the active item in view when the list is taller than the sidebar.
+    // Only the sidebar's own scroller moves, and only when the item (with room for the notch's corners) is cut off.
+    const active = root.querySelector<HTMLElement>('a[aria-current="page"]')
+    const scroller = root.closest<HTMLElement>('.scroll-area-inner')
+    if (active && scroller) {
+      const room = 20
+      const a = active.getBoundingClientRect(), v = scroller.getBoundingClientRect()
+      if (a.top - room < v.top) scroller.scrollBy({ top: a.top - room - v.top })
+      else if (a.bottom + room > v.bottom) scroller.scrollBy({ top: a.bottom + room - v.bottom })
+    }
     return () => ro.disconnect()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps)

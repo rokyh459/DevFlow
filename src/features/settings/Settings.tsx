@@ -11,7 +11,7 @@ import { Page, ago, useAuth } from '../../app/Shell'
 import { act, useMembers, useWorkspace } from '../../app/hooks'
 import { useUi, type Theme } from '../../app/state'
 import { confirmAction } from '../../app/FormDialog'
-import { Avatar, Button, ButtonLink, Field, Segmented, Select, Switch } from '../../ui'
+import { Avatar, Button, ButtonLink, Field, Input, Segmented, Select, Switch } from '../../ui'
 import { AgentHowTo } from '../activity/Activity'
 import { AgentConnect } from '../agents/AgentConnect'
 
@@ -177,7 +177,7 @@ function TeamPanel() {
       )}
       {isAdmin && (
         <form className="inline-form" onSubmit={e => { e.preventDefault(); if (login.trim()) act('member.set', { login: login.trim().replace(/^@/, ''), role: 'member' }).then(() => setLogin('')) }}>
-          <input className="input" value={login} onChange={e => setLogin(e.target.value)} placeholder="GitHub username" aria-label="GitHub username to add" />
+          <Input value={login} onChange={e => setLogin(e.target.value)} placeholder="GitHub username" aria-label="GitHub username to add" />
           <Button type="submit" icon={<UserPlus size={14} />}>Add member</Button>
           {config && <Button variant="quiet" onClick={importCollaborators}>Import repo collaborators</Button>}
         </form>
@@ -212,7 +212,7 @@ function WorkspacePanel() {
   return (
     <Panel icon={<Briefcase size={16} />} title="Workspace" description="The key prefixes every item’s short id, like DF-7K2Q.">
       <form className="grid-form" onSubmit={e => { e.preventDefault(); act('workspace.update', { name: name.trim(), key: key.trim().toUpperCase() }) }}>
-        <Field label="Name"><input className="input" value={name} onChange={e => setName(e.target.value)} required /></Field>
+        <Field label="Name"><Input value={name} onChange={e => setName(e.target.value)} required /></Field>
         <Field label="Key" hint="1–5 letters or digits"><input className="input mono" value={key} onChange={e => setKey(e.target.value.toUpperCase())} maxLength={5} pattern="[A-Z][A-Z0-9]{0,4}" required /></Field>
         <div style={{ alignSelf: 'end' }}><Button type="submit" variant="primary" disabled={!dirty}>Save</Button></div>
       </form>

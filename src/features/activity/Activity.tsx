@@ -9,7 +9,7 @@ import { act, useMembers } from '../../app/hooks'
 import { useUi } from '../../app/state'
 import { href } from '../../app/router'
 import { requestSync } from '../../core/sync/client'
-import { AiBadge, Avatar, Button, EmptyState, Pill, Segmented, Skeleton } from '../../ui'
+import { AiBadge, Avatar, Button, ButtonLink, EmptyState, Pill, Segmented, Skeleton } from '../../ui'
 
 /** Activity: who changed what (people, agents, the repo), and the agent run log with approve/undo. */
 export function Activity() {
@@ -23,7 +23,7 @@ export function Activity() {
     <Page title="Activity" subtitle="Every change in this workspace, from you, teammates, AI agents and the data repo."
       actions={<>
         <Segmented label="Show" value={view} onChange={setView} options={[{ value: 'all', label: 'Everything' }, { value: 'agents', label: <>Agents {pending.length > 0 && <span className="key" style={{ color: 'var(--accent-text)' }}>{pending.length}</span>}</> }]} />
-        <a className="btn" href={href('trash')}><Trash2 size={14} />Trash</a>
+        <ButtonLink href={href('trash')} icon={<Trash2 size={14} />}>Trash</ButtonLink>
       </>}>
       {pending.length > 0 && (
         <section className="section">

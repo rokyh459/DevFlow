@@ -52,7 +52,7 @@ export function Comments({ targetType, targetId }: { targetType: Comment['target
         {suggestions.length > 0 && (
           <div className="mention-suggest" role="listbox" aria-label="Mention">
             {suggestions.map(m => (
-              <button key={m.login} type="button" role="option" aria-selected={false} className="btn quiet small"
+              <button key={m.login} type="button" role="option" aria-selected={false} className="btn ghost small"
                 onClick={() => setBody(b => b.replace(/@[\w-]*$/, `@${m.login} `))}>
                 <Avatar login={m.login} />@{m.login}
               </button>

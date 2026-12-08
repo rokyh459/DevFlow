@@ -9,7 +9,7 @@ import { act, useRecords, useWorkspace } from '../../app/hooks'
 import { href, setParam, useRoute } from '../../app/router'
 import { openForm, confirmAction } from '../../app/FormDialog'
 import { displayKey } from '../../core/model/ids'
-import { Avatar, Button, EmptyState, IconButton, Pill, Segmented, Select, Skeleton } from '../../ui'
+import { Avatar, Button, EmptyState, IconButton, Pill, SearchField, Segmented, Select, Skeleton } from '../../ui'
 
 export interface LinkedRepo {
   fullName: string
@@ -107,7 +107,7 @@ export function Repositories() {
     <Page title="Repositories" subtitle="GitHub repos linked to this workspace, and what’s happening in them."
       actions={<>
         {!!repos?.length && <IconButton label="Refresh from GitHub" onClick={refresh}><RefreshCw size={15} className={loading ? 'spin' : ''} /></IconButton>}
-        <Button variant="primary" icon={<Link2 size={14} />} onClick={() => linkRepo(projects)}>Link repo</Button>
+        {!!repos?.length && <Button variant="primary" icon={<Link2 size={14} />} onClick={() => linkRepo(projects)}>Link repo</Button>}
       </>}>
       <NoToken />
       {!repos ? <Skeleton /> : !repos.length ? (
@@ -135,7 +135,7 @@ export function Repositories() {
                     </span>
                   </div>
                   <div className="row-meta">
-                    {o?.error ? <Pill tone="red" title={o.error}>Can’t read</Pill> : !o ? <span className="faint">…</span> : (
+                    {o?.error ? <Pill tone={/limit/i.test(o.error) ? 'amber' : 'red'} title={o.error}>{/limit/i.test(o.error) ? 'Rate limited' : /not found|404/i.test(o.error) ? 'Not found' : 'Can’t read'}</Pill> : !o ? <span className="faint">…</span> : (
                       <>
                         <span className="repo-count" title="Open issues"><CircleDot size={13} />{issues}</span>
                         <span className="repo-count" title="Open pull requests"><GitPullRequest size={13} />{prs}</span>
@@ -220,7 +220,7 @@ export function IssuesPage() {
     <Page title="Issues & PRs" subtitle="Open issues and pull requests from every linked repo. Turn any of them into a task."
       actions={<>
         {!!repos?.length && <IconButton label="Refresh from GitHub" onClick={refresh}><RefreshCw size={15} className={loading ? 'spin' : ''} /></IconButton>}
-        <Button icon={<Link2 size={14} />} onClick={() => linkRepo(projects)}>Link repo</Button>
+        {!!repos?.length && <Button variant="primary" icon={<Link2 size={14} />} onClick={() => linkRepo(projects)}>Link repo</Button>}
       </>}>
       <NoToken />
       {!repos ? <Skeleton /> : !repos.length ? (
@@ -239,7 +239,7 @@ export function IssuesPage() {
                 <input type="checkbox" checked={mine} onChange={e => setMine(e.target.checked)} /> Mine
               </label>
             )}
-            <input className="input filter-search" type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Filter by title, #number or label" aria-label="Filter issues" />
+            <SearchField wrapperClassName="filter-search" value={search} onChange={setSearch} placeholder="Filter by title, #number or label" aria-label="Filter issues" />
           </div>
           {errors.map(e => <p key={e.repo} className="notice red"><span><strong className="mono">{e.repo}</strong>: {e.error}</span></p>)}
           {!data ? <Skeleton rows={6} /> : items.length ? (

@@ -3,7 +3,7 @@ import { X, Trash2, Play, Square, Sun, Link2, Plus, RotateCcw, CalendarDays, Fla
 import { useLiveQuery } from 'dexie-react-hooks'
 import { PRIORITY, TASK_STATUS, type Task } from '../../core/model/schemas'
 import { db } from '../../database/db'
-import { AiBadge, Avatar, Button, IconButton, Menu, Pill, ScrollArea, Select } from '../../ui'
+import { AiBadge, Avatar, Button, DateField, IconButton, Menu, Pill, ScrollArea, Select } from '../../ui'
 import { act, useKey, useMembers, useRecord, useRecords } from '../../app/hooks'
 import { setParam } from '../../app/router'
 import { listIssues, type IssueSummary } from '../../core/github/code'
@@ -56,7 +56,7 @@ function TaskBody({ task, close }: { task: Task; close: () => void }) {
   return (
     <div className="detail-inner">
       <div className="detail-top">
-        <span className="key">{key(task.id)}{parent && <> · subtask of <button className="btn quiet small" onClick={() => setParam('task', parent.id)}>{parent.title}</button></>}</span>
+        <span className="key">{key(task.id)}{parent && <> · subtask of <button className="btn ghost small" onClick={() => setParam('task', parent.id)}>{parent.title}</button></>}</span>
         <IconButton label={timing ? 'Stop timer' : 'Start timer on this task'} onClick={() => act(timing ? 'timer.stop' : 'timer.start', timing ? {} : { taskId: task.id }, { quiet: true })}>
           {timing ? <Square size={14} /> : <Play size={14} />}
         </IconButton>
@@ -80,7 +80,7 @@ function TaskBody({ task, close }: { task: Task; close: () => void }) {
         <dd><Select label="Priority" value={task.priority} options={PRIORITY} onChange={v => v && update({ priority: v })} /></dd>
         <dt><CalendarDays size={13} />Due</dt>
         <dd>
-          <input className="input" type="date" aria-label="Due date" value={task.dueDate ?? ''} onChange={e => update({ dueDate: e.target.value || null })} style={{ width: 'auto' }} />
+          <DateField wrapperClassName="prop-date" aria-label="Due date" value={task.dueDate ?? ''} onChange={e => update({ dueDate: e.target.value || null })} />
           <Button small variant={task.today ? undefined : 'quiet'} icon={<Sun size={12} />} aria-pressed={task.today} onClick={() => update({ today: !task.today, inbox: false })}>
             {task.today ? 'On Today' : 'Add to Today'}
           </Button>

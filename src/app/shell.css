@@ -182,7 +182,7 @@ html.sidebar-resizing, html.sidebar-resizing * { cursor: col-resize !important; 
 .detail { min-height: 100%; }
 .detail-inner { display: grid; gap: var(--s-5); padding: var(--s-5) var(--s-6) var(--s-8); }
 .detail-top { display: flex; align-items: center; gap: var(--s-2); }
-.detail-top .key { flex: 1; }
+.detail-top > .key, .detail-top > .detail-meta { flex: 1; min-width: 0; }
 .detail-title { font: var(--t-title); font-size: 1.125rem; width: 100%; border: 0; background: none; padding: 0; outline: none; resize: none; overflow: hidden; }
 .props { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: center; gap: var(--s-2) var(--s-3); }
 .props > dt { font: var(--t-meta); color: var(--text-muted); display: flex; align-items: center; gap: var(--s-2); }
@@ -194,6 +194,16 @@ html.sidebar-resizing, html.sidebar-resizing * { cursor: col-resize !important; 
 .props .input { height: var(--control-h-s); font: var(--t-body); box-shadow: none; background-color: transparent; border-color: transparent; padding-left: var(--s-2); }
 .props .input:hover { background-color: var(--bg-hover); }
 .props .input:focus { border-color: var(--focus); background-color: var(--bg-raised); }
+/* Every value starts on the same line: field text, ghost buttons and plain text all sit 9px in (padding + border). */
+.props .control { width: auto; background: transparent; border-color: transparent; box-shadow: none; height: var(--control-h-s); }
+.props .control:hover { background: var(--bg-hover); }
+.props .control:focus-within { border-color: var(--focus); background: var(--bg-raised); }
+.props .control .input { padding-left: 0; }
+.props .prop-date { width: 8.5rem; flex: none; }
+.props > dd > .btn.small { padding-inline: var(--s-2); }
+.props .control { padding-left: var(--s-2); }
+.props > dd > .btn.small.ghost, .props > dd > .btn.small.quiet { padding-inline: var(--s-2); }
+.props > dd > .faint, .props > dd > span:not([class]) { padding-left: calc(var(--s-2) + 1px); }
 @keyframes slide-in { from { transform: translateX(24px); opacity: 0; } }
 
 .scrim { display: none; }
@@ -233,3 +243,5 @@ html.sidebar-resizing, html.sidebar-resizing * { cursor: col-resize !important; 
   .detail-inner { padding: var(--s-4); }
   .hide-narrow { display: none !important; }
 }
+
+.detail-meta { font: var(--t-meta); color: var(--text-faint); }

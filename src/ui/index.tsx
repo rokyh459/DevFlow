@@ -29,7 +29,9 @@ export function Avatar({ login, url, size }: { login: string | null; url?: strin
   const src = url ?? (login && !failed ? `https://github.com/${login}.png?size=56` : null)
   return (
     <span className={`avatar ${size ?? ''}`} title={login ? `@${login}` : 'You'}>
-      {src && !failed ? <img src={src} alt="" onError={() => setFailed(true)} /> : (login ?? 'Me').slice(0, 2).toUpperCase()}
+      {/* Initials always render underneath, so a slow or blocked image never leaves an empty circle. */}
+      <span className="avatar-initials" aria-hidden="true">{(login ?? 'Me').slice(0, 2).toUpperCase()}</span>
+      {src && !failed && <img src={src} alt="" onError={() => setFailed(true)} />}
     </span>
   )
 }

@@ -5,7 +5,7 @@ import type { Note, Snippet } from '../../core/model/schemas'
 import { Page, ago } from '../../app/Shell'
 import { act, useRecord, useRecords } from '../../app/hooks'
 import { href, navigate, useRoute } from '../../app/router'
-import { AiBadge, Button, EmptyState, IconButton, Pill, Segmented, Select, Skeleton } from '../../ui'
+import { AiBadge, Button, EmptyState, IconButton, Pill, SearchField, Segmented, Select, Skeleton } from '../../ui'
 import { EditableText } from '../tasks/TaskDetail'
 import { useUi } from '../../app/state'
 
@@ -25,8 +25,8 @@ export function NoteList({ projectId, kind }: { projectId?: string; kind?: Note[
   return (
     <section className="section">
       <div className="section-head">
-        <input className="input" type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search notes…" aria-label="Search notes" style={{ maxWidth: '18rem' }} />
-        <Button icon={<Plus size={14} />} onClick={() => createNote(kind ?? 'note', projectId)}>{kind === 'doc' ? 'New doc' : 'New note'}</Button>
+        <SearchField wrapperClassName="section-search" value={search} onChange={setSearch} placeholder="Search notes…" aria-label="Search notes" />
+        <Button variant="primary" icon={<Plus size={14} />} onClick={() => createNote(kind ?? 'note', projectId)}>{kind === 'doc' ? 'New doc' : 'New note'}</Button>
       </div>
       <div className="rows">
         {shown.map(n => (
@@ -35,7 +35,7 @@ export function NoteList({ projectId, kind }: { projectId?: string; kind?: Note[
             {n.kind === 'doc' ? <BookOpen size={14} className="faint" /> : <FileText size={14} className="faint" />}
             <div className="row-main" style={{ display: 'grid', gap: 0 }}>
               <span className="row-title">{n.title}</span>
-              <span className="muted row-title" style={{ font: 'var(--t-meta)' }}>{n.content.replace(/[#*`>\-\n]+/g, ' ').trim().slice(0, 120) || 'Empty'}</span>
+              <span className="muted row-title" style={{ font: 'var(--t-meta)' }}>{n.content.replace(/\[[ xX]\]|[#*`>_~\-\n]+|^\d+\.\s/gm, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Empty'}</span>
             </div>
             <div className="row-meta">
               {n.via === 'agent' && <AiBadge />}
@@ -134,16 +134,16 @@ export function Snippets() {
   return (
     <Page title="Snippets" subtitle="Reusable code you reach for: commands, configs, queries." actions={<>
       {langs.length > 1 && <Select label="Language" className="compact" value={lang} allowEmpty="All languages" options={langs} onChange={setLang} />}
-      <Button variant="primary" icon={<Plus size={14} />} onClick={create}>New snippet</Button>
+      {!!snippets?.length && <Button variant="primary" icon={<Plus size={14} />} onClick={create}>New snippet</Button>}
     </>}>
       {!snippets ? <Skeleton /> : shown.length ? (
         <div className="snippet-grid">
           {shown.map(s => (
             <article key={s.id} className="card snippet-card">
               <a className="row-open" href={href(`snippets/${s.id}`)} aria-label={`Open ${s.title}`} />
-              <header><strong>{s.title}</strong><span className="key">{s.language}</span></header>
+              <header><strong>{s.title}</strong><span className="key snippet-lang">{s.language}</span></header>
               <pre><code>{s.content.split('\n').slice(0, 6).join('\n') || ' '}</code></pre>
-              <IconButton small label={`Copy ${s.title}`} className="snippet-copy" onClick={() => copy(s.content)}><Copy size={13} /></IconButton>
+              <IconButton small label={`Copy ${s.title}`} className="snippet-copy card-corner" onClick={() => copy(s.content)}><Copy size={13} /></IconButton>
             </article>
           ))}
         </div>

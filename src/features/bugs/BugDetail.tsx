@@ -25,7 +25,7 @@ export function BugDetail({ id }: { id: string }) {
     <aside className="detail" aria-label="Bug details">
       <div className="detail-inner">
         <div className="detail-top">
-          <span className="key">{key(bug.id)} · reported {ago(bug.createdAt)}{bug.createdBy ? ` by @${bug.createdBy}` : ''}</span>
+          <span className="detail-meta"><span className="key">{key(bug.id)}</span> · reported {ago(bug.createdAt)}{bug.createdBy ? ` by @${bug.createdBy}` : ''}</span>
           <IconButton label="Move bug to Trash" onClick={async () => { if (await act('bug.delete', { id: bug.id })) close() }}><Trash2 size={15} /></IconButton>
           <IconButton label="Close details" onClick={close}><X size={16} /></IconButton>
         </div>

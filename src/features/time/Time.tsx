@@ -4,7 +4,7 @@ import type { TimeEntry } from '../../core/model/schemas'
 import { Page, formatDuration, useNow, useRunningTimer } from '../../app/Shell'
 import { act, useRecords } from '../../app/hooks'
 import { openForm } from '../../app/FormDialog'
-import { Button, EmptyState, IconButton, Select, Skeleton } from '../../ui'
+import { Button, EmptyState, IconButton, Select, Skeleton, StatCard } from '../../ui'
 import { addDays, todayIso } from '../tasks/TaskRow'
 
 export { FOCUS_MINUTES } from '../../core/actions/entities'
@@ -36,8 +36,8 @@ export function Time() {
     title: 'Log time',
     fields: [
       { key: 'taskId', label: 'Task', type: 'select', options: (tasks ?? []).map(t => ({ value: t.id, label: t.title })) },
-      { key: 'date', label: 'Date', type: 'date', required: true, initial: todayIso() },
-      { key: 'minutes', label: 'Minutes', required: true, placeholder: '45' },
+      { key: 'date', label: 'Date', type: 'date', required: true, initial: todayIso(), half: true },
+      { key: 'minutes', label: 'Minutes', required: true, placeholder: '45', half: true, numeric: true },
       { key: 'note', label: 'Note', placeholder: 'What you worked on' },
     ],
     submitLabel: 'Log time',
@@ -50,7 +50,7 @@ export function Time() {
   })
 
   return (
-    <Page title="Time" actions={<Button icon={<Plus size={14} />} onClick={addManual}>Log time</Button>}>
+    <Page title="Time" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={addManual}>Log time</Button>}>
       <section className="card timer-card">
         {running ? (
           <>
@@ -104,12 +104,9 @@ export function Time() {
   )
 }
 
-export function Kpi({ label, value, context, tone }: { label: string; value: React.ReactNode; context?: React.ReactNode; tone?: 'good' | 'bad' }) {
+export function Kpi({ label, value, context, tone }: { label: string; value: React.ReactNode; context?: React.ReactNode; tone?: 'good' | 'bad' | 'same' }) {
   return (
-    <div className="card kpi">
-      <span className="label">{label}</span>
-      <strong className="kpi-value num">{value}</strong>
-      {context && <span className={`kpi-context ${tone ?? ''}`}>{context}</span>}
-    </div>
+    // One look for every number tile: the StatCard from the design system.
+    <StatCard label={label} value={value} hint={context && <span className={`kpi-context ${tone ?? ''}`}>{context}</span>} />
   )
 }

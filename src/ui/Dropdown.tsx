@@ -222,7 +222,7 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
   const chosen = options.filter(o => o.value !== EMPTY && selected.has(o.value))
   const display = multiple
     ? chosen.length === 0 ? null : chosen.length <= 2 ? chosen.map(o => o.label).join(', ') : `${chosen.length} selected`
-    : chosen[0]?.label ?? null
+    : chosen[0]?.label ?? (!multiple && props.allowEmpty !== undefined && props.value == null ? props.allowEmpty : null)
   const side = placement.startsWith('top') ? 'top' : 'bottom'
 
   // Group headers go before the first option of each group (only when not searching).

@@ -15,6 +15,10 @@ export interface FormField {
   placeholder?: string
   hint?: string
   initial?: string
+  /** Half width: two in a row sit side by side (short pairs like dates, status and category). */
+  half?: boolean
+  /** A whole number (shows the numeric keypad on phones). */
+  numeric?: boolean
 }
 
 interface FormSpec {
@@ -86,13 +90,14 @@ function FormBody({ spec, open, close }: { spec: FormSpec; open: boolean; close:
         <Button variant="ghost" onClick={close}>Cancel</Button>
         <Button type="submit" variant={spec.danger ? 'danger' : 'primary'} solid={spec.danger} loading={busy}>{spec.submitLabel}</Button>
       </>}>
-      {spec.fields.length > 0 || error ? <>
+      {spec.fields.length > 0 || error ? <div className="form-grid">
         {spec.fields.map((f, i) => {
           const value = values[f.key] ?? ''
           const invalid = missing.has(f.key)
           const common = { value, placeholder: f.placeholder, autoFocus: i === 0 }
           return (
-            <Field key={f.key} label={f.label} hint={f.hint} required={f.required} error={invalid ? `${f.label} is required.` : undefined}>
+            // A select with a default can't be left empty, so it doesn't need the required marker.
+            <Field key={f.key} className={f.half ? 'half' : undefined} label={f.label} hint={f.hint} required={f.required && f.type !== 'select'} error={invalid ? `${f.label} is required.` : undefined}>
               {f.type === 'textarea' ? <TextArea rows={3} autosize {...common} onChange={e => set(f.key, e.target.value)} />
                 : f.type === 'select' ? (
                   <Dropdown value={value || null} options={f.options ?? []} allowEmpty={f.required ? undefined : 'None'}
@@ -100,12 +105,12 @@ function FormBody({ spec, open, close }: { spec: FormSpec; open: boolean; close:
                 )
                   : f.type === 'date' ? <DateField {...common} onChange={e => set(f.key, e.target.value)} />
                     : f.type === 'password' ? <PasswordField {...common} onChange={e => set(f.key, e.target.value)} />
-                      : <Input {...common} onChange={e => set(f.key, e.target.value)} />}
+                      : <Input {...common} inputMode={f.numeric ? 'numeric' : undefined} pattern={f.numeric ? '[0-9]*' : undefined} onChange={e => set(f.key, e.target.value)} />}
             </Field>
           )
         })}
         {error && <p className="notice red" role="alert">{error}</p>}
-      </> : null}
+      </div> : null}
     </Modal>
   )
 }

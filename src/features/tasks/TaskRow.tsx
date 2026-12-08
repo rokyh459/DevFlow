@@ -140,17 +140,17 @@ export function TaskGroup({ title, tasks, projects, showProject, empty, children
       <div className="section-head">
         <h2>{title} <span className="count">{open.length}</span></h2>
         {done.length > 0 && (
-          <button type="button" className="btn quiet small" onClick={() => setShowDone(s => !s)} aria-expanded={showDone}>
+          <button type="button" className="btn ghost small" onClick={() => setShowDone(s => !s)} aria-expanded={showDone}>
             {showDone ? 'Hide' : 'Show'} {done.length} done
           </button>
         )}
       </div>
+      {!open.length && !showDone && empty}
       <div className="rows">
         {open.map(t => <TaskRow key={t.id} task={t} projects={projects} showProject={showProject} />)}
         {showDone && done.map(t => <TaskRow key={t.id} task={t} projects={projects} showProject={showProject} />)}
         {children}
       </div>
-      {!open.length && !children && empty}
     </section>
   )
 }

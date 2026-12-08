@@ -50,10 +50,10 @@ export function Reports() {
   return (
     <Page title="Reports" subtitle="The last 7 days compared with the 7 before.">
       <div className="kpis">
-        <Kpi label="Tasks done" value={doneThis} context={change(doneThis, doneLast)} tone={doneThis >= doneLast ? 'good' : 'bad'} />
+        <Kpi label="Tasks done" value={doneThis} context={change(doneThis, doneLast)} tone={doneThis === doneLast ? 'same' : doneThis > doneLast ? 'good' : 'bad'} />
         <Kpi label="Open tasks" value={open} context={overdue ? `${overdue} overdue` : 'none overdue'} tone={overdue ? 'bad' : 'good'} />
         <Kpi label="Open bugs" value={openBugs} context={`${bugsOpened} reported this week`} />
-        <Kpi label="Time tracked" value={formatDuration(timeThis, false)} context={change(timeThis, timeLast, n => formatDuration(n, false))} tone={timeThis >= timeLast ? 'good' : 'bad'} />
+        <Kpi label="Time tracked" value={formatDuration(timeThis, false)} context={change(timeThis, timeLast, n => formatDuration(n, false))} tone={timeThis === timeLast ? 'same' : timeThis > timeLast ? 'good' : 'bad'} />
       </div>
       <WeeklyChart weeks={weeks} />
       <section className="card chart-card">

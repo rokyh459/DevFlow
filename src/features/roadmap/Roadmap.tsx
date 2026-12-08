@@ -17,8 +17,8 @@ export function newMilestone(projectId: string | null, projects: { id: string; n
     fields: [
       { key: 'title', label: 'Name', required: true, placeholder: 'e.g. v2.0 public beta' },
       ...(projectId ? [] : [{ key: 'projectId', label: 'Project', type: 'select' as const, options: projects.map(p => ({ value: p.id, label: p.name })) }]),
-      { key: 'startDate', label: 'Starts', type: 'date' },
-      { key: 'dueDate', label: 'Due', type: 'date' },
+      { key: 'startDate', label: 'Starts', type: 'date', half: true },
+      { key: 'dueDate', label: 'Due', type: 'date', half: true },
     ],
     submitLabel: 'Create milestone',
     onSubmit: async v => {
@@ -42,7 +42,7 @@ function MilestoneRow({ m, tasks, projectName }: { m: Milestone; tasks: Task[]; 
       </div>
       <div className="row-meta">
         <span className="progress-inline hide-narrow"><progress max={100} value={pct} aria-label={`${pct}% done`} /><span className="num">{pct}%</span></span>
-        {due && (due.tone ? <Pill tone={due.tone}>{due.text}</Pill> : <span>{due.text}</span>)}
+        <span className="milestone-due">{due && (due.tone ? <Pill tone={due.tone}>{due.text}</Pill> : due.text)}</span>
         <Select label={`Status of ${m.title}`} className="compact" value={m.status} options={MILESTONE_STATUS} onChange={v => v && act('milestone.update', { id: m.id, status: v }, { quiet: true })} />
         <IconButton small label={`Move ${m.title} to Trash`} className="row-actions" onClick={() => act('milestone.delete', { id: m.id })}><Trash2 size={13} /></IconButton>
       </div>
@@ -60,7 +60,7 @@ export function MilestoneList({ projectId }: { projectId?: string }) {
     <section className="section">
       <div className="section-head">
         <h2>Milestones <span className="count">{milestones.length}</span></h2>
-        <Button icon={<Plus size={14} />} onClick={() => newMilestone(projectId ?? null, projects ?? [])}>New milestone</Button>
+        <Button variant="primary" icon={<Plus size={14} />} onClick={() => newMilestone(projectId ?? null, projects ?? [])}>New milestone</Button>
       </div>
       <div className="rows">
         {sorted.map(m => <MilestoneRow key={m.id} m={m} tasks={(tasks ?? []).filter(t => t.milestoneId === m.id)} projectName={projectId ? undefined : projects?.find(p => p.id === m.projectId)?.name} />)}

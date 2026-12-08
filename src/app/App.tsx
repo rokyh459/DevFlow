@@ -5,6 +5,7 @@ import { installAgentApi } from '../core/agent/api'
 import { undoChanges } from '../core/actions/registry'
 import { getActiveWorkspaceId } from '../core/session'
 import { onChange } from '../core/events'
+import { db } from '../database/db'
 import { Shell, NAV } from './Shell'
 import { navigate, useRoute } from './router'
 import { useUi } from './state'
@@ -44,12 +45,22 @@ export function App() {
       navigate: page => navigate(page.replace(/^#?\/?/, '')),
       pages: [...Object.keys(PAGES), 'projects/<id>/{tasks,board,bugs,milestones,docs,repo}', 'notes/<id>', 'snippets/<id>', '?task=<id> opens a task'],
     })
-    // Another tab or an agent may switch workspace.
-    const off = onChange(async () => {
+    // Another tab or an agent may switch workspace: follow the stored choice when it changes. (Reacting to every
+    // database change instead raced with switching here: a write fired before the new id was stored, and the
+    // stale id switched the page straight back.)
+    const follow = async () => {
       const id = await getActiveWorkspaceId().catch(() => null)
       if (id && id !== useUi.getState().workspaceId) useUi.getState().setWorkspace(id)
+    }
+    const onStorage = (changes: Record<string, unknown>, area: string) => { if (area === 'local' && 'devflow_active_workspace' in changes) follow() }
+    const hasStorage = typeof chrome !== 'undefined' && !!chrome.storage?.onChanged
+    if (hasStorage) chrome.storage.onChanged.addListener(onStorage)
+    // The current workspace may have been deleted elsewhere.
+    const off = onChange(async () => {
+      const ws = useUi.getState().workspaceId
+      if (ws && !(await db.workspaces.get(ws))) follow()
     })
-    return () => { off() }
+    return () => { off(); if (hasStorage) chrome.storage.onChanged.removeListener(onStorage) }
   }, [])
 
   if (error) return <div className="page"><p className="notice red">DevFlow could not open its database: {error}</p></div>
