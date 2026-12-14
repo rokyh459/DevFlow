@@ -352,3 +352,8 @@ dialog:has(.palette) { align-self: start; margin-top: 12vh; width: min(36rem, ca
 .milestone-row .row-meta .dropdown-trigger { width: 100%; max-width: none; }
 .milestone-due { text-align: right; }
 @media (max-width: 56rem) { .milestone-row .row-meta { grid-template-columns: 4.5rem 7rem 1.875rem; } }
+
+/* Reports: export a weekly or monthly work report */
+.report-export-row { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: flex-end; }
+.report-export-row > :first-child { flex: 1 1 18rem; max-width: 26rem; }
+.report-export-hint { margin: 0; font-size: var(--text-s, 0.8125rem); }

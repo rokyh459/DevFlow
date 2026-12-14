@@ -1,7 +1,11 @@
-import React, { useState } from 'react'
-import { Page, formatDuration, useNow } from '../../app/Shell'
-import { useRecords } from '../../app/hooks'
-import { Segmented, Skeleton } from '../../ui'
+import React, { useMemo, useState } from 'react'
+import { FileDown } from 'lucide-react'
+import { Page, formatDuration, useAuth, useNow } from '../../app/Shell'
+import { useKey, useRecords, useWorkspace } from '../../app/hooks'
+import { useUi } from '../../app/state'
+import { Button, Segmented, Select, Skeleton } from '../../ui'
+import { buildReport, periodFor, type ReportKind } from './reportData'
+import { hours, printHtml, renderReportHtml } from './reportPdf'
 import { Kpi } from '../time/Time'
 import { addDays } from '../tasks/TaskRow'
 
@@ -55,6 +59,7 @@ export function Reports() {
         <Kpi label="Open bugs" value={openBugs} context={`${bugsOpened} reported this week`} />
         <Kpi label="Time tracked" value={formatDuration(timeThis, false)} context={change(timeThis, timeLast, n => formatDuration(n, false))} tone={timeThis === timeLast ? 'same' : timeThis > timeLast ? 'good' : 'bad'} />
       </div>
+      <ExportReport />
       <WeeklyChart weeks={weeks} />
       <section className="card chart-card">
         <header className="chart-head"><h2>Time by project, last 7 days</h2></header>
@@ -119,6 +124,62 @@ function WeeklyChart({ weeks }: { weeks: { from: string; label: string; value: n
           </div>
         </div>
       )}
+    </section>
+  )
+}
+
+/** Pick a week or month and save a formatted work report as PDF. */
+function ExportReport() {
+  const tasks = useRecords('task')
+  const bugs = useRecords('bug')
+  const entries = useRecords('timeEntry')
+  const projects = useRecords('project')
+  const milestones = useRecords('milestone')
+  const workspace = useWorkspace()
+  const auth = useAuth()
+  const key = useKey()
+  const [kind, setKind] = useState<ReportKind>('week')
+  const [offset, setOffset] = useState('0')
+  const [busy, setBusy] = useState(false)
+
+  const choices = useMemo(() => Array.from({ length: 12 }, (_, i) => {
+    const p = periodFor(kind, i)
+    return { value: String(i), label: i === 0 ? `This ${kind} · ${p.label}` : i === 1 ? `Last ${kind} · ${p.label}` : p.label }
+  }), [kind])
+  const report = useMemo(() => tasks && bugs && entries && projects && milestones
+    ? buildReport(periodFor(kind, Number(offset)), { tasks, bugs, entries, projects, milestones })
+    : null, [kind, offset, tasks, bugs, entries, projects, milestones])
+
+  const exportPdf = async () => {
+    if (!report) return
+    setBusy(true)
+    try {
+      await printHtml(renderReportHtml(report, { workspace: workspace?.name ?? 'DevFlow', author: auth?.name ?? auth?.login ?? null, key }))
+    } catch (error) {
+      useUi.getState().toast({ text: (error as Error).message, tone: 'error' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const t = report?.totals
+  return (
+    <section className="card chart-card">
+      <header className="chart-head">
+        <div>
+          <h2>Work report</h2>
+          <p className="muted">
+            {t ? `${t.completed} tasks completed · ${hours(t.ms)} tracked · ${t.projects} project${t.projects === 1 ? '' : 's'} · ${t.bugsFixed} bugs resolved` : 'Loading…'}
+          </p>
+        </div>
+        <Segmented label="Report period" value={kind} onChange={k => { setKind(k); setOffset('0') }}
+          options={[{ value: 'week', label: 'Weekly' }, { value: 'month', label: 'Monthly' }]} />
+      </header>
+      <div className="report-export-row">
+        <Select label={kind === 'week' ? 'Week' : 'Month'} value={offset} onChange={v => setOffset(v ?? '0')} options={choices} searchable={false} />
+        <Button variant="primary" icon={<FileDown size={16} />} loading={busy} disabled={!report} onClick={exportPdf}>Export PDF</Button>
+      </div>
+      <p className="muted report-export-hint">Opens the print dialog. Choose <strong>Save as PDF</strong> as the destination.</p>
     </section>
   )
 }
