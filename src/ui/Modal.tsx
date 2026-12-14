@@ -58,12 +58,25 @@ export function Modal({ open, onClose, title, description, children, footer, siz
     }
     if (!el?.open) return
     el.dataset.state = 'closing'
-    const t = setTimeout(() => {
+    let done = false
+    const finish = () => {
+      if (done) return
+      done = true
       el.close()
       delete el.dataset.state
+      anims.forEach(a => a.cancel())
       setMounted(false)
-    }, reducedMotion() ? 0 : 160)
-    return () => clearTimeout(t)
+    }
+    // Animated in script, and closed when the animation has really finished: a timer would cut the fade short
+    // whenever the page is busy and the first frame comes late.
+    const ease = { duration: 160, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' as const }
+    const anims = reducedMotion() ? [] : [
+      el.animate([{ opacity: 1, scale: '1', translate: '0 0' }, { opacity: 0, scale: '0.97', translate: '0 4px' }], ease),
+      el.animate([{ opacity: 1 }, { opacity: 0 }], { ...ease, pseudoElement: '::backdrop' }),
+    ]
+    if (anims.length) Promise.all(anims.map(a => a.finished)).then(finish, () => {})
+    else finish()
+    return () => { if (!done) { anims.forEach(a => a.cancel()); delete el.dataset.state } }
   }, [open])
 
   useLayoutEffect(() => {

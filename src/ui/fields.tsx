@@ -141,7 +141,12 @@ export const NumberField = forwardRef<HTMLInputElement, Omit<InputProps, 'type' 
     <Input ref={ref} inputMode={decimals ? 'decimal' : 'numeric'} role="spinbutton" {...props}
       aria-valuenow={value ?? undefined} aria-valuemin={Number.isFinite(min) ? min : undefined} aria-valuemax={Number.isFinite(max) ? max : undefined}
       value={text} wrapperClassName={cx('number', props.wrapperClassName)}
-      onChange={e => setText(e.target.value)}
+      onChange={e => {
+        setText(e.target.value)
+        // A whole valid number counts straight away (so Enter submits what's typed); blur tidies and clamps the rest.
+        const n = Number(e.target.value.replace(',', '.'))
+        if (e.target.value.trim() !== '' && !Number.isNaN(n) && n >= min && n <= max) onChange(n)
+      }}
       onBlur={e => { const n = text.trim() === '' ? null : Number(text.replace(',', '.')); set(n === null || Number.isNaN(n) ? value : n); props.onBlur?.(e) }}
       onKeyDown={e => {
         const map: Record<string, () => void> = {

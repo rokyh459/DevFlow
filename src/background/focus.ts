@@ -124,7 +124,7 @@ async function notify(a: FocusAlert): Promise<boolean> {
     // The id carries what the buttons act on: workspace, finished task, next task, length.
     const id = `${PREFIX}${a.workspaceId}|${a.taskId ?? ''}|${a.next?.id ?? ''}|${a.minutes}|${Date.now()}`
     await chrome.notifications.create(id, {
-      type: 'basic', iconUrl: 'images/logo.png', priority: 2, requireInteraction: true, silent: false, buttons,
+      type: 'basic', iconUrl: 'images/logo-128.png', priority: 2, requireInteraction: true, silent: false, buttons,
       title: a.test ? 'DevFlow reminders work 👍' : `🎉 ${plural(a.minutes)} of focus done`,
       message: a.test ? 'This is how the end of a focus session will look, on any website.' : message,
     })

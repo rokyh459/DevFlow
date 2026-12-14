@@ -62,48 +62,62 @@ code, kbd, pre { font-family: var(--ff-mono); }
 .scroll-area { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .scroll-area > .scroll-area-glass { flex: 1 1 auto; }
 .scroll-area-inner:focus-visible { outline-offset: -2px; }
-/* The shades: drawn above content, below the scrollbar; each fades in only when there's more that way. */
-.scroll-shadows::before, .scroll-shadows::after {
-  content: ''; position: absolute; left: 0; right: 0; height: 14px; z-index: 25; pointer-events: none;
-  opacity: 0; transition: opacity var(--dur-3) var(--ease-out);
+/*
+ * Scroll fades: an edge with more content beyond it fades the content out into whatever is behind it, so the
+ * "shadow" is always the surface's own colour (page, sidebar, popover…), never a grey or black band.
+ * It's a mask on the scroller, so the scrollbar (outside the scroller) and the surface's own border stay sharp.
+ */
+@property --fade-top { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --fade-bottom { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --fade-left { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --fade-right { syntax: '<length>'; inherits: true; initial-value: 0px; }
+.scroll-area { --fade-top: 0px; --fade-bottom: 0px; --fade-left: 0px; --fade-right: 0px; } /* nested areas don't inherit */
+.scroll-shadows {
+  --fade: 24px;
+  transition: --fade-top var(--dur-3) var(--ease-out), --fade-bottom var(--dur-3) var(--ease-out),
+    --fade-left var(--dur-3) var(--ease-out), --fade-right var(--dur-3) var(--ease-out);
 }
-.scroll-shadows::before { top: 0; background: linear-gradient(to bottom, var(--scroll-shadow), transparent); border-top-left-radius: inherit; border-top-right-radius: inherit; }
-.scroll-shadows::after { bottom: 0; background: linear-gradient(to top, var(--scroll-shadow), transparent); border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; }
-.scroll-shadows[data-scroll-top='true']::before, .scroll-shadows[data-scroll-bottom='true']::after { opacity: 1; }
-.scroll-shadows[data-axis='x']::before, .scroll-shadows[data-axis='x']::after { top: 0; bottom: 0; width: 14px; height: auto; }
-.scroll-shadows[data-axis='x']::before { left: 0; right: auto; background: linear-gradient(to right, var(--scroll-shadow), transparent); }
-.scroll-shadows[data-axis='x']::after { right: 0; left: auto; background: linear-gradient(to left, var(--scroll-shadow), transparent); }
-.scroll-shadows[data-axis='x'][data-scroll-left='true']::before, .scroll-shadows[data-axis='x'][data-scroll-right='true']::after { opacity: 1; }
-.scroll-shadows[data-axis='x'][data-scroll-left='false']::before, .scroll-shadows[data-axis='x'][data-scroll-right='false']::after { opacity: 0; }
+.scroll-shadows[data-scroll-top='true'] { --fade-top: var(--fade); }
+.scroll-shadows[data-scroll-bottom='true'] { --fade-bottom: var(--fade); }
+.scroll-shadows[data-axis='x'][data-scroll-left='true'] { --fade-left: var(--fade); }
+.scroll-shadows[data-axis='x'][data-scroll-right='true'] { --fade-right: var(--fade); }
+/* A sticky header covers the top edge itself: content slides under it, so no fade there. Mark it .sticky-head. */
+.scroll-shadows:has(.sticky-head)[data-scroll-top='true'] { --fade-top: 0px; }
+.scroll-shadows .scroll-area-inner {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+}
+.scroll-shadows[data-axis='x'] .scroll-area-inner {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
+}
 
 /*
- * Edge shadows for small scrollers that aren't ScrollAreas (code blocks, textareas, tab strips, menus): a shade
- * painted on the element itself, fixed to its edges, faded in by a scroll-driven animation. When the element
- * doesn't overflow, the scroll timeline is inactive and the shades stay transparent.
+ * The same fade for small scrollers that aren't ScrollAreas (menus, tab strips, inline lists), driven by a
+ * scroll timeline: when the element doesn't overflow, the timeline is inactive and nothing fades.
+ * Boxes that paint their own background or border (pre, textareas) are left alone: a mask would fade the box.
  */
-@property --edge-a { syntax: '<color>'; inherits: false; initial-value: transparent; }
-@property --edge-b { syntax: '<color>'; inherits: false; initial-value: transparent; }
-:is(pre, .textarea, .tabs, .menu, .edge-y, .edge-x, .agent-steps .command code, .mention-suggest) {
-  background-image: var(--edge-img);
-  background-repeat: no-repeat; background-attachment: scroll;
-}
-:is(pre, .textarea, .menu, .edge-y) {
-  --edge-img: linear-gradient(to bottom, var(--edge-a), transparent 14px), linear-gradient(to top, var(--edge-b), transparent 14px);
-  animation: edge-shades linear both; animation-timeline: scroll(self block);
+@property --edge-a { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --edge-b { syntax: '<length>'; inherits: false; initial-value: 0px; }
+:is(.menu, .edge-y) {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--edge-a), #000 calc(100% - var(--edge-b)), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--edge-a), #000 calc(100% - var(--edge-b)), transparent);
+  animation: edge-fades linear both; animation-timeline: scroll(self block);
 }
 :is(.tabs, .edge-x, .agent-steps .command code) {
-  --edge-img: linear-gradient(to right, var(--edge-a), transparent 14px), linear-gradient(to left, var(--edge-b), transparent 14px);
-  animation: edge-shades linear both; animation-timeline: scroll(self inline);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--edge-a), #000 calc(100% - var(--edge-b)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--edge-a), #000 calc(100% - var(--edge-b)), transparent);
+  animation: edge-fades linear both; animation-timeline: scroll(self inline);
 }
-@keyframes edge-shades {
-  0% { --edge-a: transparent; --edge-b: var(--scroll-shadow); }
-  6% { --edge-a: var(--scroll-shadow); }
-  94% { --edge-b: var(--scroll-shadow); }
-  100% { --edge-a: var(--scroll-shadow); --edge-b: transparent; }
+@keyframes edge-fades {
+  0% { --edge-a: 0px; --edge-b: 20px; }
+  6% { --edge-a: 20px; }
+  94% { --edge-b: 20px; }
+  100% { --edge-a: 20px; --edge-b: 0px; }
 }
 @media (prefers-reduced-motion: reduce) {
   /* Scroll-driven, not timed: keep them (the global reduced-motion rule would otherwise flatten them). */
-  :is(pre, .textarea, .menu, .edge-y, .tabs, .edge-x, .agent-steps .command code) { animation-duration: auto !important; }
+  :is(.menu, .edge-y, .tabs, .edge-x, .agent-steps .command code) { animation-duration: auto !important; }
 }
 
 /* ════════════════════════════ Buttons ════════════════════════════ */
@@ -152,25 +166,42 @@ code, kbd, pre { font-family: var(--ff-mono); }
 .link-btn:disabled { color: var(--text-faint); cursor: not-allowed; }
 
 /* ════════════════════════════ Floating: tooltip, popovers ════════════════════════════ */
-.popover, .tooltip { transform-origin: var(--origin, top left); }
-.popover[data-side='bottom'], .tooltip[data-side='bottom'] { --from-y: -4px; --origin: top center; }
-.popover[data-side='top'], .tooltip[data-side='top'] { --from-y: 4px; --origin: bottom center; }
+/* Floating UI places these with left/top (transform: false), so the motion's `scale` never shifts where they sit.
+ * data-state follows the open prop (not the presence delay), so the entry starts the frame it's placed: it grows
+ * from the corner nearest its trigger, opacity 20% → 100%, on a long soft curve; it leaves quicker. Hidden until placed. */
+.popover, .tooltip { --ox: center; --oy: center; transform-origin: var(--ox) var(--oy); will-change: opacity, scale; }
+:is(.popover, .tooltip)[data-side='bottom'] { --oy: top; }
+:is(.popover, .tooltip)[data-side='top'] { --oy: bottom; }
+:is(.popover, .tooltip)[data-side='right'] { --ox: left; }
+:is(.popover, .tooltip)[data-side='left'] { --ox: right; }
+:is(.popover, .tooltip):is([data-side='top'], [data-side='bottom'])[data-align='start'] { --ox: left; }
+:is(.popover, .tooltip):is([data-side='top'], [data-side='bottom'])[data-align='end'] { --ox: right; }
+:is(.popover, .tooltip):is([data-side='left'], [data-side='right'])[data-align='start'] { --oy: top; }
+:is(.popover, .tooltip):is([data-side='left'], [data-side='right'])[data-align='end'] { --oy: bottom; }
+:is(.popover, .tooltip)[data-state='open'] { animation: float-in var(--dur-float, 0.28s) var(--ease-float); }
+.tooltip { --dur-float: 0.22s; }
+/* A menu also runs its scroll-driven edge fades: keep both. */
+.menu.popover[data-state='open'] { animation: float-in var(--dur-float, 0.28s) var(--ease-float), edge-fades linear both; animation-timeline: auto, scroll(self block); }
+:is(.popover, .tooltip)[data-state='closed'] {
+  opacity: 0; scale: 0.97; pointer-events: none;
+  transition: opacity 0.12s cubic-bezier(0.4, 0, 1, 1), scale 0.12s cubic-bezier(0.4, 0, 1, 1);  /* done before the 120ms unmount */
+}
+:is(.popover, .tooltip):not([data-placed]) { visibility: hidden; animation: none; }
+@keyframes float-in {
+  from { opacity: 0.2; scale: 0.94; }
+  60% { opacity: 1; }
+}
 .popover {
   z-index: 70; background: var(--bg-raised); border: 1px solid var(--border-muted); border-radius: var(--r-popover); box-shadow: var(--shadow-l);
-  transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
 }
-.popover[data-state='closed'] { opacity: 0; transform: translateY(var(--from-y)) scale(0.97); pointer-events: none; }
 
-.tooltip { z-index: 90; pointer-events: auto; max-width: 18rem; transition: opacity var(--dur-1) var(--ease-out), transform var(--dur-2) var(--ease-out); }
-.tooltip[data-state='closed'] { opacity: 0; transform: scale(0.96); }
-.tooltip[data-side='left'] { --origin: center right; }
-.tooltip[data-side='right'] { --origin: center left; }
+.tooltip { z-index: 90; pointer-events: auto; }
 .tooltip-body {
-  display: flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-2) calc(var(--s-1) + 1px);
-  border-radius: var(--r-xs); background: var(--primary); color: var(--on-primary); font: var(--t-meta); font-weight: 500; box-shadow: var(--shadow-m);
+  display: flex; align-items: center; gap: var(--s-2); width: max-content; max-width: min(17rem, calc(100vw - 16px)); padding: 5px var(--s-2);
+  border: 1px solid var(--tooltip-border); border-radius: 7px; background: var(--tooltip-bg); color: var(--tooltip-text);
+  font: var(--t-meta); font-weight: 500; line-height: 1.4; text-wrap: pretty; box-shadow: var(--shadow-m);
 }
-.tooltip-body .kbd { border-color: color-mix(in oklch, var(--on-primary) 30%, transparent); color: inherit; background: transparent; opacity: 0.75; }
-.tooltip-arrow { position: absolute; width: 8px; height: 8px; background: var(--primary); transform: rotate(45deg); border-radius: 1px; }
+.tooltip-body .kbd { flex: none; border-color: oklch(1 0 0 / 0.16); color: inherit; background: oklch(1 0 0 / 0.06); opacity: 0.8; }
 
 /* Menu */
 .menu { min-width: 13rem; max-height: min(24rem, 70vh); overflow-y: auto; padding: var(--s-1); }
@@ -181,6 +212,7 @@ code, kbd, pre { font-family: var(--ff-mono); }
 }
 .menu-item:focus { outline: none; background: var(--bg-hover); }
 .menu-item:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+.menu[data-pointer] .menu-item:focus-visible { box-shadow: none; }
 .menu-item[aria-checked='true'] { font-weight: 500; }
 .menu-item.danger { color: var(--red); }
 .menu-item[aria-disabled='true'] { opacity: 0.45; cursor: not-allowed; }
@@ -245,12 +277,17 @@ code, kbd, pre { font-family: var(--ff-mono); }
   border: 1px solid var(--border-muted); border-radius: var(--r-card); background: var(--bg-raised); color: var(--text);
   box-shadow: var(--shadow-l); overflow: visible; display: none;
 }
-.modal[open] { display: flex; animation: pop-in var(--dur-3) var(--ease-out); }
+/* Same motion as the popovers: rises a touch and grows from 20% opacity on the long soft curve; the backdrop
+ * fades in alongside it, a beat longer. Leaving (Modal.tsx) is quick and settles the other way. */
+.modal[open] { display: flex; will-change: opacity, scale, translate; animation: modal-in 0.34s var(--ease-float); }
 .modal-s { width: min(26rem, calc(100vw - 2rem)); }
 .modal-l { width: min(48rem, calc(100vw - 2rem)); }
-.modal::backdrop { background: var(--scrim); backdrop-filter: blur(3px); animation: fade-in var(--dur-3) var(--ease-out); }
-.modal[data-state='closing'] { animation: none; opacity: 0; transform: scale(0.97); transition: opacity 0.15s var(--ease-in), transform 0.15s var(--ease-in); }
-.modal[data-state='closing']::backdrop { opacity: 0; transition: opacity 0.15s var(--ease-in); }
+.modal::backdrop { background: var(--scrim); backdrop-filter: blur(3px); animation: fade-in 0.4s var(--ease-float); }
+.modal[data-state='closing'] { pointer-events: none; }  /* the exit itself runs in Modal.tsx */
+@keyframes modal-in {
+  from { opacity: 0.2; scale: 0.95; translate: 0 8px; }
+  55% { opacity: 1; }
+}
 .modal-panel { display: flex; flex-direction: column; min-height: 0; width: 100%; border-radius: inherit; outline: none; }
 .modal-head { display: flex; align-items: flex-start; gap: var(--s-3); padding: var(--s-6) var(--s-6) var(--s-4); }
 .modal-titles { flex: 1; display: grid; gap: var(--s-1); min-width: 0; }
@@ -452,13 +489,14 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
   border: 1px solid var(--border); transition: background-color var(--dur-3) var(--ease-out), border-color var(--dur-3);
 }
 .switch-thumb {
-  position: absolute; top: 2px; left: 2px; width: calc(1.5rem - 6px); aspect-ratio: 1; border-radius: 50%;
+  position: absolute; top: 2px; left: 2px; width: calc(1.5rem - 6px); height: calc(1.5rem - 6px); border-radius: var(--r-pill);
   background: var(--bg-raised); box-shadow: 0 1px 3px oklch(0 0 0 / 0.25); transition: transform var(--dur-3) var(--ease-spring), width var(--dur-2) var(--ease-out);
 }
 .switch input:checked + .switch-track { background: var(--accent); border-color: var(--accent); }
 .switch input:checked + .switch-track .switch-thumb { transform: translateX(1rem); background: oklch(1 0 0); }
-.switch input:active:not(:disabled) + .switch-track .switch-thumb { width: calc(1.5rem + 1px); }
-.switch input:checked:active:not(:disabled) + .switch-track .switch-thumb { transform: translateX(calc(1rem - 7px)); }
+/* Pressed, the knob stretches into a pill (height fixed) and stays inside the track on both sides. */
+.switch input:active:not(:disabled) + .switch-track .switch-thumb { width: calc(1.5rem - 1px); }
+.switch input:checked:active:not(:disabled) + .switch-track .switch-thumb { transform: translateX(calc(1rem - 5px)); }
 .switch input:focus-visible + .switch-track { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* Slider */

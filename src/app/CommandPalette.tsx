@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Search, CornerDownLeft, Plus, ArrowRight, CheckSquare, FolderKanban, FileText, Bug, Code2, Play, RefreshCw, Moon } from 'lucide-react'
+import { Search, CornerDownLeft, Plus, ArrowRight, CheckSquare, FolderKanban, FileText, Bug, Code2, Play, RefreshCw, Moon, PanelLeft } from 'lucide-react'
 import { db } from '../database/db'
 import { displayKey } from '../core/model/ids'
 import { requestSync } from '../core/sync/client'
 import { Dialog, Kbd, ScrollArea } from '../ui'
 import { NAV } from './Shell'
+import { editSidebar } from './SidebarNav'
 import { act } from './hooks'
 import { navigate, setParam } from './router'
 import { useUi } from './state'
@@ -31,7 +32,9 @@ export function CommandPalette() {
 
   return (
     <Dialog open={open} onClose={() => setOpen(false)} label="Command palette">
-      {open && <PaletteBody close={() => setOpen(false)} />}
+      {/* Always rendered: the dialog keeps it mounted until its fade-out has finished (so the close animates with
+          the content still in it) and unmounts it after, so each open starts with an empty search. */}
+      <PaletteBody close={() => setOpen(false)} />
     </Dialog>
   )
 }
@@ -72,8 +75,9 @@ function PaletteBody({ close }: { close: () => void }) {
       { id: 'new-project', label: 'New project…', icon: <Plus size={14} />, group: 'Commands', run: go(newProject) },
       { id: 'timer', label: 'Start a timer', icon: <Play size={14} />, group: 'Commands', run: go(() => act('timer.start', {}, { quiet: true })) },
       { id: 'sync', label: 'Sync now', icon: <RefreshCw size={14} />, group: 'Commands', run: go(() => ws && requestSync(ws).then(r => useUi.getState().toast(r.ok ? { text: 'Synced' } : { text: r.error, tone: 'error' }))) },
+      { id: 'edit-sidebar', label: 'Edit sidebar', hint: 'Groups, order, names', icon: <PanelLeft size={14} />, group: 'Commands', run: go(() => editSidebar()) },
       { id: 'theme', label: 'Toggle dark mode', icon: <Moon size={14} />, group: 'Commands', run: go(() => useUi.getState().setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')) },
-      ...NAV.flatMap(g => g.items).concat([{ path: 'activity', label: 'Activity' }, { path: 'sync', label: 'Sync' }, { path: 'settings', label: 'Settings' }, { path: 'trash', label: 'Trash' }, { path: 'notifications', label: 'Notifications' }, { path: 'design', label: 'Design system' }] as any)
+      ...NAV.flatMap(g => g.items).concat([{ path: 'activity', label: 'Activity' }, { path: 'sync', label: 'Sync' }, { path: 'settings', label: 'Settings' }, { path: 'trash', label: 'Trash' }, { path: 'notifications', label: 'Notifications' }, { path: 'sandbox', label: 'Sandbox (UI components)' }] as any)
         .map((n: any) => ({ id: `go-${n.path}`, label: `Go to ${n.label}`, icon: <ArrowRight size={14} />, group: 'Go to', run: go(() => navigate(n.path)) })),
     ]
     if (!term) return [...commands.filter(c => c.group !== 'Go to').slice(0, 4), ...commands.filter(c => c.group === 'Go to')]

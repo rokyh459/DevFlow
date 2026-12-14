@@ -60,7 +60,7 @@ export function Notes() {
   const [kind, setKind] = useState<'all' | 'note' | 'doc'>('all')
   if (route.path[1]) return <NoteEditor id={route.path[1]} />
   return (
-    <Page title="Notes & docs" actions={<Segmented label="Show" value={kind} onChange={setKind} options={[{ value: 'all', label: 'All' }, { value: 'note', label: 'Notes' }, { value: 'doc', label: 'Docs' }]} />}>
+    <Page title="Notes & docs" views={<Segmented size="s" label="Show" value={kind} onChange={setKind} options={[{ value: 'all', label: 'All' }, { value: 'note', label: 'Notes' }, { value: 'doc', label: 'Docs' }]} />}>
       <NoteList kind={kind === 'all' ? undefined : kind} />
     </Page>
   )
@@ -76,7 +76,7 @@ function NoteEditor({ id }: { id: string }) {
   const project = projects?.find(p => p.id === note.projectId)
   return (
     <Page crumbs={project ? [{ label: project.name, href: href(`projects/${project.id}/docs`) }] : [{ label: 'Notes & docs', href: href('notes') }]}
-      title={<EditableText key={note.id} className="detail-title page-title-edit" value={note.title} label="Title" onSave={title => title && update({ title })} />}
+      title={<EditableText key={note.id} fit className="detail-title page-title-edit" value={note.title} label="Title" onSave={title => title && update({ title })} />}
       subtitle={`Edited ${ago(note.updatedAt)}${note.updatedBy ? ` by @${note.updatedBy}` : ''} · saved automatically`}
       actions={<>
         <Select label="Kind" className="compact" value={note.kind} options={[{ value: 'note', label: 'Note' }, { value: 'doc', label: 'Doc' }]} onChange={v => v && update({ kind: v })} />
@@ -165,7 +165,7 @@ function SnippetEditor({ id }: { id: string }) {
   const update = (patch: Partial<Snippet>) => act('snippet.update', { id: s.id, ...patch }, { quiet: true })
   return (
     <Page crumbs={[{ label: 'Snippets', href: href('snippets') }]}
-      title={<EditableText key={s.id} className="detail-title page-title-edit" value={s.title} label="Title" onSave={title => title && update({ title })} />}
+      title={<EditableText key={s.id} fit className="detail-title page-title-edit" value={s.title} label="Title" onSave={title => title && update({ title })} />}
       actions={<>
         <Select label="Language" className="compact" value={s.language} options={[...new Set([...LANGUAGES, s.language])]} onChange={v => v && update({ language: v })} />
         <Button icon={<Copy size={14} />} onClick={() => copy(s.content)}>Copy</Button>

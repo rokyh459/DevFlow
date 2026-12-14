@@ -1,13 +1,17 @@
 import React, { useRef, useState } from 'react'
 import {
   ArrowRight, Bell, Bug, Calendar, Copy, Download, FolderKanban, Github, Globe, Lock, MoreHorizontal, Plus, Rocket, Settings, Sparkles, Trash2, Users, Zap,
+  Inbox, Pencil, Archive, Star, Moon, SunMedium, Monitor,
 } from 'lucide-react'
 import { Page } from '../../app/Shell'
 import { useUi } from '../../app/state'
+import { Markdown } from '../../ui/Markdown'
+import { PageHeaderVariants } from './PageHeaders'
+import { TableDemo } from './TableDemo'
 import {
   Button, ButtonLink, Card, CardBody, CardFooter, CardHeader, Checkbox, CheckboxGroup, ColorField, ConfirmModal, DateField, Dropdown, Field,
   FileField, IconButton, Input, Kbd, Menu, Modal, NumberField, PasswordField, Pill, RadioGroup, ScrollArea, SearchField, Segmented, Slider,
-  StatCard, Switch, TagInput, TextArea, Tooltip,
+  StatCard, Switch, TagInput, TextArea, Tooltip, Avatar, AiBadge, TaskCheck, EmptyState, Skeleton,
 } from '../../ui'
 
 /** A smooth line through points, for the sparklines (one series: the accent; no legend needed). */
@@ -51,7 +55,27 @@ const Swatch = ({ name, v }: { name: string; v: string }) => (
 
 const PROJECTS = ['DevFlow v2', 'Billing service', 'Personal site', 'Mobile app', 'Docs site', 'Design system', 'Data pipeline', 'Marketing site', 'Internal tools', 'Analytics']
 
-export function DesignSystem() {
+const SECTIONS = ['Foundations', 'Page headers', 'Buttons', 'Tooltips', 'Menus', 'Badges', 'Lists', 'Tables', 'Tabs', 'Cards', 'Fields', 'Dropdowns', 'Choices', 'Feedback', 'Content', 'Overlays', 'Scrolling']
+
+const MARKDOWN = `## Sync design
+
+Three-way merge **per field**, with the base kept locally. See [the PR](https://github.com).
+
+- Edits to different fields merge
+- The same field on both sides goes to *Conflicts*
+
+\`\`\`ts
+await devflow.call('task.create', { title: 'Ship it' })
+\`\`\`
+
+> Repo files that don't match the schema are refused.`
+
+/**
+ * The sandbox: every reusable piece of DevFlow's UI, live, in each of its states. Design changes are made and
+ * judged here first (both themes: the switch in the header), then every screen gets them through the shared
+ * components in src/ui. If a screen needs something that isn't here, it's added here first.
+ */
+export function Sandbox() {
   const [modal, setModal] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -75,6 +99,10 @@ export function DesignSystem() {
   const [tags, setTags] = useState(['design', 'sync'])
   const [color, setColor] = useState('#8b5cf6')
   const [desc, setDesc] = useState('')
+  const [tab, setTab] = useState('tasks')
+  const [checks, setChecks] = useState<Record<string, string>>({ a: 'Todo', b: 'In Progress', c: 'In Review', d: 'Done', e: 'Cancelled' })
+  const theme = useUi(s => s.theme)
+  const setTheme = useUi(s => s.setTheme)
   const nameRef = useRef<HTMLInputElement>(null)
   const modalTitle = useRef<HTMLInputElement>(null)
 
@@ -86,9 +114,12 @@ export function DesignSystem() {
   }
 
   return (
-    <Page title="Design system" subtitle="Every component DevFlow is built from, in each of its states. Tokens live in src/ui/tokens.css." wide>
-      <nav className="ds-toc" aria-label="On this page">
-        {['Foundations', 'Buttons', 'Cards', 'Fields', 'Dropdowns', 'Choices', 'Overlays', 'Scrolling'].map(s => <a key={s} href={`#ds-${s.toLowerCase()}`} onClick={e => { e.preventDefault(); document.getElementById(`ds-${s.toLowerCase()}`)?.scrollIntoView({ behavior: 'smooth' }) }}>{s}</a>)}
+    <Page title="Sandbox" wide
+      subtitle="Every reusable piece of the UI, live and in each state. Perfect a design here; every screen uses these same components (src/ui), so it changes everywhere."
+      actions={<Segmented size="s" label="Theme" value={theme} onChange={v => setTheme(v as typeof theme)}
+        options={[{ value: 'light', label: 'Light', icon: <SunMedium size={14} /> }, { value: 'dark', label: 'Dark', icon: <Moon size={14} /> }, { value: 'system', label: 'System', icon: <Monitor size={14} /> }]} />}>
+      <nav className="ds-toc sticky-head" aria-label="On this page">
+        {SECTIONS.map(s => { const id = `ds-${s.toLowerCase().replace(/\s+/g, '-')}`; return <a key={s} href={`#${id}`} onClick={e => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }) }}>{s}</a> })}
       </nav>
 
       <Section id="ds-foundations" title="Foundations" description="Greys tinted toward violet and differing only in lightness; one accent; the primary action is the inverted colour.">
@@ -110,6 +141,10 @@ export function DesignSystem() {
         <div className="ds-row">
           {(['--shadow-s', '--shadow-m', '--shadow-l', '--inset'] as const).map(s => <div key={s} className="ds-elev" style={{ boxShadow: `var(${s})` }}><code>{s}</code></div>)}
         </div>
+      </Section>
+
+      <Section id="ds-page-headers" title="Page headers" description="Every page opens with one, so it carries the app's character. Five candidates, each with real content; pick one (by letter) and it becomes the header of every page.">
+        <PageHeaderVariants />
       </Section>
 
       <Section id="ds-buttons" title="Buttons" description="Press: the button sinks and springs back; a ripple spreads from the pointer. One primary per view.">
@@ -136,6 +171,89 @@ export function DesignSystem() {
           <IconButton label="Add" variant="primary"><Plus size={18} /></IconButton>
           <span className="muted">Icon buttons always have a label: it's the tooltip and the accessible name.</span>
         </div>
+      </Section>
+
+      <Section id="ds-tooltips" title="Tooltips" description="A dark chip in both themes, 6px from its trigger, no arrow. Hover pauses first; keyboard focus shows at once; Esc hides. Long text wraps.">
+        <div className="ds-row">
+          <Tooltip content="Top (default)"><Button variant="ghost">Top</Button></Tooltip>
+          <Tooltip content="Right" side="right"><Button variant="ghost">Right</Button></Tooltip>
+          <Tooltip content="Bottom" side="bottom"><Button variant="ghost">Bottom</Button></Tooltip>
+          <Tooltip content="Left" side="left"><Button variant="ghost">Left</Button></Tooltip>
+          <Tooltip content="Search everything" shortcut="⌘K"><Button variant="ghost">With a shortcut</Button></Tooltip>
+          <Tooltip content="Connect a GitHub repo to back up and share this workspace with your team."><Button variant="ghost">Long text wraps</Button></Tooltip>
+          <IconButton label="Archive"><Archive size={18} /></IconButton>
+          <span className="muted">An icon button's label is its tooltip.</span>
+        </div>
+      </Section>
+
+      <Section id="ds-menus" title="Menus" description="Actions on a thing. Icons on the left, shortcuts on the right, destructive last after a divider. Right-click opens the same menu where it makes sense (sidebar pages).">
+        <div className="ds-row">
+          <Menu label="Task actions" onPick={() => {}}
+            items={[
+              { value: 'edit', label: 'Rename', icon: <Pencil size={14} />, hint: 'R' },
+              { value: 'star', label: 'Add to Today', icon: <Star size={14} />, hint: 'T' },
+              { value: 'inbox', label: 'Move to Inbox', icon: <Inbox size={14} />, disabled: true },
+              'divider',
+              { value: 'del', label: 'Delete', icon: <Trash2 size={14} />, danger: true },
+            ]}
+            trigger={p => <Button {...p} iconRight={<MoreHorizontal size={16} />}>Actions</Button>} />
+          <Menu label="Sort by" onPick={() => {}}
+            items={[{ value: 'due', label: 'Due date', checked: true, hint: 'D' }, { value: 'pri', label: 'Priority', checked: false, hint: 'P' }, { value: 'new', label: 'Newest', checked: false }]}
+            trigger={p => <Button {...p} variant="ghost">Sort: Due date</Button>} />
+          <Menu label="More" onPick={() => {}} items={[{ value: 'copy', label: 'Copy link', icon: <Copy size={14} /> }, { value: 'archive', label: 'Archive', icon: <Archive size={14} /> }]}
+            trigger={p => <IconButton small label="More" {...p}><MoreHorizontal size={16} /></IconButton>} />
+        </div>
+      </Section>
+
+      <Section id="ds-badges" title="Badges" description="Small status: pills for state, keys for shortcuts, avatars for people, the AI badge for agent work, the task check for progress.">
+        <div className="ds-row">
+          <Pill>Default</Pill><Pill tone="green">Done</Pill><Pill tone="amber">Due in 3 days</Pill><Pill tone="red">Overdue</Pill>
+          <Pill tone="blue">In review</Pill><Pill tone="violet">Design</Pill><Pill tone="accent">New</Pill><Pill outline>Draft</Pill>
+        </div>
+        <div className="ds-row">
+          <span className="muted">Keys:</span> <Kbd>⌘</Kbd><Kbd>K</Kbd><Kbd>Esc</Kbd><Kbd>[</Kbd>
+          <span className="muted">People:</span> <Avatar login={null} /><Avatar login="octocat" /><Avatar login="octocat" size="l" />
+          <span className="muted">Agent:</span> <AiBadge />
+        </div>
+        <div className="ds-row">
+          {Object.entries(checks).map(([k, st]) => (
+            <span key={k} className="ds-check"><TaskCheck status={st} title={st} onToggle={() => setChecks(c => ({ ...c, [k]: st === 'Done' ? 'Todo' : 'Done' }))} /><span className="muted">{st}</span></span>
+          ))}
+        </div>
+      </Section>
+
+      <Section id="ds-lists" title="Lists" description="Rows: the check, the title at full contrast, meta on the right in muted text. Hover lifts the row; the whole row is the target.">
+        <div className="ds-grid ds-cards">
+          <div className="rows">
+            {[
+              { t: 'Field-level merge for sync conflicts', st: 'In Progress', meta: <Pill tone="amber">Due Fri</Pill>, who: 'octocat' },
+              { t: 'Write AGENTS.md generator', st: 'Done', meta: <AiBadge />, who: null },
+              { t: 'Review PR #88: popup capture', st: 'Todo', meta: <Pill tone="red">Overdue</Pill>, who: 'octocat' },
+              { t: 'Retry with backoff on 422 from GitHub', st: 'In Review', meta: <span className="muted">DF-142</span>, who: null },
+            ].map(r => (
+              <div key={r.t} className="row">
+                <TaskCheck status={r.st} title={r.t} onToggle={() => {}} />
+                <span className="row-main"><span className="row-title">{r.t}</span></span>
+                <span className="row-meta">{r.meta}<Avatar login={r.who} /></span>
+              </div>
+            ))}
+          </div>
+          <Skeleton rows={4} />
+        </div>
+      </Section>
+
+      <Section id="ds-tables" title="Tables" description="DataTable: search, filters with counts, sorting, paging, grouping, expandable rows, selection (shift-click for a range) with bulk actions and a dock, column and density options, table or cards, CSV and JSON export, and every state. Keys: ↑ ↓ move, Enter opens, Space ticks, Esc clears.">
+        <TableDemo />
+      </Section>
+
+      <Section id="ds-tabs" title="Tabs" description="Sections of one thing (a project). Links, so each tab has its own address; a count when it helps.">
+        <nav className="tabs" aria-label="Example sections">
+          {[['tasks', 'Tasks', 12], ['board', 'Board'], ['bugs', 'Bugs', 3], ['notes', 'Notes'], ['time', 'Time']].map(([id, label, n]) => (
+            <a key={id as string} href="#" aria-current={tab === id ? 'page' : undefined} onClick={e => { e.preventDefault(); setTab(id as string) }}>
+              {label}{n ? <span className="key">{n}</span> : null}
+            </a>
+          ))}
+        </nav>
       </Section>
 
       <Section id="ds-cards" title="Cards" description="Everything about one thing. Default, raised (the most interactive), feature (seen first), sunk and outline.">
@@ -241,31 +359,41 @@ export function DesignSystem() {
           ]} />
       </Section>
 
-      <Section id="ds-overlays" title="Overlays" description="Modals trap focus and return it; tooltips show on hover after a pause and on keyboard focus; menus and dropdowns flip to fit.">
+      <Section id="ds-feedback" title="Feedback" description="Toasts confirm what just happened (with Undo when it can be undone); errors say what to do. Empty states explain and offer the next step.">
         <div className="ds-row">
-          <Button variant="primary" icon={<Plus size={16} />} onClick={() => { setTitle(''); setTitleError(false); setModal(true) }}>Open a form modal</Button>
-          <Button variant="danger" icon={<Trash2 size={16} />} onClick={() => setConfirm(true)}>Open a confirmation</Button>
-          <Tooltip content="Tooltips also describe things that aren't icon buttons."><Button variant="ghost">Hover or focus me</Button></Tooltip>
-          <Tooltip content="Search everything" shortcut="⌘K" side="bottom"><Button variant="ghost">With a shortcut</Button></Tooltip>
-          <Menu label="Sort by" onPick={() => {}}
-            items={[{ value: 'due', label: 'Due date', checked: true, hint: 'D' }, { value: 'pri', label: 'Priority', checked: false, hint: 'P' }, { value: 'new', label: 'Newest', checked: false }]}
-            trigger={p => <Button {...p} iconRight={<MoreHorizontal size={16} />}>Menu</Button>} />
-          <span className="muted">Pills:</span>
-          <Pill tone="green">Done</Pill><Pill tone="amber">Due in 3 days</Pill><Pill tone="red">Overdue</Pill><Pill tone="accent">AI</Pill><Pill outline>Draft</Pill>
-          <span className="muted">Keys: <Kbd>⌘</Kbd> <Kbd>K</Kbd></span>
+          <Button onClick={() => useUi.getState().toast({ text: 'Moved “Ship it” to Done' })}>Show a toast</Button>
+          <Button variant="danger" onClick={() => useUi.getState().toast({ text: 'Sync failed: the token has expired. Add a new one in Settings.', tone: 'error' })}>Show an error toast</Button>
+          <Button variant="primary" loading>Saving…</Button>
+        </div>
+        <div className="ds-grid ds-cards">
+          <Card><EmptyState icon={<Inbox size={22} />} title="Inbox zero" actions={<Button size="s" icon={<Plus size={14} />}>Capture a task</Button>}>
+            Things you capture from the popup or the command bar land here until you sort them.
+          </EmptyState></Card>
+          <Card><EmptyState icon={<Bug size={22} />} title="No bugs match">Try a different severity, or clear the filters.</EmptyState></Card>
         </div>
       </Section>
 
-      <Section id="ds-scrolling" title="Scrolling" description="Glass overlay scrollbars that take no space, and shades at any edge with more content behind it.">
+      <Section id="ds-content" title="Content" description="Notes, docs and descriptions render Markdown: headings, lists, links, code and quotes.">
+        <Card><Markdown source={MARKDOWN} /></Card>
+      </Section>
+
+      <Section id="ds-overlays" title="Overlays" description="Modals trap focus and return it, validate on submit and close with Esc. Confirmations name the thing and say what happens to it.">
+        <div className="ds-row">
+          <Button variant="primary" icon={<Plus size={16} />} onClick={() => { setTitle(''); setTitleError(false); setModal(true) }}>Open a form modal</Button>
+          <Button variant="danger" icon={<Trash2 size={16} />} onClick={() => setConfirm(true)}>Open a confirmation</Button>
+        </div>
+      </Section>
+
+      <Section id="ds-scrolling" title="Scrolling" description="Glass overlay scrollbars that take no space. Any edge with more content behind it fades into the surface's own colour.">
         <div className="ds-grid ds-cards">
           <Card padding="none" className="ds-scroll-card">
-            <CardHeader title="Recent activity" description="Scroll: the shades follow." />
+            <CardHeader title="Recent activity" description="Scroll: the fades follow." />
             <ScrollArea className="ds-scroll" innerClassName="ds-scroll-inner">
               {Array.from({ length: 24 }, (_, i) => <div key={i} className="row"><span className="row-main"><span className="row-title">Agent created task DF-{(1200 + i * 7).toString(36).toUpperCase()}</span></span><span className="row-meta">{i + 1}m ago</span></div>)}
             </ScrollArea>
           </Card>
           <Card padding="none" className="ds-scroll-card">
-            <CardHeader title="Sideways" description="Horizontal scrolling gets shades too." />
+            <CardHeader title="Sideways" description="Horizontal scrolling fades too." />
             <ScrollArea axis="x" className="ds-scroll-x" innerClassName="ds-scroll-x-inner">
               {Array.from({ length: 12 }, (_, i) => <Card key={i} variant={i === 0 ? 'feature' : 'default'} padding="s" className="ds-mini"><strong>Sprint {i + 1}</strong><span className="muted">{8 + i} tasks</span></Card>)}
             </ScrollArea>

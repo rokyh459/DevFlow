@@ -39,7 +39,7 @@ test('the sidebar collapses, resizes and keeps both after a reload', async ({ ap
 })
 
 test('a modal traps focus, validates, closes with Escape and returns focus', async ({ app }) => {
-  await app.evaluate(() => { location.hash = '#/design' })
+  await app.evaluate(() => { location.hash = '#/sandbox' })
   const opener = app.getByRole('button', { name: 'Open a form modal' })
   await opener.click()
   const dialog = app.getByRole('dialog', { name: 'New task' })
@@ -66,7 +66,7 @@ test('a modal traps focus, validates, closes with Escape and returns focus', asy
 })
 
 test('the dropdown searches and picks with the keyboard', async ({ app }) => {
-  await app.evaluate(() => { location.hash = '#/design' })
+  await app.evaluate(() => { location.hash = '#/sandbox' })
   const trigger = app.getByRole('combobox', { name: 'Project (searchable)' })
   await trigger.focus()
   await app.keyboard.press('Enter')
@@ -96,15 +96,115 @@ test('the dropdown searches and picks with the keyboard', async ({ app }) => {
 })
 
 test('tooltips show on keyboard focus and Escape hides them', async ({ app }) => {
-  await app.evaluate(() => { location.hash = '#/design' })
-  const button = app.getByRole('button', { name: 'Hover or focus me' })
+  await app.evaluate(() => { location.hash = '#/sandbox' })
+  const button = app.getByRole('button', { name: 'Long text wraps' })
   await button.focus()
   await app.keyboard.press('Shift+Tab')
   await app.keyboard.press('Tab')
-  const tip = app.getByRole('tooltip')
-  await expect(tip).toHaveText('Tooltips also describe things that aren’t icon buttons.'.replace('’', "'"))
+  // The previous button's tooltip may still be fading out; pick this one.
+  const tip = app.getByRole('tooltip', { name: /^Connect a GitHub repo/ })
+  await expect(tip).toHaveText('Connect a GitHub repo to back up and share this workspace with your team.')
   await expect(button).toHaveAttribute('aria-describedby', await tip.getAttribute('id') as string)
   await app.keyboard.press('Escape')
   await expect(tip).toHaveCount(0)
   await expect(button).toBeFocused()
+})
+
+test('the sidebar has an edit mode: rename, hide, move, add and remove groups, and it survives a reload', async ({ app }) => {
+  const sidebar = app.getByRole('complementary', { name: 'Sidebar' })
+  const group = (id: string) => app.locator(`.nav-group[data-section="${id}"] .nav-link .nav-text`)
+  const names = (id: string) => group(id).allTextContents()
+  expect(await names('top')).toEqual(['Today', 'Inbox', 'My work', 'Projects'])
+
+  // Outside edit mode, right-click a page to hide it.
+  await app.getByRole('link', { name: 'Roadmap' }).click({ button: 'right' })
+  await app.getByRole('menuitem', { name: 'Hide from sidebar' }).click()
+  await expect(app.getByRole('link', { name: 'Roadmap' })).toHaveCount(0)
+
+  // Edit mode.
+  await sidebar.hover()
+  await app.getByRole('button', { name: 'Edit sidebar' }).click()
+  await app.getByRole('textbox', { name: 'Name for Inbox' }).fill('Triage')
+  await app.locator('[data-edit-section="plan"] input').fill('Planning')
+
+  // A new group, named straight away, then a page dragged into it by its handle.
+  await app.getByRole('button', { name: 'New group' }).click()
+  await expect(app.locator('.nav-edit-group').last().locator('input')).toBeFocused()
+  await app.keyboard.type('Focus')
+  await app.getByRole('button', { name: /^Move Snippets/ }).dragTo(app.locator('.nav-edit-group').last().locator('.nav-edit-empty'))
+  await expect(app.locator('.nav-edit-group').last().locator('[data-edit-path="snippets"]')).toHaveCount(1)
+
+  // The keyboard moves a page across groups: Bugs is first in Planning, so ↑ puts it at the end of the top group.
+  await app.getByRole('button', { name: /^Move Bugs/ }).focus()
+  await app.keyboard.press('ArrowUp')
+  await expect(app.locator('[data-edit-section="top"]').locator('..').locator('[data-edit-path="bugs"]')).toHaveCount(1)
+
+  // Removing a group keeps its pages: they join the group before it.
+  await app.locator('[data-edit-section="code"]').hover()
+  await app.locator('[data-edit-section="code"]').getByRole('button', { name: /Remove group/ }).click()
+  await expect(app.locator('[data-edit-section="code"]')).toHaveCount(0)
+
+  // Hidden pages wait at the bottom and come back.
+  await app.locator('[data-hidden-path="roadmap"]').hover()
+  await app.locator('[data-hidden-path="roadmap"]').getByRole('button', { name: 'Show' }).click()
+  await app.getByRole('button', { name: 'Done' }).click()
+
+  const expected = {
+    top: ['Today', 'Triage', 'My work', 'Projects', 'Bugs'],
+    labels: ['Planning', 'Knowledge', 'Track', 'Focus'],
+  }
+  const check = async () => {
+    expect(await names('top')).toEqual(expected.top)
+    expect(await app.locator('.nav-label span').allTextContents()).toEqual(expected.labels)
+    await expect(app.getByRole('link', { name: 'Repositories' })).toHaveCount(1) // moved, not lost
+    await expect(app.getByRole('link', { name: 'Roadmap' })).toHaveCount(1)
+  }
+  await check()
+  await app.reload()
+  await expect(app.locator('#snapshot')).toHaveCount(0) // the pre-reload picture has been swapped out
+  await app.getByRole('heading', { level: 1, name: 'Today' }).waitFor()
+  await check()
+})
+
+test('editing the sidebar keeps its scroll position, even on a page that edit mode hides', async ({ app }) => {
+  await app.setViewportSize({ width: 1280, height: 640 })
+  await app.evaluate(() => { location.hash = '#/sandbox' }) // a system page: hidden while editing
+  await app.getByRole('heading', { level: 1, name: 'Sandbox' }).waitFor()
+  await app.getByRole('button', { name: 'Edit sidebar' }).click()
+  const scroller = app.locator('.nav-scroll .scroll-area-inner')
+  await scroller.evaluate(el => el.scrollTo({ top: 9999 }))
+  const before = await scroller.evaluate(el => el.scrollTop)
+  expect(before).toBeGreaterThan(0)
+  await app.getByRole('button', { name: /^Move Reports/ }).focus()
+  await app.keyboard.press('ArrowUp')
+  await app.getByRole('button', { name: /^Move Snippets/ }).dragTo(app.locator('[data-edit-path="notes"]'))
+  await app.waitForTimeout(200)
+  expect(await scroller.evaluate(el => el.scrollTop)).toBe(before)
+})
+
+test('dragging in edit mode reorders live, and Esc cancels the drag', async ({ app }) => {
+  await app.setViewportSize({ width: 1280, height: 1100 })
+  await app.getByRole('button', { name: 'Edit sidebar' }).click()
+  const order = () => app.locator('[data-section="track"] [data-edit-path]').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.editPath))
+  expect(await order()).toEqual(['time', 'reports'])
+  const handle = (await app.getByRole('button', { name: /^Move Reports/ }).boundingBox())!
+  const time = (await app.locator('[data-edit-path="time"]').boundingBox())!
+  await app.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
+  await app.mouse.down()
+  await app.mouse.move(handle.x + handle.width / 2, time.y + 4, { steps: 6 })
+  // Still holding: the list already shows the new order, and the lifted row follows the pointer.
+  await expect.poll(order).toEqual(['reports', 'time'])
+  await expect(app.locator('[data-edit-path="reports"][data-lifted]')).toHaveCount(1)
+  await app.keyboard.press('Escape')
+  await app.mouse.up()
+  await expect.poll(order).toEqual(['time', 'reports'])
+  await app.waitForTimeout(250) // let Reports finish sliding back before grabbing it again
+
+  // Released: the move is saved.
+  await app.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
+  await app.mouse.down()
+  await app.mouse.move(handle.x + handle.width / 2, time.y + 4, { steps: 6 })
+  await app.mouse.up()
+  await expect.poll(order).toEqual(['reports', 'time'])
+  await expect(app.locator('[data-lifted]')).toHaveCount(0)
 })

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { FolderKanban, ExternalLink, Github, Bug as BugIcon, MoreHorizontal, Trash2, Link2 } from 'lucide-react'
+import { FolderKanban, ExternalLink, Github, Bug as BugIcon, ChevronDown, MoreHorizontal, Trash2, Link2 } from 'lucide-react'
 import {
   BUG_SEVERITY, BUG_STATUS, PRIORITY, PROJECT_STATUS, type Bug, type Project, type Task,
 } from '../../core/model/schemas'
@@ -140,11 +140,11 @@ export function ProjectScreen({ id }: { id: string }) {
           <Select size="s" className="ghost" label="Status" value={project.status} options={PROJECT_STATUS.map(s => ({ value: s, label: s }))} onChange={v => v && set({ status: v })} />
           <Select size="s" className="ghost" label="Priority" value={project.priority} options={PRIORITY.map(s => ({ value: s, label: `${s} priority` }))} onChange={v => v && set({ priority: v })} />
           {project.repoFullName ? (
-            <button type="button" className="p-chip mono" onClick={() => open({ kind: 'repo', fullName: project.repoFullName! })} title="Issues, PRs and commits">
-              <Github size={11} /><span>{project.repoFullName}</span>
-            </button>
+            <Button small variant="ghost" className="p-chip mono" icon={<Github size={12} />} onClick={() => open({ kind: 'repo', fullName: project.repoFullName! })} title="Issues, PRs and commits">
+              <span>{project.repoFullName}</span>
+            </Button>
           ) : !linking && (
-            <button type="button" className="p-chip" onClick={() => setLinking(true)}><Link2 size={11} /><span>Link repo</span></button>
+            <Button small variant="ghost" icon={<Link2 size={12} />} onClick={() => setLinking(true)}>Link repo</Button>
           )}
         </div>
         {linking && (
@@ -198,7 +198,7 @@ export function BugRow({ bug }: { bug: Bug }) {
         {severityTone(bug.severity) && !closed && <Pill tone={severityTone(bug.severity)}>{bug.severity}</Pill>}
         <Menu label="Change bug status" placement="bottom-end" onPick={(status: Bug['status']) => act('bug.update', { id: bug.id, status })}
           items={BUG_STATUS.map(s => ({ value: s, label: s, checked: s === bug.status }))}
-          trigger={props => <button type="button" className="p-status-btn" {...props}>{bug.status}</button>} />
+          trigger={props => <button type="button" className="dropdown-trigger dropdown-ghost small p-status-btn" {...props}><span className="dropdown-value">{bug.status}</span><ChevronDown size={12} className="dropdown-chevron" /></button>} />
       </div>
     </div>
   )

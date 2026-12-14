@@ -229,7 +229,7 @@ function AppearancePanel() {
         <Segmented<Theme> label="Theme" value={theme} onChange={setTheme} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'System' }]} />
       </SettingRow>
       <SettingRow label="Design system">
-        <ButtonLink href="#/design" variant="secondary" size="s">See every component</ButtonLink>
+        <ButtonLink href="#/sandbox" variant="secondary" size="s">See every component</ButtonLink>
       </SettingRow>
     </Panel>
   )

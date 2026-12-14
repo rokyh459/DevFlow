@@ -5,7 +5,7 @@ import type { IssueSummary } from '../../core/github/code'
 import { act, useKey, useRecords } from '../../app/hooks'
 import { ago, useAuth } from '../../app/format'
 import { parseRepoInput, useLinkedRepos, useRepoOverview, type LinkedRepo } from '../../app/repos'
-import { Button, IconButton, Input, Pill, SearchField, Segmented, Select, Skeleton } from '../../ui'
+import { Button, IconButton, Input, Pill, SearchField, Segmented, Select, Skeleton, StatCard } from '../../ui'
 import { Empty, Group, ScreenHead } from '../parts'
 import { back, open, openInApp, openUrl } from '../nav'
 
@@ -33,9 +33,9 @@ export function CodeTab() {
       )}
       {repos.length > 0 && data && (
         <div className="p-stats">
-          <div><strong className="num">{totals.issues}</strong><span>open issues</span></div>
-          <div><strong className="num">{totals.prs}</strong><span>pull requests</span></div>
-          {auth && <div><strong className="num">{totals.mine}</strong><span>on you</span></div>}
+          <StatCard label="Open issues" value={totals.issues} />
+          <StatCard label="Pull requests" value={totals.prs} />
+          {auth && <StatCard label="On you" value={totals.mine} />}
         </div>
       )}
       <Group title="Repositories" count={repos.length}
@@ -202,9 +202,9 @@ export function RepoScreen({ fullName }: { fullName: string }) {
                   </div>
                   <div className="row-meta">
                     {task ? (
-                      <button type="button" className="p-chip mono" onClick={() => open({ kind: 'task', id: task.id })} title={`Linked task: ${task.title}`}>
+                      <Button small className="p-chip mono" onClick={() => open({ kind: 'task', id: task.id })} title={`Linked task: ${task.title}`}>
                         {task.status === 'Done' ? '✓ ' : ''}{key(task.id)}
-                      </button>
+                      </Button>
                     ) : (
                       <Button small variant="ghost" className="row-actions" icon={<Plus size={12} />} onClick={() => toTask(i)}>Task</Button>
                     )}

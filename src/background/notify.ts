@@ -9,7 +9,7 @@ export async function checkNotifications(workspaceId: string) {
 
 export function showDesktop(n: AppNotification) {
   chrome.notifications?.create(`devflow|${notificationHref(n)}|${n.id}`, {
-    type: 'basic', iconUrl: 'images/logo.png', title: n.title, message: n.body, priority: 0,
+    type: 'basic', iconUrl: 'images/logo-128.png', title: n.title, message: n.body, priority: 0,
   })
 }
 

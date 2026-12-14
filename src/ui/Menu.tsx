@@ -24,10 +24,12 @@ export function Menu<T>({ trigger, items, onPick, label, placement = 'bottom-sta
   placement?: Placement
 }) {
   const [open, setOpen] = useState<false | 'first' | 'last'>(false)
+  // Opened with the mouse: the focused item is only highlighted, without the keyboard ring, until a key is used.
+  const [byPointer, setByPointer] = useState(false)
   const triggerEl = useRef<HTMLElement | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
-  const { refs, floatingStyles, placement: final } = useFloating({
-    placement, open: !!open, strategy: 'fixed',
+  const { refs, floatingStyles, placement: final, isPositioned } = useFloating({
+    placement, open: !!open, strategy: 'fixed', transform: false,  // left/top, so the open animation's scale can't move it
     middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8 })],
     whileElementsMounted: autoUpdate,
   })
@@ -37,14 +39,16 @@ export function Menu<T>({ trigger, items, onPick, label, placement = 'bottom-sta
 
   const buttons = () => [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]:not([aria-disabled="true"])') ?? [])]
   useEffect(() => {
-    if (!open || state !== 'open') return
+    if (!open || state !== 'open' || !isPositioned) return
     const list = buttons()
     const checked = list.find(b => b.getAttribute('aria-checked') === 'true')
     ;(open === 'last' ? list[list.length - 1] : checked ?? list[0])?.focus({ preventScroll: true })
-  }, [open, state])
+  }, [open, state, isPositioned])
 
   const typed = useRef({ text: '', at: 0 })
   const onKey = (e: React.KeyboardEvent) => {
+    // Only a key that moves or picks turns the keyboard ring on: not a lone modifier or a screenshot shortcut.
+    if (!['Shift', 'Control', 'Alt', 'Meta', 'OS', 'Super', 'PrintScreen', 'CapsLock'].includes(e.key) && !e.metaKey) setByPointer(false)
     const list = buttons()
     const i = list.indexOf(document.activeElement as HTMLButtonElement)
     const go = (n: number) => { e.preventDefault(); list[(n + list.length) % list.length]?.focus() }
@@ -67,11 +71,11 @@ export function Menu<T>({ trigger, items, onPick, label, placement = 'bottom-sta
     <>
       {trigger({
         ref: el => { triggerEl.current = el; refs.setReference(el) },
-        onClick: e => { e.stopPropagation(); open ? close(false) : setOpen('first') },
+        onClick: e => { e.stopPropagation(); if (open) return close(false); setByPointer(e.detail > 0); setOpen('first') },
         onKeyDown: e => {
           if (open) return
-          if (e.key === 'ArrowDown') { e.preventDefault(); setOpen('first') }
-          if (e.key === 'ArrowUp') { e.preventDefault(); setOpen('last') }
+          if (e.key === 'ArrowDown') { e.preventDefault(); setByPointer(false); setOpen('first') }
+          if (e.key === 'ArrowUp') { e.preventDefault(); setByPointer(false); setOpen('last') }
         },
         'aria-expanded': !!open,
         'aria-haspopup': 'menu',
@@ -79,7 +83,7 @@ export function Menu<T>({ trigger, items, onPick, label, placement = 'bottom-sta
       {mounted && (
         <Portal>
           <div ref={el => { menuRef.current = el; refs.setFloating(el) }} className="menu popover" role="menu" aria-label={label}
-            data-state={state} data-side={final.split('-')[0]} style={floatingStyles} onKeyDown={onKey}>
+            data-state={open ? 'open' : 'closed'} data-side={final.split('-')[0]} data-align={final.split('-')[1]} data-pointer={byPointer || undefined} data-placed={isPositioned || !open || undefined} style={floatingStyles} onKeyDown={onKey}>
             {items.map((item, i) => item === 'divider' ? <div key={i} role="separator" className="menu-sep" /> : (
               <button key={i} type="button" tabIndex={-1}
                 role={item.checked !== undefined ? 'menuitemradio' : 'menuitem'} aria-checked={item.checked !== undefined ? item.checked : undefined}

@@ -14,6 +14,8 @@ export interface DropdownOption<T extends string = string> {
   group?: string
   /** Extra words that match in search (aliases, ids). */
   keywords?: string
+  /** How many items carry this value (a table's filter), shown at the option's end. */
+  count?: number
 }
 
 type OptionInput<T extends string> = T | DropdownOption<T>
@@ -36,6 +38,8 @@ interface BaseProps<T extends string> {
   id?: string
   name?: string
   emptyText?: string
+  /** Words before the value on the closed button ("Status: Open"); the button shows just these when nothing is picked. */
+  prefix?: string
   'aria-describedby'?: string
   'aria-invalid'?: boolean | 'true' | 'false'
 }
@@ -74,7 +78,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
  */
 function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: React.Ref<HTMLButtonElement>) {
   const { options: raw, label, placeholder = 'Choose…', searchable = 'auto', searchPlaceholder = 'Search…', disabled, invalid,
-    required, size = 'm', variant = 'field', className, id, name, emptyText = 'No matches' } = props
+    required, size = 'm', variant = 'field', className, id, name, emptyText = 'No matches', prefix } = props
   const multiple = props.multiple === true
   const selected = useMemo(() => new Set<string>(multiple ? (props.value as T[]) : props.value ? [props.value as T] : []), [multiple, props.value])
 
@@ -96,10 +100,10 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
   const typeahead = useRef({ text: '', at: 0 })
   const ref = useMergedRefs(triggerRef, forwarded)
 
-  const { refs, floatingStyles, placement } = useFloating({
+  const { refs, floatingStyles, placement, isPositioned } = useFloating({
     placement: 'bottom-start',
     open,
-    strategy: 'fixed',
+    strategy: 'fixed', transform: false,  // left/top, so the open animation's scale can't move it
     middleware: [
       offset(6), flip({ padding: 8 }), shift({ padding: 8 }),
       sizeMw({
@@ -154,9 +158,9 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
     setActive(i >= 0 ? i : enabledIndex(0, 1))
   }, [open])
   useEffect(() => {
-    if (!open || !mounted) return
+    if (!open || !mounted || !isPositioned) return  // hidden until placed, and a hidden element can't take focus
     ;(popRef.current?.querySelector<HTMLElement>('.dropdown-search input') ?? listRef.current)?.focus({ preventScroll: true })
-  }, [open, mounted])
+  }, [open, mounted, isPositioned])
   // While searching, the best match is active.
   useEffect(() => { if (open && query) setActive(enabledIndex(0, 1)) }, [query])
   useEffect(() => {
@@ -222,7 +226,7 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
   const chosen = options.filter(o => o.value !== EMPTY && selected.has(o.value))
   const display = multiple
     ? chosen.length === 0 ? null : chosen.length <= 2 ? chosen.map(o => o.label).join(', ') : `${chosen.length} selected`
-    : chosen[0]?.label ?? (!multiple && props.allowEmpty !== undefined && props.value == null ? props.allowEmpty : null)
+    : chosen[0]?.label ?? (!multiple && props.allowEmpty !== undefined && props.value == null && !prefix ? props.allowEmpty : null)
   const side = placement.startsWith('top') ? 'top' : 'bottom'
 
   // Group headers go before the first option of each group (only when not searching).
@@ -233,17 +237,19 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
         className={cx('dropdown-trigger', `dropdown-${variant}`, size === 's' && 'small', className)}
         aria-label={label} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined}
         aria-required={required || undefined} aria-invalid={invalid || props['aria-invalid'] || undefined}
-        aria-describedby={props['aria-describedby']} data-placeholder={display ? undefined : 'true'} data-open={open || undefined}
+        aria-describedby={props['aria-describedby']} data-placeholder={display ? undefined : 'true'} data-prefix={prefix ? '' : undefined} data-open={open || undefined}
         onClick={() => (open ? close() : openList())} onKeyDown={onTriggerKey}>
         {!multiple && chosen[0]?.icon}
-        <span className="dropdown-value">{display ?? placeholder}</span>
+        <span className="dropdown-value">
+          {prefix ? <>{prefix}{display ? <span className="dropdown-prefixed">: {display}</span> : null}</> : display ?? placeholder}
+        </span>
         <ChevronDown size={14} className="dropdown-chevron" aria-hidden="true" />
       </button>
       {name && (multiple ? [...selected] : [...selected].slice(0, 1)).map(v => <input key={v} type="hidden" name={name} value={v} />)}
       {mounted && (
         <Portal>
-          <div ref={el => { popRef.current = el; refs.setFloating(el) }} className="dropdown-pop popover" data-state={state} data-side={side}
-            style={floatingStyles} onKeyDown={onListKey}>
+          <div ref={el => { popRef.current = el; refs.setFloating(el) }} className="dropdown-pop popover" data-state={open ? 'open' : 'closed'} data-side={side} data-align={placement.split('-')[1]}
+            data-placed={isPositioned || !open || undefined} style={floatingStyles} onKeyDown={onListKey}>
             {withSearch && (
               <div className="dropdown-search">
                 <Search size={14} aria-hidden="true" />
@@ -275,6 +281,7 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
                           <span className="dropdown-label"><Highlight text={o.label} query={query.trim()} /></span>
                           {o.description && <span className="dropdown-desc">{o.description}</span>}
                         </span>
+                        {o.count !== undefined && <span className="dropdown-count">{o.count}</span>}
                         {!multiple && isSelected && <Check size={14} className="dropdown-tick" aria-hidden="true" />}
                       </div>
                     </React.Fragment>

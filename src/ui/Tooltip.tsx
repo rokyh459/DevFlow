@@ -1,5 +1,5 @@
 import React, { cloneElement, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { arrow, autoUpdate, flip, offset, shift, useFloating, type Placement } from '@floating-ui/react-dom'
+import { autoUpdate, flip, offset, shift, useFloating, type Placement } from '@floating-ui/react-dom'
 import { Portal, cx, useMergedRefs, usePresence, useStableId } from './core'
 
 export type TooltipSide = 'top' | 'bottom' | 'left' | 'right'
@@ -10,7 +10,8 @@ const OPEN_DELAY = 450
 const CLOSE_DELAY = 90
 
 /**
- * A short label shown on hover (after a pause) and on keyboard focus.
+ * A short label shown on hover (after a pause) and on keyboard focus. No arrow: it sits 6px from its trigger,
+ * on a dark chip in both themes, and wraps past 17rem instead of running off the screen.
  * Accessible by the WCAG 1.4.13 rules: it can be dismissed with Escape without moving focus, the pointer can
  * move onto it without it vanishing, and it stays until the pointer or focus leaves. Never on touch.
  *
@@ -30,12 +31,11 @@ export function Tooltip({ content, side = 'top', children, labelOnly, shortcut, 
   const [open, setOpen] = useState(false)
   const openTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const arrowRef = useRef<HTMLSpanElement>(null)
-  const { refs, floatingStyles, placement, middlewareData } = useFloating({
+  const { refs, floatingStyles, placement, isPositioned } = useFloating({
     placement: side as Placement,
     open,
-    strategy: 'fixed',
-    middleware: [offset(8), flip({ padding: 8 }), shift({ padding: 8 }), arrow({ element: arrowRef, padding: 6 })],
+    strategy: 'fixed', transform: false,  // left/top, so the open animation's scale can't move it
+    middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8 })],
     whileElementsMounted: autoUpdate,
   })
   const { mounted, state } = usePresence(open && !disabled, 120)
@@ -84,8 +84,6 @@ export function Tooltip({ content, side = 'top', children, labelOnly, shortcut, 
   })
 
   const finalSide = placement.split('-')[0] as TooltipSide
-  const a = middlewareData.arrow
-  const staticSide = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' }[finalSide]
 
   return (
     <>
@@ -93,14 +91,12 @@ export function Tooltip({ content, side = 'top', children, labelOnly, shortcut, 
       {mounted && (
         <Portal>
           <div ref={refs.setFloating} id={id} role="tooltip" aria-hidden={labelOnly || undefined}
-            className="tooltip" data-state={state} data-side={finalSide} style={floatingStyles}
+            className="tooltip" data-state={open && !disabled ? 'open' : 'closed'} data-side={finalSide} data-align={placement.split('-')[1]} data-placed={isPositioned || !open || undefined} style={floatingStyles}
             onPointerEnter={() => clear()} onPointerLeave={() => hide()}>
             <div className="tooltip-body">
               {content}
               {shortcut && <kbd className="kbd">{shortcut}</kbd>}
             </div>
-            <span ref={arrowRef} className="tooltip-arrow"
-              style={{ left: a?.x != null ? `${a.x}px` : '', top: a?.y != null ? `${a.y}px` : '', [staticSide]: '-4px' }} />
           </div>
         </Portal>
       )}

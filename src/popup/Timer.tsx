@@ -9,7 +9,7 @@ import type { Task, TimeEntry } from '../core/model/schemas'
 import { focusEndsAt, focusMinutes, FOCUS_MINUTES } from '../core/time'
 import { act, useRecords } from '../app/hooks'
 import { formatDuration, useNow, useRunningTimer, useTaskTimer } from '../app/format'
-import { Button, IconButton } from '../ui'
+import { Button, IconButton, NumberField, Segmented } from '../ui'
 import { Meter, isOpenTask } from './parts'
 import { open } from './nav'
 
@@ -82,15 +82,11 @@ export function FocusPicker({ onStart }: { onStart: (minutes: number) => void })
   const valid = Number.isInteger(minutes) && minutes >= 1 && minutes <= 480
   return (
     <form className="p-focus-pick" onSubmit={e => { e.preventDefault(); if (valid) onStart(minutes) }}>
-      <div className="p-focus-presets" role="group" aria-label="Focus length">
-        {PRESETS.map(m => (
-          <button key={m} type="button" className="p-preset" aria-pressed={minutes === m} onClick={() => setMinutes(m)}>{m}m</button>
-        ))}
-        <label className="p-preset-custom">
-          <input type="number" min={1} max={480} value={Number.isNaN(minutes) ? '' : minutes} aria-label="Focus minutes"
-            onChange={e => setMinutes(e.target.valueAsNumber)} />
-          <span>min</span>
-        </label>
+      <div className="p-focus-presets">
+        <Segmented size="s" label="Focus length" value={PRESETS.includes(minutes) ? String(minutes) : ''} onChange={v => setMinutes(Number(v))}
+          options={PRESETS.map(m => ({ value: String(m), label: `${m}m` }))} />
+        <NumberField size="s" wrapperClassName="p-focus-minutes" value={Number.isNaN(minutes) ? null : minutes} min={1} max={480} unit="min" aria-label="Focus minutes"
+          onChange={v => setMinutes(v ?? NaN)} />
       </div>
       <Button small type="submit" variant="primary" icon={<Brain size={12} />} disabled={!valid}>Focus {valid ? `${minutes} min` : ''}</Button>
       <p className="p-focus-note">
@@ -157,7 +153,7 @@ export function FocusDoneBanner() {
   return (
     <section className="p-done" role="alert">
       <div className="p-done-head">
-        <span className="p-done-icon"><PartyPopper size={16} /></span>
+        <span className="p-done-icon"><PartyPopper size={14} /></span>
         <div className="p-done-text">
           <strong>{done.title}</strong>
           <span>{done.body}</span>
@@ -165,9 +161,9 @@ export function FocusDoneBanner() {
         <IconButton small label="Dismiss" onClick={() => finish()}><X size={13} /></IconButton>
       </div>
       <div className="p-done-actions">
-        {next && <Button small variant="primary" icon={<Brain size={12} />} onClick={() => finish('next')}>Focus on: {next.title.length > 26 ? `${next.title.slice(0, 24)}…` : next.title}</Button>}
+        {next && <Button small variant="primary" icon={<Brain size={12} />} className="p-done-next" title={next.title} onClick={() => finish('next')}><span>Next: {next.title}</span></Button>}
         <Button small onClick={() => finish('more')}>+5 min</Button>
-        <Button small variant="ghost" onClick={() => finish()}>Take a break</Button>
+        <Button small variant="ghost" onClick={() => finish()}>Break</Button>
       </div>
     </section>
   )

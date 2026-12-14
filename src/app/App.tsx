@@ -25,12 +25,13 @@ import { Activity, SyncPage, Trash } from '../features/activity/Activity'
 import { Settings } from '../features/settings/Settings'
 import { Notifications } from '../features/notifications/Notifications'
 import { IssuesPage, Repositories } from '../features/code/Code'
-import { DesignSystem } from '../features/design/DesignSystem'
+import { Sandbox } from '../features/design/Sandbox'
+import { releaseSnapshotWhenSettled } from './snapshot'
 import { Button, IconButton } from '../ui'
 
 const PAGES: Record<string, () => React.ReactElement> = {
   today: Today, inbox: Inbox, mine: MyWork, projects: Projects, roadmap: Roadmap, bugs: Bugs, notes: Notes,
-  snippets: Snippets, time: Time, reports: Reports, notifications: Notifications, repos: Repositories, issues: IssuesPage, activity: Activity, sync: SyncPage, settings: Settings, trash: Trash, design: DesignSystem,
+  snippets: Snippets, time: Time, reports: Reports, notifications: Notifications, repos: Repositories, issues: IssuesPage, activity: Activity, sync: SyncPage, settings: Settings, trash: Trash, sandbox: Sandbox, design: Sandbox,
 }
 
 export function App() {
@@ -63,8 +64,12 @@ export function App() {
     return () => { off(); if (hasStorage) chrome.storage.onChanged.removeListener(onStorage) }
   }, [])
 
+  // The pre-reload snapshot (if any) stays on top until the real page has filled in.
+  useEffect(() => { if (ready) releaseSnapshotWhenSettled() }, [ready])
+
   if (error) return <div className="page"><p className="notice red">DevFlow could not open its database: {error}</p></div>
-  if (!ready) return null
+  // Starting up (opening the database): the same empty frame index.html paints, so nothing flashes.
+  if (!ready) return <div className="boot" aria-hidden="true"><div className="boot-stage" /></div>
   return <Routed />
 }
 

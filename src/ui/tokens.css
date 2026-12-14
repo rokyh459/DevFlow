@@ -55,13 +55,14 @@
   --sidebar-rail: 4.5rem;    /* collapsed */
   --frame-gap: 0.5rem;       /* frame visible around the stage */
   --detail-w: 26rem;
-  --content-max: 64rem;
+  --content-max: 110rem;     /* fills a 1080p stage; caps only on ultra-wide screens */
 
   /* ── Motion. Short for feedback, longer for panels; out-curves for arriving things; a spring for presses. */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
   --ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --ease-float: cubic-bezier(0.16, 1, 0.3, 1);  /* popovers, tooltips: quick start, long settle */
   --dur-1: 0.12s;  /* press, colour */
   --dur-2: 0.2s;   /* hover, small state */
   --dur-3: 0.32s;  /* popovers, modals */
@@ -113,6 +114,10 @@
   --side-faint: oklch(0.56 0.01 var(--hue));
   --side-hover: oklch(1 0 0 / 0.07);
   --side-border: oklch(1 0 0 / 0.08);
+  /* Tooltips: a dark chip in both themes (an inverted white chip glares on the dark frame). */
+  --tooltip-bg: oklch(0.24 0.012 var(--hue));
+  --tooltip-border: oklch(0.24 0.012 var(--hue));
+  --tooltip-text: oklch(0.97 0.003 var(--hue));
 
   --red: oklch(0.55 0.18 25);
   --amber: oklch(0.62 0.14 65);
@@ -128,7 +133,6 @@
   --shadow-m: 0 2px 4px oklch(0.2 0.02 var(--hue) / 0.05), 0 6px 16px oklch(0.2 0.02 var(--hue) / 0.07);
   --shadow-l: 0 4px 10px oklch(0.2 0.02 var(--hue) / 0.07), 0 16px 40px oklch(0.2 0.02 var(--hue) / 0.14);
   --inset: inset 0 1px 2px oklch(0.2 0.02 var(--hue) / 0.06);
-  --scroll-shadow: oklch(0.2 0.02 var(--hue) / 0.12);
 
   color-scheme: light;
 }
@@ -171,6 +175,9 @@
   --side-faint: oklch(0.6 0.01 var(--hue));
   --side-hover: oklch(1 0 0 / 0.06);
   --side-border: oklch(1 0 0 / 0.07);
+  --tooltip-bg: oklch(0.33 0.012 var(--hue));
+  --tooltip-border: oklch(1 0 0 / 0.1);
+  --tooltip-text: oklch(0.97 0.003 var(--hue));
 
   --red: oklch(0.72 0.15 25);
   --amber: oklch(0.8 0.13 75);
@@ -186,7 +193,6 @@
   --shadow-m: inset 0 1px 0 var(--highlight), 0 2px 8px oklch(0 0 0 / 0.38);
   --shadow-l: inset 0 1px 0 var(--highlight), 0 12px 36px oklch(0 0 0 / 0.55);
   --inset: inset 0 1px 2px oklch(0 0 0 / 0.35);
-  --scroll-shadow: oklch(0 0 0 / 0.42);
 
   color-scheme: dark;
 }

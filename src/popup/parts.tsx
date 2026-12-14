@@ -4,7 +4,7 @@ import type { Project, Task } from '../core/model/schemas'
 import { undoChanges } from '../core/actions/registry'
 import { act } from '../app/hooks'
 import { useUi } from '../app/state'
-import { Button, IconButton, Pill, TaskCheck } from '../ui'
+import { Button, EmptyState, IconButton, Pill, TaskCheck } from '../ui'
 import { dueLabel, parseQuickAdd, priorityTone } from '../features/tasks/TaskRow'
 import { back, open } from './nav'
 
@@ -13,7 +13,7 @@ export const isOpenTask = (t: Task) => t.status !== 'Done' && t.status !== 'Canc
 /** The bar at the top of a pushed screen: back, title, actions. */
 export function ScreenHead({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="p-screen-head">
+    <div className="p-screen-head sticky-head">
       <IconButton small label="Back" onClick={back}><ArrowLeft size={15} /></IconButton>
       <div className="p-screen-titles">
         <span className="p-screen-title">{title}</span>
@@ -132,10 +132,5 @@ export const Meter = ({ value, max, label }: { value: number; max: number; label
 
 /** A quiet placeholder for an empty list, sized for the popup. */
 export const Empty = ({ icon, title, children, action }: { icon: ReactNode; title: string; children?: ReactNode; action?: ReactNode }) => (
-  <div className="p-empty">
-    <span className="p-empty-icon">{icon}</span>
-    <strong>{title}</strong>
-    {children && <p>{children}</p>}
-    {action}
-  </div>
+  <EmptyState icon={icon} title={title} actions={action}>{children}</EmptyState>
 )

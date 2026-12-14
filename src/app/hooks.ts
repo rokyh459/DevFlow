@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db } from '../database/db'
+import { db, type Change } from '../database/db'
 import { execute, ActionError } from '../core/actions/registry'
 import type { Bug, EntityRecord, EntityType, Member, Milestone, Note, Project, Repository, Snippet, Task, TimeEntry, Comment } from '../core/model/schemas'
 import { ENTITY_META } from '../core/model/schemas'
@@ -54,4 +54,26 @@ export async function act<R = any>(name: string, input: unknown, opts: { quiet?:
     toast({ text: error instanceof ActionError ? error.message : `Something went wrong: ${(error as Error).message}`, tone: 'error' })
     return null
   }
+}
+
+/**
+ * Run one action over many records (a table's bulk action): one at a time, then a single toast whose Undo
+ * reverts all of them. Stops at the first failure, which gets its own error toast.
+ */
+export async function actMany(name: string, inputs: unknown[], summary: string): Promise<number> {
+  const { toast } = useUi.getState()
+  const undo: Change[] = []
+  let done = 0
+  for (const input of inputs) {
+    try {
+      const res = await execute(name, input, { via: 'ui', workspaceId: useUi.getState().workspaceId ?? undefined })
+      undo.push(...res.changes)
+      done++
+    } catch (error) {
+      toast({ text: error instanceof ActionError ? error.message : `Something went wrong: ${(error as Error).message}`, tone: 'error' })
+      break
+    }
+  }
+  if (done) toast({ text: summary.replace('{n}', String(done)), undo: undo.length ? undo : undefined })
+  return done
 }

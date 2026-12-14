@@ -44,7 +44,7 @@ export function ProjectPage() {
 
   return (
     <Page wide={tab === 'board'} crumbs={[{ label: 'Projects', href: href('projects') }]}
-      title={<EditableText key={project.id} className="detail-title page-title-edit" value={project.name} label="Project name" onSave={name => name && update({ name })} />}
+      title={<EditableText key={project.id} fit className="detail-title page-title-edit" value={project.name} label="Project name" onSave={name => name && update({ name })} />}
       subtitle={<EditableText key={`d${project.id}`} className="detail-title subtitle-edit" value={project.description} label="Project description" placeholder="Add a one-line description" onSave={description => update({ description })} />}
       actions={<>
         <Select label="Project status" className="compact" value={project.status} options={PROJECT_STATUS} onChange={v => v && update({ status: v })} />

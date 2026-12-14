@@ -11,7 +11,7 @@ import { db } from '../database/db'
 import { act, useRecords, useWorkspace } from '../app/hooks'
 import { useUi } from '../app/state'
 import { ago, useNow } from '../app/format'
-import { IconButton, Menu, Tooltip } from '../ui'
+import { IconButton, Input, Menu } from '../ui'
 import { parseQuickAdd, todayIso } from '../features/tasks/TaskRow'
 import type { Project, Task } from '../core/model/schemas'
 import { TABS, open, openInApp, touchNav, useNav, type Screen, type Tab } from './nav'
@@ -80,13 +80,16 @@ function PopupApp() {
   return (
     <div className="popup">
       <Header />
-      {!top && <Capture />}
-      <FocusDoneBanner />
-      <div className="p-body" ref={body}>
-        <div className="p-enter" key={top ? `${stack.length}:${JSON.stringify(top)}` : tab}>
-          {top ? <ScreenView screen={top} /> : <TabView tab={tab} />}
+      {/* The stage: the same rounded panel the full app sits its pages on, inside the frame. */}
+      <main className="p-stage">
+        {!top && <Capture />}
+        <FocusDoneBanner />
+        <div className="p-body" ref={body}>
+          <div className="p-enter" key={top ? `${stack.length}:${JSON.stringify(top)}` : tab}>
+            {top ? <ScreenView screen={top} /> : <TabView tab={tab} />}
+          </div>
         </div>
-      </div>
+      </main>
       <TabBar />
       <Toasts />
     </div>
@@ -235,16 +238,15 @@ function Capture() {
 
   return (
     <form className="p-capture" onSubmit={submit}>
-      <div className="p-capture-box">
-        <Plus size={15} className="p-capture-plus" />
-        <input ref={input} className="p-capture-input" autoFocus value={text} onChange={e => setText(e.target.value)}
-          placeholder={`Add to ${destLabel}…`} aria-label={`New task in ${destLabel}. Use !high, @login, due:fri`} />
+      <Input ref={input} size="l" wrapperClassName="p-capture-box" className="p-capture-input" autoFocus value={text} onChange={e => setText(e.target.value)}
+        placeholder={`Add to ${destLabel}…`} aria-label={`New task in ${destLabel}. Use !high, @login, due:fri`}
+        leading={<Plus size={16} />}
+        trailing={<>
         {canAttach && (
-          <Tooltip content={withPage ? `Linked to ${page?.title ?? 'this page'}` : 'Link this page to the task'} labelOnly>
-            <button type="button" className="p-attach" aria-pressed={withPage} aria-label="Link this page" onClick={() => setWithPage(w => !w)}>
-              <LinkIcon size={13} />
-            </button>
-          </Tooltip>
+          <IconButton small variant="ghost" className="p-attach" aria-pressed={withPage} label={withPage ? `Linked to ${page?.title ?? 'this page'}` : 'Link this page to the task'}
+            onClick={() => setWithPage(w => !w)}>
+            <LinkIcon size={14} />
+          </IconButton>
         )}
         <Menu<Dest> label="Add to" placement="bottom-end" onPick={setDest}
           items={[
@@ -254,8 +256,8 @@ function Capture() {
             ...(projects ?? []).sort((a: Project, b: Project) => a.name.localeCompare(b.name))
               .map(p => ({ value: p.id, label: p.name, icon: <FolderKanban size={14} />, checked: effective === p.id })),
           ]}
-          trigger={props => <button type="button" className="p-dest" {...props}><span>{destLabel}</span><ChevronDown size={12} /></button>} />
-      </div>
+          trigger={props => <button type="button" className="dropdown-trigger dropdown-ghost small p-dest" {...props}><span className="dropdown-value">{destLabel}</span><ChevronDown size={13} className="dropdown-chevron" /></button>} />
+        </>} />
       <div className="p-capture-foot">
         {saved ? (
           <span className="p-saved"><Check size={12} /> Added “{saved.title.length > 34 ? `${saved.title.slice(0, 32)}…` : saved.title}” ·{' '}
@@ -268,7 +270,7 @@ function Capture() {
             <span className="faint">Enter to add</span>
           </span>
         ) : (
-          <span className="faint">!high · @login · due:fri · Alt+Shift+D anywhere</span>
+          <span className="p-hints"><kbd className="kbd">!high</kbd><kbd className="kbd">@login</kbd><kbd className="kbd">due:fri</kbd><span className="faint">· Alt+Shift+D anywhere</span></span>
         )}
       </div>
     </form>
@@ -289,13 +291,14 @@ function TabBar() {
   }
   return (
     <nav className="p-tabs" aria-label="Sections">
+      <span className="p-tab-thumb" aria-hidden="true" style={{ '--i': TABS.indexOf(tab) } as React.CSSProperties} />
       {TABS.map((t, i) => {
         const { label, icon: Icon } = TAB_META[t]
         const current = t === tab
         return (
           <button key={t} type="button" className="p-tab" aria-current={current && !depth ? 'page' : undefined} data-active={current || undefined}
             onClick={() => setTab(t)} title={`${label} (Alt+${i + 1})`} aria-label={n[t] ? `${label}, ${n[t]}` : label}>
-            <span className="p-tab-icon"><Icon size={17} strokeWidth={1.8} />{n[t] ? <span className={`p-badge ${t === 'inbox' ? 'attention' : ''}`}>{n[t]! > 99 ? '99+' : n[t]}</span> : null}</span>
+            <span className="p-tab-icon"><Icon size={18} strokeWidth={1.8} />{n[t] ? <span className={`p-badge ${t === 'inbox' ? 'attention' : ''}`}>{n[t]! > 99 ? '99+' : n[t]}</span> : null}</span>
             <span className="p-tab-label">{label}</span>
           </button>
         )

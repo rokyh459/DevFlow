@@ -1,16 +1,20 @@
-import React, { useState } from 'react'
-import { Play, Square, Timer, Plus, Trash2, Brain } from 'lucide-react'
+import React, { useMemo, useState } from 'react'
+import { Play, Square, Timer, Plus, Trash2, Brain, PenLine } from 'lucide-react'
 import type { TimeEntry } from '../../core/model/schemas'
 import { Page, formatDuration, useNow, useRunningTimer } from '../../app/Shell'
-import { act, useRecords } from '../../app/hooks'
+import { act, actMany, useRecords } from '../../app/hooks'
 import { openForm } from '../../app/FormDialog'
-import { Button, EmptyState, IconButton, Select, Skeleton, StatCard } from '../../ui'
+import { Button, DataTable, IconButton, Pill, Select, Skeleton, StatCard, type TableColumn, type TableFilter } from '../../ui'
 import { addDays, todayIso } from '../tasks/TaskRow'
 
 export { FOCUS_MINUTES } from '../../core/actions/entities'
 import { FOCUS_MINUTES } from '../../core/actions/entities'
 import { focusMinutes } from '../../core/time'
 const dur = (e: TimeEntry, now: number) => (e.endAt ? Date.parse(e.endAt) : now) - Date.parse(e.startAt)
+const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+const KIND = { timer: { label: 'Timer', icon: <Timer size={13} /> }, focus: { label: 'Focus', icon: <Brain size={13} /> }, manual: { label: 'Logged', icon: <PenLine size={13} /> } } as const
+const dayLabel = (day: string) => (day === todayIso() ? 'Today' : day === addDays(-1) ? 'Yesterday'
+  : new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }))
 
 /** Time: the running timer (or start one), focus sessions, and this week's entries by day. */
 export function Time() {
@@ -20,6 +24,38 @@ export function Time() {
   const tasks = useRecords('task', t => t.status !== 'Done')
   const projects = useRecords('project')
   const [taskId, setTaskId] = useState<string | null>(null)
+  const allTasks = useRecords('task')
+  const projectOf = (e: TimeEntry) => e.projectId ?? allTasks?.find(t => t.id === e.taskId)?.projectId ?? null
+  const projectName = (id: string | null) => projects?.find(p => p.id === id)?.name ?? ''
+  // In the table the project has its own column, so an entry without a task says so instead of repeating it.
+  const whatOf = (e: TimeEntry) => tasks?.find(t => t.id === e.taskId)?.title ?? allTasks?.find(t => t.id === e.taskId)?.title ?? (e.taskId ? 'Completed task' : e.note || '')
+
+  const columns = useMemo<TableColumn<TimeEntry>[]>(() => [
+    {
+      id: 'what', header: 'What', card: 'title', hideable: false, sortValue: e => whatOf(e) || null, searchValue: e => `${whatOf(e)} ${e.note}`, exportValue: e => whatOf(e),
+      cell: e => (
+        <span className="cell-stack">
+          {whatOf(e) ? <span className="cell-strong">{whatOf(e)}</span> : <span className="faint">No task</span>}
+          {e.note && e.note !== whatOf(e) && <span className="cell-sub">{e.note}</span>}
+        </span>
+      ),
+    },
+    { id: 'kind', header: 'Kind', width: '7rem', card: 'badge', cell: e => <Pill tone={e.kind === 'focus' ? 'violet' : undefined}><span className="cell-icon">{KIND[e.kind].icon}{KIND[e.kind].label}</span></Pill>, sortValue: e => e.kind, exportValue: e => e.kind },
+    { id: 'project', header: 'Project', cell: e => projectName(projectOf(e)) || <span className="faint">—</span>, sortValue: e => projectName(projectOf(e)) || null, searchValue: e => projectName(projectOf(e)) },
+    { id: 'date', header: 'Date', width: '8rem', hiddenByDefault: true, cell: e => dayLabel(e.startAt.slice(0, 10)), sortValue: e => e.startAt, exportValue: e => e.startAt.slice(0, 10) },
+    { id: 'span', header: 'Time', width: '9rem', cell: e => <span className="mono muted">{clock(e.startAt)}{e.endAt ? `–${clock(e.endAt)}` : ' →'}</span>, sortValue: e => e.startAt, exportValue: e => `${clock(e.startAt)}–${e.endAt ? clock(e.endAt) : ''}` },
+    {
+      id: 'duration', header: 'Duration', width: '7rem', align: 'end', sortValue: e => dur(e, now), exportValue: e => Math.round(dur(e, now) / 60_000),
+      cell: e => <span className={`mono${e.endAt ? '' : ' accent-text'}`}>{formatDuration(dur(e, now), !e.endAt)}</span>,
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [tasks, allTasks, projects, now])
+  const filters = useMemo<TableFilter<TimeEntry>[]>(() => [
+    { id: 'kind', label: 'Kind', options: (['timer', 'focus', 'manual'] as const).map(k => ({ value: k, label: KIND[k].label })), value: e => e.kind },
+    { id: 'project', label: 'Project', options: (projects ?? []).map(p => ({ value: p.id, label: p.name })), value: e => projectOf(e) },
+    { kind: 'date-range', id: 'date', label: 'Date', value: e => e.startAt },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [projects, allTasks])
   if (!entries) return <Page title="Time"><Skeleton /></Page>
 
   const weekStart = addDays(-6)
@@ -79,28 +115,21 @@ export function Time() {
         <Kpi label="Last 7 days" value={formatDuration(weekTotal, false)} context={`${week.length} entr${week.length === 1 ? 'y' : 'ies'}`} />
       </div>
 
-      {[...byDay].map(([day, list]) => (
-        <section key={day} className="section">
-          <div className="section-head">
-            <h2>{day === todayIso() ? 'Today' : new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</h2>
-            <span className="mono muted">{formatDuration(list.reduce((s, e) => s + dur(e, now), 0), false)}</span>
-          </div>
-          <div className="rows">
-            {list.map(e => (
-              <div key={e.id} className="row">
-                {e.kind === 'focus' ? <Brain size={14} className="faint" /> : <Timer size={14} className="faint" />}
-                <div className="row-main"><span className="row-title">{labelOf(e)}</span></div>
-                <div className="row-meta">
-                  <span className="mono hide-narrow">{new Date(e.startAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}{e.endAt ? `–${new Date(e.endAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : ' →'}</span>
-                  <span className="mono" style={{ color: 'var(--text)', minWidth: '4rem', textAlign: 'right' }}>{formatDuration(dur(e, now), !e.endAt)}</span>
-                  <IconButton small label="Delete entry" className="row-actions" onClick={() => act('timeEntry.delete', { id: e.id })}><Trash2 size={13} /></IconButton>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      ))}
-      {!week.length && <EmptyState icon={<Timer size={18} />} title="No time tracked this week">Start a timer on any task (▶ in its detail pane), run a {FOCUS_MINUTES}-minute focus session, or log time by hand.</EmptyState>}
+      <section className="section">
+        <div className="section-head"><h2>Entries</h2></div>
+        <DataTable<TimeEntry>
+          label="Time entries" noun={['entry', 'entries']} data={entries} getRowId={e => e.id}
+          columns={columns} filters={filters} searchPlaceholder="Search entries…" cards={false}
+          defaultState={{ sort: { id: 'span', direction: 'desc' }, pageSize: 25 }}
+          groupBy={e => dayLabel(e.startAt.slice(0, 10))}
+          persistKey="time-entries" exportName="time-entries"
+          rowActions={e => <IconButton small label="Delete entry" onClick={() => act('timeEntry.delete', { id: e.id })}><Trash2 size={14} /></IconButton>}
+          bulkActions={() => [{ id: 'delete', label: 'Delete', icon: <Trash2 size={15} />, danger: true,
+            run: (list, clear) => { actMany('timeEntry.delete', list.filter(e => e.endAt).map(e => ({ id: e.id })), 'Deleted {n} entries'); clear() } }]}
+          empty={{ icon: <Timer size={20} />, title: 'No time tracked yet', body: `Start a timer on any task (▶ in its detail pane), run a ${FOCUS_MINUTES}-minute focus session, or log time by hand.`,
+            action: <Button size="s" icon={<Plus size={14} />} onClick={addManual}>Log time</Button> }}
+        />
+      </section>
     </Page>
   )
 }

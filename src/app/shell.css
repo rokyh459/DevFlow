@@ -13,76 +13,204 @@ html[data-sidebar='collapsed'] .shell { --side-now: var(--sidebar-rail); }
 html.sidebar-resizing .shell { transition: none; }
 html.sidebar-resizing, html.sidebar-resizing * { cursor: col-resize !important; user-select: none; }
 
+/* The page as it was before a reload (public/snapshot.js), over the app until it has settled: static, no motion. */
+#snapshot { position: fixed; inset: 0; z-index: 2147483000; background: var(--frame); }
+#snapshot, #snapshot * { animation: none !important; transition: none !important; }
+html.settling .scroll-shadows { transition: none; }
+#snapshot .gs-track, html.settling .gs-track { visibility: hidden !important; transition: none !important; }  /* scrollbars: never in the copy, nor shown by the restore itself (snapshot.ts) */
+@media (max-width: 56rem) { #snapshot { background: var(--bg-page); } }
+
+/* Startup placeholder (index.html, then App until the database is open): the shell's frame with an empty stage. */
+.boot { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); height: 100%; background: var(--frame); }
+html[data-sidebar='collapsed'] .boot { grid-template-columns: var(--sidebar-rail) minmax(0, 1fr); }
+.boot-stage { grid-column: 2; margin: var(--frame-gap) var(--frame-gap) var(--frame-gap) 0; border-radius: var(--r-panel); background: var(--bg-page); }
+
 /* ── Sidebar ─────────────────────────────────────── */
 .sidebar {
   /* Icons sit on one vertical line in both states, centred in the rail, so nothing jumps when it collapses. */
   --pad: var(--s-3);
+  --row-h: 2.25rem;  /* every one-line row: search, links, sync */
+  --row-r: 10px;     /* every row's corners */
   --icon-x: calc((var(--sidebar-rail) - 18px) / 2 - var(--pad));
   position: relative; z-index: 2; display: flex; flex-direction: column; gap: var(--s-3);
   min-width: 0; min-height: 0; padding: var(--s-4) 0 var(--s-3) var(--pad);
   color: var(--side-text); background: var(--frame);
 }
-.sidebar :focus-visible { outline-color: var(--side-text); }
 .sidebar .nav-text { white-space: nowrap; transition: opacity var(--dur-3) var(--ease-out); }
 .sidebar[data-rail] .nav-text { opacity: 0; pointer-events: none; }
 /* Native and glass scrollbars on the dark frame. */
 .sidebar, .sidebar .gs-root.gs-root {
   --_gs-thumb-bg: oklch(1 0 0 / 0.22); --_gs-thumb-bg-hover: oklch(1 0 0 / 0.36); --_gs-thumb-bg-active: oklch(1 0 0 / 0.5);
-  --_gs-thumb-shadow: none; --scroll-shadow: oklch(0 0 0 / 0.45);
+  --_gs-thumb-shadow: none;
 }
 
 .sidebar-head { display: flex; align-items: center; gap: var(--s-1); padding-right: var(--pad); }
 .ws-switch {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-3); height: 2.75rem;
-  padding: 0 var(--s-2) 0 calc(var(--icon-x) - 7px); border: 0; border-radius: 14px; background: none; color: inherit; cursor: pointer; text-align: left;
+  padding: 0 var(--s-2) 0 calc(var(--icon-x) - 7px); border: 0; border-radius: var(--row-r); background: none; color: inherit; cursor: pointer; text-align: left;
   transition: background-color var(--dur-2) var(--ease-out);
 }
 .ws-mark {
-  display: grid; place-items: center; width: 2rem; aspect-ratio: 1; flex: none; border-radius: 10px;
-  background: var(--accent-gradient); color: oklch(0.99 0 0); font: var(--t-mono); font-size: 0.6875rem; font-weight: 500;
-  box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.25), 0 2px 6px oklch(0.3 0.08 var(--accent-hue) / 0.3);
+  display: grid; place-items: center; width: 2rem; aspect-ratio: 1; flex: none; border-radius: 8px;
+  background: oklch(0.53 0.17 var(--accent-hue)); color: oklch(0.99 0 0); font: var(--t-mono); font-size: 0.6875rem; font-weight: 600;
 }
 .ws-name { flex: 1; min-width: 0; font: var(--t-title); font-size: 0.9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: opacity var(--dur-3); }
 .ws-chevron { flex: none; color: var(--side-faint); transition: opacity var(--dur-3); }
 .sidebar[data-rail] :is(.ws-name, .ws-chevron) { opacity: 0; }
 @media (hover: hover) { .ws-switch:hover { background: var(--side-hover); } }
-
-/* Collapse / expand: a round button on the frame's edge, shown when the sidebar is hovered or focused. */
-.sidebar .collapse-btn {
-  --btn-bg: var(--frame); --btn-fg: var(--side-muted); --btn-border: var(--side-border); --btn-hover: var(--frame);
-  position: absolute; z-index: 6; top: 1.625rem; right: 0; translate: 50% 0; width: 1.75rem; height: 1.75rem; border-radius: 50%;
-  box-shadow: 0 2px 8px oklch(0 0 0 / 0.3); opacity: 0; transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-3) var(--ease-spring), color var(--dur-2);
+/* In the rail the switch hugs its mark (same inset on every side), so hover and focus sit evenly around it. */
+.sidebar[data-rail] .ws-switch { flex: none; align-self: flex-start; padding: 0 calc(var(--icon-x) - 7px); gap: 0; }
+.sidebar[data-rail] :is(.ws-name, .ws-chevron) { width: 0; flex: none; overflow: hidden; }
+/* The workspace menu's marks: small versions of the head's, the current one in the accent. */
+.menu-icon:has(.ws-mini) { width: auto; }
+.ws-mini {
+  display: grid; place-items: center; min-width: 1.5rem; height: 1.25rem; padding: 0 3px; border-radius: 5px;
+  background: var(--bg-sunk); box-shadow: inset 0 0 0 1px var(--border-muted); color: var(--text-muted);
+  font: var(--t-mono); font-size: 0.5625rem; font-weight: 600; letter-spacing: 0.02em;
 }
-.sidebar:hover .collapse-btn, .sidebar .collapse-btn:focus-visible { opacity: 1; }
-.sidebar .collapse-btn:hover { --btn-fg: var(--side-text); }
+.ws-mini.add { background: none; box-shadow: none; outline: 1px dashed var(--border-strong); outline-offset: -1px; color: var(--text-muted); }
+.ws-mini[data-on] { background: oklch(0.53 0.17 var(--accent-hue)); box-shadow: none; color: oklch(0.99 0 0); }
+
+/* Collapse / expand: a quiet icon button in the head. In the rail it sits under the workspace mark, on the icon line. */
+.sidebar :is(.collapse-btn, .edit-nav-btn) { flex: none; --btn-fg: var(--side-faint); color: var(--side-faint); }
+@media (hover: hover) { .sidebar :is(.collapse-btn, .edit-nav-btn):hover { background: var(--side-hover); color: var(--side-text); } }
+.sidebar[data-rail] .sidebar-foot .collapse-btn { justify-self: start; margin-left: calc(var(--icon-x) - 5px); margin-bottom: var(--s-1); }
 
 .search-trigger {
-  display: flex; align-items: center; gap: var(--s-3); height: 2.5rem; margin-right: var(--pad); padding: 0 var(--s-2) 0 var(--icon-x);
-  border: 1px solid var(--side-border); border-radius: 12px; background: oklch(1 0 0 / 0.04); color: var(--side-muted); cursor: pointer; text-align: left;
-  overflow: hidden; transition: background-color var(--dur-2), color var(--dur-2), border-color var(--dur-2);
+  display: flex; align-items: center; gap: var(--s-3); height: var(--row-h); margin-right: var(--pad); padding: 0 var(--s-2) 0 var(--icon-x);
+  border: 0; border-radius: var(--row-r); background: oklch(1 0 0 / 0.06); color: var(--side-muted); cursor: pointer; text-align: left;
+  overflow: hidden; transition: background-color var(--dur-2), color var(--dur-2);
 }
 .search-trigger svg { flex: none; }
 .search-trigger .nav-text { flex: 1; }
 .search-trigger .kbd { background: transparent; border-color: var(--side-border); color: var(--side-faint); transition: opacity var(--dur-3); }
-.sidebar[data-rail] .search-trigger { border-color: transparent; background: none; }
+.sidebar[data-rail] .search-trigger { background: none; }
 .sidebar[data-rail] .search-trigger .kbd { opacity: 0; }
-@media (hover: hover) { .search-trigger:hover { background: var(--side-hover); color: var(--side-text); } }
+@media (hover: hover) { .search-trigger:hover { background: oklch(1 0 0 / 0.1); color: var(--side-text); } }
 
 /* Nav */
 .nav-scroll { flex: 1; min-height: 0; }
 .nav { position: relative; display: flex; flex-direction: column; gap: var(--s-3); min-height: 100%; padding: var(--s-1) 0 var(--s-2); }
 .nav-group { display: grid; gap: 2px; }
+.nav-group[data-folded] { gap: 0; }
 .nav-group.system { margin-top: auto; padding-top: var(--s-3); }
-.nav-label { position: relative; height: 1.25rem; padding-left: calc(var(--icon-x) - 2px); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.1em; color: var(--side-faint); }
+.nav-label {
+  position: relative; display: flex; align-items: center; gap: 4px; height: 1.5rem; margin-right: var(--pad); padding: 0 0 0 calc(var(--icon-x) - 2px);
+  border: 0; border-radius: 6px; background: none; cursor: pointer; text-align: left;
+  font: var(--t-label); text-transform: uppercase; letter-spacing: 0.1em; color: var(--side-faint); transition: color var(--dur-2);
+}
 .nav-label span { white-space: nowrap; transition: opacity var(--dur-3); }
-/* In the rail a group's name becomes a short rule (as in the reference). */
-.nav-label::after { content: ''; position: absolute; top: 50%; left: calc(var(--icon-x) - 1px); width: 20px; height: 1.5px; border-radius: 2px; background: var(--side-faint); opacity: 0; transition: opacity var(--dur-3); }
-.sidebar[data-rail] .nav-label span { opacity: 0; }
-.sidebar[data-rail] .nav-label::after { opacity: 0.6; }
+.nav-fold { opacity: 0; transition: opacity var(--dur-2), transform var(--dur-3) var(--ease-out); }
+.nav-group[data-folded] .nav-fold { opacity: 1; transform: rotate(-90deg); }
+@media (hover: hover) { .nav-label:hover { color: var(--side-muted); } .nav-label:hover .nav-fold { opacity: 1; } }
+.nav-label:focus-visible { outline-offset: -2px; }
+/* In the rail a group's name becomes a short rule. */
+.nav-label::after { content: ''; position: absolute; top: 50%; left: calc(var(--icon-x) + 1px); width: 16px; height: 1px; border-radius: 1px; background: var(--side-muted); opacity: 0; transition: opacity var(--dur-3); }
+.sidebar[data-rail] .nav-label { pointer-events: none; }
+.sidebar[data-rail] :is(.nav-label span, .nav-fold) { opacity: 0; }
+.sidebar[data-rail] .nav-label::after { opacity: 0.3; }
+.nav-items { display: grid; gap: 2px; }
+
+/* A row: the link, plus a ⋯ menu button that shows on hover (in place of the count). */
+.nav-item { position: relative; }
+.nav-more {
+  position: absolute; z-index: 2; top: 50%; right: calc(var(--pad) + 4px); translate: 0 -50%; display: grid; place-items: center;
+  width: 1.5rem; height: 1.5rem; border: 0; border-radius: 6px; background: none; color: var(--side-faint); cursor: pointer;
+  opacity: 0; transition: opacity var(--dur-2), background-color var(--dur-2), color var(--dur-2);
+}
+.nav-more:hover { color: var(--side-text); background: var(--side-hover); }
+.nav-more[aria-expanded='true'] { opacity: 1; color: var(--side-text); }
+.nav-item:has(.nav-link[aria-current='page']) .nav-more { color: var(--text-faint); } /* same spot as on other rows */
+.nav-item:has(.nav-link[aria-current='page']) .nav-more:hover { color: var(--text); background: var(--bg-hover); }
+@media (hover: hover) {
+  .nav-item:hover .nav-more { opacity: 1; }
+  .nav-item:has(.nav-more):hover .count { opacity: 0; }
+}
+.sidebar[data-rail] .nav-more { visibility: hidden; }
+.nav-item[draggable='true'] { cursor: default; }
+
+/* ── Edit mode ── every row: ⠿ handle, icon, name field, one action. */
+.nav[data-editing] { gap: var(--s-2); }
+/* Edit mode's banner: a faint accent tint says "you're in a mode"; Done is the one clear way out. */
+.nav-edit-bar {
+  display: flex; align-items: center; gap: var(--s-2); height: 2.5rem; margin-right: var(--pad); padding: 0 5px 0 calc(var(--icon-x) - 2px);
+  border: 1px solid oklch(0.72 0.15 var(--accent-hue) / 0.22); border-radius: var(--row-r); background: oklch(0.72 0.15 var(--accent-hue) / 0.1);
+}
+.nav-edit-bar-icon { flex: none; color: oklch(0.8 0.12 var(--accent-hue)); }
+.nav-edit-bar-text { flex: 1; min-width: 0; font: var(--t-strong); color: var(--side-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-edit-done {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; height: 1.75rem; padding: 0 10px 0 8px; border: 0; border-radius: 7px;
+  background: oklch(0.55 0.16 var(--accent-hue)); color: oklch(0.99 0 0); font: var(--t-meta); font-weight: 600; cursor: pointer;
+  transition: background-color var(--dur-2), transform var(--dur-2) var(--ease-spring);
+}
+.nav-edit-done:hover { background: oklch(0.6 0.16 var(--accent-hue)); }
+.nav-edit-done:active { transform: scale(0.96); }
+.nav-edit-done:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.nav-edit { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
+/* A group is a heading with its pages indented under it on a thin guide line (a tree), not a box. */
+.nav-edit-group { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; transition: opacity var(--dur-2); }
+.nav-edit-group::before {
+  content: ''; position: absolute; top: 2rem; bottom: 1rem; left: calc(var(--icon-x) - 4px); width: 1px; border-radius: 1px; background: var(--side-border);
+}
+/* Pages: indented past the guide line. Their icons line up under the group name's first letter. */
+.nav-edit-group > :not(.nav-edit-head) { margin-left: calc(var(--icon-x) + 4px); }
+.nav-edit-head { padding-left: calc(var(--icon-x) - 9px); }
+.nav-edit-count { flex: none; padding: 0 4px; font: var(--t-mono); font-size: 0.6875rem; color: var(--side-faint); }
+.nav-edit-head:hover .nav-edit-count, .nav-edit-head:focus-within .nav-edit-count { display: none; }
+.nav-edit-row {
+  position: relative; display: flex; align-items: center; gap: 4px; height: 2rem; margin-right: var(--pad); padding: 0 2px 0 6px;
+  border-radius: 8px; color: var(--side-muted); transition: background-color var(--dur-2), opacity var(--dur-2);
+}
+@media (hover: hover) { .nav-edit-row:hover { background: var(--side-hover); } }
+.nav-edit-row[data-lifted], .nav-edit-group[data-lifted] {
+  z-index: 5; background: oklch(0.3 0.012 var(--hue)); box-shadow: 0 8px 24px oklch(0 0 0 / 0.4), 0 0 0 1px oklch(1 0 0 / 0.08); border-radius: 8px;
+}
+.nav-edit-row[data-lifted] .nav-grip, .nav-edit-group[data-lifted] > .nav-edit-head .nav-grip { opacity: 1; color: var(--side-text); }
+html.nav-dragging, html.nav-dragging * { cursor: grabbing !important; user-select: none; }
+html.nav-dragging .nav-edit-btn { visibility: hidden; }
+.nav-edit-icon { flex: none; margin-right: 2px; color: var(--side-muted); }
+.nav-grip {
+  flex: none; display: grid; place-items: center; width: 1.25rem; height: 1.625rem; border: 0; border-radius: 5px; padding: 0;
+  background: none; color: var(--side-faint); opacity: 0.55; cursor: grab; touch-action: none; transition: color var(--dur-2), background-color var(--dur-2);
+}
+.nav-edit-row:hover .nav-grip, .nav-grip:focus-visible { opacity: 1; }
+.nav-grip:hover { color: var(--side-text); background: var(--side-hover); }
+.nav-grip:active { cursor: grabbing; }
+.nav-grip:focus-visible { outline-offset: -1px; }
+.nav-edit-input {
+  flex: 1; min-width: 0; width: 0; height: 1.625rem; padding: 0 6px; border: 1px solid transparent; border-radius: 6px;
+  background: none; color: var(--side-text); font: var(--t-strong); outline: none; transition: border-color var(--dur-2), background-color var(--dur-2);
+}
+.nav-edit-input::placeholder { color: var(--side-faint); }
+.nav-edit-input:hover { border-color: var(--side-border); }
+.nav-edit-input:focus { border-color: var(--focus); background: oklch(1 0 0 / 0.05); }
+.nav-edit-input.group { font: var(--t-label); text-transform: uppercase; letter-spacing: 0.1em; color: var(--side-muted); }
+.nav-edit-input.group::placeholder { text-transform: none; letter-spacing: 0; font: var(--t-meta); font-style: italic; }
+.sidebar .nav-edit-btn { flex: none; --btn-fg: var(--side-faint); color: var(--side-faint); opacity: 0; transition: opacity var(--dur-2), color var(--dur-2), background-color var(--dur-2); }
+.nav-edit-row:hover .nav-edit-btn, .nav-edit-row:focus-within .nav-edit-btn { opacity: 1; }
+@media (hover: hover) { .sidebar .nav-edit-btn:not(:disabled):hover { color: var(--side-text); background: var(--side-hover); } }
+.nav-edit-empty {
+  margin: 2px var(--pad) 2px 0; padding: var(--s-2) var(--s-3); border: 1px dashed var(--side-border); border-radius: 8px;
+  font: var(--t-meta); color: var(--side-faint);
+}
+.nav-edit-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); margin-right: var(--pad); }
+.nav-edit-add, .nav-edit-reset {
+  display: inline-flex; align-items: center; gap: 6px; height: 2rem; padding: 0 var(--s-3); border-radius: 8px; cursor: pointer;
+  font: var(--t-meta); font-weight: 500; transition: background-color var(--dur-2), color var(--dur-2), border-color var(--dur-2);
+}
+.nav-edit-add { flex: 1; justify-content: center; border: 1px dashed var(--side-border); background: none; color: var(--side-muted); }
+.nav-edit-add:hover { border-color: var(--side-faint); color: var(--side-text); background: var(--side-hover); }
+.nav-edit-reset { border: 0; background: none; color: var(--side-faint); }
+.nav-edit-reset:hover { color: var(--side-text); background: var(--side-hover); }
+.nav-edit-hidden { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding-top: var(--s-2); border-top: 1px solid var(--side-border); margin-right: var(--pad); }
+.nav-edit-hidden .nav-edit-row { margin-right: 0; padding-left: calc(var(--icon-x) + 10px); }
+.nav-edit-hidden-label { padding: 0 0 var(--s-1) calc(var(--icon-x) - 2px); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.1em; color: var(--side-faint); }
+.nav-edit-name { flex: 1; min-width: 0; padding: 0 7px; font: var(--t-strong); color: var(--side-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav[data-editing] .nav-group.system { display: none; }
 
 .nav-link {
-  position: relative; z-index: 1; display: flex; align-items: center; gap: var(--s-3); height: 2.25rem; margin-right: var(--pad);
-  padding: 0 var(--s-2) 0 var(--icon-x); border-radius: 12px; color: var(--side-muted); text-decoration: none; font: var(--t-strong);
+  position: relative; z-index: 1; display: flex; align-items: center; gap: var(--s-3); height: var(--row-h); margin-right: var(--pad);
+  padding: 0 var(--s-2) 0 var(--icon-x); border-radius: var(--row-r); color: var(--side-muted); text-decoration: none; font: var(--t-strong);
   transition: color var(--dur-3) var(--ease-out), background-color var(--dur-2) var(--ease-out), margin var(--dur-3) var(--ease-out);
 }
 .nav-link:hover { text-decoration: none; }
@@ -103,20 +231,21 @@ html.sidebar-resizing, html.sidebar-resizing * { cursor: col-resize !important; 
 
 /* The notch: stage-coloured, joined to the stage by two inverted corners. Slides to the active item. */
 .notch {
-  --r: 14px;
-  position: absolute; z-index: 0; top: 0; left: 0; right: 0; height: 2.25rem; border-radius: var(--r) 0 0 var(--r);
+  --r: 12px;
+  position: absolute; z-index: 0; top: 0; left: 0; right: 0; height: var(--row-h); border-radius: var(--row-r) 0 0 var(--row-r);
   background: var(--bg-page); opacity: 0; pointer-events: none;
   transition: transform var(--dur-4) var(--ease-spring), height var(--dur-3) var(--ease-out), opacity var(--dur-2);
 }
 .notch[data-on] { opacity: 1; }
+.notch:not([data-animate]) { transition: none; }
 .notch::before, .notch::after { content: ''; position: absolute; right: 0; width: var(--r); height: var(--r); }
 .notch::before { top: calc(-1 * var(--r)); background: radial-gradient(circle at 0 0, transparent calc(var(--r) - 0.5px), var(--bg-page) var(--r)); }
 .notch::after { bottom: calc(-1 * var(--r)); background: radial-gradient(circle at 0 100%, transparent calc(var(--r) - 0.5px), var(--bg-page) var(--r)); }
 
 /* Foot */
-.sidebar-foot { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-1); padding-right: var(--pad); }
+.sidebar-foot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin-right: var(--pad); padding-top: var(--s-2); border-top: 1px solid var(--side-border); }
 .timer-chip {
-  display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2); border-radius: 14px;
+  display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2); border-radius: var(--row-r);
   background: oklch(1 0 0 / 0.06); border: 1px solid var(--side-border); color: var(--side-text); text-decoration: none;
 }
 .timer-chip .timer-time { font: 500 var(--fs-s)/1 var(--ff-mono); font-variant-numeric: tabular-nums; color: oklch(0.82 0.12 var(--accent-hue)); }
@@ -126,7 +255,7 @@ html.sidebar-resizing, html.sidebar-resizing * { cursor: col-resize !important; 
 .timer-chip.rail .timer-time { font-size: 0.6875rem; }
 .timer-chip.rail svg { animation: pulse 2s ease-in-out infinite; }
 .sync-pill {
-  display: flex; align-items: center; gap: var(--s-3); height: 2rem; padding: 0 var(--s-2) 0 calc(var(--icon-x) + 5px); border-radius: 10px;
+  display: flex; align-items: center; gap: var(--s-3); height: var(--row-h); padding: 0 var(--s-2) 0 calc(var(--icon-x) + 5px); border-radius: var(--row-r);
   color: var(--side-muted); font: var(--t-meta); text-decoration: none; overflow: hidden;
 }
 .sync-pill .dot { width: 8px; aspect-ratio: 1; border-radius: 50%; background: var(--dot, var(--side-faint)); flex: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--dot, var(--side-faint)) 25%, transparent); }
@@ -136,7 +265,7 @@ html.sidebar-resizing, html.sidebar-resizing * { cursor: col-resize !important; 
 .sync-pill[data-state='attention'] { --dot: oklch(0.8 0.13 75); color: var(--side-text); }
 .sync-pill[data-state='error'] { --dot: oklch(0.72 0.15 25); color: oklch(0.8 0.1 25); }
 .profile {
-  display: flex; align-items: center; gap: var(--s-3); height: 3rem; padding: 0 var(--s-2) 0 calc(var(--icon-x) - 7px); border-radius: 14px;
+  display: flex; align-items: center; gap: var(--s-3); height: 2.75rem; padding: 0 var(--s-2) 0 calc(var(--icon-x) - 7px); border-radius: var(--row-r);
   color: inherit; text-decoration: none; overflow: hidden; transition: background-color var(--dur-2);
 }
 .profile .avatar { box-shadow: 0 0 0 2px oklch(1 0 0 / 0.12); }
@@ -158,7 +287,6 @@ html.sidebar-resizing, html.sidebar-resizing * { cursor: col-resize !important; 
 .stage {
   position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; min-width: 0; min-height: 0;
   margin: var(--frame-gap) var(--frame-gap) var(--frame-gap) 0; border-radius: var(--r-panel); background: var(--bg-page); overflow: hidden;
-  box-shadow: inset 0 0 0 1px var(--border-muted);
 }
 .main { min-width: 0; min-height: 0; height: 100%; }
 .main > .scroll-area-glass, .detail-pane > .scroll-area-glass { height: 100%; }
@@ -167,14 +295,34 @@ html.sidebar-resizing, html.sidebar-resizing * { cursor: col-resize !important; 
 .page > * { min-width: 0; }
 .page { display: grid; gap: var(--s-6); align-content: start; width: 100%; max-width: var(--content-max); margin-inline: auto; padding: var(--s-8) var(--s-8) var(--s-12); }
 .page.wide { max-width: none; }
-.page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-4); flex-wrap: wrap; }
-.page-head .titles { display: grid; gap: var(--s-1); min-width: 0; }
-.page-head h1 { font: var(--t-page); font-size: 1.5rem; letter-spacing: -0.01em; display: flex; align-items: center; gap: var(--s-2); }
-.page-head .subtitle { color: var(--text-muted); }
-.page-head .crumbs { font: var(--t-meta); color: var(--text-faint); display: flex; gap: var(--s-1); }
-.page-head .crumbs a { color: inherit; text-decoration: none; }
-.page-head .crumbs a:hover { color: var(--text); }
-.page-actions { display: flex; align-items: center; gap: var(--s-2); }
+/* Page header: one slim line with a hairline under it (Sandbox "C2"). Nothing that doesn't earn its space. */
+.page-head {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); min-height: 2.25rem; padding-bottom: var(--s-3);
+  border-bottom: 1px solid var(--border-muted);
+}
+.page-head h1 { min-width: 0; margin: 0; font: var(--t-page); font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.page-icon { flex: none; color: var(--text-faint); }
+.page-path { display: flex; align-items: center; gap: 2px; min-width: 0; font: var(--t-strong); font-size: 1.0625rem; color: var(--text-faint); }
+.page-path a { color: inherit; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 14rem; }
+.page-path a:hover { color: var(--text); }
+.page-path svg { flex: none; }
+.page-count { font: var(--t-mono); font-size: 0.75rem; color: var(--text-faint); }
+.page-meta { font: var(--t-meta); color: var(--text-faint); white-space: nowrap; }
+.page-about {
+  display: grid; place-items: center; width: 1.375rem; height: 1.375rem; padding: 0; border: 0; border-radius: 6px;
+  background: none; color: var(--text-faint); cursor: help; transition: color var(--dur-2), background-color var(--dur-2);
+}
+.page-about:hover, .page-about:focus-visible { color: var(--text); background: var(--bg-hover); }
+.page-sep { width: 1px; height: 1.125rem; margin: 0 var(--s-1); background: var(--border); }
+.page-views { display: flex; align-items: center; }
+.page-spacer { flex: 1; }
+.page-actions { display: flex; align-items: center; gap: var(--s-1); }
+/* Compact controls in the header, whatever size the page asked for. */
+.page-actions .btn:not(.icon) { height: var(--control-h-s); padding: 0 var(--s-3); font: var(--t-meta); font-weight: 500; gap: var(--s-1); border-radius: calc(var(--r-control) - 2px); }
+.page-actions .btn.icon { width: var(--control-h-s); height: var(--control-h-s); }
+.page-actions .dropdown-trigger { height: var(--control-h-s); font: var(--t-meta); }
+/* A description that's interactive (editable, a link) stays visible, as a quiet line under the header. */
+.page-sub { flex-basis: 100%; min-width: 0; font: var(--t-meta); color: var(--text-muted); }
 .menu-toggle { display: none !important; }
 
 /* Detail pane, inside the stage on the right. */
@@ -216,6 +364,8 @@ html.sidebar-resizing, html.sidebar-resizing * { cursor: col-resize !important; 
 @media (max-width: 56rem) {
   .shell, html[data-sidebar='collapsed'] .shell { grid-template-columns: minmax(0, 1fr); transition: none; }
   .stage { margin: 0; border-radius: 0; box-shadow: none; }
+  .boot, html[data-sidebar='collapsed'] .boot { grid-template-columns: minmax(0, 1fr); background: var(--bg-page); }
+  .boot-stage { grid-column: 1; margin: 0; border-radius: 0; }
   .sidebar {
     position: fixed; z-index: 40; inset: 0 auto 0 0; width: min(18rem, 85vw); padding-right: 0; border-radius: 0 var(--r-card) var(--r-card) 0;
     transform: translateX(-100%); transition: transform var(--dur-4) var(--ease-out), visibility var(--dur-4);
@@ -223,13 +373,12 @@ html.sidebar-resizing, html.sidebar-resizing * { cursor: col-resize !important; 
   }
   .nav-open .sidebar { transform: none; visibility: visible; box-shadow: var(--shadow-l); }
   .nav-open .scrim { display: block; position: fixed; inset: 0; z-index: 39; background: var(--scrim); animation: fade-in var(--dur-3) var(--ease-out); }
-  .sidebar .collapse-btn, .resize-handle { display: none; }
-  .notch, .nav-link[aria-current='page'] { border-radius: 12px; margin-right: var(--pad); }
+  .sidebar .collapse-btn, .resize-handle { display: none !important; }
+  .notch, .nav-link[aria-current='page'] { border-radius: var(--row-r); margin-right: var(--pad); }
   .notch { right: var(--pad); }
   .notch::before, .notch::after { display: none; }
   .menu-toggle { display: inline-flex !important; }
   .page { padding: var(--s-4) var(--s-4) var(--s-8); gap: var(--s-5); }
-  .page-head h1 { font: var(--t-title); font-size: 1.125rem; }
   .detail-pane { inset: 0; width: 100vw; max-width: none; border-radius: 0; border: 0; }
   /* Rows wrap: the meta line drops under the title instead of pushing the page sideways. */
   .row { flex-wrap: wrap; row-gap: 0; padding-block: var(--s-2); }
@@ -245,3 +394,16 @@ html.sidebar-resizing, html.sidebar-resizing * { cursor: col-resize !important; 
 }
 
 .detail-meta { font: var(--t-meta); color: var(--text-faint); }
+/* In a group's header bar the page count and the remove button share one slot. */
+.sidebar .nav-edit-head .nav-edit-btn { display: none; opacity: 1; }
+.sidebar .nav-edit-head:is(:hover, :focus-within) .nav-edit-btn { display: inline-flex; }
+/* Editable titles (a project, a note) sit on the header line and are only as wide as their text. */
+.page-head h1:has(.page-title-edit) { display: flex; align-items: center; overflow: visible; }
+.page-head .page-title-edit {
+  max-width: 32rem; min-width: 3ch; padding: 2px 4px; margin: -2px -4px;
+  line-height: 1.3; border-radius: 6px; white-space: nowrap; transition: background-color var(--dur-2);
+}
+.page-head .page-title-edit:hover { background: var(--bg-hover); }
+.page-head .page-title-edit:focus { background: var(--bg-hover); box-shadow: 0 0 0 2px var(--focus); }
+.page-sub .subtitle-edit { width: 100%; }
+.page-actions .dropdown-trigger { min-height: 0; padding: 0 var(--s-2); border-radius: calc(var(--r-control) - 2px); }

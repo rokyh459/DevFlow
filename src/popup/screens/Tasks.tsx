@@ -7,7 +7,7 @@ import { PRIORITY, TASK_STATUS, type Task } from '../../core/model/schemas'
 import { act, useKey, useRecord, useRecords } from '../../app/hooks'
 import { useRunningTimer } from '../../app/format'
 import { TaskTimer } from '../Timer'
-import { DateField, IconButton, Menu, Select, Skeleton, Switch, TaskCheck, TextArea } from '../../ui'
+import { Button, DateField, IconButton, Menu, Select, Skeleton, Switch, TaskCheck, TextArea } from '../../ui'
 import { addDays, sortTasks, todayIso } from '../../features/tasks/TaskRow'
 import { Empty, Group, InlineAdd, Meter, PTaskRow, ScreenHead, isOpenTask } from '../parts'
 import { back, openInApp, openUrl } from '../nav'
@@ -198,14 +198,14 @@ export function TaskScreen({ id }: { id: string }) {
         {(task.sourceUrl || task.links.length > 0) && (
           <div className="p-links">
             {task.sourceUrl && (
-              <button type="button" className="p-chip" onClick={() => openUrl(task.sourceUrl!)} title={task.sourceUrl}>
-                <LinkIcon size={11} /><span>{hostOf(task.sourceUrl)}</span><ArrowUpRight size={11} />
-              </button>
+              <Button small className="p-chip" icon={<LinkIcon size={12} />} onClick={() => openUrl(task.sourceUrl!)} title={task.sourceUrl}>
+                <span>{hostOf(task.sourceUrl)}</span><ArrowUpRight size={12} />
+              </Button>
             )}
             {task.links.map(l => (
-              <button key={l} type="button" className="p-chip mono" onClick={() => openUrl(issueUrl(l))} title={`Open ${l} on GitHub`}>
-                <CircleDot size={11} /><span>{l}</span>
-              </button>
+              <Button key={l} small className="p-chip mono" icon={<CircleDot size={12} />} onClick={() => openUrl(issueUrl(l))} title={`Open ${l} on GitHub`}>
+                <span>{l}</span>
+              </Button>
             ))}
           </div>
         )}

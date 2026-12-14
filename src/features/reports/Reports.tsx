@@ -114,7 +114,7 @@ function WeeklyChart({ weeks }: { weeks: { from: string; label: string; value: n
                 aria-label={`Week of ${w.label}: ${w.value} tasks completed`}>
                 <span className="vchart-bar" style={{ height: `${(w.value / top) * 100}%` }} data-active={hover === i} />
                 {hover === i && (
-                  <span className="tooltip" role="tooltip" style={{ bottom: `calc(${(w.value / top) * 100}% + 8px)` }}>
+                  <span className="chart-tip" role="tooltip" style={{ bottom: `calc(${(w.value / top) * 100}% + 8px)` }}>
                     <span className="muted">Week of {w.label}</span><strong>{w.value} completed</strong>
                   </span>
                 )}

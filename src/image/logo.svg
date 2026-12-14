@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- DevFlow: work stepping forward across a board; the last step (blue) is the one moving now. -->
+  <rect width="128" height="128" rx="28" fill="#18181b"/>
+  <rect x="28" y="34" width="44" height="14" rx="7" fill="#fff"/>
+  <rect x="42" y="57" width="44" height="14" rx="7" fill="#fff"/>
+  <rect x="56" y="80" width="44" height="14" rx="7" fill="#4a90e8"/>
+</svg>

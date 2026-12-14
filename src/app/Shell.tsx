@@ -1,15 +1,15 @@
-import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import React, { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { GlassScrollAreaHandle } from 'glass-scroll'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
-  Sun, Inbox, UserCheck, Bell, GitBranch, CircleDot, FolderKanban, Flag, Bug, FileText, Code2, Timer, BarChart3, History, Trash2, Settings,
-  Search, ChevronsUpDown, Menu as MenuIcon, Square, Plus, Check, PanelLeftClose, PanelLeftOpen, type LucideIcon,
+  Timer, Pencil, Search, ChevronRight, Info, ChevronsUpDown, Menu as MenuIcon, Square, Plus, Check, PanelLeftClose, PanelLeftOpen,
 } from 'lucide-react'
 import { useUnreadCount } from '../features/notifications/Notifications'
 import { db } from '../database/db'
 import { setActiveWorkspaceId } from '../core/session'
 import { Avatar, IconButton, Kbd, Menu, ScrollArea, Tooltip } from '../ui'
-import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_SNAP, useSidebar } from './sidebar'
+import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_SNAP, useNavLayout, useSidebar } from './sidebar'
+import { SidebarNav, editSidebar, type NavCount } from './SidebarNav'
 import { act, useRecords, useWorkspace } from './hooks'
 import { href, navigate, useRoute } from './router'
 import { useUi } from './state'
@@ -19,41 +19,8 @@ import { ago, formatDuration, useAuth, useNow, useRunningTimer } from './format'
 
 export { ago, formatDuration, useAuth, useNow, useRunningTimer }
 
-export interface NavItem { path: string; label: string; icon: LucideIcon }
-
-export const NAV: { group: string | null; items: NavItem[] }[] = [
-  { group: null, items: [
-    { path: 'today', label: 'Today', icon: Sun },
-    { path: 'inbox', label: 'Inbox', icon: Inbox },
-    { path: 'mine', label: 'My work', icon: UserCheck },
-  ] },
-  { group: 'Plan', items: [
-    { path: 'projects', label: 'Projects', icon: FolderKanban },
-    { path: 'roadmap', label: 'Roadmap', icon: Flag },
-    { path: 'bugs', label: 'Bugs', icon: Bug },
-  ] },
-  { group: 'Code', items: [
-    { path: 'repos', label: 'Repositories', icon: GitBranch },
-    { path: 'issues', label: 'Issues & PRs', icon: CircleDot },
-  ] },
-  { group: 'Knowledge', items: [
-    { path: 'notes', label: 'Notes & docs', icon: FileText },
-    { path: 'snippets', label: 'Snippets', icon: Code2 },
-  ] },
-  { group: 'Track', items: [
-    { path: 'time', label: 'Time', icon: Timer },
-    { path: 'reports', label: 'Reports', icon: BarChart3 },
-  ] },
-]
-
-/** Pinned to the bottom of the rail. */
-export const SYSTEM_NAV: { group: string | null; items: NavItem[] }[] = [
-  { group: null, items: [
-    { path: 'notifications', label: 'Notifications', icon: Bell },
-    { path: 'activity', label: 'Activity', icon: History },
-    { path: 'settings', label: 'Settings', icon: Settings },
-  ] },
-]
+export { NAV, SYSTEM_NAV, type NavItem } from './nav'
+import { NAV, SYSTEM_NAV } from './nav'
 
 export function Shell({ children, detail }: { children: ReactNode; detail?: ReactNode }) {
   const navOpen = useUi(s => s.navOpen)
@@ -62,6 +29,9 @@ export function Shell({ children, detail }: { children: ReactNode; detail?: Reac
   const key = route.path.join('/')
   useEffect(() => setNav(false), [key])
   const main = useRef<GlassScrollAreaHandle>(null)
+  // The page the app opened on doesn't animate in (a reload shows it in place); later pages do.
+  const pageKey = route.path.slice(0, 2).join('/')
+  const firstPage = useRef(pageKey)
   // A new page starts at the top.
   useEffect(() => { main.current?.scrollTo({ top: 0 }) }, [route.path[0], route.path[1]])
 
@@ -83,7 +53,7 @@ export function Shell({ children, detail }: { children: ReactNode; detail?: Reac
       <Sidebar />
       <div className="stage">
         <ScrollArea ref={main} as="main" className="main" innerClassName="main-inner" id="main" focusable={false}>
-          <div className="page-enter" key={route.path.slice(0, 2).join('/')}>{children}</div>
+          <div className={pageKey === firstPage.current ? undefined : 'page-enter'} key={pageKey}>{children}</div>
         </ScrollArea>
         {detail && <ScrollArea className="detail-pane" focusable={false}>{detail}</ScrollArea>}
       </div>
@@ -92,60 +62,11 @@ export function Shell({ children, detail }: { children: ReactNode; detail?: Reac
   )
 }
 
-/** One nav link. In the icon rail its label becomes a tooltip; counts become a dot on the icon. */
-function NavLink({ path, label, icon: Icon, current, count, attention, collapsed }: NavItem & { current: boolean; count?: number; attention?: boolean; collapsed: boolean }) {
-  const countText = count ? `, ${count}${attention ? ' waiting' : ''}` : ''
-  return (
-    <Tooltip content={count ? `${label} · ${count}` : label} side="right" labelOnly disabled={!collapsed}>
-      <a href={href(path)} className="nav-link" aria-current={current ? 'page' : undefined} aria-label={collapsed || count ? `${label}${countText}` : undefined}>
-        <span className="nav-icon"><Icon size={18} strokeWidth={1.8} />{count ? <span className={`nav-dot ${attention ? 'attention' : ''}`} /> : null}</span>
-        <span className="nav-text">{label}</span>
-        {count ? <span className={`count ${attention ? 'attention' : ''}`} aria-hidden="true">{count > 99 ? '99+' : count}</span> : null}
-      </a>
-    </Tooltip>
-  )
-}
-
-/**
- * The notch: the active item takes the stage's colour and joins it with two inverted curves, so the page reads
- * as coming out of the selected item. It slides between items (measured from the DOM, animated by CSS).
- */
-function useNotch(list: React.RefObject<HTMLElement | null>, deps: unknown[]) {
-  const [box, setBox] = useState<{ top: number; height: number } | null>(null)
-  useLayoutEffect(() => {
-    const root = list.current
-    if (!root) return
-    const measure = () => {
-      const active = root.querySelector<HTMLElement>('a[aria-current="page"]')
-      setBox(active ? { top: active.offsetTop, height: active.offsetHeight } : null)
-    }
-    measure()
-    // Re-measure whenever anything above the active link changes size: counts arriving, the web font loading,
-    // the timer chip appearing. Observing the list alone misses moves that don't change its height.
-    const ro = new ResizeObserver(measure)
-    ro.observe(root)
-    root.querySelectorAll('a, .nav-group').forEach(el => ro.observe(el))
-    document.fonts?.ready.then(measure)
-    // Keep the active item in view when the list is taller than the sidebar.
-    // Only the sidebar's own scroller moves, and only when the item (with room for the notch's corners) is cut off.
-    const active = root.querySelector<HTMLElement>('a[aria-current="page"]')
-    const scroller = root.closest<HTMLElement>('.scroll-area-inner')
-    if (active && scroller) {
-      const room = 20
-      const a = active.getBoundingClientRect(), v = scroller.getBoundingClientRect()
-      if (a.top - room < v.top) scroller.scrollBy({ top: a.top - room - v.top })
-      else if (a.bottom + room > v.bottom) scroller.scrollBy({ top: a.bottom + room - v.bottom })
-    }
-    return () => ro.disconnect()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps)
-  return box
-}
-
 function Sidebar() {
   const route = useRoute()
   const ws = useUi(s => s.workspaceId)
   const collapsed = useSidebar(s => s.collapsed)
+  const editing = useNavLayout(s => s.editing)
   const workspace = useWorkspace()
   const workspaces = useLiveQuery(() => db.workspaces.orderBy('name').toArray(), []) ?? []
   const inbox = useRecords('task', t => t.inbox && t.status !== 'Done')?.length ?? 0
@@ -154,8 +75,6 @@ function Sidebar() {
   const openPalette = () => useUi.getState().setPalette(true)
   const auth = useAuth()
   const section = route.path[0] ?? 'today'
-  const list = useRef<HTMLDivElement>(null)
-  const notch = useNotch(list, [section, collapsed])
   // The rail is only for wide screens; in the drawer the sidebar always shows labels.
   const narrow = useMedia('(max-width: 56rem)')
   const rail = collapsed && !narrow
@@ -179,7 +98,7 @@ function Sidebar() {
     navigate('today')
   }
 
-  const counts: Record<string, { count: number; attention?: boolean }> = {
+  const counts: Record<string, NavCount> = {
     inbox: { count: inbox },
     notifications: { count: unread, attention: true },
     activity: { count: pendingRuns, attention: true },
@@ -188,11 +107,11 @@ function Sidebar() {
   return (
     <aside className="sidebar" aria-label="Sidebar" data-rail={rail || undefined}>
       <div className="sidebar-head">
-        <Menu label="Switch workspace" onPick={switchTo}
+        <Menu label="Switch workspace" onPick={switchTo} placement={rail ? 'right-start' : 'bottom-start'}
           items={[
-            ...workspaces.map(w => ({ value: w.id, label: w.name, checked: w.id === ws, icon: <span className="key">{w.key}</span> })),
+            ...workspaces.map(w => ({ value: w.id, label: w.name, checked: w.id === ws, icon: <span className="ws-mini" data-on={w.id === ws || undefined}>{w.key}</span> })),
             'divider' as const,
-            { value: '__new', label: 'New workspace…', icon: <Plus size={14} /> },
+            { value: '__new', label: 'New workspace…', icon: <span className="ws-mini add"><Plus size={12} /></span> },
           ]}
           trigger={props => (
             <Tooltip content={`Workspace: ${workspace?.name ?? ''}`} side="right" labelOnly disabled={!rail}>
@@ -203,10 +122,12 @@ function Sidebar() {
               </button>
             </Tooltip>
           )} />
-        <IconButton small className="collapse-btn" label={rail ? 'Expand sidebar' : 'Collapse sidebar'} tooltipSide="right"
-          aria-expanded={!rail} onClick={() => useSidebar.getState().toggle()}>
-          {rail ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-        </IconButton>
+        {!rail && !editing && (
+          <IconButton small className="edit-nav-btn" label="Edit sidebar" tooltipSide="bottom" onClick={() => editSidebar()}>
+            <Pencil size={15} />
+          </IconButton>
+        )}
+        {!rail && <CollapseButton rail={false} />}
       </div>
 
       <Tooltip content="Search or run a command" side="right" shortcut="⌘K" labelOnly disabled={!rail}>
@@ -216,22 +137,11 @@ function Sidebar() {
       </Tooltip>
 
       <ScrollArea className="nav-scroll" focusable={false}>
-        <nav ref={list} className="nav" aria-label="Main">
-          <span className="notch" aria-hidden="true" data-on={!!notch || undefined}
-            style={notch ? { transform: `translateY(${notch.top}px)`, height: notch.height } : undefined} />
-          {[...NAV, ...SYSTEM_NAV].map(({ group, items }, gi) => (
-            <div className={`nav-group ${gi === NAV.length ? 'system' : ''}`} key={group ?? `g${gi}`}>
-              {group && <div className="nav-label"><span>{group}</span></div>}
-              {items.map(item => (
-                <NavLink key={item.path} {...item} current={section === item.path} collapsed={rail}
-                  count={counts[item.path]?.count} attention={counts[item.path]?.attention} />
-              ))}
-            </div>
-          ))}
-        </nav>
+        <SidebarNav rail={rail} section={section} counts={counts} />
       </ScrollArea>
 
       <div className="sidebar-foot">
+        {rail && <CollapseButton rail />}
         <TimerChip rail={rail} />
         <SyncPill rail={rail} />
         <Tooltip content={auth ? `${auth.name || auth.login} · @${auth.login}` : 'Local only · GitHub not connected'} side="right" labelOnly disabled={!rail}>
@@ -246,6 +156,18 @@ function Sidebar() {
       </div>
       <ResizeHandle />
     </aside>
+  )
+}
+
+/** Collapse (in the head) or expand (at the foot of the rail, so the rail's top is just the workspace mark). */
+function CollapseButton({ rail }: { rail: boolean }) {
+  return (
+    <Tooltip content={rail ? 'Expand sidebar' : 'Collapse sidebar'} side="right" shortcut="[" labelOnly>
+      <IconButton small className="collapse-btn" label={rail ? 'Expand sidebar' : 'Collapse sidebar'} tooltip={false}
+        aria-expanded={!rail} onClick={() => useSidebar.getState().toggle()}>
+        {rail ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+      </IconButton>
+    </Tooltip>
   )
 }
 
@@ -370,22 +292,46 @@ function SyncPill({ rail }: { rail: boolean }) {
   )
 }
 
-export function Page({ title, subtitle, crumbs, actions, children, wide }: {
-  title: ReactNode; subtitle?: ReactNode; crumbs?: { label: string; href: string }[]; actions?: ReactNode; children: ReactNode; wide?: boolean
+/**
+ * Every page's header: one slim line (the Sandbox's "C2"). The page's sidebar icon (or a path, on nested pages),
+ * the title, an optional count or short meta, a plain-text description behind ⓘ, the page's views as a small
+ * switch, and compact actions on the right. A description that's interactive (editable, a link) can't hide in
+ * a tooltip, so it stays as a quiet line under the header.
+ */
+export function Page({ title, subtitle, crumbs, actions, views, count, meta, children, wide }: {
+  title: ReactNode; subtitle?: ReactNode; crumbs?: { label: string; href: string }[]; actions?: ReactNode
+  /** The page's views (a small Segmented), shown right after the title. */
+  views?: ReactNode
+  count?: number
+  /** Short inline facts after the title (a date). */
+  meta?: ReactNode
+  children: ReactNode; wide?: boolean
 }) {
   const setNav = useUi(s => s.setNav)
+  const route = useRoute()
+  const Icon = !crumbs ? [...NAV, ...SYSTEM_NAV].flatMap(g => g.items).find(i => i.path === route.path[0])?.icon : undefined
+  const plain = typeof subtitle === 'string'
   return (
     <div className={`page ${wide ? 'wide' : ''}`}>
       <header className="page-head">
-        <div style={{ display: 'flex', gap: 'var(--s-2)', alignItems: 'flex-start', minWidth: 0 }}>
-          <IconButton label="Open navigation" className="menu-toggle" onClick={() => setNav(true)}><MenuIcon size={16} /></IconButton>
-          <div className="titles">
-            {crumbs && <nav className="crumbs" aria-label="Breadcrumbs">{crumbs.map(c => <React.Fragment key={c.href}><a href={c.href}>{c.label}</a><span>/</span></React.Fragment>)}</nav>}
-            <h1>{title}</h1>
-            {subtitle && <p className="subtitle">{subtitle}</p>}
-          </div>
-        </div>
+        <IconButton small label="Open navigation" className="menu-toggle" onClick={() => setNav(true)}><MenuIcon size={16} /></IconButton>
+        {crumbs ? (
+          <nav className="page-path" aria-label="Breadcrumbs">
+            {crumbs.map(c => <React.Fragment key={c.href}><a href={c.href}>{c.label}</a><ChevronRight size={14} aria-hidden="true" /></React.Fragment>)}
+          </nav>
+        ) : Icon && <Icon size={17} strokeWidth={1.8} className="page-icon" aria-hidden="true" />}
+        <h1>{title}</h1>
+        {count !== undefined && <span className="page-count" aria-label={`${count} items`}>{count}</span>}
+        {meta && <span className="page-meta">{meta}</span>}
+        {plain && (
+          <Tooltip content={subtitle} side="bottom">
+            <button type="button" className="page-about" aria-label="About this page"><Info size={14} /></button>
+          </Tooltip>
+        )}
+        {views && <><span className="page-sep" aria-hidden="true" /><div className="page-views">{views}</div></>}
+        <span className="page-spacer" />
         {actions && <div className="page-actions">{actions}</div>}
+        {subtitle && !plain && <div className="page-sub">{subtitle}</div>}
       </header>
       {children}
     </div>

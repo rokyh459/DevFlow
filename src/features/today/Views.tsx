@@ -25,7 +25,7 @@ export function Today() {
   const date = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
 
   return (
-    <Page title="Today" subtitle={date}
+    <Page title="Today" meta={date}
       actions={planned > 0 && (
         <div className="day-progress" title={`${doneToday.length} done today`}>
           <span className="num"><strong>{doneToday.length}</strong> <span className="muted">of {doneToday.length + now.filter(isOpen).length + overdue.length} done</span></span>
@@ -57,7 +57,7 @@ export function Inbox() {
   const projects = useRecords('project', p => p.status !== 'Archived' && p.status !== 'Completed')
 
   return (
-    <Page title="Inbox" subtitle="Captured from pages you visit (right-click → Add to DevFlow) or quick add. Sort each into Today or a project.">
+    <Page title="Inbox" count={tasks?.length} subtitle="Captured from pages you visit (right-click → Add to DevFlow) or quick add. Sort each into Today or a project.">
       <section className="section">
         <div className="rows">
           {tasks?.map(t => (
@@ -97,7 +97,7 @@ export function MyWork() {
   const ordered = [...groups].sort(([a], [b]) => (a === null ? 1 : b === null ? -1 : 0))
 
   return (
-    <Page title="My work" subtitle={me ? `Open tasks assigned to @${me}, across projects.` : 'Open tasks nobody is assigned to. Connect GitHub in Settings to assign work to people.'}>
+    <Page title="My work" count={tasks.length} subtitle={me ? `Open tasks assigned to @${me}, across projects.` : 'Open tasks nobody is assigned to. Connect GitHub in Settings to assign work to people.'}>
       {ordered.map(([projectId, list]) => (
         <TaskGroup key={projectId ?? 'none'} title={projects?.find(p => p.id === projectId)?.name ?? 'No project'} tasks={list} projects={projects} showProject={false} />
       ))}

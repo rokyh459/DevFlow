@@ -2,7 +2,7 @@ import React, { useState, type ReactNode } from 'react'
 import { Check } from 'lucide-react'
 
 /*
- * DevFlow's design system. Every screen builds from these; see the Design system page (#/design) for each
+ * DevFlow's design system. Every screen builds from these; see the Sandbox page (#/sandbox) for each
  * one in every state. Tokens live in tokens.css, styles in ui.css.
  */
 export { cx, Portal, PortalProvider, usePresence } from './core'
@@ -11,6 +11,9 @@ export { Tooltip, type TooltipSide } from './Tooltip'
 export { Modal, Dialog, ConfirmModal, type ModalProps } from './Modal'
 export { Dropdown, Select, type DropdownOption, type DropdownProps } from './Dropdown'
 export { Menu, type MenuItem } from './Menu'
+export { Popover } from './Popover'
+export { DataTable, type DataTableProps, type BulkAction } from './DataTable'
+export * from './table-model'
 export { Card, CardHeader, CardBody, CardFooter, StatCard, type CardVariant } from './Card'
 export { ScrollArea, useScrollShadows } from './ScrollArea'
 export {
