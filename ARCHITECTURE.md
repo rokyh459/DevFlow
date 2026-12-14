@@ -21,7 +21,7 @@ src/ui              design tokens (tokens.css) and shared components
 src/app             shell, router (hash), command palette, form dialog, hooks
 src/features/*      one folder per area: today, tasks, projects, bugs, roadmap, notes, time, reports,
                     activity, settings, comments
-src/popup           quick capture + today
+src/popup           toolbar popup: capture, tabs (today, inbox, projects, code, notes) and detail screens
 ```
 
 ## Design system

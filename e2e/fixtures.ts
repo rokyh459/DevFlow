@@ -21,8 +21,11 @@ function chromiumPath() {
 export const test = base.extend<{ context: BrowserContext; extensionId: string; app: Page }>({
   context: async ({}, use) => {
     const ext = resolve('dist-extension')
+    const executablePath = chromiumPath()
     const context = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'devflow-e2e-')), {
-      executablePath: chromiumPath(),
+      executablePath,
+      // The default headless shell can't load extensions; full Chromium in new headless mode can.
+      channel: executablePath ? undefined : 'chromium',
       headless: true,
       args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`],
     })

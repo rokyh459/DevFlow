@@ -9,6 +9,7 @@ import { addDays, todayIso } from '../tasks/TaskRow'
 
 export { FOCUS_MINUTES } from '../../core/actions/entities'
 import { FOCUS_MINUTES } from '../../core/actions/entities'
+import { focusMinutes } from '../../core/time'
 const dur = (e: TimeEntry, now: number) => (e.endAt ? Date.parse(e.endAt) : now) - Date.parse(e.startAt)
 
 /** Time: the running timer (or start one), focus sessions, and this week's entries by day. */
@@ -30,7 +31,7 @@ export function Time() {
   const labelOf = (e: TimeEntry) => tasks?.find(t => t.id === e.taskId)?.title ?? (e.taskId ? 'Completed task' : e.note || projects?.find(p => p.id === e.projectId)?.name || 'No task')
 
   const running_ms = running ? dur(running, now) : 0
-  const focusLeft = running?.kind === 'focus' ? FOCUS_MINUTES * 60_000 - running_ms : null
+  const focusLeft = running?.kind === 'focus' ? focusMinutes(running) * 60_000 - running_ms : null
 
   const addManual = () => openForm({
     title: 'Log time',
@@ -56,7 +57,7 @@ export function Time() {
           <>
             <div className="timer-big mono" aria-live="off">{focusLeft !== null ? (focusLeft > 0 ? formatDuration(focusLeft) : 'Focus done') : formatDuration(running_ms)}</div>
             <div className="timer-what">
-              <span className="label">{running.kind === 'focus' ? `Focus · ${FOCUS_MINUTES} min` : 'Tracking'}</span>
+              <span className="label">{running.kind === 'focus' ? `Focus · ${focusMinutes(running)} min` : 'Tracking'}</span>
               <strong>{labelOf(running)}</strong>
             </div>
             <Button variant="primary" icon={<Square size={14} />} onClick={() => act('timer.stop', {}, { quiet: true })}>Stop</Button>

@@ -1,100 +1,305 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { PanelRight, Maximize2, Square, CornerDownLeft, Check } from 'lucide-react'
+import {
+  PanelRight, Maximize2, Check, Search, RefreshCw, ChevronDown, Sun, Inbox, FolderKanban, GitBranch, FileText,
+  Link as LinkIcon, Settings, Plus, CloudOff, type LucideIcon,
+} from 'lucide-react'
 import { bootstrap } from '../core/bootstrap'
-import { execute } from '../core/actions/registry'
-import { currentLogin } from '../core/session'
+import { setActiveWorkspaceId } from '../core/session'
+import { requestSync, syncState } from '../core/sync/client'
 import { db } from '../database/db'
-import { IconButton, TaskCheck } from '../ui'
+import { act, useRecords, useWorkspace } from '../app/hooks'
+import { useUi } from '../app/state'
+import { ago, useNow } from '../app/format'
+import { IconButton, Menu, Tooltip } from '../ui'
 import { parseQuickAdd, todayIso } from '../features/tasks/TaskRow'
+import type { Project, Task } from '../core/model/schemas'
+import { TABS, open, openInApp, touchNav, useNav, type Screen, type Tab } from './nav'
+import { Toasts, isOpenTask } from './parts'
+import { InboxTab, TaskScreen, TodayTab } from './screens/Tasks'
+import { BugScreen, ProjectScreen, ProjectsTab } from './screens/Projects'
+import { CodeTab, RepoScreen } from './screens/Code'
+import { NoteScreen, NotesTab } from './screens/Notes'
+import { SearchScreen } from './screens/Search'
+import { FocusDoneBanner, TimerChip } from './Timer'
 
-/** The toolbar popup: capture a thought without leaving the page, see what's next, stop the timer. */
+/**
+ * The toolbar popup: DevFlow in your pocket. Capture, plan today, sort the inbox, run projects, watch your
+ * repos and write notes, all without opening the full app. The full app (tab or side panel) is still one
+ * click away for boards, reports and settings.
+ */
 export function Popup() {
-  const [ws, setWs] = useState<string | null>(null)
-  const [me, setMe] = useState<string | null>(null)
-  const [text, setText] = useState('')
-  const [saved, setSaved] = useState<string | null>(null)
-  const [tab, setTab] = useState<{ url?: string; title?: string } | null>(null)
-
+  const ready = useUi(s => !!s.workspaceId)
+  const [error, setError] = useState<string | null>(null)
   useEffect(() => {
-    bootstrap().then(setWs)
-    currentLogin().then(setMe)
-    chrome.tabs?.query({ active: true, currentWindow: true }).then(([t]) => t && setTab({ url: t.url, title: t.title })).catch(() => {})
+    bootstrap().then(id => useUi.getState().setWorkspace(id)).catch(e => setError((e as Error).message))
+  }, [])
+  if (error) return <div className="popup"><p className="notice red">DevFlow could not open its database: {error}</p></div>
+  if (!ready) return <div className="popup" aria-busy="true" />
+  return <PopupApp />
+}
+
+const TAB_META: Record<Tab, { label: string; icon: LucideIcon }> = {
+  today: { label: 'Today', icon: Sun },
+  inbox: { label: 'Inbox', icon: Inbox },
+  projects: { label: 'Projects', icon: FolderKanban },
+  code: { label: 'Code', icon: GitBranch },
+  notes: { label: 'Notes', icon: FileText },
+}
+
+function PopupApp() {
+  const tab = useNav(s => s.tab)
+  const stack = useNav(s => s.stack)
+  const top = stack[stack.length - 1]
+  const body = useRef<HTMLDivElement>(null)
+
+  // Each screen starts at the top.
+  useEffect(() => { body.current?.scrollTo({ top: 0 }) }, [tab, stack.length])
+  useEffect(() => { const t = setInterval(touchNav, 10_000); return () => clearInterval(t) }, [])
+  // Opening the popup is a backstop for the focus alarm: end a session that's due now, and clear the ✓ badge.
+  useEffect(() => {
+    chrome.runtime?.sendMessage({ type: 'devflow:focus-check' }).catch(() => {})
+    chrome.runtime?.sendMessage({ type: 'devflow:focus-seen' }).catch(() => {})
   }, [])
 
-  const today = todayIso()
-  const tasks = useLiveQuery(async () => !ws ? [] : (await db.tasks.where('workspaceId').equals(ws).toArray())
-    .filter(t => !t.deletedAt && !t.parentId && t.status !== 'Cancelled' && (t.today || (t.dueDate && t.dueDate <= today)) && (t.status !== 'Done' || t.completedAt?.slice(0, 10) === today))
-    .sort((a, b) => Number(a.status === 'Done') - Number(b.status === 'Done') || (a.dueDate ?? '9').localeCompare(b.dueDate ?? '9')), [ws])
-  const running = useLiveQuery(async () => !ws ? null : (await db.timeEntries.where('workspaceId').equals(ws).toArray()).find(e => !e.endAt && !e.deletedAt && e.createdBy === me) ?? null, [ws, me])
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
-
-  const capture = async (e: React.FormEvent, withPage = false) => {
-    e.preventDefault()
-    const { title, fields } = parseQuickAdd(text)
-    if (!title) return
-    await execute('task.capture', { title, sourceUrl: withPage ? tab?.url ?? null : null })
-    if (Object.keys(fields).length) {
-      const last = (await db.tasks.where('workspaceId').equals(ws!).toArray()).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
-      if (last) await execute('task.update', { id: last.id, ...fields })
+  // Keys: "/" searches, Alt+1…5 switch tabs, Backspace/Alt+← goes back (when not typing).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')
+      if (e.altKey && /^[1-5]$/.test(e.key)) { e.preventDefault(); useNav.getState().setTab(TABS[Number(e.key) - 1]); return }
+      // The capture field always has focus on a tab, so "/" in it while empty still means search.
+      const emptyCapture = (e.target as HTMLElement).matches('.p-capture-input') && !(e.target as HTMLInputElement).value
+      if (e.key === '/' && (!typing || emptyCapture)) { e.preventDefault(); open({ kind: 'search' }); return }
+      if (typing) return
+      if ((e.key === 'Backspace' || (e.altKey && e.key === 'ArrowLeft')) && useNav.getState().stack.length) { e.preventDefault(); useNav.getState().pop() }
     }
-    setText('')
-    setSaved(title)
-    setTimeout(() => setSaved(null), 1800)
-  }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
+  return (
+    <div className="popup">
+      <Header />
+      {!top && <Capture />}
+      <FocusDoneBanner />
+      <div className="p-body" ref={body}>
+        <div className="p-enter" key={top ? `${stack.length}:${JSON.stringify(top)}` : tab}>
+          {top ? <ScreenView screen={top} /> : <TabView tab={tab} />}
+        </div>
+      </div>
+      <TabBar />
+      <Toasts />
+    </div>
+  )
+}
+
+function TabView({ tab }: { tab: Tab }) {
+  if (tab === 'inbox') return <InboxTab />
+  if (tab === 'projects') return <ProjectsTab />
+  if (tab === 'code') return <CodeTab />
+  if (tab === 'notes') return <NotesTab />
+  return <TodayTab />
+}
+
+function ScreenView({ screen }: { screen: Screen }) {
+  switch (screen.kind) {
+    case 'task': return <TaskScreen id={screen.id} />
+    case 'project': return <ProjectScreen id={screen.id} />
+    case 'bug': return <BugScreen id={screen.id} />
+    case 'repo': return <RepoScreen fullName={screen.fullName} />
+    case 'note': return <NoteScreen id={screen.id} />
+    case 'search': return <SearchScreen />
+  }
+}
+
+/* ─────────────── Header: workspace, search, sync, and the way out to the full app ─────────────── */
+
+function Header() {
+  const workspace = useWorkspace()
+  const workspaces = useLiveQuery(() => db.workspaces.orderBy('name').toArray(), [])
+  const switchTo = async (id: string) => {
+    if (id === 'settings') return openInApp('settings')
+    await setActiveWorkspaceId(id)
+    useUi.getState().setWorkspace(id)
+    useNav.getState().setTab(useNav.getState().tab)
+  }
   const openPanel = async () => {
     const win = await chrome.windows.getCurrent()
     await chrome.sidePanel.open({ windowId: win.id! })
     window.close()
   }
-  const openTab = () => { chrome.tabs.create({ url: chrome.runtime.getURL('index.html#/today') }); window.close() }
-  const runningTask = running && tasks?.find(t => t.id === running.taskId)
-  const elapsed = running ? Math.max(0, Math.floor((now - Date.parse(running.startAt)) / 1000)) : 0
 
   return (
-    <div className="popup">
-      <header className="popup-head">
-        <span className="ws-mark">DF</span>
-        <strong>DevFlow</strong>
-        <span style={{ flex: 1 }} />
-        <IconButton small label="Open side panel" onClick={openPanel}><PanelRight size={14} /></IconButton>
-        <IconButton small label="Open in a tab" onClick={openTab}><Maximize2 size={14} /></IconButton>
-      </header>
+    <header className="p-head">
+      <Menu label="Switch workspace" onPick={switchTo}
+        items={[
+          ...(workspaces ?? []).map(w => ({ value: w.id, label: w.name, checked: w.id === workspace?.id, hint: w.key })),
+          'divider' as const,
+          { value: 'settings', label: 'Workspaces & settings', icon: <Settings size={14} /> },
+        ]}
+        trigger={props => (
+          <button type="button" className="p-ws" {...props}>
+            <span className="ws-mark">{workspace?.key ?? 'DF'}</span>
+            <span className="p-ws-name">{workspace?.name ?? 'DevFlow'}</span>
+            <ChevronDown size={13} className="faint" />
+          </button>
+        )} />
+      <span style={{ flex: 1 }} />
+      <TimerChip />
+      <IconButton small label="Search  /" onClick={() => open({ kind: 'search' })}><Search size={14} /></IconButton>
+      <SyncButton />
+      <IconButton small label="Open side panel" onClick={openPanel}><PanelRight size={14} /></IconButton>
+      <IconButton small label="Open DevFlow in a tab" tooltipSide="left" onClick={() => openInApp('today')}><Maximize2 size={14} /></IconButton>
+    </header>
+  )
+}
 
-      <form className="popup-capture" onSubmit={capture}>
-        <input className="input" autoFocus value={text} onChange={e => setText(e.target.value)} placeholder="Capture to Inbox…" aria-label="Capture to Inbox" />
-        <div className="popup-capture-foot">
-          {saved ? <span className="popup-saved"><Check size={12} /> Added to Inbox</span>
-            : <span className="faint">Enter to save{tab?.url?.startsWith('http') ? ' · ' : ''}</span>}
-          {!saved && tab?.url?.startsWith('http') && (
-            <button type="button" className="link-button" onClick={e => capture(e, true)} disabled={!text.trim()}>save with this page</button>
-          )}
-          <CornerDownLeft size={12} className="faint" style={{ marginLeft: 'auto' }} />
-        </div>
-      </form>
+function SyncButton() {
+  const ws = useUi(s => s.workspaceId)
+  const config = useLiveQuery(() => (ws ? db.syncConfig.get(ws) : undefined), [ws])
+  const conflicts = useLiveQuery(() => (ws ? db.conflicts.where('workspaceId').equals(ws).count() : 0), [ws]) ?? 0
+  const [syncing, setSyncing] = useState(false)
+  useNow(30_000)
+  useEffect(() => {
+    if (!ws) return
+    const poll = () => syncState(ws).then(s => setSyncing(s.syncing))
+    poll()
+    const t = setInterval(poll, 2000)
+    return () => clearInterval(t)
+  }, [ws, config?.lastSyncAt])
 
-      {running && (
-        <div className="timer-chip">
-          <span className="timer-time">{Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')}</span>
-          <span className="timer-task">{runningTask?.title ?? running.note ?? 'Timer running'}</span>
-          <IconButton small label="Stop timer" onClick={() => execute('timer.stop', {})}><Square size={12} /></IconButton>
-        </div>
-      )}
+  if (config === undefined || !ws) {
+    return <IconButton small label="Not backed up · connect a GitHub repo in Settings" onClick={() => openInApp('settings')}><CloudOff size={14} /></IconButton>
+  }
+  const state = syncing ? 'syncing' : config.lastError ? 'error' : conflicts ? 'attention' : config.lastSyncAt ? 'ok' : 'syncing'
+  const label = syncing ? 'Syncing…'
+    : config.lastError ? `Sync failed: ${config.lastError}. Click to retry`
+      : conflicts ? `${conflicts} sync conflict${conflicts === 1 ? '' : 's'} to resolve`
+        : config.lastSyncAt ? `Synced ${ago(config.lastSyncAt)} with ${config.owner}/${config.repo}. Click to sync now` : 'Waiting for first sync'
+  const run = async () => {
+    if (conflicts) return openInApp('sync')
+    setSyncing(true)
+    const res = await requestSync(ws).catch(e => ({ ok: false as const, error: (e as Error).message }))
+    setSyncing(false)
+    useUi.getState().toast(res.ok ? { text: 'Synced with GitHub' } : { text: `Sync failed: ${res.error}`, tone: 'error' })
+  }
+  return (
+    <IconButton small label={label} className="p-sync" data-state={state} onClick={run} disabled={syncing}>
+      <RefreshCw size={14} className={syncing ? 'spin' : ''} /><span className="p-sync-dot" />
+    </IconButton>
+  )
+}
 
-      <section className="popup-today">
-        <div className="section-head"><h2>Today <span className="count">{tasks?.filter(t => t.status !== 'Done').length ?? ''}</span></h2></div>
-        <div className="rows">
-          {tasks?.slice(0, 7).map(t => (
-            <div key={t.id} className="row">
-              <TaskCheck status={t.status} title={t.title} onToggle={() => execute('task.update', { id: t.id, status: t.status === 'Done' ? 'Todo' : 'Done' })} />
-              <div className="row-main"><span className={`row-title ${t.status === 'Done' ? 'done' : ''}`}>{t.title}</span></div>
-            </div>
-          ))}
-          {tasks && !tasks.length && <p className="muted popup-empty">Nothing planned for today.</p>}
-        </div>
-      </section>
-    </div>
+/* ─────────────── Capture: one line to Inbox, Today or a project, optionally with this page ─────────────── */
+
+type Dest = 'inbox' | 'today' | string
+const DEST_KEY = 'devflow-popup-dest'
+
+function Capture() {
+  const projects = useRecords('project', p => p.status !== 'Archived' && p.status !== 'Completed')
+  const [text, setText] = useState('')
+  const [dest, setDestState] = useState<Dest>(() => localStorage.getItem(DEST_KEY) ?? 'inbox')
+  const [withPage, setWithPage] = useState(false)
+  const [saved, setSaved] = useState<{ title: string; id: string } | null>(null)
+  const [page, setPage] = useState<{ url?: string; title?: string } | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    chrome.tabs?.query({ active: true, currentWindow: true }).then(([t]) => t && setPage({ url: t.url, title: t.title })).catch(() => {})
+  }, [])
+
+  const setDest = (d: Dest) => { setDestState(d); localStorage.setItem(DEST_KEY, d) }
+  const project = projects?.find(p => p.id === dest)
+  // A project that was archived or deleted falls back to Inbox.
+  const effective: Dest = dest === 'inbox' || dest === 'today' || project ? dest : 'inbox'
+  const destLabel = effective === 'inbox' ? 'Inbox' : effective === 'today' ? 'Today' : project!.name
+  const canAttach = !!page?.url?.startsWith('http')
+  const parsed = parseQuickAdd(text)
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!parsed.title) return
+    const sourceUrl = withPage && canAttach ? page!.url! : null
+    const base = { ...parsed.fields, title: parsed.title, sourceUrl }
+    const task = effective === 'inbox'
+      ? await act<Task>('task.create', { ...base, inbox: true }, { quiet: true })
+      : effective === 'today'
+        ? await act<Task>('task.create', { ...base, today: true }, { quiet: true })
+        : await act<Task>('task.create', { ...base, projectId: effective }, { quiet: true })
+    if (!task) return
+    setText('')
+    setWithPage(false)
+    setSaved({ title: task.title, id: task.id })
+    setTimeout(() => setSaved(s => (s?.id === task.id ? null : s)), 2400)
+    input.current?.focus()
+  }
+
+  return (
+    <form className="p-capture" onSubmit={submit}>
+      <div className="p-capture-box">
+        <Plus size={15} className="p-capture-plus" />
+        <input ref={input} className="p-capture-input" autoFocus value={text} onChange={e => setText(e.target.value)}
+          placeholder={`Add to ${destLabel}…`} aria-label={`New task in ${destLabel}. Use !high, @login, due:fri`} />
+        {canAttach && (
+          <Tooltip content={withPage ? `Linked to ${page?.title ?? 'this page'}` : 'Link this page to the task'} labelOnly>
+            <button type="button" className="p-attach" aria-pressed={withPage} aria-label="Link this page" onClick={() => setWithPage(w => !w)}>
+              <LinkIcon size={13} />
+            </button>
+          </Tooltip>
+        )}
+        <Menu<Dest> label="Add to" placement="bottom-end" onPick={setDest}
+          items={[
+            { value: 'inbox', label: 'Inbox', icon: <Inbox size={14} />, checked: effective === 'inbox' },
+            { value: 'today', label: 'Today', icon: <Sun size={14} />, checked: effective === 'today' },
+            ...((projects?.length ? ['divider' as const] : []) as 'divider'[]),
+            ...(projects ?? []).sort((a: Project, b: Project) => a.name.localeCompare(b.name))
+              .map(p => ({ value: p.id, label: p.name, icon: <FolderKanban size={14} />, checked: effective === p.id })),
+          ]}
+          trigger={props => <button type="button" className="p-dest" {...props}><span>{destLabel}</span><ChevronDown size={12} /></button>} />
+      </div>
+      <div className="p-capture-foot">
+        {saved ? (
+          <span className="p-saved"><Check size={12} /> Added “{saved.title.length > 34 ? `${saved.title.slice(0, 32)}…` : saved.title}” ·{' '}
+            <button type="button" className="link-btn" onClick={() => open({ kind: 'task', id: saved.id })}>Open</button>
+          </span>
+        ) : text ? (
+          <span className="p-parsed">
+            {Object.entries(parsed.fields).map(([k, v]) => <span key={k} className="p-token">{k === 'assignees' ? `@${(v as string[]).join(' @')}` : k === 'dueDate' ? `due ${v === todayIso() ? 'today' : v}` : String(v)}</span>)}
+            {withPage && <span className="p-token">+ page link</span>}
+            <span className="faint">Enter to add</span>
+          </span>
+        ) : (
+          <span className="faint">!high · @login · due:fri · Alt+Shift+D anywhere</span>
+        )}
+      </div>
+    </form>
+  )
+}
+
+/* ─────────────── Tab bar ─────────────── */
+
+function TabBar() {
+  const tab = useNav(s => s.tab)
+  const depth = useNav(s => s.stack.length)
+  const setTab = useNav(s => s.setTab)
+  const today = todayIso()
+  const counts = useRecords('task', t => isOpenTask(t) && !t.parentId)
+  const n: Partial<Record<Tab, number>> = {
+    today: counts?.filter(t => t.today || (t.dueDate && t.dueDate <= today)).length,
+    inbox: counts?.filter(t => t.inbox).length,
+  }
+  return (
+    <nav className="p-tabs" aria-label="Sections">
+      {TABS.map((t, i) => {
+        const { label, icon: Icon } = TAB_META[t]
+        const current = t === tab
+        return (
+          <button key={t} type="button" className="p-tab" aria-current={current && !depth ? 'page' : undefined} data-active={current || undefined}
+            onClick={() => setTab(t)} title={`${label} (Alt+${i + 1})`} aria-label={n[t] ? `${label}, ${n[t]}` : label}>
+            <span className="p-tab-icon"><Icon size={17} strokeWidth={1.8} />{n[t] ? <span className={`p-badge ${t === 'inbox' ? 'attention' : ''}`}>{n[t]! > 99 ? '99+' : n[t]}</span> : null}</span>
+            <span className="p-tab-label">{label}</span>
+          </button>
+        )
+      })}
+    </nav>
   )
 }

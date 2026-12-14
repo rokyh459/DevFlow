@@ -5,7 +5,7 @@ import { isSyncing, runSync, syncDue } from '../core/sync/runner'
 import { db } from '../database/db'
 import { getActiveWorkspaceId } from '../core/session'
 import { checkNotifications, handleNotificationClicks } from './notify'
-import { FOCUS_ALARM, finishDueFocus, scheduleFocusAlarm } from './focus'
+import { FOCUS_ALARM, clearDoneBadge, continueFocus, finishDueFocus, handleFocusNotifications, scheduleFocusAlarm, testReminder } from './focus'
 import { connectBridge } from './mcpBridge'
 
 const SYNC_ALARM = 'devflow-sync'
@@ -14,6 +14,7 @@ const debounce = new Map<string, ReturnType<typeof setTimeout>>()
 
 const ready = bootstrap()
 handleNotificationClicks()
+handleFocusNotifications()
 // Agents over MCP: connect to the helper as soon as the worker starts, and keep trying (see the alarm).
 ready.then(connectBridge)
 
@@ -91,6 +92,25 @@ chrome.runtime.onMessage.addListener((message, _sender, reply) => {
   }
   if (message?.type === 'devflow:mcp-connect') {
     ready.then(connectBridge).then(() => reply({ ok: true }))
+    return true
+  }
+  // Focus: the popup checks for a due session whenever it opens (a backstop to the alarm), can test the
+  // reminder, and continues from the "focus done" banner.
+  if (message?.type === 'devflow:focus-check') {
+    ready.then(finishDueFocus).then(() => reply({ ok: true }), e => reply({ ok: false, error: (e as Error).message }))
+    return true
+  }
+  if (message?.type === 'devflow:focus-seen') {
+    ready.then(clearDoneBadge).then(() => reply({ ok: true }))
+    return true
+  }
+  if (message?.type === 'devflow:focus-test') {
+    ready.then(() => testReminder(message.workspaceId)).then(r => reply({ ok: true, ...r }), e => reply({ ok: false, error: (e as Error).message }))
+    return true
+  }
+  if (message?.type === 'devflow:focus-continue') {
+    ready.then(() => continueFocus(message.workspaceId, message.choice, message.taskId ?? null, message.nextId ?? null, message.minutes))
+      .then(() => reply({ ok: true }), e => reply({ ok: false, error: (e as Error).message }))
     return true
   }
   if (message?.type === 'devflow:sync-state') {

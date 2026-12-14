@@ -5,6 +5,7 @@ import {
   BASE_KEYS, ENTITY_META, ENTITY_SCHEMAS, ENTITY_TYPES, memberSchema, ROLES, workspaceSchema, type EntityType,
 } from '../model/schemas'
 import { ActionError, defineAction } from './registry'
+import { FOCUS_MINUTES, armFocusAlarm, focusEndsAt, focusMinutes } from '../time'
 
 const unwrapDefault = (t: z.ZodType): z.ZodType => (t instanceof z.ZodDefault ? unwrapDefault(t.unwrap() as z.ZodType) : t)
 
@@ -114,37 +115,61 @@ defineAction({
 defineAction({
   name: 'timer.start',
   title: 'Start timer',
-  description: 'Start tracking time, optionally on a task. Stops any timer already running.',
-  input: z.object({ taskId: z.string().nullable().optional(), projectId: z.string().nullable().optional(), note: z.string().optional(), kind: z.enum(['timer', 'focus']).optional() }),
+  description: 'Start tracking time, optionally on a task. Stops any timer already running. '
+    + `A focus session (kind "focus") ends by itself after \`minutes\` (default ${FOCUS_MINUTES}) and notifies you. `
+    + 'Starting again on the same task continues its counter; timer.reset starts it from zero.',
+  input: z.object({
+    taskId: z.string().nullable().optional(), projectId: z.string().nullable().optional(), note: z.string().optional(),
+    kind: z.enum(['timer', 'focus']).optional(),
+    minutes: z.number().int().min(1).max(480).optional().describe('Length of a focus session'),
+  }),
   role: 'member',
-  async run(ctx, input) {
+  async run(ctx, { minutes, ...input }) {
     const running = await db.timeEntries.where('workspaceId').equals(ctx.workspaceId)
       .filter(e => !e.endAt && !e.deletedAt && e.createdBy === ctx.actor).toArray()
     for (const entry of running) await ctx.update('timeEntry', entry.id, { endAt: nowIso() })
     let projectId = input.projectId ?? null
     if (input.taskId && !projectId) projectId = (await ctx.get('task', input.taskId))?.projectId ?? null
-    const entry = await ctx.create('timeEntry', { ...input, projectId, startAt: nowIso(), endAt: null, kind: input.kind ?? 'timer' })
-    return { result: entry, summary: 'Started timer' }
+    const kind = input.kind ?? 'timer'
+    const entry = await ctx.create('timeEntry', {
+      ...input, projectId, startAt: nowIso(), endAt: null, kind, minutes: kind === 'focus' ? minutes ?? FOCUS_MINUTES : null,
+    })
+    if (kind === 'focus') armFocusAlarm(entry)
+    return { result: entry, summary: kind === 'focus' ? `Started ${focusMinutes(entry)} minutes of focus` : 'Started timer' }
   },
 })
 
-/** Length of a focus session. */
-export const FOCUS_MINUTES = 25
+export { FOCUS_MINUTES }
+
+defineAction({
+  name: 'timer.reset',
+  title: 'Reset task timer',
+  description: 'Set a task’s timer counter back to zero. Tracked time entries are kept (reports still count them); '
+    + 'a timer running on the task keeps running from zero.',
+  input: z.object({ taskId: z.string() }),
+  role: 'member',
+  async run(ctx, { taskId }) {
+    const task = await ctx.update('task', taskId, { timerResetAt: nowIso() })
+    return { result: { taskId }, summary: `Reset the timer of${titleOf('task', task) || ' a task'}` }
+  },
+})
 
 defineAction({
   name: 'focus.finish',
   title: 'Finish focus sessions that are due',
-  description: `End your focus sessions that have run their ${FOCUS_MINUTES} minutes, at exactly ${FOCUS_MINUTES} minutes. Run automatically.`,
+  description: 'End your focus sessions that have run their planned minutes, at exactly that length. Run automatically.',
   input: z.object({}),
   role: 'member',
   async run(ctx) {
     const due = await db.timeEntries.where('workspaceId').equals(ctx.workspaceId)
-      .filter(e => e.kind === 'focus' && !e.endAt && !e.deletedAt && e.createdBy === ctx.actor
-        && Date.now() - Date.parse(e.startAt) >= FOCUS_MINUTES * 60_000).toArray()
+      .filter(e => e.kind === 'focus' && !e.endAt && !e.deletedAt && e.createdBy === ctx.actor && Date.now() >= focusEndsAt(e)).toArray()
     for (const entry of due) {
-      await ctx.update('timeEntry', entry.id, { endAt: new Date(Date.parse(entry.startAt) + FOCUS_MINUTES * 60_000).toISOString() })
+      await ctx.update('timeEntry', entry.id, { endAt: new Date(focusEndsAt(entry)).toISOString() })
     }
-    return { result: { finished: due.map(e => e.id) }, summary: due.length ? `Finished a ${FOCUS_MINUTES}-minute focus session` : 'No focus session was due' }
+    return {
+      result: { finished: due.map(e => e.id) },
+      summary: due.length ? `Finished a ${focusMinutes(due[0])}-minute focus session` : 'No focus session was due',
+    }
   },
 })
 

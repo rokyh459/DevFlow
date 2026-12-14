@@ -9,6 +9,8 @@ import { deserializeRecord, gitBlobSha, serializeRecord, parsePath } from '../sr
 import { mergeRecord } from '../src/core/sync/merge'
 import { migrateLegacy } from '../src/database/migrateLegacy'
 import { setSetting } from '../src/core/session'
+import { trackedMs } from '../src/core/time'
+import { nextTask } from '../src/background/focus'
 
 describe('files', () => {
   it('computes the same blob sha as git', async () => {
@@ -188,6 +190,46 @@ describe('notifications', () => {
     expect((res.result as any).finished).toHaveLength(1)
     const entry = await db.timeEntries.get((result as any).id)
     expect(Date.parse(entry!.endAt!) - Date.parse(start)).toBe(25 * 60_000)
+  })
+
+  it('ends a focus session at the minutes chosen for it', async () => {
+    const ws = await bootstrap()
+    const { result } = await execute('timer.start', { kind: 'focus', minutes: 10 }, { actor: null })
+    expect((result as any).minutes).toBe(10)
+    const start = new Date(Date.now() - 12 * 60_000).toISOString()
+    await db.timeEntries.update((result as any).id, { startAt: start })
+    await execute('focus.finish', {}, { actor: null, workspaceId: ws })
+    const entry = await db.timeEntries.get((result as any).id)
+    expect(Date.parse(entry!.endAt!) - Date.parse(start)).toBe(10 * 60_000)
+  })
+
+  it('a task’s timer counter adds up paused sessions until reset, and reset keeps the entries', async () => {
+    await bootstrap()
+    const { result: task } = await execute('task.create', { title: 'Timed' }, { actor: null })
+    const id = (task as any).id
+    const t0 = Date.parse('2026-12-14T10:00:00Z')
+    const iso = (min: number) => new Date(t0 + min * 60_000).toISOString()
+    const entries = [
+      { startAt: iso(0), endAt: iso(10), deletedAt: null }, // 10 min, then paused
+      { startAt: iso(20), endAt: iso(25), deletedAt: null }, // resumed for 5 more
+      { startAt: iso(30), endAt: null, deletedAt: null }, // running now
+    ]
+    expect(trackedMs(entries, null, t0 + 32 * 60_000)).toBe(17 * 60_000)
+    // Reset in the middle of the running session: only time after it counts.
+    expect(trackedMs(entries, iso(31), t0 + 32 * 60_000)).toBe(60_000)
+
+    await execute('timer.reset', { taskId: id }, { actor: null })
+    expect((await db.tasks.get(id))!.timerResetAt).not.toBeNull()
+  })
+
+  it('suggests the most pressing Today task as next', async () => {
+    const ws = await bootstrap()
+    const mk = async (data: Record<string, unknown>) => ((await execute('task.create', data, { actor: null })).result as any).id
+    const done = await mk({ title: 'Just focused', today: true, priority: 'Urgent' })
+    await mk({ title: 'Low today', today: true, priority: 'Low' })
+    const high = await mk({ title: 'High today', today: true, priority: 'High' })
+    await mk({ title: 'Not today', priority: 'Critical' })
+    expect((await nextTask(ws, done))?.id).toBe(high)
   })
 })
 

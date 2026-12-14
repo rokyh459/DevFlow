@@ -69,6 +69,8 @@ export const taskSchema = record({
   links: z.array(z.string()).default([]).describe('Linked issues/PRs, e.g. owner/repo#12'),
   order: z.number().default(0),
   completedAt: isoDate.nullable().default(null),
+  timerResetAt: isoDate.nullable().default(null)
+    .describe('The task’s timer counter adds up time entries from this moment on; Reset sets it. Entries are kept.'),
 })
 
 export const milestoneSchema = record({
@@ -121,6 +123,7 @@ export const timeEntrySchema = record({
   endAt: isoDate.nullable().default(null).describe('null while the timer runs'),
   note: z.string().default(''),
   kind: z.enum(['manual', 'timer', 'focus']).default('timer'),
+  minutes: z.number().int().min(1).max(480).nullable().default(null).describe('Planned length of a focus session, in minutes'),
 })
 
 export const commentSchema = record({

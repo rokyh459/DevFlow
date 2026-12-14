@@ -10,6 +10,7 @@
     "alarms",
     "contextMenus",
     "notifications",
+    "offscreen",
     "sidePanel",
     "nativeMessaging"
   ],

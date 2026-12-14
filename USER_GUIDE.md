@@ -6,8 +6,14 @@ computers, share it with a team, and let AI agents work in it.
 
 ## Open DevFlow
 
-- **Toolbar popup** (click the DevFlow icon, or press **Alt+Shift+D**): capture a task to the Inbox, see Today,
-  start or stop the timer. "Open DevFlow" opens the full page; the panel icon opens the side panel.
+- **Toolbar popup** (click the DevFlow icon, or press **Alt+Shift+D**): a small app of its own, so day-to-day work never
+  needs the full page. Capture a task to Inbox, Today or any project (with the current page linked); five tabs along
+  the bottom: **Today** (overdue, today, next 7 days), **Inbox** (sort into Today or a project, mark sorted, trash),
+  **Projects** (progress, tasks and bugs of each, status, linked repo), **Code** (linked GitHub repos, their issues,
+  PRs and commits; turn an issue into a task) and **Notes** (search, write, autosave). Open any task to change its
+  status, priority, due date, project, notes and subtasks, or start a timer / 25-minute focus. The header switches
+  workspace, searches everything (**/**), syncs with GitHub now, and opens the side panel or the full page.
+  Keys: **Alt+1…5** switch tabs, **Backspace** goes back.
 - **Full page and side panel**: the whole app. In the narrow side panel the sidebar becomes a menu (☰).
 - **Right-click** any page, selection or link → *Add to DevFlow Inbox*.
 
@@ -48,8 +54,11 @@ computers, share it with a team, and let AI agents work in it.
 
 ## Time and focus
 
-Start a timer from a task's detail pane (▶), the popup, or the Time page. **Focus 25m** runs a focus session: it ends
-by itself after 25 minutes, logs exactly 25 minutes and sends a notification, even when DevFlow isn't open.
+Start a timer from a task's detail pane (▶), the popup, or the Time page. In the popup a task's timer works like a
+stopwatch: **Pause** and **Resume** keep adding to the same counter, and only **Reset** (↺) sets it back to 0:00 (the
+time already tracked stays in your reports). **Focus…** runs a focus session of 15, 25, 45, 60 or any number of minutes:
+it counts down, ends by itself, logs exactly that long and sends a notification, even when DevFlow isn't open. The
+notification offers **Focus on next** (the most pressing task on Today) or **+5 minutes**.
 
 ## Back up to GitHub
 

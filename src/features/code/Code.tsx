@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import {
   CircleDot, ExternalLink, GitBranch, GitCommit, GitPullRequest, Github, Link2, Plus, RefreshCw, Unlink, MessageSquare,
 } from 'lucide-react'
 import type { Project, Task } from '../../core/model/schemas'
-import { overview, type IssueSummary, type RepoOverview } from '../../core/github/code'
+import type { IssueSummary } from '../../core/github/code'
+import { parseRepoInput, useLinkedRepos, useRepoOverview, type LinkedRepo } from '../../app/repos'
 import { Page, ago, useAuth } from '../../app/Shell'
 import { act, useRecords, useWorkspace } from '../../app/hooks'
 import { href, setParam, useRoute } from '../../app/router'
@@ -11,49 +12,9 @@ import { openForm, confirmAction } from '../../app/FormDialog'
 import { displayKey } from '../../core/model/ids'
 import { Avatar, Button, EmptyState, IconButton, Pill, SearchField, Segmented, Select, Skeleton } from '../../ui'
 
-export interface LinkedRepo {
-  fullName: string
-  project: Project | null
-  /** The repository record, when the link was made from Repositories (not just set on a project). */
-  recordId: string | null
-}
-
-/** Every GitHub repo linked to this workspace: repository records plus repos set on projects. */
-export function useLinkedRepos(): LinkedRepo[] | undefined {
-  const records = useRecords('repository')
-  const projects = useRecords('project')
-  return useMemo(() => {
-    if (!records || !projects) return undefined
-    const byName = new Map<string, LinkedRepo>()
-    for (const r of records) {
-      byName.set(r.fullName.toLowerCase(), { fullName: r.fullName, project: projects.find(p => p.id === r.projectId) ?? null, recordId: r.id })
-    }
-    for (const p of projects) {
-      if (!p.repoFullName) continue
-      const key = p.repoFullName.toLowerCase()
-      const existing = byName.get(key)
-      if (existing) existing.project ??= p
-      else byName.set(key, { fullName: p.repoFullName, project: p, recordId: null })
-    }
-    return [...byName.values()].sort((a, b) => a.fullName.localeCompare(b.fullName))
-  }, [records, projects])
-}
-
-function useOverview(repos: LinkedRepo[] | undefined) {
-  const [data, setData] = useState<RepoOverview[] | null>(null)
-  const [loading, setLoading] = useState(false)
-  const names = repos?.map(r => r.fullName).join(',') ?? ''
-  const load = async (fresh = false) => {
-    if (!repos) return
-    setLoading(true)
-    setData(await overview(repos.map(r => r.fullName), fresh))
-    setLoading(false)
-  }
-  useEffect(() => { load() }, [names]) // eslint-disable-line react-hooks/exhaustive-deps
-  return { data, loading, refresh: () => load(true) }
-}
-
-const parseRepo = (input: string) => /(?:github\.com\/)?([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(input.trim())?.[1] ?? null
+export { useLinkedRepos, type LinkedRepo }
+const useOverview = useRepoOverview
+const parseRepo = parseRepoInput
 
 export function linkRepo(projects: Project[]) {
   openForm({

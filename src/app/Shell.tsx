@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import { useUnreadCount } from '../features/notifications/Notifications'
 import { db } from '../database/db'
-import { getAuth, setActiveWorkspaceId, type GitHubAuth } from '../core/session'
+import { setActiveWorkspaceId } from '../core/session'
 import { Avatar, IconButton, Kbd, Menu, ScrollArea, Tooltip } from '../ui'
 import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_SNAP, useSidebar } from './sidebar'
 import { act, useRecords, useWorkspace } from './hooks'
@@ -15,7 +15,9 @@ import { href, navigate, useRoute } from './router'
 import { useUi } from './state'
 import { syncState } from '../core/sync/client'
 import { openForm } from './FormDialog'
-import { onChange } from '../core/events'
+import { ago, formatDuration, useAuth, useNow, useRunningTimer } from './format'
+
+export { ago, formatDuration, useAuth, useNow, useRunningTimer }
 
 export interface NavItem { path: string; label: string; icon: LucideIcon }
 
@@ -52,20 +54,6 @@ export const SYSTEM_NAV: { group: string | null; items: NavItem[] }[] = [
     { path: 'settings', label: 'Settings', icon: Settings },
   ] },
 ]
-
-export const useAuth = () => {
-  const [auth, setAuth] = useState<GitHubAuth | null | undefined>(undefined)
-  useEffect(() => {
-    let live = true
-    const load = () => getAuth().then(a => { if (live) setAuth(a) })
-    load()
-    const listener = (changes: Record<string, unknown>) => { if ('devflow_github' in changes) load() }
-    if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) chrome.storage.onChanged.addListener(listener)
-    const off = onChange(() => load())
-    return () => { live = false; off(); if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) chrome.storage.onChanged.removeListener(listener) }
-  }, [])
-  return auth
-}
 
 export function Shell({ children, detail }: { children: ReactNode; detail?: ReactNode }) {
   const navOpen = useUi(s => s.navOpen)
@@ -324,29 +312,6 @@ export function useMedia(query: string) {
   return match
 }
 
-export function useRunningTimer() {
-  const auth = useAuth()
-  const entries = useRecords('timeEntry', e => !e.endAt, [auth?.login])
-  return entries?.find(e => e.createdBy === (auth?.login ?? null)) ?? null
-}
-
-export const formatDuration = (ms: number, seconds = true) => {
-  const s = Math.max(0, Math.floor(ms / 1000))
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const sec = s % 60
-  if (!seconds) return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`
-  return `${h ? `${h}:` : ''}${String(m).padStart(h ? 2 : 1, '0')}:${String(sec).padStart(2, '0')}`
-}
-
-export function useNow(interval = 1000) {
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), interval)
-    return () => clearInterval(t)
-  }, [interval])
-  return now
-}
 
 function TimerChip({ rail }: { rail: boolean }) {
   const running = useRunningTimer()
@@ -403,15 +368,6 @@ function SyncPill({ rail }: { rail: boolean }) {
       </a>
     </Tooltip>
   )
-}
-
-export function ago(iso: string) {
-  const s = Math.round((Date.now() - Date.parse(iso)) / 1000)
-  if (s < 45) return 'just now'
-  if (s < 3600) return `${Math.round(s / 60)}m ago`
-  if (s < 86400) return `${Math.round(s / 3600)}h ago`
-  const d = Math.round(s / 86400)
-  return d < 7 ? `${d}d ago` : new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
 export function Page({ title, subtitle, crumbs, actions, children, wide }: {
