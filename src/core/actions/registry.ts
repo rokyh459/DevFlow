@@ -1,29 +1,36 @@
 import { z } from 'zod'
-import { db, type AgentRun, type Change } from '../../database/db'
+import { db, type Change, type Run } from '../../database/db'
 import { newId, nowIso } from '../model/ids'
-import {
-  BASE_KEYS, ENTITY_META, ENTITY_SCHEMAS, ROLES, type EntityRecord, type EntityType, type Role, type Via,
-} from '../model/schemas'
-import { currentLogin, getActiveWorkspaceId, getSetting } from '../session'
+import { BASE_KEYS, ENTITY_META, ENTITY_SCHEMAS, type EntityRecord, type EntityType, type TypeMap, type Via } from '../model/schemas'
+import { currentLogin } from '../session'
 import { emitChange } from '../events'
 
+/**
+ * Every change to DevFlow's own data goes through execute(): the UI, the popup, agents and GitHub automation.
+ * It validates the input, runs in one database transaction, logs the change and makes it undoable.
+ * Changes to a project's real repo are different: see repoActions.ts.
+ */
+
 export class ActionError extends Error {
-  constructor(message: string, readonly code: 'invalid' | 'forbidden' | 'not_found' | 'unknown_action' | 'conflict' = 'invalid') {
+  constructor(message: string, readonly code: 'invalid' | 'not_found' | 'unknown_action' | 'conflict' = 'invalid') {
     super(message)
   }
 }
 
 export interface ActionContext {
-  workspaceId: string
   actor: string | null
   via: Via
-  /** Read a live record (including trashed ones). */
-  get<T extends EntityType>(type: T, id: string): Promise<z.infer<(typeof ENTITY_SCHEMAS)[T]> | undefined>
-  create<T extends EntityType>(type: T, data: Record<string, unknown>): Promise<z.infer<(typeof ENTITY_SCHEMAS)[T]>>
-  update<T extends EntityType>(type: T, id: string, patch: Record<string, unknown>): Promise<z.infer<(typeof ENTITY_SCHEMAS)[T]>>
-  /** Write a row to any table with change tracking (for non-entity tables like workspaces and members). */
-  put(table: string, key: unknown, row: unknown): Promise<void>
-  remove(table: string, key: unknown): Promise<void>
+  session: string | null
+  now: string
+  /** A record that isn't in Trash; throws when there is none. */
+  need<T extends EntityType>(type: T, id: string): Promise<TypeMap[T]>
+  get<T extends EntityType>(type: T, id: string): Promise<TypeMap[T] | undefined>
+  create<T extends EntityType>(type: T, data: Record<string, unknown>): Promise<TypeMap[T]>
+  update<T extends EntityType>(type: T, id: string, patch: Record<string, unknown>): Promise<TypeMap[T]>
+  trash(type: EntityType, id: string, at: string | null): Promise<void>
+  /** Write or remove a row of a table that isn't a record type (doc files). */
+  put(table: string, id: string, row: unknown): Promise<void>
+  remove(table: string, id: string): Promise<void>
 }
 
 export interface ActionDef<I = any> {
@@ -31,226 +38,164 @@ export interface ActionDef<I = any> {
   title: string
   description: string
   input: z.ZodType<I>
-  /** Minimum role in the workspace. */
-  role: Role
   destructive?: boolean
-  /** Global actions (workspace.create) don't need a workspace to exist. */
-  global?: boolean
+  /** Only for DevFlow itself and the person using it; agents don't get a tool for it. */
+  internal?: boolean
   run(ctx: ActionContext, input: I): Promise<{ result?: unknown; summary: string }>
 }
 
 export interface ExecuteOptions {
   via?: Via
-  workspaceId?: string
   actor?: string | null
-  /** Skip the approval queue (used when a human approves a queued agent action). */
-  approved?: boolean
+  /** The agent session making the change. */
+  session?: string | null
 }
 
 export interface ExecuteResult {
-  ok: true
-  result: unknown
+  result: any
   summary: string
   changes: Change[]
-  runId?: string
-  pending?: boolean
+  /** For undo; null when nothing changed. */
+  runId: string | null
 }
 
 const actions = new Map<string, ActionDef>()
-
-export const defineAction = <I>(def: ActionDef<I>) => {
-  actions.set(def.name, def as ActionDef)
-  return def
-}
-export const getAction = (name: string) => actions.get(name)
+export const defineAction = <I>(def: ActionDef<I>) => { actions.set(def.name, def as ActionDef); return def }
 export const listActions = () => [...actions.values()]
+export const getAction = (name: string) => actions.get(name)
 
-export async function roleOf(workspaceId: string, login: string | null): Promise<Role> {
-  const members = await db.members.where('workspaceId').equals(workspaceId).toArray()
-  if (!members.length) return 'admin' // solo workspace: you own it
-  const me = members.find(m => m.login === login)
-  return me?.role ?? 'viewer'
-}
-
-const roleRank = (r: Role) => ROLES.indexOf(r)
-
-const formatIssues = (error: z.ZodError) =>
+export const formatIssues = (error: z.ZodError) =>
   error.issues.map(i => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ')
+
+const KEEP_RUNS = 500
+const tableType = Object.fromEntries(Object.entries(ENTITY_META).map(([type, m]) => [m.table, type as EntityType]))
+
+/** The project a set of changes belongs to, when it is one project. */
+function projectOf(changes: Change[]): string | null {
+  const ids = new Set<string>()
+  for (const c of changes) {
+    const row = (c.after ?? c.before) as Record<string, any> | null
+    const id = c.table === 'projects' ? c.id : row?.projectId
+    if (id) ids.add(id)
+  }
+  return ids.size === 1 ? [...ids][0] : null
+}
 
 export async function execute(name: string, rawInput: unknown, opts: ExecuteOptions = {}): Promise<ExecuteResult> {
   const def = actions.get(name)
-  if (!def) throw new ActionError(`Unknown action "${name}". Call help() for the list.`, 'unknown_action')
+  if (!def) throw new ActionError(`There is no action called "${name}".`, 'unknown_action')
   const parsed = def.input.safeParse(rawInput ?? {})
-  if (!parsed.success) throw new ActionError(`Invalid input for ${name}: ${formatIssues(parsed.error)}`)
-  const input = parsed.data
+  if (!parsed.success) throw new ActionError(formatIssues(parsed.error))
 
   const via = opts.via ?? 'ui'
   const actor = opts.actor !== undefined ? opts.actor : await currentLogin()
-  const workspaceId = def.global ? (opts.workspaceId ?? '') : (opts.workspaceId ?? (await getActiveWorkspaceId()))
-
-  if (!def.global) {
-    const role = await roleOf(workspaceId, actor)
-    if (roleRank(role) < roleRank(def.role)) {
-      throw new ActionError(`${actor ?? 'You'} is a ${role} here; ${name} needs ${def.role}.`, 'forbidden')
-    }
-  }
-
-  if (via === 'agent' && def.destructive && !opts.approved && (await getSetting('agentApproval', false))) {
-    const run: AgentRun = {
-      id: newId(), workspaceId, at: nowIso(), actor, action: name, input, status: 'pending', changes: [],
-      summary: `Waiting for approval: ${def.title}`,
-    }
-    await db.agentRuns.put(run)
-    emitChange(workspaceId, 'agentRuns')
-    return { ok: true, result: null, summary: run.summary, changes: [], runId: run.id, pending: true }
-  }
-
+  const now = nowIso()
   const changes: Change[] = []
-  const track = (table: string, key: unknown, before: unknown, after: unknown) => {
-    const id = typeof key === 'string' ? key : JSON.stringify(key)
+  const track = (table: string, id: string, before: unknown, after: unknown) => {
     const existing = changes.find(c => c.table === table && c.id === id)
     if (existing) existing.after = after
-    else changes.push({ table, id, key, before: before ?? null, after })
+    else changes.push({ table, id, before: before ?? null, after })
   }
-  const stamp = () => ({ updatedAt: nowIso(), updatedBy: actor, via })
+  const stamp = { updatedAt: now, updatedBy: actor, via }
+  const label = (type: EntityType) => ENTITY_META[type].label
+
+  const save = async (type: EntityType, before: unknown, data: Record<string, unknown>) => {
+    const result = ENTITY_SCHEMAS[type].safeParse(data)
+    if (!result.success) throw new ActionError(`${label(type)}: ${formatIssues(result.error)}`)
+    await db.entityTable(type).put(result.data as EntityRecord)
+    track(ENTITY_META[type].table, result.data.id, before, result.data)
+    return result.data as any
+  }
 
   const ctx: ActionContext = {
-    workspaceId,
-    actor,
-    via,
+    actor, via, now, session: opts.session ?? null,
     get: async (type, id) => (await db.entityTable(type).get(id)) as any,
-    async create(type, data) {
-      const now = nowIso()
-      const result = ENTITY_SCHEMAS[type].safeParse({
-        ...data,
-        id: newId(),
-        workspaceId,
-        createdAt: now,
-        createdBy: actor,
-        deletedAt: null,
-        ...stamp(),
-      })
-      if (!result.success) throw new ActionError(`Invalid ${type}: ${formatIssues(result.error)}`)
-      await db.entityTable(type).put(result.data as EntityRecord)
-      track(ENTITY_META[type].table, result.data.id, null, result.data)
-      return result.data as any
+    async need(type, id) {
+      const row = (await db.entityTable(type).get(id)) as any
+      if (!row) throw new ActionError(`There is no ${label(type).toLowerCase()} with id ${id}.`, 'not_found')
+      if (row.deletedAt) throw new ActionError(`That ${label(type).toLowerCase()} is in Trash. Restore it first.`, 'conflict')
+      return row
     },
+    create: (type, data) => save(type, null, { ...data, id: newId(), createdAt: now, createdBy: actor, deletedAt: null, ...stamp }),
     async update(type, id, patch) {
-      const before = await db.entityTable(type).get(id)
-      if (!before || before.workspaceId !== workspaceId) throw new ActionError(`${type} ${id} not found`, 'not_found')
+      const before = await ctx.need(type, id)
       const clean = Object.fromEntries(Object.entries(patch).filter(([k, v]) => v !== undefined && !BASE_KEYS.includes(k as any)))
-      const result = ENTITY_SCHEMAS[type].safeParse({ ...before, ...clean, ...stamp() })
-      if (!result.success) throw new ActionError(`Invalid ${type}: ${formatIssues(result.error)}`)
-      await db.entityTable(type).put(result.data as EntityRecord)
-      track(ENTITY_META[type].table, id, before, result.data)
-      return result.data as any
+      return save(type, before, { ...before, ...clean, ...stamp })
     },
-    async put(table, key, row) {
-      const before = await db.table(table).get(key as any)
+    async trash(type, id, at) {
+      const before = await db.entityTable(type).get(id)
+      if (!before) throw new ActionError(`There is no ${label(type).toLowerCase()} with id ${id}.`, 'not_found')
+      await save(type, before, { ...before, ...stamp, deletedAt: at })
+    },
+    async put(table, id, row) {
+      const before = await db.table(table).get(id)
       await db.table(table).put(row)
-      track(table, key, before, row)
+      track(table, id, before, row)
     },
-    async remove(table, key) {
-      const before = await db.table(table).get(key as any)
+    async remove(table, id) {
+      const before = await db.table(table).get(id)
       if (!before) return
-      await db.table(table).delete(key as any)
-      track(table, key, before, null)
+      await db.table(table).delete(id)
+      track(table, id, before, null)
     },
   }
 
-  let output: { result?: unknown; summary: string }
-  let runId: string | undefined
-  try {
-    output = await db.transaction('rw', db.tables, async () => {
-      const out = await def.run(ctx, input)
-      if (changes.length && workspaceId) {
-        await db.activity.put({
-          id: newId(),
-          workspaceId,
-          at: nowIso(),
-          actor,
-          via,
-          action: name,
-          summary: out.summary,
-          targets: changes.filter(c => c.table !== 'members').map(c => ({ type: c.table, id: c.id })),
-        })
-      }
-      if (via === 'agent') {
-        runId = newId()
-        await db.agentRuns.put({ id: runId, workspaceId, at: nowIso(), actor, action: name, input, status: 'done', changes, summary: out.summary })
-      }
-      return out
-    })
-  } catch (error) {
-    if (via === 'agent') {
-      await db.agentRuns.put({
-        id: newId(), workspaceId, at: nowIso(), actor, action: name, input, status: 'failed', changes: [],
-        error: (error as Error).message, summary: `Failed: ${def.title}`,
+  let runId: string | null = null
+  const output = await db.transaction('rw', db.tables, async () => {
+    const out = await def.run(ctx, parsed.data)
+    if (changes.length) {
+      const projectId = projectOf(changes)
+      runId = newId()
+      await db.activity.put({
+        id: runId, at: now, actor, via, action: name, summary: out.summary, projectId,
+        targets: changes.filter(c => tableType[c.table]).slice(0, 50).map(c => ({ type: tableType[c.table], id: c.id })),
       })
-      emitChange(workspaceId, 'agentRuns')
+      await db.runs.put({ id: runId, at: now, actor, via, action: name, summary: out.summary, status: 'done', projectId, changes })
+      const extra = (await db.runs.count()) - KEEP_RUNS
+      if (extra > 0) await db.runs.orderBy('at').limit(extra).delete()
     }
-    throw error
-  }
-  emitChange(workspaceId, changes.map(c => c.table))
-  return { ok: true, result: output.result ?? null, summary: output.summary, changes, runId }
+    return out
+  })
+  if (changes.length) emitChange([...new Set(changes.map(c => c.table)), 'activity'])
+  return { result: output.result ?? null, summary: output.summary, changes, runId }
 }
 
-const deepEqual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /**
- * Revert a set of changes. Field-level: a field someone changed again since is left alone.
- * A created record is moved to Trash rather than deleted, so the undo syncs like any edit.
+ * Undo one run, field by field: a field someone changed again since is left alone. A created record goes to
+ * Trash. GitHub events stay marked as applied, so an undone automatic move doesn't happen again.
  */
-export async function undoChanges(changes: Change[], opts: { via?: Via; workspaceId?: string } = {}) {
-  const actor = await currentLogin()
-  let touched = 0
+export async function undoRun(runId: string, opts: { actor?: string | null; via?: Via } = {}): Promise<Run> {
+  const run = await db.runs.get(runId)
+  if (!run) throw new ActionError('That change is too old to undo, or the id is wrong.', 'not_found')
+  if (run.status !== 'done') throw new ActionError('That change was already undone.', 'conflict')
+  const actor = opts.actor !== undefined ? opts.actor : await currentLogin()
+  const via = opts.via ?? 'ui'
+  const now = nowIso()
   await db.transaction('rw', db.tables, async () => {
-    for (const change of [...changes].reverse()) {
-      const table = db.table(change.table)
-      const key = (change.key ?? change.id) as any
-      const current = await table.get(key)
-      const before = change.before as Record<string, unknown> | null
-      const after = change.after as Record<string, unknown> | null
-      const isEntity = Object.values(ENTITY_META).some(m => m.table === change.table)
+    for (const { table: name, id, before, after } of [...run.changes].reverse() as (Change & { before: any; after: any })[]) {
+      const table = db.table(name)
+      const current: any = await table.get(id)
+      const isRecord = !!tableType[name]
+      const stamp = isRecord ? { updatedAt: now, updatedBy: actor, via } : {}
       if (!before) {
         if (!current) continue
-        if (isEntity) await table.put({ ...current, deletedAt: nowIso(), updatedAt: nowIso(), updatedBy: actor, via: opts.via ?? 'ui' })
-        else await table.delete(key)
+        if (isRecord) await table.put({ ...current, ...stamp, deletedAt: now })
+        else await table.delete(id)
       } else if (!current || !after) {
-        await table.put(before)
+        await table.put({ ...before, ...stamp })
       } else {
         const next = { ...current }
         for (const field of Object.keys({ ...before, ...after })) {
-          if (deepEqual(current[field], after[field])) next[field] = before[field]
+          if (field !== 'applied' && same(current[field], after[field])) next[field] = before[field]
         }
-        if (isEntity) Object.assign(next, { updatedAt: nowIso(), updatedBy: actor, via: opts.via ?? 'ui' })
-        await table.put(next)
+        await table.put({ ...next, ...stamp })
       }
-      touched++
     }
+    await db.runs.update(runId, { status: 'undone' })
+    await db.activity.put({ id: newId(), at: now, actor, via, action: 'undo', summary: `Undid: ${run.summary}`, projectId: run.projectId, targets: [] })
   })
-  emitChange(opts.workspaceId ?? null, changes.map(c => c.table))
-  return touched
-}
-
-export async function undoRun(runId: string) {
-  const run = await db.agentRuns.get(runId)
-  if (!run) throw new ActionError(`Run ${runId} not found`, 'not_found')
-  if (run.status !== 'done') throw new ActionError(`Run is ${run.status}; only completed runs can be undone`, 'conflict')
-  await undoChanges(run.changes, { workspaceId: run.workspaceId })
-  await db.agentRuns.update(runId, { status: 'undone' })
-  emitChange(run.workspaceId, 'agentRuns')
-}
-
-/** Approve or reject a queued (pending) agent action. */
-export async function decideRun(runId: string, approve: boolean) {
-  const run = await db.agentRuns.get(runId)
-  if (!run || run.status !== 'pending') throw new ActionError('No pending run with that id', 'not_found')
-  if (!approve) {
-    await db.agentRuns.update(runId, { status: 'rejected' })
-    emitChange(run.workspaceId, 'agentRuns')
-    return null
-  }
-  await db.agentRuns.delete(runId)
-  return execute(run.action, run.input, { via: 'agent', workspaceId: run.workspaceId, actor: run.actor, approved: true })
+  emitChange([...new Set(run.changes.map(c => c.table)), 'activity'])
+  return run
 }

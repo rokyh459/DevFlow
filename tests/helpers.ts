@@ -1,0 +1,30 @@
+import { beforeEach } from 'vitest'
+import { DevFlowDB, useDatabase, db } from '../src/database/db'
+import '../src/core/actions/entities'
+import '../src/core/actions/work'
+import '../src/core/github/automation'
+import { execute } from '../src/core/actions/registry'
+import { GitHub, setGitHubFactory } from '../src/core/github/client'
+import { setAuth } from '../src/core/session'
+import { FakeGitHub } from './fakeGitHub'
+import type { Project, Task } from '../src/core/model/schemas'
+
+export const TOKEN = { token: 't', login: 'octo', name: null, avatarUrl: null, method: 'token' as const }
+let n = 0
+export const newDevice = async () => {
+  const fresh = new DevFlowDB(`test-${++n}-${Math.random()}`)
+  useDatabase(fresh)
+  await setAuth(TOKEN)
+  return fresh
+}
+export const ctx = { gh: new FakeGitHub() }
+beforeEach(async () => {
+  await newDevice()
+  ctx.gh = new FakeGitHub()
+  setGitHubFactory(t => new GitHub(t, ctx.gh.fetch))
+})
+export const client = () => new GitHub('t', ctx.gh.fetch)
+export const project = async (over: Record<string, unknown> = {}): Promise<Project> => (await execute('project.create', { name: 'Dev Flow', ...over })).result
+export const task = async (projectId: string | null, title: string, over: Record<string, unknown> = {}): Promise<Task> => (await execute('task.create', { projectId, title, ...over })).result
+export const getTask = async (id: string) => (await db.tasks.get(id))!
+export { db, execute }

@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import { Button, DateField, Dropdown, Field, Input, Modal, PasswordField, TextArea } from '../ui'
 
 /**
- * One dialog for every small form (new project, new workspace, confirm delete…).
+ * One dialog for every small form (new phase, new issue, confirm delete…).
  * Never window.prompt/confirm: those block the page for browser agents and don't match the UI.
  */
 export interface FormField {

@@ -1,129 +1,176 @@
-import React from 'react'
-import { Flag, Plus, Trash2 } from 'lucide-react'
-import { MILESTONE_STATUS, type Milestone, type Task } from '../../core/model/schemas'
-import { Page } from '../../app/Shell'
-import { act, useRecords } from '../../app/hooks'
-import { href } from '../../app/router'
+import React, { useMemo, useState } from 'react'
+import { ArrowLeft, ArrowRight, Check, ChartGantt, Flag, MoreHorizontal, Pencil, Plus, Route as RouteIcon, Trash2 } from 'lucide-react'
+import { isClosed, type PlanMilestone, type PlanPhase } from '../../core/model/plan'
+import type { Phase, Project } from '../../core/model/schemas'
+import { act, usePlan } from '../../app/hooks'
+import { day, plural, todayIso } from '../../app/format'
 import { openForm } from '../../app/FormDialog'
-import { Button, EmptyState, IconButton, Pill, ScrollArea, Select, Skeleton, type Tone } from '../../ui'
-import { dueLabel } from '../tasks/TaskRow'
+import { setParam, useRoute } from '../../app/router'
+import { Button, EmptyState, IconButton, Menu, Pill, ScrollArea, Segmented, Skeleton } from '../../ui'
+import { TaskRow } from '../tasks/TaskRow'
 
-const tone = (m: Milestone): Tone => (m.status === 'Done' ? 'green' : m.status === 'Missed' ? 'red' : m.status === 'Active' ? 'accent' : undefined)
+const editPhase = (projectId: string, phase?: Phase) => openForm({
+  title: phase ? 'Edit phase' : 'New phase', submitLabel: phase ? 'Save' : 'Add phase',
+  fields: [
+    { key: 'title', label: 'Name', required: true, initial: phase?.title, placeholder: 'Build' },
+    { key: 'goal', label: 'Goal', initial: phase?.goal, placeholder: 'What is true when this phase is over' },
+  ],
+  onSubmit: async v => { if (!(await act(phase ? 'phase.update' : 'phase.create', phase ? { id: phase.id, ...v } : { projectId, ...v }, { quiet: true }))) return 'That didn’t work.' },
+})
+const addMilestone = (projectId: string, phaseId: string | null) => openForm({
+  title: 'New milestone', submitLabel: 'Add milestone',
+  fields: [
+    { key: 'title', label: 'Name', required: true, placeholder: 'Sign-in works' },
+    { key: 'finishLine', label: 'Finish line', placeholder: 'A new user signs in and sees their repos', hint: 'How anyone could check that it’s reached.' },
+    { key: 'startDate', label: 'Start', type: 'date', half: true }, { key: 'targetDate', label: 'Target', type: 'date', half: true },
+  ],
+  onSubmit: async v => { if (!(await act('milestone.create', { projectId, phaseId, title: v.title, finishLine: v.finishLine, startDate: v.startDate || null, targetDate: v.targetDate || null }, { quiet: true }))) return 'Check the dates and try again.' },
+})
 
-export function newMilestone(projectId: string | null, projects: { id: string; name: string }[] = []) {
-  openForm({
-    title: 'New milestone',
-    description: 'A dated goal, like a release. Attach tasks to it from their detail pane to track progress.',
-    fields: [
-      { key: 'title', label: 'Name', required: true, placeholder: 'e.g. v2.0 public beta' },
-      ...(projectId ? [] : [{ key: 'projectId', label: 'Project', type: 'select' as const, options: projects.map(p => ({ value: p.id, label: p.name })) }]),
-      { key: 'startDate', label: 'Starts', type: 'date', half: true },
-      { key: 'dueDate', label: 'Due', type: 'date', half: true },
-    ],
-    submitLabel: 'Create milestone',
-    onSubmit: async v => {
-      await act('milestone.create', { title: v.title, projectId: projectId ?? (v.projectId || null), startDate: v.startDate || null, dueDate: v.dueDate || null, status: 'Planned' })
-    },
-  })
-}
-
-function MilestoneRow({ m, tasks, projectName }: { m: Milestone; tasks: Task[]; projectName?: string }) {
-  const done = tasks.filter(t => t.status === 'Done').length
-  const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0
-  const due = dueLabel(m.dueDate, m.status === 'Done')
+export function Roadmap({ project }: { project: Project }) {
+  const data = usePlan(project.id)
+  const [view, setView] = useState<'path' | 'timeline'>('path')
+  if (!data) return <Skeleton />
+  const { plan, tasks } = data
+  const byId = new Map(tasks.map(t => [t.id, t]))
+  const loose = tasks.filter(t => !t.milestoneId && !t.parentId && !isClosed(t)).sort((a, b) => a.order - b.order)
+  if (!plan.length) {
+    return (
+      <EmptyState icon={<Flag size={18} />} title="No roadmap yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={() => editPhase(project.id)}>Add the first phase</Button>}>
+        Phases are the stages of the project. Each holds milestones, and each milestone the tasks that get you there. An agent can write a first version: “plan {project.name} in DevFlow”.
+      </EmptyState>
+    )
+  }
   return (
-    <div className="row milestone-row">
-      <Flag size={14} style={{ color: `var(--${tone(m) === 'accent' ? 'accent-text' : tone(m) ?? 'text-faint'})` }} />
-      <div className="row-main" style={{ display: 'grid', gap: 0 }}>
-        <span className="row-title" style={{ fontWeight: 500 }}>{m.title}</span>
-        <span className="muted" style={{ font: 'var(--t-meta)' }}>
-          {projectName && <>{projectName} · </>}{tasks.length ? `${done} of ${tasks.length} tasks done` : 'No tasks attached yet'}
-        </span>
+    <div className="stack">
+      <div className="toolbar">
+        <Segmented size="s" label="View" value={view} onChange={setView} options={[{ value: 'path', label: 'Path', icon: <RouteIcon size={14} /> }, { value: 'timeline', label: 'Timeline', icon: <ChartGantt size={14} /> }]} />
+        <span className="page-spacer" />
+        <Button small icon={<Plus size={14} />} onClick={() => editPhase(project.id)}>Phase</Button>
       </div>
-      <div className="row-meta">
-        <span className="progress-inline hide-narrow"><progress max={100} value={pct} aria-label={`${pct}% done`} /><span className="num">{pct}%</span></span>
-        <span className="milestone-due">{due && (due.tone ? <Pill tone={due.tone}>{due.text}</Pill> : due.text)}</span>
-        <Select label={`Status of ${m.title}`} className="compact" value={m.status} options={MILESTONE_STATUS} onChange={v => v && act('milestone.update', { id: m.id, status: v }, { quiet: true })} />
-        <IconButton small label={`Move ${m.title} to Trash`} className="row-actions" onClick={() => act('milestone.delete', { id: m.id })}><Trash2 size={13} /></IconButton>
-      </div>
+      {view === 'path' ? <Path plan={plan} project={project} /> : <Timeline plan={plan} />}
+      {loose.length > 0 && view === 'path' && (
+        <section className="section"><div className="section-head"><h2>Not on the roadmap <span className="count">{loose.length}</span></h2></div>
+          <div className="rows">{loose.slice(0, 20).map(t => <TaskRow key={t.id} task={t} project={project} byId={byId} />)}</div></section>
+      )}
     </div>
   )
 }
 
-export function MilestoneList({ projectId }: { projectId?: string }) {
-  const milestones = useRecords('milestone', m => !projectId || m.projectId === projectId, [projectId])
-  const tasks = useRecords('task', t => !!t.milestoneId)
-  const projects = useRecords('project')
-  if (!milestones) return <Skeleton />
-  const sorted = [...milestones].sort((a, b) => (a.status === 'Done' ? 1 : 0) - (b.status === 'Done' ? 1 : 0) || (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))
+export const STATE = { done: { text: 'Finished', tone: 'green' }, active: { text: 'In progress', tone: 'accent' }, late: { text: 'Late', tone: 'red' }, upcoming: { text: 'Upcoming', tone: undefined } } as const
+
+/** Phases side by side; in each, milestones hang on one line in the order they're reached. */
+function Path({ plan, project }: { plan: PlanPhase[]; project: Project }) {
+  const phases = plan.filter(p => p.phase).map(p => p.phase!.id)
+  const current = plan.flatMap(p => p.milestones).find(m => m.state !== 'done')?.milestone.id
+  const move = (id: string, by: number) => {
+    const i = phases.indexOf(id), ids = [...phases]
+    ids.splice(i, 1); ids.splice(i + by, 0, id)
+    act('phase.reorder', { ids }, { quiet: true })
+  }
   return (
-    <section className="section">
-      <div className="section-head">
-        <h2>Milestones <span className="count">{milestones.length}</span></h2>
-        <Button variant="primary" icon={<Plus size={14} />} onClick={() => newMilestone(projectId ?? null, projects ?? [])}>New milestone</Button>
-      </div>
-      <div className="rows">
-        {sorted.map(m => <MilestoneRow key={m.id} m={m} tasks={(tasks ?? []).filter(t => t.milestoneId === m.id)} projectName={projectId ? undefined : projects?.find(p => p.id === m.projectId)?.name} />)}
-      </div>
-      {!milestones.length && <EmptyState icon={<Flag size={18} />} title="No milestones yet">Milestones are dated goals, like releases. Their progress comes from the tasks you attach.</EmptyState>}
-    </section>
+    <ScrollArea axis="x" className="path-scroll" innerClassName="path" focusable={false}>
+      {plan.map(({ phase, milestones, progress }, i) => (
+        <section key={phase?.id ?? 'none'} className="path-phase" data-done={(milestones.length > 0 && milestones.every(m => m.state === 'done')) || undefined} aria-label={phase?.title ?? 'Milestones without a phase'}>
+          <header>
+            <div className="path-phase-top">
+              <h2>{phase ? <><span className="path-no">{i + 1}</span>{phase.title}</> : 'Without a phase'}</h2>
+              <span className="num">{progress.percent}%</span>
+              {phase && <Menu label={`Actions for ${phase.title}`} placement="bottom-end" onPick={(v: string) => (v === 'edit' ? editPhase(project.id, phase) : v === 'trash' ? act('phase.delete', { id: phase.id }) : move(phase.id, v === 'left' ? -1 : 1))}
+                items={[{ value: 'edit', label: 'Edit', icon: <Pencil size={14} /> }, { value: 'left', label: 'Move earlier', icon: <ArrowLeft size={14} />, disabled: i === 0 }, { value: 'right', label: 'Move later', icon: <ArrowRight size={14} />, disabled: i === phases.length - 1 }, 'divider', { value: 'trash', label: 'Move to Trash', icon: <Trash2 size={14} />, danger: true }]}
+                trigger={p => <IconButton small label={`Actions for ${phase.title}`} {...p}><MoreHorizontal size={15} /></IconButton>} />}
+            </div>
+            <progress max={100} value={progress.percent} aria-label={`${phase?.title ?? 'No phase'}: progress`} />
+            {phase?.goal && <p className="muted">{phase.goal}</p>}
+          </header>
+          <ol className="path-line">
+            {milestones.map(m => <MilestoneNode key={m.milestone.id} item={m} current={m.milestone.id === current} />)}
+            <li className="path-add"><button type="button" className="placeholder-btn" onClick={() => addMilestone(project.id, phase?.id ?? null)}><Plus size={13} />Milestone</button></li>
+          </ol>
+        </section>
+      ))}
+    </ScrollArea>
   )
 }
 
-/** Roadmap: milestones across projects on a month timeline, then the full list. */
-export function Roadmap() {
-  const milestones = useRecords('milestone')
-  const projects = useRecords('project')
-  const dated = (milestones ?? []).filter(m => m.dueDate)
-  const months = timelineMonths(dated)
-
+function MilestoneNode({ item: { milestone: m, tasks, progress, state }, current }: { item: PlanMilestone; current: boolean }) {
+  const selected = useRoute().params.get('milestone') === m.id
+  const top = tasks.filter(t => !t.parentId)
+  const shown = current ? top.filter(t => !isClosed(t)).slice(0, 4) : []
   return (
-    <Page title="Roadmap" subtitle="Milestones across all projects, by month.">
-      {dated.length > 0 && (
-        <ScrollArea axis="x" className="timeline-scroll" focusable={false}>
-        <div className="timeline" style={{ gridTemplateColumns: `10rem repeat(${months.length}, minmax(5rem, 1fr))` }} role="table" aria-label="Milestone timeline">
-          <div role="row" style={{ display: 'contents' }}>
-            <span role="columnheader" />
-            {months.map((m, i) => (
-              <span key={m} role="columnheader" className="label timeline-month">
-                {new Date(`${m}-01T12:00:00`).toLocaleDateString(undefined, i === 0 || m.endsWith('-01') ? { month: 'short', year: 'numeric' } : { month: 'short' })}
-              </span>
-            ))}
-          </div>
-          {(projects ?? []).filter(p => dated.some(m => m.projectId === p.id)).map(p => (
-            <div role="row" key={p.id} style={{ display: 'contents' }}>
-              <a role="rowheader" className="timeline-project" href={href(`projects/${p.id}/milestones`)}>{p.name}</a>
-              {months.map(month => (
-                <div role="cell" key={month} className="timeline-cell">
-                  {dated.filter(m => m.projectId === p.id && m.dueDate!.slice(0, 7) === month).map(m => (
-                    <Pill key={m.id} tone={tone(m)} title={`${m.title} · due ${m.dueDate}`}>{m.title}</Pill>
-                  ))}
+    <li className="path-milestone" data-state={state} data-current={current || undefined} data-selected={selected || undefined}>
+      <span className="path-dot" aria-hidden="true">{state === 'done' && <Check size={11} strokeWidth={3} />}</span>
+      <div className="path-card">
+        <button type="button" className="row-open" aria-label={`Open milestone ${m.title}`} onClick={() => setParam('milestone', m.id)} />
+        <h3>{m.title}</h3>
+        {m.finishLine && state !== 'done' && <p className="muted">{m.finishLine}</p>}
+        {shown.length > 0 && <ul>{shown.map(t => <li key={t.id} data-status={t.status}>{t.title}</li>)}{top.filter(t => !isClosed(t)).length > 4 && <li className="faint">{top.filter(t => !isClosed(t)).length - 4} more</li>}</ul>}
+        <p className="path-meta">
+          <span>{progress.total ? `${progress.done} of ${plural(progress.total, 'task')}` : 'No tasks yet'}</span>
+          {state === 'late' ? <Pill tone="red">Due {day(m.targetDate!)}</Pill> : m.targetDate && state !== 'done' ? <span>by {day(m.targetDate)}</span> : state === 'done' ? <span>{day(m.completedAt!.slice(0, 10))}</span> : null}
+        </p>
+      </div>
+    </li>
+  )
+}
+
+const DAY = 86_400_000
+const ms = (d: string) => Date.parse(`${d}T00:00:00Z`)
+const iso = (n: number) => new Date(n).toISOString().slice(0, 10)
+
+/** Milestones with dates as bars over months. A milestone without a start begins when the one before it ends. */
+function Timeline({ plan }: { plan: PlanPhase[] }) {
+  const today = todayIso()
+  const bars = useMemo(() => {
+    let cursor: string | null = null
+    return plan.map(p => ({
+      phase: p.phase,
+      items: p.milestones.map(x => {
+        const m = x.milestone
+        const end = m.targetDate ?? (m.completedAt?.slice(0, 10) ?? null)
+        if (!end) return { ...x, start: null, end: null }
+        const guess = cursor && cursor < end ? cursor : iso(ms(end) - 14 * DAY)
+        const start = m.startDate && m.startDate <= end ? m.startDate : guess
+        cursor = end
+        return { ...x, start, end }
+      }),
+    }))
+  }, [plan])
+  const dated = bars.flatMap(b => b.items).filter(i => i.end)
+  if (!dated.length) return <EmptyState icon={<ChartGantt size={18} />} title="No dates yet">Give a milestone a target date (open it on the path) and it appears here.</EmptyState>
+  const first = [...dated.map(d => d.start!), today].sort()[0], last = [...dated.map(d => d.end!), today].sort().at(-1)!
+  const from = ms(`${first.slice(0, 7)}-01`)
+  const months: { label: string; at: number }[] = []
+  let to = from
+  for (const d = new Date(from); d.getTime() <= ms(last) || months.length < 3; d.setUTCMonth(d.getUTCMonth() + 1)) {
+    months.push({ at: d.getTime(), label: d.toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC', ...(d.getUTCMonth() === 0 || !months.length ? { year: 'numeric' } : {}) }) })
+    const next = new Date(d); next.setUTCMonth(next.getUTCMonth() + 1); to = next.getTime()
+  }
+  const pct = (t: number) => ((t - from) / (to - from)) * 100
+  return (
+    <ScrollArea axis="x" className="card gantt-scroll" focusable={false}>
+      <div className="gantt" style={{ minWidth: `${14 + months.length * 7}rem` }}>
+        <div className="gantt-head"><span />{/* labels column */}<div>{months.map(m => <span key={m.at} style={{ left: `${pct(m.at)}%` }}>{m.label}</span>)}</div></div>
+        <div className="gantt-body">
+          <div className="gantt-lines" aria-hidden="true">{months.map(m => <i key={m.at} style={{ left: `${pct(m.at)}%` }} />)}<i className="now" style={{ left: `${pct(ms(today))}%` }} /></div>
+          {bars.map(b => (
+            <React.Fragment key={b.phase?.id ?? 'none'}>
+              {b.items.length > 0 && <div className="gantt-phase">{b.phase?.title ?? 'Without a phase'}</div>}
+              {b.items.map(i => (
+                <div key={i.milestone.id} className="gantt-row">
+                  <button type="button" className="gantt-label" onClick={() => setParam('milestone', i.milestone.id)}>{i.milestone.title}</button>
+                  <div className="gantt-track">
+                    {i.end ? <button type="button" className="gantt-bar" data-state={i.state} style={{ left: `${pct(ms(i.start!))}%`, width: `max(0.75rem, ${pct(ms(i.end) + DAY) - pct(ms(i.start!))}%)` }}
+                      title={`${i.milestone.title}: ${day(i.start!)} to ${day(i.end)}, ${i.progress.percent}%`} aria-label={`${i.milestone.title}, ${day(i.start!)} to ${day(i.end)}, ${STATE[i.state].text}`} onClick={() => setParam('milestone', i.milestone.id)}>
+                      <i style={{ width: `${i.state === 'done' ? 100 : i.progress.percent}%` }} /></button>
+                      : <span className="faint">No date</span>}
+                  </div>
                 </div>
               ))}
-            </div>
+            </React.Fragment>
           ))}
         </div>
-        </ScrollArea>
-      )}
-      <MilestoneList />
-    </Page>
+      </div>
+    </ScrollArea>
   )
-}
-
-function timelineMonths(items: Milestone[]) {
-  const now = new Date()
-  const earliest = items.reduce((min, m) => (m.dueDate! < min ? m.dueDate! : min), '9999-12')
-  const first = new Date(now.getFullYear(), now.getMonth() - 1, 1)
-  if (earliest < '9999') {
-    const e = new Date(`${earliest.slice(0, 7)}-01T12:00:00`)
-    if (e < first) first.setTime(Math.max(e.getTime(), new Date(now.getFullYear(), now.getMonth() - 6, 1).getTime()))
-  }
-  const lastDue = items.reduce((max, m) => (m.dueDate! > max ? m.dueDate! : max), now.toISOString().slice(0, 10))
-  const last = new Date(`${lastDue.slice(0, 7)}-01T12:00:00`)
-  const months: string[] = []
-  for (let d = new Date(first); d <= last || months.length < 4; d.setMonth(d.getMonth() + 1)) {
-    months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`)
-    if (months.length >= 12) break
-  }
-  return months
 }

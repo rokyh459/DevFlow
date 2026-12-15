@@ -6,7 +6,7 @@ const OUT = process.env.OUT ?? 'test-results/sandbox'
 test('sandbox', async ({ app }) => {
   test.setTimeout(120_000)
   for (const theme of ['light', 'dark']) {
-    await app.evaluate(t => { localStorage.setItem('devflow-theme', t); location.hash = '#/sandbox' }, theme)
+    await app.evaluate(t => { localStorage.setItem('devflow-theme', t); location.hash = '#/design' }, theme)
     await app.setViewportSize({ width: 1280, height: 900 })
     await app.reload()
     await app.getByRole('heading', { level: 1, name: 'Sandbox' }).waitFor()

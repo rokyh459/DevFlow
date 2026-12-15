@@ -1,8 +1,6 @@
-import { createAgentApi } from '../core/agent/api'
 import { agentTools, runTool, toolList, type AgentTool } from '../core/agent/tools'
-import { db } from '../database/db'
-import { getActiveWorkspaceId } from '../core/session'
-import { runSync } from '../core/sync/runner'
+import { getAuth } from '../core/session'
+import { openPage } from './pages'
 
 /**
  * The extension's end of the MCP connection. DevFlow opens a native-messaging port to the helper
@@ -24,8 +22,6 @@ export interface BridgeStatus {
   extensionId: string
 }
 
-const PAGES = ['today', 'inbox', 'mine', 'projects', 'roadmap', 'bugs', 'repos', 'issues', 'notes', 'snippets', 'time', 'reports', 'notifications', 'activity', 'sync', 'settings', 'trash']
-
 let port: chrome.runtime.Port | null = null
 let tools: AgentTool[] | null = null
 let status: BridgeStatus = { state: 'connecting', agents: 0, error: null, lastTool: null, lastCallAt: null, extensionId: chrome.runtime.id }
@@ -35,26 +31,7 @@ const setStatus = (patch: Partial<BridgeStatus>) => {
   chrome.storage.local.set({ [STATUS_KEY]: status })
 }
 
-/** Open DevFlow (or reuse its tab) at a page. */
-async function openPage(page: string) {
-  const url = chrome.runtime.getURL(`index.html#/${page.replace(/^#?\/?/, '')}`)
-  // getContexts finds DevFlow's own tabs without the "tabs" permission.
-  const contexts = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.TAB] }).catch(() => [])
-  const tab = contexts.find(c => c.documentUrl?.startsWith(chrome.runtime.getURL('index.html')) && c.tabId >= 0)
-  if (tab) {
-    await chrome.tabs.update(tab.tabId, { url, active: true })
-    if (tab.windowId >= 0) await chrome.windows.update(tab.windowId, { focused: true })
-  } else await chrome.tabs.create({ url })
-}
-
-function getTools() {
-  tools ??= agentTools(createAgentApi({
-    pages: PAGES,
-    navigate: page => { openPage(page) },
-    sync: workspaceId => runSync(workspaceId),
-  }))
-  return tools
-}
+const getTools = () => (tools ??= agentTools({ openPage: page => { openPage(page) } }))
 
 const MAX_REPLY = 900_000 // Chrome caps extension → helper messages at 1 MB
 
@@ -69,10 +46,12 @@ async function onMessage(message: any) {
     if (message.method === 'tools/list') return reply({ result: { tools: toolList(getTools()) } })
     if (message.method === 'tools/call') {
       const { name, arguments: args } = message.params ?? {}
+      if (!(await getAuth())) return reply({ result: { content: [{ type: 'text', text: 'Nobody is signed in to DevFlow. Ask the person to open DevFlow and sign in with GitHub.' }], isError: true } })
+      const agent = { name: String(message.client?.name || 'Agent').slice(0, 40), session: message.client?.session ? String(message.client.session) : null }
       setStatus({ lastTool: name, lastCallAt: new Date().toISOString() })
-      let result = await runTool(getTools(), name, args)
+      let result = await runTool(getTools(), name, args, agent)
       if (JSON.stringify(result).length > MAX_REPLY) {
-        result = { content: [{ type: 'text', text: 'The answer is too large to send. Ask for less (use limit, where or search).' }], isError: true }
+        result = { content: [{ type: 'text', text: 'The answer is too large to send. Ask for less (use limit, or a narrower question).' }], isError: true }
       }
       return reply({ result })
     }
@@ -80,6 +59,13 @@ async function onMessage(message: any) {
   } catch (error) {
     reply({ error: { message: (error as Error).message } })
   }
+}
+
+/** Connect again, so the helper learns that someone signed in or out. */
+export async function reconnectBridge() {
+  port?.disconnect()
+  port = null
+  await connectBridge()
 }
 
 /** Connect to the helper if it's installed. Safe to call often: does nothing while connected. */
@@ -101,12 +87,13 @@ export async function connectBridge() {
     const missing = !!error && /not found|forbidden|not allowed/i.test(error)
     setStatus({ state: missing ? 'not-installed' : 'disconnected', agents: 0, error })
   })
-  const ws = await db.workspaces.get(await getActiveWorkspaceId()).catch(() => undefined)
+  const auth = await getAuth()
   p.postMessage({
     type: 'hello',
     version: chrome.runtime.getManifest().version,
     id: chrome.runtime.id,
-    workspace: ws?.name ?? null,
+    // The helper calls this field workspace; older versions show it as is.
+    workspace: auth ? `@${auth.login}` : null,
     tools: toolList(getTools()),
   })
   // If the helper is missing, onDisconnect fires right away; otherwise we're up.

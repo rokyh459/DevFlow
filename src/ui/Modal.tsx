@@ -45,7 +45,8 @@ export function Modal({ open, onClose, title, description, children, footer, siz
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useStableId()
   const descId = useStableId()
-  const [mounted, setMounted] = useState(open)
+  // Never on the first render, even when already open: the contents need the <dialog> to put their menus in.
+  const [mounted, setMounted] = useState(false)
   const returnTo = useRef<HTMLElement | null>(null)
   const pressedBackdrop = useRef(false)
 

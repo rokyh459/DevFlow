@@ -1,7 +1,7 @@
 {
   "name": "devflow",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc -p .",
-    "test:e2e": "npm run build:extension && playwright test",
+    "build:e2e": "VITE_GITHUB_API=http://127.0.0.1:4599 VITE_GITHUB_WEB=http://127.0.0.1:4599 VITE_GITHUB_CLIENT_ID=e2e npm run build:extension",
+    "test:e2e": "npm run build:e2e && playwright test",
     "mcp:install": "npm run build:extension && node packages/devflow-chrome-mcp/bin/devflow-mcp.js install",
     "test:mcp": "node --test packages/devflow-chrome-mcp/test/"
   },

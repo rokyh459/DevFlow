@@ -1,5 +1,4 @@
 import { create } from 'zustand'
-import type { Change } from '../database/db'
 
 export type Theme = 'light' | 'dark' | 'system'
 
@@ -7,16 +6,15 @@ interface Toast {
   id: number
   text: string
   tone?: 'error'
-  undo?: Change[]
+  /** Runs that Undo takes back. */
+  undo?: string[]
 }
 
 interface UiState {
-  workspaceId: string | null
   theme: Theme
   paletteOpen: boolean
   navOpen: boolean
   toasts: Toast[]
-  setWorkspace(id: string): void
   setTheme(theme: Theme): void
   setPalette(open: boolean): void
   setNav(open: boolean): void
@@ -27,12 +25,10 @@ interface UiState {
 let toastId = 0
 
 export const useUi = create<UiState>((set, get) => ({
-  workspaceId: null,
   theme: (localStorage.getItem('devflow-theme') as Theme) || 'system',
   paletteOpen: false,
   navOpen: false,
   toasts: [],
-  setWorkspace: workspaceId => set({ workspaceId }),
   setTheme: theme => {
     localStorage.setItem('devflow-theme', theme)
     applyTheme(theme)
@@ -43,7 +39,7 @@ export const useUi = create<UiState>((set, get) => ({
   toast: t => {
     const id = ++toastId
     set({ toasts: [...get().toasts.slice(-2), { ...t, id }] })
-    setTimeout(() => get().dismiss(id), t.undo ? 6000 : 3500)
+    setTimeout(() => get().dismiss(id), t.undo || t.tone === 'error' ? 7000 : 3500)
   },
   dismiss: id => set({ toasts: get().toasts.filter(t => t.id !== id) }),
 }))

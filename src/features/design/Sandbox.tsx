@@ -114,7 +114,7 @@ export function Sandbox() {
   }
 
   return (
-    <Page title="Sandbox" wide
+    <Page title="Sandbox"
       subtitle="Every reusable piece of the UI, live and in each state. Perfect a design here; every screen uses these same components (src/ui), so it changes everywhere."
       actions={<Segmented size="s" label="Theme" value={theme} onChange={v => setTheme(v as typeof theme)}
         options={[{ value: 'light', label: 'Light', icon: <SunMedium size={14} /> }, { value: 'dark', label: 'Dark', icon: <Moon size={14} /> }, { value: 'system', label: 'System', icon: <Monitor size={14} /> }]} />}>

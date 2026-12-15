@@ -708,3 +708,23 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
   .btn, .control, .dropdown-trigger, .card, .popover, .modal { border: 1px solid CanvasText; }
   .switch-track, .checkbox svg, .radio-dot { border: 1px solid CanvasText; }
 }
+
+/* Text that edits in place: no box until it's used. */
+.editable { display: block; width: 100%; min-width: 0; padding: 2px 4px; margin: -2px -4px; border: 0; border-radius: 6px; outline: none; background: none; color: inherit; font: inherit; resize: none; overflow: hidden; transition: background-color var(--dur-2); }
+.editable::placeholder { color: var(--text-faint); }
+.editable:hover { background: var(--bg-hover); }
+.editable:focus { background: var(--bg-hover); box-shadow: 0 0 0 2px var(--focus); }
+
+.page-spacer { flex: 1; }
+/* A project's key on its own colour. */
+.project-mark {
+  --c: var(--mark, oklch(0.53 0.17 var(--accent-hue))); flex: none; display: grid; place-items: center; width: 1.375rem; aspect-ratio: 1; margin-inline: -2px; border-radius: 6px;
+  background: color-mix(in oklch, var(--c) 82%, black); color: oklch(0.99 0 0); font: 600 0.5rem/1 var(--ff-mono); letter-spacing: 0;
+}
+.project-mark.m { width: 1.75rem; margin: 0; border-radius: 8px; font-size: 0.625rem; }
+
+/* A row's title with a quiet second line. */
+.gh-main { flex: 1; min-width: 0; display: grid; }
+.gh-main > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-main .faint { font: var(--t-meta); color: var(--text-muted); }
+.gh-main .mono { font-size: 0.8125rem; }

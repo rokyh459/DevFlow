@@ -1,182 +1,417 @@
 import { z } from 'zod'
-import { db } from '../../database/db'
-import { ENTITY_TYPES } from '../model/schemas'
-import { queryInput } from '../query'
-import { getActiveWorkspaceId } from '../session'
-import { displayKey } from '../model/ids'
-import { describeTools, toolSchema } from './describe'
-import type { DevFlowApi } from './api'
+import { db, type Approval } from '../../database/db'
+import { ActionError, execute, getAction, listActions, undoRun } from '../actions/registry'
+import { getRepoAction, listRepoActions, requestRepoActions, waitForApproval } from '../actions/repoActions'
+import { refreshRepo } from '../github/automation'
+import { github, parseRepo, splitRepo } from '../github/client'
+import { cachedSnapshot, linkUrl, type RepoSnapshot } from '../github/repo'
+import { branchName } from '../model/ids'
+import { activeClaim, buildPlan, isClosed, isLive, isReady, openBlockers, progressOf, rankReady, taskKey } from '../model/plan'
+import { ENTITY_TYPES, TASK_STATUS, type EntityType, type Project, type Task } from '../model/schemas'
+import { findTask, search } from '../query'
+import { runBackup } from '../sync/backup'
+import { GUIDES } from './guide'
 
-/**
- * DevFlow as a list of tools, for MCP (through the Chrome helper) and WebMCP. One tool per action
- * (task_create, bug_update, …) plus reads and controls. Names use underscores: MCP clients show them as
- * devflow → task_create.
- */
+/** DevFlow as MCP tools. Anything a person can do, an agent can too, except sign in and give itself permission. */
+
+export interface Agent { name: string; session: string | null }
 export interface AgentTool {
   name: string
   title: string
   description: string
   inputSchema: unknown
-  annotations: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean }
-  run(input: any): Promise<unknown>
+  annotations: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean }
+  /** The action it runs, for the check that no action is left without a tool. */
+  covers?: string[]
+  run(input: any, agent: Agent): Promise<unknown>
+}
+export interface ToolHost { openPage(page: string): void }
+
+const toSchema = (s: z.ZodType) => z.toJSONSchema(s, { io: 'input', unrepresentable: 'any' })
+const today = () => new Date().toISOString().slice(0, 10)
+const WAIT_MS = 50_000
+
+/* ── Ids: agents may say DF-12 for a task and DF for a project wherever an id goes. ── */
+
+const TASK_KEY = /^[A-Z][A-Z0-9]{0,4}-\d+$/i
+async function taskId(value: string) {
+  if (!TASK_KEY.test(value)) return value
+  const task = await findTask(value)
+  if (!task) throw new ActionError(`There is no task ${value.toUpperCase()}.`, 'not_found')
+  return task.id
+}
+async function projectId(value: string) {
+  if (await db.projects.get(value)) return value
+  const project = (await db.projects.toArray()).find(p => isLive(p) && p.key === value.toUpperCase())
+  if (!project) throw new ActionError(`There is no project ${value}. Call overview for the list.`, 'not_found')
+  return project.id
+}
+async function resolveIds(input: any, idIsTask: boolean): Promise<any> {
+  if (!input || typeof input !== 'object') return input
+  const out = { ...input }
+  if (typeof out.projectId === 'string') out.projectId = await projectId(out.projectId)
+  for (const k of ['taskId', 'parentId', ...(idIsTask ? ['id'] : [])]) if (typeof out[k] === 'string') out[k] = await taskId(out[k])
+  if (Array.isArray(out.blockedBy)) out.blockedBy = await Promise.all(out.blockedBy.map((b: unknown) => (typeof b === 'string' ? taskId(b) : b)))
+  return out
 }
 
-const schema = (shape: z.ZodRawShape) => toolSchema(z.object(shape))
-const empty = schema({})
+/* ── Answers: what an agent needs, without bookkeeping. ── */
 
-export function agentTools(api: DevFlowApi): AgentTool[] {
-  const actions: AgentTool[] = describeTools().map(t => ({
-    name: t.name.replace(/\./g, '_'),
-    title: t.title,
-    description: t.description,
-    inputSchema: t.inputSchema,
-    annotations: { destructiveHint: t.destructive },
-    run: input => api.call(t.name, input),
-  }))
+const HIDE = new Set(['createdAt', 'createdBy', 'updatedBy', 'via', 'deletedAt', 'applied', 'order', 'repoSince'])
+const tidy = (row: any): any => Object.fromEntries(Object.entries(row).filter(([k, v]) =>
+  !HIDE.has(k) && v !== null && v !== '' && !(Array.isArray(v) && !v.length)))
+const brief = (t: Task, p: Project | undefined, byId: Map<string, Task>) => ({
+  key: taskKey(t, p), id: t.id, title: t.title, status: t.status,
+  ...(t.priority !== 'None' ? { priority: t.priority } : {}), ...(t.size ? { size: t.size } : {}), ...(t.dueDate ? { dueDate: t.dueDate } : {}),
+  ...(openBlockers(t, byId).length ? { waitsFor: openBlockers(t, byId).map(b => taskKey(b, p)) } : {}),
+  ...(activeClaim(t) ? { claimedBy: activeClaim(t)!.agent } : {}),
+})
+const own = <T>(table: string, id: string) => db.table<T>(table).where('projectId').equals(id).toArray()
+const allTasks = async () => { const list = await db.tasks.toArray(); return { list: list.filter(isLive), byId: new Map(list.map(t => [t.id, t])) } }
 
-  const reads: AgentTool[] = [
-    {
-      name: 'overview',
-      title: 'Workspace overview',
-      description: 'Start here: the active workspace, its projects (with ids), open work by status, milestones, linked repos and what you can do. '
-        + 'Use the ids it returns in other tools (projectId, milestoneId, …).',
-      inputSchema: empty,
-      annotations: { readOnlyHint: true },
-      async run() {
-        const ws = await db.workspaces.get(await getActiveWorkspaceId())
-        if (!ws) return { error: 'No workspace' }
-        const live = <T extends { deletedAt: string | null }>(rows: T[]) => rows.filter(r => !r.deletedAt)
-        const [projects, tasks, bugs, milestones] = await Promise.all([
-          db.projects.where('workspaceId').equals(ws.id).toArray().then(live),
-          db.tasks.where('workspaceId').equals(ws.id).toArray().then(live),
-          db.bugs.where('workspaceId').equals(ws.id).toArray().then(live),
-          db.milestones.where('workspaceId').equals(ws.id).toArray().then(live),
-        ])
-        const open = tasks.filter(t => t.status !== 'Done' && t.status !== 'Cancelled')
-        const count = (rows: { status: string }[]) => rows.reduce<Record<string, number>>((m, r) => ({ ...m, [r.status]: (m[r.status] ?? 0) + 1 }), {})
-        return {
-          workspace: { id: ws.id, name: ws.name, key: ws.key },
-          projects: projects.map(p => ({
-            id: p.id, name: p.name, status: p.status, repo: p.repoFullName,
-            openTasks: open.filter(t => t.projectId === p.id).length,
-          })),
-          tasks: { open: open.length, byStatus: count(tasks), inbox: open.filter(t => t.inbox).length, today: open.filter(t => t.today).length },
-          bugs: { open: bugs.filter(b => !['Fixed', 'Verified', "Won't Fix"].includes(b.status)).length },
-          milestones: milestones.map(m => ({ id: m.id, title: m.title, projectId: m.projectId, dueDate: m.dueDate, status: m.status })),
-          linkedRepos: await api.code.repos(),
-          recordTypes: ENTITY_TYPES,
-          tips: [
-            'Find records with query({ type: "task", search: "login", where: { status: ["Todo", "In Progress"] } }).',
-            'Create with task_create / bug_create / note_create …; change with *_update ({ id, …fields }).',
-            `Items have short keys like ${displayKey(ws.key, 'XXXXXXXXXXXX')}; ids are the long ULIDs.`,
-            'Every change can be undone with undo({ runId }).',
-          ],
-        }
-      },
-    },
-    {
-      name: 'query',
-      title: 'Find records',
-      description: 'Read DevFlow records (tasks, projects, bugs, notes, milestones, snippets, comments, time entries…) with filters, text search, sort and limit.',
-      inputSchema: toolSchema(queryInput),
-      annotations: { readOnlyHint: true },
-      run: input => api.query(input),
-    },
-    {
-      name: 'get',
-      title: 'Get one record',
-      description: 'Read a single record by type and id.',
-      inputSchema: schema({ type: z.enum(ENTITY_TYPES), id: z.string() }),
-      annotations: { readOnlyHint: true },
-      run: ({ type, id }) => api.get(type, id),
-    },
-    {
-      name: 'list_workspaces',
-      title: 'List workspaces',
-      description: 'All workspaces, and which one is active. Each can sync to its own GitHub repo.',
-      inputSchema: empty,
-      annotations: { readOnlyHint: true },
-      async run() { return { active: (await api.workspace.current())?.id ?? null, workspaces: await api.workspace.list() } },
-    },
-    {
-      name: 'switch_workspace',
-      title: 'Switch workspace',
-      description: 'Make another workspace active. Later tools act on it.',
-      inputSchema: schema({ id: z.string() }),
-      annotations: {},
-      run: ({ id }) => api.workspace.switch(id),
-    },
-    {
-      name: 'code_issues',
-      title: 'Open issues and PRs',
-      description: 'Open GitHub issues and pull requests in the repos linked to this workspace (or one repo). Link a repo with repository_create.',
-      inputSchema: schema({ repo: z.string().optional().describe('owner/name'), kind: z.enum(['all', 'issues', 'prs']).optional(), fresh: z.boolean().optional() }),
-      annotations: { readOnlyHint: true },
-      run: input => api.code.issues(input),
-    },
-    {
-      name: 'code_commits',
-      title: 'Recent commits',
-      description: 'Recent commits in the linked GitHub repos, newest first.',
-      inputSchema: schema({ repo: z.string().optional(), fresh: z.boolean().optional() }),
-      annotations: { readOnlyHint: true },
-      run: input => api.code.commits(input),
-    },
-    {
-      name: 'notifications',
-      title: 'Notifications',
-      description: 'The user’s notifications: assignments, mentions, held-back repo changes, finished focus sessions.',
-      inputSchema: schema({ unread: z.boolean().optional(), limit: z.number().int().positive().optional() }),
-      annotations: { readOnlyHint: true },
-      run: input => api.notifications.list(input),
-    },
-    {
-      name: 'agent_runs',
-      title: 'Recent agent actions',
-      description: 'What agents did recently, with run ids for undo; pending ones wait for the user’s approval.',
-      inputSchema: schema({ limit: z.number().int().positive().optional() }),
-      annotations: { readOnlyHint: true },
-      run: ({ limit }) => api.runs(limit),
-    },
-    {
-      name: 'undo',
-      title: 'Undo an action',
-      description: 'Undo an earlier action by its runId (returned by every write).',
-      inputSchema: schema({ runId: z.string() }),
-      annotations: {},
-      run: ({ runId }) => api.undo(runId),
-    },
-    {
-      name: 'sync',
-      title: 'Sync with GitHub',
-      description: 'Pull and push changes with the workspace’s GitHub data repo now.',
-      inputSchema: empty,
-      annotations: {},
-      run: () => api.sync(),
-    },
-    {
-      name: 'open_page',
-      title: 'Show in DevFlow',
-      description: 'Open DevFlow for the user at a page, e.g. "today", "projects/<id>/board", "issues", or "today?task=<id>" to show a task.',
-      inputSchema: schema({ page: z.string() }),
-      annotations: {},
-      run: async ({ page }) => api.navigate(page),
-    },
-  ]
-  return [...reads, ...actions]
+async function getProject(value: string) {
+  const p = await db.projects.get(await projectId(value))
+  if (!p || p.deletedAt) throw new ActionError('That project is in Trash.', 'not_found')
+  return p
 }
 
-/** Run a tool and shape the answer for MCP. */
-export async function runTool(tools: AgentTool[], name: string, input: unknown) {
-  const tool = tools.find(t => t.name === name)
-  if (!tool) return { content: [{ type: 'text', text: `Unknown tool ${name}` }], isError: true }
-  try {
-    const result: any = await tool.run(input ?? {})
-    const isError = result && typeof result === 'object' && result.ok === false
-    return { content: [{ type: 'text', text: JSON.stringify(result ?? null, null, 1) }], ...(isError ? { isError: true } : {}) }
-  } catch (error) {
-    return { content: [{ type: 'text', text: (error as Error).message }], isError: true }
+async function ready(project: Project) {
+  const { list, byId } = await allTasks()
+  const mine = list.filter(t => t.projectId === project.id)
+  const parents = new Set(mine.filter(t => !isClosed(t)).map(t => t.parentId).filter(Boolean))
+  const open = mine.filter(t => isReady(t, byId) && !activeClaim(t) && !parents.has(t.id))
+  return rankReady(open, await own('milestones', project.id), await own('phases', project.id))
+}
+
+/** Everything needed to start on a task cold. */
+async function taskContext(task: Task) {
+  const { byId } = await allTasks()
+  const project = task.projectId ? await db.projects.get(task.projectId) : undefined
+  const milestone = task.milestoneId ? await db.milestones.get(task.milestoneId) : undefined
+  const notes = (await db.notes.where('taskId').equals(task.id).toArray()).filter(isLive).sort((a, b) => a.id.localeCompare(b.id))
+  const handoff = notes.filter(n => n.kind === 'handoff').at(-1)
+  const key = taskKey(task, project)
+  const pinned = project ? (await own<any>('notes', project.id)).filter(n => isLive(n) && n.pinned && !n.taskId) : []
+  return {
+    key, task: { ...tidy(task), links: task.links.map(l => ({ ...l, url: linkUrl(l) })) },
+    ...(project ? { project: { id: project.id, key: project.key, name: project.name, goal: project.goal, repo: project.repo }, branch: task.links.find(l => l.kind === 'branch')?.ref ?? branchName(key, task.title) } : {}),
+    ...(milestone ? { milestone: { title: milestone.title, finishLine: milestone.finishLine, targetDate: milestone.targetDate } } : {}),
+    waitsFor: openBlockers(task, byId).map(b => brief(b, project, byId)),
+    subtasks: [...byId.values()].filter(t => t.parentId === task.id && isLive(t)).map(t => brief(t, project, byId)),
+    ...(handoff ? { lastHandoff: { at: handoff.createdAt, by: handoff.createdBy, text: handoff.body } } : {}),
+    notes: notes.slice(-15).map(n => ({ kind: n.kind, at: n.createdAt, by: n.createdBy, text: n.title && n.kind !== 'handoff' ? `${n.title}\n${n.body}` : n.body })),
+    ...(pinned.length ? { projectNotes: pinned.map(n => ({ title: n.title, text: n.body })) } : {}),
+    docs: project ? (await own<any>('docs', project.id)).filter(isLive).map(d => ({ id: d.id, title: d.title, template: d.template, format: d.format })) : [],
   }
 }
 
-export const toolList = (tools: AgentTool[]) => tools.map(({ run: _run, ...t }) => t)
+const repoBrief = (s: RepoSnapshot) => ({
+  repo: s.repo, readAt: s.at, defaultBranch: s.defaultBranch, description: s.description, openIssues: s.openIssues, openPulls: s.openPulls, ...(s.error ? { problem: s.error } : {}),
+})
+
+function answer(a: Approval) {
+  const what = a.items.map(i => i.title)
+  switch (a.status) {
+    case 'done': return { status: 'done', ...(a.result as object) }
+    case 'denied': return { status: 'denied', what, note: 'The person said no. Don’t ask again or do it another way; ask them what they want instead.' }
+    case 'expired': return { status: 'expired', what, note: 'Nobody answered within 30 minutes and nothing was changed. Ask the person before sending it again.' }
+    case 'failed': return { status: 'failed', what, error: a.error, ...(a.result as object) }
+    default: return { status: 'waiting', approvalId: a.id, what, expiresAt: a.expiresAt, note: 'The person has to allow this in DevFlow. Tell them, then call approval_wait with this approvalId.' }
+  }
+}
+
+export function agentTools(host: ToolHost): AgentTool[] {
+  const tools: AgentTool[] = []
+  const add = <I>(name: string, title: string, description: string, input: z.ZodType<I>, annotations: AgentTool['annotations'], run: (input: I, agent: Agent) => Promise<unknown>, covers?: string[]) => {
+    tools.push({
+      name, title, description, inputSchema: toSchema(input), annotations, covers,
+      async run(raw, agent) {
+        const parsed = input.safeParse(raw ?? {})
+        if (!parsed.success) throw new ActionError(parsed.error.issues.map(i => `${i.path.join('.') || 'input'}: ${i.message}`).join('; '))
+        return run(parsed.data, agent)
+      },
+    })
+  }
+  const READ = { readOnlyHint: true }
+
+  const write = async (action: string, input: unknown, agent: Agent) => {
+    const r = await execute(action, input, { via: 'agent', actor: agent.name, session: agent.session })
+    return { ok: true, summary: r.summary, runId: r.runId, result: r.result }
+  }
+  /** A tool that runs one local action. */
+  const action = (name: string, tool: string, description?: string) => {
+    const def = getAction(name)!
+    tools.push({
+      name: tool, title: def.title, description: description ?? def.description, inputSchema: toSchema(def.input), covers: [name],
+      annotations: { destructiveHint: !!def.destructive, openWorldHint: false },
+      async run(raw, agent) {
+        const r = await write(name, await resolveIds(raw, name.startsWith('task.')), agent)
+        const record: any = r.result
+        return record?.id && record.updatedAt ? { ...r, result: { ...tidy(record), ...(record.number ? { key: taskKey(record, await db.projects.get(record.projectId)) } : {}) } } : r
+      },
+    })
+  }
+
+  /* Start */
+  add('overview', 'Start here', 'Your starting point. Without arguments: every project and what is going on. With repo (a git remote URL or owner/name) or projectId: that project in detail, with what is in progress, handed off and ready.',
+    z.object({ repo: z.string().optional().describe('Output of `git remote get-url origin`, or owner/name'), projectId: z.string().optional().describe('Id or key, e.g. DF') }).strict(), READ,
+    async ({ repo, projectId: pid }) => {
+      const projects = (await db.projects.toArray()).filter(isLive).sort((a, b) => a.order - b.order)
+      const { list, byId } = await allTasks()
+      let project: Project | undefined
+      if (pid) project = await getProject(pid)
+      else if (repo) {
+        const name = parseRepo(repo)
+        project = projects.find(p => p.repo?.toLowerCase() === name?.toLowerCase())
+        if (!project) return { found: false, note: `No project is connected to ${name ?? repo}. Use one of these, or offer to create one with project_create.`, projects: projects.map(p => ({ id: p.id, key: p.key, name: p.name, repo: p.repo })) }
+      }
+      if (!project) {
+        return {
+          projects: projects.map(p => {
+            const mine = list.filter(t => t.projectId === p.id)
+            return { id: p.id, key: p.key, name: p.name, status: p.status, goal: p.goal, repo: p.repo, progress: progressOf(mine).percent, openTasks: mine.filter(t => !isClosed(t)).length, inProgress: mine.filter(t => t.status === 'In Progress').length }
+          }),
+          inbox: list.filter(t => !t.projectId && !isClosed(t)).length,
+          howTo: 'Call overview with a project for detail. Before writing a doc or roadmap, read guide({ topic }). Ids can be written as DF or DF-12.',
+        }
+      }
+      const p = project
+      const mine = list.filter(t => t.projectId === p.id)
+      const handoffs = (await own<any>('notes', p.id)).filter(n => isLive(n) && n.kind === 'handoff').sort((a, b) => b.id.localeCompare(a.id))
+        .filter(n => { const t = byId.get(n.taskId); return t && isLive(t) && !isClosed(t) }).slice(0, 5)
+      const snap = await cachedSnapshot(p.repo)
+      const names = (status: string) => mine.filter(t => t.status === status).map(t => brief(t, p, byId))
+      return {
+        project: { ...tidy(p), progress: progressOf(mine) },
+        inProgress: names('In Progress'), inReview: names('In Review'),
+        handedOff: handoffs.map(n => ({ task: taskKey(byId.get(n.taskId)!, p), by: n.createdBy, at: n.createdAt, text: n.body })),
+        ready: (await ready(p)).slice(0, 8).map(t => brief(t, p, byId)),
+        late: (await own<any>('milestones', p.id)).filter(m => isLive(m) && !m.completedAt && m.targetDate && m.targetDate < today()).map(m => ({ id: m.id, title: m.title, targetDate: m.targetDate })),
+        docs: (await own<any>('docs', p.id)).filter(isLive).map(d => ({ id: d.id, title: d.title, template: d.template })),
+        ...(snap ? { repo: repoBrief(snap) } : {}),
+      }
+    })
+  add('search', 'Search', 'Find projects, tasks, milestones, notes, docs and snippets by words, or a task by its key.',
+    z.object({ text: z.string().min(1), types: z.array(z.enum(ENTITY_TYPES as [EntityType, ...EntityType[]])).optional(), projectId: z.string().optional(), limit: z.number().int().min(1).max(100).default(20) }).strict(), READ,
+    async i => (await search(i.text, { ...i, projectId: i.projectId && await projectId(i.projectId) })).map(({ score: _s, ...h }) => tidy(h)))
+  add('get', 'Read one thing', 'Read a project, phase, milestone, note, doc or snippet in full, or a task with its notes, subtasks, links and docs.',
+    z.object({ type: z.enum(ENTITY_TYPES as [EntityType, ...EntityType[]]), id: z.string().describe('Id, or a key like DF-12 for a task') }).strict(), READ,
+    async ({ type, id }) => {
+      const row = type === 'task' ? await findTask(id) : type === 'project' ? await getProject(id) : await db.entityTable(type).get(id)
+      if (!row) throw new ActionError(`There is no ${type} ${id}.`, 'not_found')
+      return { ...(row.deletedAt ? { inTrash: true } : {}), ...(type === 'task' ? await taskContext(row as Task) : tidy(row)) }
+    })
+  add('tasks', 'List tasks', 'Tasks of a project (or the Inbox), filtered.',
+    z.object({ projectId: z.string().nullable().describe('Id or key; null for the Inbox'), status: z.array(z.enum(TASK_STATUS)).optional(), milestoneId: z.string().optional(), label: z.string().optional(), limit: z.number().int().min(1).max(300).default(100) }).strict(), READ,
+    async i => {
+      const p = i.projectId ? await getProject(i.projectId) : undefined
+      const { list, byId } = await allTasks()
+      const found = list.filter(t => t.projectId === (p?.id ?? null) && (i.status ? i.status.includes(t.status) : !isClosed(t)) && (!i.milestoneId || t.milestoneId === i.milestoneId) && (!i.label || t.labels.includes(i.label)))
+      return { total: found.length, tasks: found.sort((a, b) => a.order - b.order).slice(0, i.limit).map(t => brief(t, p, byId)) }
+    })
+  add('open_page', 'Show the person something', 'Open DevFlow for the person at a page: "home", "inbox", "projects/<id>/roadmap" (or tasks, notes, docs, github), "projects/<id>/docs/<doc id>", "projects/<id>/tasks?task=<id>".',
+    z.object({ page: z.string() }).strict(), {}, async ({ page }) => { host.openPage(page); return { ok: true } })
+  add('guide', 'How to write it', 'How DevFlow docs, roadmaps and handoffs are written. Read "docs" before your first doc: it has the templates and blocks every doc must use.',
+    z.object({ topic: z.enum(['docs', 'roadmap', 'handoff']) }).strict(), READ, async ({ topic }) => GUIDES[topic])
+
+  /* Plan */
+  add('roadmap_get', 'Read a roadmap', 'A project’s phases, milestones and tasks in order, with progress and what waits for what.',
+    z.object({ projectId: z.string(), closed: z.boolean().default(false).describe('Include finished tasks') }).strict(), READ,
+    async i => {
+      const p = await getProject(i.projectId)
+      const { list, byId } = await allTasks()
+      const mine = list.filter(t => t.projectId === p.id)
+      const show = (t: Task) => i.closed || !isClosed(t)
+      return {
+        project: { id: p.id, key: p.key, name: p.name, goal: p.goal }, progress: progressOf(mine).percent,
+        phases: buildPlan(await own('phases', p.id), await own('milestones', p.id), mine, today()).map(x => ({
+          id: x.phase?.id ?? null, title: x.phase?.title ?? 'Milestones without a phase', goal: x.phase?.goal, progress: x.progress.percent,
+          milestones: x.milestones.map(m => ({
+            id: m.milestone.id, title: m.milestone.title, finishLine: m.milestone.finishLine, targetDate: m.milestone.targetDate, state: m.state, progress: `${m.progress.done}/${m.progress.total}`,
+            tasks: m.tasks.filter(t => !t.parentId && show(t)).map(t => brief(t, p, byId)),
+          })),
+        })),
+        withoutMilestone: mine.filter(t => !t.milestoneId && !t.parentId && show(t)).map(t => brief(t, p, byId)),
+      }
+    })
+  tools.push({
+    ...(() => { const def = getAction('roadmap.apply')!; return { name: 'roadmap_apply', title: def.title, description: `${def.description} Read guide({ topic: "roadmap" }) first.`, inputSchema: toSchema(def.input) } })(),
+    annotations: { destructiveHint: false, openWorldHint: false }, covers: ['roadmap.apply'],
+    async run(raw, agent) {
+      const input = structuredClone(raw ?? {})
+      if (typeof input.projectId === 'string') input.projectId = await projectId(input.projectId)
+      // Keys of existing tasks are fine too; refs of this call are left for the action.
+      for (const t of (input.phases ?? []).flatMap((p: any) => p?.milestones ?? []).flatMap((m: any) => m?.tasks ?? [])) {
+        if (typeof t?.id === 'string') t.id = await taskId(t.id)
+        if (Array.isArray(t?.blockedBy)) t.blockedBy = await Promise.all(t.blockedBy.map(async (b: string) => (TASK_KEY.test(b) ? (await findTask(b))?.id ?? b : b)))
+      }
+      return write('roadmap.apply', input, agent)
+    },
+  })
+  action('milestone.complete', 'milestone_complete')
+
+  /* Records */
+  for (const type of ENTITY_TYPES) {
+    const extra = type === 'doc' ? ' Read guide({ topic: "docs" }) first; a doc that doesn’t match the format is refused with what to fix.'
+      : type === 'task' ? ' For a subtask pass parentId and the same projectId as its parent. Leave projectId out to put it in the Inbox.' : ''
+    action(`${type}.create`, `${type}_create`, `${getAction(`${type}.create`)!.description}${extra}`)
+    action(`${type}.update`, `${type}_update`, `${getAction(`${type}.update`)!.description}${type === 'doc' ? ' Pass the whole new body; docs keep their format.' : ''}`)
+  }
+  const anyType = z.enum(ENTITY_TYPES as [EntityType, ...EntityType[]])
+  const byType = (verb: 'delete' | 'restore') => async ({ type, id }: { type: EntityType; id: string }, agent: Agent) =>
+    write(`${type}.${verb}`, { id: type === 'task' ? await taskId(id) : type === 'project' && verb === 'delete' ? await projectId(id) : id }, agent)
+  add('trash', 'Move to Trash', 'Move a record to Trash. A project takes everything in it along, a task its subtasks and notes. restore brings them back.',
+    z.object({ type: anyType, id: z.string() }).strict(), { destructiveHint: true }, byType('delete'), ENTITY_TYPES.map(t => `${t}.delete`))
+  add('restore', 'Restore from Trash', 'Bring a record back from Trash.', z.object({ type: anyType, id: z.string() }).strict(), {}, byType('restore'), ENTITY_TYPES.map(t => `${t}.restore`))
+  const ordered = ['project', 'phase', 'milestone', 'task', 'doc'] as const
+  add('reorder', 'Reorder', 'Put the records of one list in a new order.', z.object({ type: z.enum(ordered), ids: z.array(z.string()).min(1) }).strict(), { idempotentHint: true },
+    async ({ type, ids }, agent) => write(`${type}.reorder`, { ids: type === 'task' ? await Promise.all(ids.map(taskId)) : ids }, agent), ordered.map(t => `${t}.reorder`))
+  action('doc.attach', 'doc_attach')
+
+  /* Work */
+  action('task.capture', 'inbox_add')
+  add('task_next', 'What to do next', 'The best task to pick up: nothing blocks it and nobody is on it. Urgent first, then due soonest, then roadmap order.',
+    z.object({ projectId: z.string(), count: z.number().int().min(1).max(20).default(3) }).strict(), READ,
+    async i => {
+      const p = await getProject(i.projectId)
+      const list = await ready(p)
+      const { byId } = await allTasks()
+      return list.length ? { tasks: list.slice(0, i.count).map(t => ({ ...brief(t, p, byId), ...(t.description ? { description: t.description } : {}) })) }
+        : { tasks: [], note: 'Nothing is ready: everything is finished, blocked or being worked on. roadmap_get shows why.' }
+    })
+  const start = getAction('task.start')!
+  tools.push({
+    name: 'task_start', title: start.title, description: `${start.description} Returns everything you need: the task, its notes and last handoff, docs, and the branch name to use.`,
+    inputSchema: toSchema(start.input), annotations: { idempotentHint: true, openWorldHint: false }, covers: ['task.start'],
+    async run(raw, agent) {
+      const r = await write('task.start', await resolveIds(raw, true), agent)
+      return { ok: true, summary: r.summary, runId: r.runId, ...(await taskContext((r.result as any).task)) }
+    },
+  })
+  action('task.log', 'task_log')
+  action('task.handoff', 'task_handoff', `${getAction('task.handoff')!.description} Read guide({ topic: "handoff" }) for what helps.`)
+  action('task.finish', 'task_finish')
+  action('task.link', 'task_link')
+  action('task.unlink', 'task_unlink')
+
+  /* GitHub */
+  add('repo_activity', 'What happened in the repo', 'Commits, branches, issues and pull requests (with review and checks) of a project’s GitHub repo.',
+    z.object({ projectId: z.string(), show: z.array(z.enum(['commits', 'branches', 'issues', 'pulls'])).default(['commits', 'issues', 'pulls']), state: z.enum(['open', 'all']).default('open'), fresh: z.boolean().default(false).describe('Ask GitHub now instead of using the last answer (up to 5 minutes old)') }).strict(),
+    { readOnlyHint: true, openWorldHint: true },
+    async i => {
+      const p = await getProject(i.projectId)
+      if (!p.repo) throw new ActionError('This project has no GitHub repo.', 'conflict')
+      const cached = await cachedSnapshot(p.repo)
+      const s = i.fresh || !cached || Date.now() - Date.parse(cached.at) > 5 * 60_000 ? await refreshRepo(p) : cached
+      const open = <T extends { state: string }>(l: T[]) => (i.state === 'all' ? l : l.filter(x => x.state === 'open'))
+      const short = ({ body, ...x }: any) => ({ ...tidy(x), ...(body ? { body: body.length > 400 ? `${body.slice(0, 400)}…` : body } : {}) })
+      return {
+        ...repoBrief(s),
+        ...(i.show.includes('commits') ? { commits: s.commits.slice(0, 20).map(c => ({ sha: c.sha.slice(0, 10), message: c.message.split('\n')[0], author: c.author, date: c.date })) } : {}),
+        ...(i.show.includes('branches') ? { branches: s.branches } : {}),
+        ...(i.show.includes('issues') ? { issues: open(s.issues).map(short) } : {}),
+        ...(i.show.includes('pulls') ? { pulls: open(s.pulls).map(short) } : {}),
+      }
+    })
+  add('repo_read', 'Read from the repo', 'Read a file, list files, or read an issue or pull request with its comments (and diff) from a project’s GitHub repo.',
+    z.object({ projectId: z.string(), what: z.enum(['file', 'files', 'issue', 'pull', 'diff']), path: z.string().optional().describe('For file; or a folder for files'), number: z.number().int().optional(), ref: z.string().optional().describe('Branch or commit') }).strict(),
+    { readOnlyHint: true, openWorldHint: true },
+    async i => {
+      const p = await getProject(i.projectId)
+      if (!p.repo) throw new ActionError('This project has no GitHub repo.', 'conflict')
+      const gh = await github()
+      const ref = splitRepo(p.repo)
+      const base = `/repos/${p.repo}`
+      const cut = (s: string) => (s.length > 200_000 ? `${s.slice(0, 200_000)}\n… (cut: ${s.length} characters)` : s)
+      if (i.what === 'file') {
+        if (!i.path) throw new ActionError('Give a path.')
+        const text = await gh.getFile(ref, i.path, i.ref)
+        if (text === null) throw new ActionError(`There is no ${i.path}${i.ref ? ` at ${i.ref}` : ''}.`, 'not_found')
+        return cut(text)
+      }
+      if (i.what === 'files') {
+        const head = await gh.getHead(ref, i.ref ?? (await gh.getRepo(ref))!.defaultBranch)
+        if (!head) throw new ActionError('That branch doesn’t exist, or the repo is empty.', 'not_found')
+        const folder = i.path ? `${i.path.replace(/\/$/, '')}/` : ''
+        const all = (await gh.getTree(ref, head.treeSha)).map(e => e.path).filter(x => x.startsWith(folder))
+        return { total: all.length, files: all.slice(0, 2000) }
+      }
+      if (!i.number) throw new ActionError('Give a number.')
+      if (i.what === 'diff') {
+        const files = (await gh.call<any[]>('GET', `${base}/pulls/${i.number}/files?per_page=100`))!
+        return cut(files.map(f => `--- ${f.filename} (${f.status}, +${f.additions} −${f.deletions})\n${f.patch ?? '(no text diff)'}`).join('\n\n'))
+      }
+      const x = (await gh.call('GET', `${base}/issues/${i.number}`))!
+      const comments = (await gh.call<any[]>('GET', `${base}/issues/${i.number}/comments?per_page=100`))!
+      const reviews = x.pull_request ? (await gh.call<any[]>('GET', `${base}/pulls/${i.number}/reviews?per_page=100`))! : []
+      return {
+        number: x.number, title: x.title, state: x.state, author: x.user?.login, labels: x.labels.map((l: any) => l.name), url: x.html_url, body: x.body ?? '',
+        comments: comments.map(c => ({ by: c.user?.login, at: c.created_at, text: c.body })),
+        ...(reviews.length ? { reviews: reviews.map(r => ({ by: r.user?.login, state: r.state, text: r.body })) } : {}),
+      }
+    })
+
+  const repoDefs = listRepoActions()
+  tools.push({
+    name: 'repo_write', title: 'Change the GitHub repo', covers: repoDefs.map(d => d.name),
+    description: 'Make changes in a project’s real GitHub repo. The person sees exactly what will happen and has to allow it in DevFlow first. Send related changes together; they run in order.\n'
+      + repoDefs.map(d => `- ${d.name}: ${d.description}`).join('\n'),
+    inputSchema: {
+      type: 'object', additionalProperties: false, required: ['changes'],
+      properties: {
+        changes: {
+          type: 'array', minItems: 1, maxItems: 20,
+          items: { anyOf: repoDefs.map(d => { const { $schema: _s, ...input } = toSchema(d.input) as any; return { type: 'object', required: ['action', 'input'], additionalProperties: false, properties: { action: { const: d.name }, input } } }) },
+        },
+      },
+    },
+    annotations: { destructiveHint: true, openWorldHint: true },
+    async run(raw, agent) {
+      const parsed = z.object({ changes: z.array(z.object({ action: z.string(), input: z.any() }).strict()).min(1).max(20) }).strict().safeParse(raw)
+      if (!parsed.success) throw new ActionError('Pass changes: [{ action, input }].')
+      const items = []
+      for (const c of parsed.data.changes) {
+        if (!getRepoAction(c.action)) throw new ActionError(`There is no repo action “${c.action}”. Use: ${repoDefs.map(d => d.name).join(', ')}.`)
+        items.push({ action: c.action, input: await resolveIds(c.input, false) })
+      }
+      const out = await requestRepoActions(items, { agent: agent.name, session: agent.session })
+      return out.state === 'done' ? { status: 'done', results: out.results, summary: out.summary } : answer(await waitForApproval(out.approvalId, WAIT_MS))
+    },
+  })
+  add('approval_wait', 'Wait for the person’s answer', 'Keep waiting (up to 50 seconds per call) for an answer to a repo_write that returned "waiting".',
+    z.object({ approvalId: z.string() }).strict(), READ, async (i, agent) => {
+      const a = await db.approvals.get(i.approvalId)
+      if (a && a.session !== agent.session) throw new ActionError('That request belongs to another agent.', 'not_found')
+      return answer(await waitForApproval(i.approvalId, WAIT_MS))
+    })
+
+  /* Safety */
+  add('undo', 'Undo a change', 'Undo one earlier DevFlow change by its runId. Changes in the GitHub repo can’t be undone here.',
+    z.object({ runId: z.string() }).strict(), {}, async ({ runId }, agent) => ({ ok: true, summary: `Undid: ${(await undoRun(runId, { via: 'agent', actor: agent.name })).summary}` }))
+  add('activity', 'Recent changes', 'What changed in DevFlow recently, by whom, with the runId for undo.',
+    z.object({ projectId: z.string().optional(), limit: z.number().int().min(1).max(100).default(20) }).strict(), READ,
+    async i => {
+      const pid = i.projectId && await projectId(i.projectId)
+      const rows = await db.activity.orderBy('at').reverse().filter(a => !pid || a.projectId === pid).limit(i.limit).toArray()
+      const runs = new Map((await db.runs.bulkGet(rows.map(r => r.id))).filter(Boolean).map(r => [r!.id, r!]))
+      return rows.map(a => ({ at: a.at, by: a.actor, via: a.via, what: a.summary, ...(runs.get(a.id)?.status === 'done' ? { runId: a.id } : {}) }))
+    })
+  add('backup_now', 'Back up now', 'Save everything to the person’s private backup repo now. This also happens by itself after every change.', z.object({}).strict(), { idempotentHint: true, openWorldHint: true }, async () => runBackup())
+  return tools
+}
+
+/** Run a tool and shape the answer for MCP. */
+export async function runTool(tools: AgentTool[], name: string, input: unknown, agent: Agent) {
+  const text = (t: string, isError = false) => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError } : {}) })
+  const tool = tools.find(t => t.name === name)
+  if (!tool) return text(`There is no tool ${name}.`, true)
+  try {
+    const result = await tool.run(input ?? {}, agent)
+    return text(typeof result === 'string' ? result : JSON.stringify(result ?? null, null, 1))
+  } catch (error) {
+    return text((error as Error).message, true)
+  }
+}
+export const toolList = (tools: AgentTool[]) => tools.map(({ run: _r, covers: _c, ...t }) => t)
+/** Actions an agent should be able to do. */
+export const agentActions = () => listActions().filter(a => !a.internal).map(a => a.name)

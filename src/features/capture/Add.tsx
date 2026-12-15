@@ -1,0 +1,80 @@
+import React, { useEffect, useState } from 'react'
+import { CirclePlus, TriangleAlert } from 'lucide-react'
+import { github } from '../../core/github/client'
+import { linkUrl, parseGitHubUrl } from '../../core/github/repo'
+import type { Task, TaskLink } from '../../core/model/schemas'
+import { Page } from '../../app/Shell'
+import { act, projectHref, useBusy, useProjects, useTasks } from '../../app/hooks'
+import { navigate, useRoute } from '../../app/router'
+import { Button, Dropdown, EmptyState, Field, Input, RadioGroup, Skeleton } from '../../ui'
+import { newProjectFrom } from '../projects/NewProject'
+
+const NAME = { issue: 'issue', pr: 'pull request', branch: 'branch', commit: 'commit', repo: 'repo' }
+
+/** "Add to DevFlow" on github.com: a repo becomes a project, anything else a new task or a link on one. */
+export function AddPage() {
+  const url = useRoute().params.get('url') ?? ''
+  const target = parseGitHubUrl(url)
+  const projects = useProjects()
+  const tasks = useTasks()
+  const [title, setTitle] = useState('')
+  const [body, setBody] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [how, setHow] = useState<'new' | 'link'>('new')
+  const [projectId, setProjectId] = useState<string | null>(null)
+  const [taskId, setTaskId] = useState<string | null>(null)
+  const [busy, run] = useBusy()
+  const known = projects?.find(p => p.repo?.toLowerCase() === target?.repo.toLowerCase())
+  useEffect(() => { if (known) setProjectId(known.id) }, [known?.id])
+  useEffect(() => {
+    if (!target?.ref) return
+    if (target.kind === 'branch') return setTitle(target.ref)
+    const path = target.kind === 'commit' ? `commits/${target.ref}` : `issues/${target.ref}`
+    github().then(g => g.call('GET', `/repos/${target.repo}/${path}`)).then(x => {
+      setTitle(target.kind === 'commit' ? x.commit.message.split('\n')[0] : x.title)
+      setBody(target.kind === 'issue' ? x.body ?? '' : '')
+    }, e => setError((e as Error).message))
+  }, [url])
+  if (!projects || !tasks) return <Page title="Add to DevFlow" icon={CirclePlus} narrow><Skeleton /></Page>
+  if (!target) return <Page title="Add to DevFlow" icon={CirclePlus} narrow><EmptyState icon={<CirclePlus size={18} />} title="That isn’t something on GitHub">Open an issue, pull request, branch, commit or repo on github.com and choose “Add to DevFlow”.</EmptyState></Page>
+
+  if (target.kind === 'repo') {
+    return (
+      <Page title="Add to DevFlow" icon={CirclePlus} narrow>
+        <EmptyState icon={<CirclePlus size={18} />} title={known ? `${target.repo} is ${known.name}` : target.repo}
+          actions={known ? <Button variant="primary" onClick={() => navigate(projectHref(known))}>Open the project</Button> : <Button variant="primary" onClick={() => newProjectFrom(target.repo)}>Make it a project</Button>}>
+          {known ? 'This repo is already connected.' : 'Its issues, pull requests and commits will show up in the project.'}
+        </EmptyState>
+      </Page>
+    )
+  }
+  const link: TaskLink = { kind: target.kind, repo: target.repo, ref: target.ref! }
+  const already = tasks.list.find(t => t.links.some(l => l.kind === link.kind && l.ref === link.ref && l.repo.toLowerCase() === link.repo.toLowerCase()))
+  const open = (t: Task) => navigate(t.projectId ? projectHref(t.projectId, 'tasks') : 'inbox', { task: t.id })
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    run(async () => {
+      const done = how === 'link' ? await act<Task>('task.link', { id: taskId, link })
+        : projectId ? await act<Task>('task.create', { projectId, title: title.trim(), description: body, links: [link] })
+          : await act<Task>('task.capture', { title: title.trim(), description: body, sourceUrl: linkUrl(link) })
+      if (done) open(done)
+    })
+  }
+  return (
+    <Page title="Add to DevFlow" icon={CirclePlus} narrow>
+      {already && <div className="notice"><span style={{ flex: 1 }}>This {NAME[target.kind]} is already on the task “{already.title}”.</span><Button small onClick={() => open(already)}>Open it</Button></div>}
+      {error && <p className="notice amber"><TriangleAlert size={15} />{error}</p>}
+      <form className="card add-form" onSubmit={submit}>
+        <p className="muted">{NAME[target.kind].replace(/^./, c => c.toUpperCase())} in <a className="mono" href={url} target="_blank" rel="noreferrer">{target.repo}{target.kind === 'issue' || target.kind === 'pr' ? `#${target.ref}` : ''}</a></p>
+        <RadioGroup legend="Add as" hideLegend variant="cards" columns={2} value={how} onChange={setHow} options={[{ value: 'new', label: 'A new task' }, { value: 'link', label: 'A link on a task' }]} />
+        {how === 'new' ? <>
+          <Field label="Title" required><Input value={title} onChange={e => setTitle(e.target.value)} autoFocus /></Field>
+          <Field label="Project"><Dropdown value={projectId} allowEmpty="Inbox" options={projects.map(p => ({ value: p.id, label: p.name }))} onChange={setProjectId} /></Field>
+        </> : <Field label="Task"><Dropdown searchable placeholder="Choose a task" value={taskId} onChange={setTaskId}
+          options={tasks.list.filter(t => t.projectId && t.status !== 'Cancelled').sort((a, b) => Number(b.projectId === known?.id) - Number(a.projectId === known?.id) || b.updatedAt.localeCompare(a.updatedAt)).slice(0, 200)
+            .map(t => ({ value: t.id, label: t.title, group: projects.find(p => p.id === t.projectId)?.name }))} /></Field>}
+        <footer><Button type="submit" variant="primary" loading={busy} disabled={how === 'new' ? !title.trim() : !taskId}>{how === 'new' ? 'Add task' : 'Add link'}</Button></footer>
+      </form>
+    </Page>
+  )
+}
