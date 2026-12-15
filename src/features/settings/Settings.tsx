@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Archive, Bot, Download, ExternalLink, FileWarning, Github, LogOut, Palette, RefreshCw, Settings as SettingsIcon, Trash2, TriangleAlert, X } from 'lucide-react'
+import { Archive, Bot, Download, ExternalLink, FileWarning, Github, LogOut, Palette, PanelLeft, RefreshCw, Settings as SettingsIcon, Trash2, TriangleAlert, X } from 'lucide-react'
 import { db, type Conflict } from '../../database/db'
 import { ENTITY_META, ENTITY_TYPES, type EntityRecord } from '../../core/model/schemas'
 import { getRepoAction, listGrants, setGrants, type Grant } from '../../core/actions/repoActions'
@@ -13,6 +13,7 @@ import { useBusy, useProjects } from '../../app/hooks'
 import { useUi, type Theme } from '../../app/state'
 import { confirmAction } from '../../app/FormDialog'
 import { href, useRoute } from '../../app/router'
+import { editSidebar } from '../../app/SidebarNav'
 import { Avatar, Button, ButtonLink, Segmented } from '../../ui'
 import { AgentConnect } from '../agents/AgentConnect'
 
@@ -126,6 +127,7 @@ function AppearancePanel() {
   return (
     <Panel id="appearance" icon={<Palette size={16} />} title="Appearance" description="Follows your system unless you choose.">
       <SettingRow label="Theme"><Segmented<Theme> label="Theme" value={theme} onChange={setTheme} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'System' }]} /></SettingRow>
+      <SettingRow label="Sidebar" hint="Groups, order, names and what’s hidden, in this browser."><Button icon={<PanelLeft size={14} />} onClick={() => editSidebar()}>Edit sidebar</Button></SettingRow>
     </Panel>
   )
 }

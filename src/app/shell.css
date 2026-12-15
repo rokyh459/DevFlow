@@ -56,8 +56,8 @@ html[data-sidebar='collapsed'] .boot { grid-template-columns: var(--sidebar-rail
 .sidebar[data-rail] .brand { flex: none; gap: 0; }
 
 /* Collapse / expand: a quiet icon button in the head. In the rail it sits under the workspace mark, on the icon line. */
-.sidebar :is(.collapse-btn) { flex: none; --btn-fg: var(--side-faint); color: var(--side-faint); }
-@media (hover: hover) { .sidebar :is(.collapse-btn):hover { background: var(--side-hover); color: var(--side-text); } }
+.sidebar :is(.collapse-btn, .edit-nav-btn) { flex: none; --btn-fg: var(--side-faint); color: var(--side-faint); }
+@media (hover: hover) { .sidebar :is(.collapse-btn, .edit-nav-btn):hover { background: var(--side-hover); color: var(--side-text); } }
 .sidebar[data-rail] .sidebar-foot .collapse-btn { justify-self: start; margin-left: calc(var(--icon-x) - 5px); margin-bottom: var(--s-1); }
 
 .search-trigger {
@@ -78,11 +78,26 @@ html[data-sidebar='collapsed'] .boot { grid-template-columns: var(--sidebar-rail
 .nav-group { display: grid; gap: 2px; }
 .nav-items { display: grid; gap: 2px; }
 .nav-heading { display: flex; align-items: center; justify-content: space-between; height: 1.875rem; margin-right: var(--pad); padding-left: var(--icon-x); font: var(--t-meta); font-weight: 500; color: var(--side-faint); }
+.nav-label {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; height: 100%; padding: 0; border: 0; border-radius: 6px; background: none;
+  cursor: pointer; text-align: left; font: inherit; color: inherit; transition: color var(--dur-2);
+}
+.nav-label span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-fold { flex: none; opacity: 0; transition: opacity var(--dur-2), transform var(--dur-3) var(--ease-out); }
+.nav-group[data-folded] .nav-fold { opacity: 1; transform: rotate(-90deg); }
+@media (hover: hover) { .nav-label:hover { color: var(--side-muted); } .nav-label:hover .nav-fold { opacity: 1; } }
+.nav-label:focus-visible .nav-fold { opacity: 1; }
 .nav-heading .btn { --btn-fg: var(--side-faint); color: var(--side-faint); }
 @media (hover: hover) { .nav-heading .btn:hover { background: var(--side-hover); color: var(--side-text); } }
+.sidebar[data-rail] .nav-heading > * { visibility: hidden; }
 .sidebar[data-rail] .nav-heading { height: 1px; margin: var(--s-1) calc(var(--pad) + var(--s-2)) var(--s-1) var(--s-2); background: var(--side-border); overflow: hidden; }
-.nav-empty { margin-right: var(--pad); padding: var(--s-2) var(--s-3); border: 1px dashed var(--side-border); border-radius: var(--row-r); background: none; color: var(--side-muted); font: var(--t-meta); text-align: left; cursor: pointer; }
-.nav-empty:hover { color: var(--side-text); border-color: var(--side-faint); }
+.nav-empty {
+  display: flex; align-items: center; gap: var(--s-3); height: var(--row-h); margin-right: var(--pad); padding: 0 var(--s-2) 0 var(--icon-x);
+  border: 0; border-radius: var(--row-r); background: none; color: var(--side-muted); font: inherit; text-align: left; white-space: nowrap; cursor: pointer;
+  transition: background-color var(--dur-2), color var(--dur-2);
+}
+.nav-empty svg { flex: none; }
+@media (hover: hover) { .nav-empty:hover { background: var(--side-hover); color: var(--side-text); } }
 .nav-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 
@@ -106,6 +121,107 @@ html[data-sidebar='collapsed'] .boot { grid-template-columns: var(--sidebar-rail
 .nav-link[aria-current='page'] .nav-dot { box-shadow: 0 0 0 2px var(--bg-page); }
 @media (hover: hover) { .nav-link:not([aria-current='page']):hover { background: var(--side-hover); color: var(--side-text); } }
 .nav-link:focus-visible { outline-offset: -2px; }
+
+/* A row: the link, plus a ⋯ menu button that shows on hover (in place of the count). */
+.nav-item { position: relative; }
+.nav-more {
+  position: absolute; z-index: 2; top: 50%; right: calc(var(--pad) + 4px); translate: 0 -50%; display: grid; place-items: center;
+  width: 1.5rem; height: 1.5rem; border: 0; border-radius: 6px; background: none; color: var(--side-faint); cursor: pointer;
+  opacity: 0; transition: opacity var(--dur-2), background-color var(--dur-2), color var(--dur-2);
+}
+.nav-more:hover { color: var(--side-text); background: var(--side-hover); }
+.nav-more[aria-expanded='true'] { opacity: 1; color: var(--side-text); }
+.nav-item:has(.nav-link[aria-current='page']) .nav-more { color: var(--text-faint); } /* same spot as on other rows */
+.nav-item:has(.nav-link[aria-current='page']) .nav-more:hover { color: var(--text); background: var(--bg-hover); }
+@media (hover: hover) {
+  .nav-item:hover .nav-more { opacity: 1; }
+  .nav-item:has(.nav-more):hover .count { opacity: 0; }
+}
+.sidebar[data-rail] .nav-more { visibility: hidden; }
+.nav-item[draggable='true'] { cursor: default; }
+
+/* ── Edit mode ── every row: ⠿ handle, icon, name field, one action. */
+.nav[data-editing] { gap: var(--s-2); }
+/* Edit mode's banner: a faint accent tint says "you're in a mode"; Done is the one clear way out. */
+.nav-edit-bar {
+  display: flex; align-items: center; gap: var(--s-2); height: 2.5rem; margin-right: var(--pad); padding: 0 5px 0 calc(var(--icon-x) - 2px);
+  border: 1px solid oklch(0.72 0.15 var(--accent-hue) / 0.22); border-radius: var(--row-r); background: oklch(0.72 0.15 var(--accent-hue) / 0.1);
+}
+.nav-edit-bar-icon { flex: none; color: oklch(0.8 0.12 var(--accent-hue)); }
+.nav-edit-bar-text { flex: 1; min-width: 0; font: var(--t-strong); color: var(--side-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-edit-done {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; height: 1.75rem; padding: 0 10px 0 8px; border: 0; border-radius: 7px;
+  background: oklch(0.55 0.16 var(--accent-hue)); color: oklch(0.99 0 0); font: var(--t-meta); font-weight: 600; cursor: pointer;
+  transition: background-color var(--dur-2), transform var(--dur-2) var(--ease-spring);
+}
+.nav-edit-done:hover { background: oklch(0.6 0.16 var(--accent-hue)); }
+.nav-edit-done:active { transform: scale(0.96); }
+.nav-edit-done:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.nav-edit { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
+/* A group is a heading with its pages indented under it on a thin guide line (a tree), not a box. */
+.nav-edit-group { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; transition: opacity var(--dur-2); }
+.nav-edit-group::before {
+  content: ''; position: absolute; top: 2rem; bottom: 1rem; left: calc(var(--icon-x) - 4px); width: 1px; border-radius: 1px; background: var(--side-border);
+}
+/* Pages: indented past the guide line. Their icons line up under the group name's first letter. */
+.nav-edit-group > :not(.nav-edit-head) { margin-left: calc(var(--icon-x) + 4px); }
+.nav-edit-head { padding-left: calc(var(--icon-x) - 9px); }
+.nav-edit-count { flex: none; padding: 0 4px; font: var(--t-mono); font-size: 0.6875rem; color: var(--side-faint); }
+.nav-edit-head:hover .nav-edit-count, .nav-edit-head:focus-within .nav-edit-count { display: none; }
+.nav-edit-row {
+  position: relative; display: flex; align-items: center; gap: 4px; height: 2rem; margin-right: var(--pad); padding: 0 2px 0 6px;
+  border-radius: 8px; color: var(--side-muted); transition: background-color var(--dur-2), opacity var(--dur-2);
+}
+@media (hover: hover) { .nav-edit-row:hover { background: var(--side-hover); } }
+.nav-edit-row[data-lifted], .nav-edit-group[data-lifted] {
+  z-index: 5; background: oklch(0.3 0.012 var(--hue)); box-shadow: 0 8px 24px oklch(0 0 0 / 0.4), 0 0 0 1px oklch(1 0 0 / 0.08); border-radius: 8px;
+}
+.nav-edit-row[data-lifted] .nav-grip, .nav-edit-group[data-lifted] > .nav-edit-head .nav-grip { opacity: 1; color: var(--side-text); }
+html.nav-dragging, html.nav-dragging * { cursor: grabbing !important; user-select: none; }
+html.nav-dragging .nav-edit-btn { visibility: hidden; }
+.nav-edit-icon { flex: none; display: grid; place-items: center; width: 1.25rem; margin-right: 2px; color: var(--side-muted); }
+.nav-edit-icon > svg { width: 16px; height: 16px; }
+.nav-grip {
+  flex: none; display: grid; place-items: center; width: 1.25rem; height: 1.625rem; border: 0; border-radius: 5px; padding: 0;
+  background: none; color: var(--side-faint); opacity: 0.55; cursor: grab; touch-action: none; transition: color var(--dur-2), background-color var(--dur-2);
+}
+.nav-edit-row:hover .nav-grip, .nav-grip:focus-visible { opacity: 1; }
+.nav-grip:hover { color: var(--side-text); background: var(--side-hover); }
+.nav-grip:active { cursor: grabbing; }
+.nav-grip:focus-visible { outline-offset: -1px; }
+.nav-edit-input {
+  flex: 1; min-width: 0; width: 0; height: 1.625rem; padding: 0 6px; border: 1px solid transparent; border-radius: 6px;
+  background: none; color: var(--side-text); font: var(--t-strong); outline: none; transition: border-color var(--dur-2), background-color var(--dur-2);
+}
+.nav-edit-input::placeholder { color: var(--side-faint); }
+.nav-edit-input:hover { border-color: var(--side-border); }
+.nav-edit-input:focus { border-color: var(--focus); background: oklch(1 0 0 / 0.05); }
+.nav-edit-input.group { font: var(--t-meta); font-weight: 500; color: var(--side-muted); }
+.nav-edit-input.group::placeholder { font-style: italic; }
+.sidebar .nav-edit-btn { flex: none; --btn-fg: var(--side-faint); color: var(--side-faint); opacity: 0; transition: opacity var(--dur-2), color var(--dur-2), background-color var(--dur-2); }
+.nav-edit-row:hover .nav-edit-btn, .nav-edit-row:focus-within .nav-edit-btn { opacity: 1; }
+@media (hover: hover) { .sidebar .nav-edit-btn:not(:disabled):hover { color: var(--side-text); background: var(--side-hover); } }
+.nav-edit-empty {
+  margin: 2px var(--pad) 2px 0; padding: var(--s-2) var(--s-3); border: 1px dashed var(--side-border); border-radius: 8px;
+  font: var(--t-meta); color: var(--side-faint);
+}
+.nav-edit-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); margin-right: var(--pad); }
+.nav-edit-add, .nav-edit-reset {
+  display: inline-flex; align-items: center; gap: 6px; height: 2rem; padding: 0 var(--s-3); border-radius: 8px; cursor: pointer;
+  font: var(--t-meta); font-weight: 500; transition: background-color var(--dur-2), color var(--dur-2), border-color var(--dur-2);
+}
+.nav-edit-add { flex: 1; justify-content: center; border: 1px dashed var(--side-border); background: none; color: var(--side-muted); }
+.nav-edit-add:hover { border-color: var(--side-faint); color: var(--side-text); background: var(--side-hover); }
+.nav-edit-reset { border: 0; background: none; color: var(--side-faint); }
+.nav-edit-reset:hover { color: var(--side-text); background: var(--side-hover); }
+.nav-edit-hidden { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding-top: var(--s-2); border-top: 1px solid var(--side-border); margin-right: var(--pad); }
+.nav-edit-hidden .nav-edit-row { margin-right: 0; padding-left: calc(var(--icon-x) + 10px); }
+.nav-edit-hidden-label { padding: 0 0 var(--s-1) calc(var(--icon-x) - 2px); font: var(--t-meta); font-weight: 500; color: var(--side-faint); }
+.nav-edit-name { flex: 1; min-width: 0; padding: 0 7px; font: var(--t-strong); color: var(--side-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-edit-name.project { color: var(--side-text); }
+.nav-edit-row[data-lifted] .nav-edit-icon { pointer-events: none; }
+/* The ⋯ button needs its own room when there's no count to take the place of. */
+@media (hover: hover) { .nav-item:has(.nav-more):hover .nav-link:not(:has(.count)) .nav-text { margin-right: 1.25rem; } }
 
 /* The notch: stage-coloured, joined to the stage by two inverted corners. Slides to the active item. */
 .notch {
@@ -299,3 +415,6 @@ html[data-sidebar='collapsed'] .boot { grid-template-columns: var(--sidebar-rail
 .key-copy { padding: 2px 6px; margin-left: -6px; border: 0; border-radius: 6px; background: none; cursor: pointer; }
 .key-copy:hover { background: var(--bg-hover); color: var(--text); }
 .detail-title.editable { padding: 2px 4px; }
+/* In a group's header bar the page count and the remove button share one slot. */
+.sidebar .nav-edit-head .nav-edit-btn { display: none; opacity: 1; }
+.sidebar .nav-edit-head:is(:hover, :focus-within) .nav-edit-btn { display: inline-flex; }

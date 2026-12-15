@@ -1,17 +1,17 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Check, ChevronRight, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Plus, Search, ShieldCheck, type LucideIcon } from 'lucide-react'
+import { Check, ChevronRight, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Pencil, Search, ShieldCheck, type LucideIcon } from 'lucide-react'
 import type { GlassScrollAreaHandle } from 'glass-scroll'
 import { db } from '../database/db'
 import { backupState } from '../core/sync/backup'
 import { Avatar, ButtonLink, IconButton, Kbd, ScrollArea, Tooltip } from '../ui'
 import logo from '../image/logo-48.png'
-import { newProject } from '../features/projects/NewProject'
 import { ago, plural, useAuth, useNow } from './format'
 import { projectHref, useApprovals, useMedia, useProjects, useRecords } from './hooks'
-import { APPROVALS, NAV, SETTINGS } from './nav'
+import { APPROVALS, NAV, SETTINGS, type NavItem } from './nav'
 import { href, useRoute } from './router'
-import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_SNAP, useSidebar } from './sidebar'
+import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_SNAP, useNavLayout, useSidebar } from './sidebar'
+import { SidebarNav, editSidebar, type NavEntries } from './SidebarNav'
 import { useUi } from './state'
 
 export function Shell({ children, detail }: { children: ReactNode; detail?: ReactNode }) {
@@ -68,23 +68,6 @@ function ApprovalBanner() {
   )
 }
 
-function NavLink({ path, label, icon, current, rail, count = 0, attention }: {
-  path: string; label: string; icon: ReactNode; current: boolean; rail: boolean; count?: number; attention?: boolean
-}) {
-  return (
-    <div className="nav-item">
-      <Tooltip content={count ? `${label} · ${count}` : label} side="right" labelOnly disabled={!rail}>
-        <a href={href(path)} className="nav-link" draggable={false} aria-current={current ? 'page' : undefined}
-          aria-label={rail || count ? `${label}${count ? `, ${count}${attention ? ' waiting' : ''}` : ''}` : undefined}>
-          <span className="nav-icon">{icon}{count ? <span className={`nav-dot ${attention ? 'attention' : ''}`} /> : null}</span>
-          <span className="nav-text">{label}</span>
-          {count ? <span className={`count ${attention ? 'attention' : ''}`} aria-hidden="true">{count > 99 ? '99+' : count}</span> : null}
-        </a>
-      </Tooltip>
-    </div>
-  )
-}
-
 /** A project's mark: its key on its colour. */
 export const ProjectMark = ({ project, size = 's' }: { project: { key: string; color: string | null }; size?: 's' | 'm' }) =>
   <span className={`project-mark ${size}`} style={project.color ? { '--mark': project.color } as React.CSSProperties : undefined} aria-hidden="true">{project.key.slice(0, 3)}</span>
@@ -93,7 +76,9 @@ function Sidebar() {
   const route = useRoute()
   const collapsed = useSidebar(s => s.collapsed)
   const inbox = useRecords('task', t => !t.projectId && t.status !== 'Done' && t.status !== 'Cancelled')?.length ?? 0
-  const projects = useProjects()?.filter(p => p.status !== 'Done') ?? []
+  const editing = useNavLayout(s => s.editing)
+  const loaded = useProjects()
+  const projects = loaded?.filter(p => p.status !== 'Done') ?? []
   const waiting = useApprovals().length
   const auth = useAuth()
   const section = route.path[0] ?? 'home'
@@ -101,24 +86,20 @@ function Sidebar() {
   // The rail is only for wide screens; in the drawer the sidebar always shows labels.
   const drawer = useMedia('(max-width: 56rem)')
   const rail = collapsed && !drawer
-  const list = useRef<HTMLElement>(null)
-  const notch = useNotch(list, [section, openId, rail, projects.length, waiting], `${section}|${openId}|${rail}`)
-  // The notch's first placement is instant (nothing slides in on load); after that it animates between items.
-  const [notchMoves, setNotchMoves] = useState(false)
-  useEffect(() => {
-    if (!notch || notchMoves) return
-    let r2 = 0
-    const r1 = requestAnimationFrame(() => { r2 = requestAnimationFrame(() => setNotchMoves(true)) })
-    return () => { cancelAnimationFrame(r1); cancelAnimationFrame(r2) }
-  }, [notch, notchMoves])
-  const item = (i: { path: string; label: string; icon: LucideIcon }, count?: number, attention?: boolean) =>
-    <NavLink key={i.path} path={i.path} label={i.label} icon={<i.icon size={18} strokeWidth={1.8} />} rail={rail} count={count} attention={attention}
-      current={section === i.path && !openId} />
+  const setProjects = useNavLayout(s => s.setProjects)
+  const paths = loaded && projects.map(p => projectHref(p)).join()
+  useLayoutEffect(() => { if (paths !== undefined) setProjects(paths ? paths.split(',') : []) }, [paths])
+  const entry = (i: NavItem, count = 0, attention = false) => ({ label: i.label, icon: <i.icon size={18} strokeWidth={1.8} />, count, attention })
+  const entries: NavEntries = {
+    ...Object.fromEntries(NAV.map(i => [i.path, entry(i, i.path === 'inbox' ? inbox : 0)])),
+    ...Object.fromEntries(projects.map(p => [projectHref(p), { label: p.name, icon: <ProjectMark project={p} />, project: true }])),
+  }
 
   return (
     <aside className="sidebar" aria-label="Sidebar" data-rail={rail || undefined}>
       <div className="sidebar-head">
         <a className="brand" href={href('home')} aria-label="DevFlow home"><img src={logo} alt="" /><span className="ws-name">DevFlow</span></a>
+        {!rail && !editing && <IconButton small className="edit-nav-btn" label="Edit sidebar" tooltipSide="bottom" onClick={() => editSidebar()}><Pencil size={15} /></IconButton>}
         {!rail && <CollapseButton rail={false} />}
       </div>
 
@@ -129,24 +110,8 @@ function Sidebar() {
       </Tooltip>
 
       <ScrollArea className="nav-scroll" focusable={false}>
-        <nav ref={list} className="nav" aria-label="Main">
-          <span className="notch" aria-hidden="true" data-on={!!notch || undefined} data-animate={notchMoves || undefined}
-            style={notch ? { transform: `translateY(${notch.top}px)`, height: notch.height } : undefined} />
-          <div className="nav-group"><div className="nav-items">
-            {waiting > 0 && item(APPROVALS, waiting, true)}
-            {NAV.map(i => item(i, i.path === 'inbox' ? inbox : 0))}
-          </div></div>
-          <div className="nav-group">
-            <div className="nav-heading">
-              <span className="nav-text">Your projects</span>
-              {!rail && <IconButton small label="New project" tooltipSide="right" onClick={newProject}><Plus size={15} /></IconButton>}
-            </div>
-            <div className="nav-items">
-              {projects.map(p => <NavLink key={p.id} path={projectHref(p)} label={p.name} icon={<ProjectMark project={p} />} current={openId === p.id} rail={rail} />)}
-              {!projects.length && !rail && <button type="button" className="nav-empty" onClick={newProject}>Create your first project</button>}
-            </div>
-          </div>
-        </nav>
+        <SidebarNav rail={rail} current={openId ? projectHref(openId) : section} entries={entries} noProjects={!!loaded && !projects.length}
+          pinned={waiting ? [APPROVALS.path, entry(APPROVALS, waiting, true)] : undefined} />
       </ScrollArea>
 
       <div className="sidebar-foot">
@@ -260,50 +225,6 @@ function ResizeHandle() {
       aria-valuetext={collapsed ? 'Collapsed' : `${width} pixels`}
       onPointerDown={onPointerDown} onDoubleClick={() => setCollapsed(!collapsed)} onKeyDown={onKeyDown} />
   )
-}
-
-/**
- * The notch: the active item takes the stage's colour and joins it with two inverted curves, so the page reads
- * as coming out of the selected item. It slides between items (measured from the DOM, animated by CSS).
- */
-function useNotch(list: React.RefObject<HTMLElement | null>, deps: unknown[], revealKey: string) {
-  const [box, setBox] = useState<{ top: number; height: number } | null>(null)
-  // Only links that are laid out count (in edit mode the system pages are display: none).
-  const activeLink = (root: HTMLElement) => {
-    const a = root.querySelector<HTMLElement>('a.nav-link[aria-current="page"]')
-    return a && a.offsetParent ? a : null
-  }
-  // Scroll the active page into view only when the page or the mode changes, never because the list was edited.
-  useLayoutEffect(() => {
-    const root = list.current
-    const active = root && activeLink(root)
-    const scroller = root?.closest<HTMLElement>('.scroll-area-inner')
-    if (!active || !scroller) return
-    const room = 20
-    const a = active.getBoundingClientRect(), v = scroller.getBoundingClientRect()
-    if (a.top - room < v.top) scroller.scrollBy({ top: a.top - room - v.top })
-    else if (a.bottom + room > v.bottom) scroller.scrollBy({ top: a.bottom + room - v.bottom })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [revealKey])
-  useLayoutEffect(() => {
-    const root = list.current
-    if (!root) return
-    const measure = () => {
-      const active = activeLink(root)
-      const top = active ? active.getBoundingClientRect().top - root.getBoundingClientRect().top : 0
-      setBox(active ? { top, height: active.offsetHeight } : null)
-    }
-    measure()
-    // Re-measure whenever anything above the active link changes size: counts arriving, the web font loading,
-    // the timer chip appearing. Observing the list alone misses moves that don't change its height.
-    const ro = new ResizeObserver(measure)
-    ro.observe(root)
-    root.querySelectorAll('a, .nav-group, .nav-items').forEach(el => ro.observe(el))
-    document.fonts?.ready.then(measure)
-    return () => ro.disconnect()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps)
-  return box
 }
 
 /** Every page's header: one slim line with the icon (or a path), the title, its views and compact actions. */

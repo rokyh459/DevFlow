@@ -54,6 +54,18 @@ saves once they are fixed. **Markdown** docs are plain text.
 From a doc's menu you can download it as one HTML file, print it or save it as PDF, bring back an earlier version, or
 publish it to the project's repo as a pull request. Other files (images, PDF, CSV, text, up to 5 MB) can be attached.
 
+## Your sidebar
+
+The pencil at the top of the sidebar turns on editing. Right-clicking something in it, Settings → Appearance and ⌘K get
+you there too.
+
+- Drag pages and projects by their dots, or focus the dots and press ↑ ↓. They can go in any group.
+- Add, rename, move and remove groups. Click a group's name outside editing to fold it.
+- Rename pages, and hide what you don't use. Hidden things wait at the bottom while editing.
+- **Reset** brings back the original.
+
+It is remembered in this browser only, like the sidebar's width.
+
 ## Catch things anywhere
 
 - The toolbar popup: type and press Enter. It can keep the address of the page you are on.

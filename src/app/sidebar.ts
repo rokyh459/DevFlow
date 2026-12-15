@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { NAV } from './nav'
 
 /**
  * The sidebar's width and collapsed state, kept in localStorage so it looks the same after a reload.
@@ -50,3 +51,156 @@ export const useSidebar = create<SidebarState>((set, get) => ({
     set({ resizing })
   },
 }))
+
+/**
+ * The nav's layout belongs to the user: their groups (named or not) in their order, the pages in each, names
+ * they gave pages, and pages they hid. Edited in the sidebar's edit mode; kept per device, like the width.
+ * Projects are entries too, as projects/<id>. Anything without a place gets one, so nothing goes missing.
+ */
+export const NAV_KEY = 'devflow-nav'
+
+export interface NavSection { id: string; name: string; items: string[] }
+export interface NavLayout { sections: NavSection[]; labels: Record<string, string>; hidden: string[]; folded: string[] }
+
+const PAGES = NAV.map(i => i.path)
+const isProject = (path: string) => path.startsWith('projects/')
+/** New projects land in this group, or in the last one if it was removed. */
+export const PROJECTS_GROUP = 'projects'
+
+export const defaultLayout = (): NavLayout => ({
+  sections: [{ id: 'top', name: '', items: [...PAGES] }, { id: PROJECTS_GROUP, name: 'Your projects', items: [] }],
+  labels: {}, hidden: [], folded: [],
+})
+
+/** Where something that has no place yet goes: pages to the first group, projects to theirs. */
+const homeOf = (path: string, sections: NavSection[]) => {
+  if (!isProject(path)) return 0
+  const i = sections.findIndex(s => s.id === PROJECTS_GROUP)
+  return i < 0 ? sections.length - 1 : i
+}
+
+/**
+ * Drops unknown pages and duplicates, gives everything unplaced a place, keeps at least one group.
+ * `projects` is null until they have loaded; until then their places are kept as they are.
+ */
+export function normalize(layout: NavLayout, projects: string[] | null): NavLayout {
+  const known = (p: string) => PAGES.includes(p) || (isProject(p) && (!projects || projects.includes(p)))
+  const seen = new Set<string>()
+  const fresh = (p: string) => known(p) && !seen.has(p) && !!seen.add(p)
+  const hidden = layout.hidden.filter(fresh)
+  let sections = layout.sections.map(sec => ({ ...sec, items: sec.items.filter(fresh) }))
+  if (!sections.length) sections = [{ id: 'top', name: '', items: [] }]
+  for (const p of [...PAGES, ...(projects ?? [])]) if (!seen.has(p)) sections[homeOf(p, sections)].items.push(p)
+  const ids = new Set(sections.map(sec => sec.id))
+  return { sections, labels: layout.labels ?? {}, hidden, folded: (layout.folded ?? []).filter(id => ids.has(id)) }
+}
+
+function saved(): NavLayout {
+  try {
+    const s = JSON.parse(localStorage.getItem(NAV_KEY) ?? 'null')
+    if (s?.version === 3 && Array.isArray(s.sections) && Array.isArray(s.hidden)) return s
+    // Version 2 arranged pages that are gone. Names given to the ones that stayed carry over.
+    if (s?.version === 2) return { ...defaultLayout(), labels: Object.fromEntries(Object.entries<string>(s.labels ?? {}).filter(([p]) => PAGES.includes(p))) }
+  } catch { /* fall through */ }
+  return defaultLayout()
+}
+
+interface NavLayoutState extends NavLayout {
+  editing: boolean
+  projects: string[] | null
+  /** Which projects there are, in their default order. Places of ones that went away are kept until the next edit. */
+  setProjects(paths: string[]): void
+  setEditing(on: boolean): void
+  /** Moves a page into a group at an index (the index in that group without the page). */
+  moveItem(path: string, toSection: string, index: number): void
+  /** Moves a page one step up or down, crossing into the next group at the ends. */
+  nudgeItem(path: string, by: -1 | 1): void
+  moveSection(id: string, index: number): void
+  addSection(name?: string): string
+  renameSection(id: string, name: string): void
+  removeSection(id: string): void
+  renameItem(path: string, label: string): void
+  hideItem(path: string): void
+  showItem(path: string): void
+  toggleFold(id: string): void
+  reset(): void
+}
+
+const newId = () => `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+
+export const useNavLayout = create<NavLayoutState>((set, get) => {
+  const save = (next: Partial<NavLayout>) => {
+    const { sections, labels, hidden, folded } = { ...get(), ...next }
+    const layout = normalize({ sections, labels, hidden, folded }, get().projects)
+    set(layout)
+    localStorage.setItem(NAV_KEY, JSON.stringify({ version: 3, ...layout }))
+  }
+  const without = (path: string) => get().sections.map(sec => ({ ...sec, items: sec.items.filter(p => p !== path) }))
+  return {
+    ...normalize(saved(), null),
+    editing: false,
+    projects: null,
+    setProjects: projects => set({ projects, ...normalize(saved(), projects) }),
+    setEditing: editing => set({ editing }),
+    moveItem: (path, toSection, index) => {
+      const sections = without(path)
+      const target = sections.find(sec => sec.id === toSection)
+      if (!target) return
+      target.items.splice(Math.max(0, Math.min(index, target.items.length)), 0, path)
+      save({ sections, hidden: get().hidden.filter(p => p !== path) })
+    },
+    nudgeItem: (path, by) => {
+      const { sections } = get()
+      const si = sections.findIndex(sec => sec.items.includes(path))
+      if (si < 0) return
+      const i = sections[si].items.indexOf(path)
+      const j = i + by
+      if (j >= 0 && j < sections[si].items.length) return get().moveItem(path, sections[si].id, j)
+      const next = sections[si + by]
+      if (next) get().moveItem(path, next.id, by < 0 ? next.items.length : 0)
+    },
+    moveSection: (id, index) => {
+      const sections = [...get().sections]
+      const i = sections.findIndex(sec => sec.id === id)
+      if (i < 0) return
+      const [sec] = sections.splice(i, 1)
+      sections.splice(Math.max(0, Math.min(index, sections.length)), 0, sec)
+      save({ sections })
+    },
+    addSection: (name = 'New group') => {
+      const id = newId()
+      save({ sections: [...get().sections, { id, name, items: [] }] })
+      return id
+    },
+    renameSection: (id, name) => save({ sections: get().sections.map(sec => (sec.id === id ? { ...sec, name } : sec)) }),
+    removeSection: id => {
+      // Its pages move to the group before it (or after it, for the first), never out of the sidebar.
+      const sections = [...get().sections]
+      const i = sections.findIndex(sec => sec.id === id)
+      if (i < 0 || sections.length < 2) return
+      const [gone] = sections.splice(i, 1)
+      const heir = sections[Math.max(0, i - 1)]
+      sections[sections.indexOf(heir)] = { ...heir, items: i === 0 ? [...gone.items, ...heir.items] : [...heir.items, ...gone.items] }
+      save({ sections })
+    },
+    renameItem: (path, label) => {
+      const labels = { ...get().labels }
+      const name = label.trim()
+      const original = NAV.find(i => i.path === path)?.label
+      if (!name || name === original) delete labels[path]
+      else labels[path] = label
+      save({ labels })
+    },
+    hideItem: path => save({ sections: without(path), hidden: [...get().hidden, path] }),
+    showItem: path => {
+      const sections = get().sections.map(sec => ({ ...sec, items: [...sec.items] }))
+      sections[homeOf(path, sections)].items.push(path)
+      save({ sections, hidden: get().hidden.filter(p => p !== path) })
+    },
+    toggleFold: id => {
+      const folded = get().folded
+      save({ folded: folded.includes(id) ? folded.filter(f => f !== id) : [...folded, id] })
+    },
+    reset: () => save(defaultLayout()),
+  }
+})

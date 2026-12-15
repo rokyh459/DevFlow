@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 
 test('the sidebar collapses, resizes and keeps both after a reload', async ({ app }) => {
@@ -110,3 +111,112 @@ test('tooltips show on keyboard focus and Escape hides them', async ({ app }) =>
   await expect(button).toBeFocused()
 })
 
+const addProjects = async (app: Page, names: string[]) => {
+  for (const name of names) {
+    await app.getByRole('button', { name: 'New project' }).first().click()
+    const dialog = app.getByRole('dialog', { name: 'New project' })
+    await dialog.getByRole('radio', { name: /No repo yet/ }).check()
+    await dialog.getByLabel('Name').fill(name)
+    await dialog.getByRole('button', { name: 'Create project' }).click()
+    await expect(app.getByRole('heading', { level: 1 })).toContainText(name)
+  }
+}
+
+test('the sidebar has an edit mode: rename, hide, move, add and remove groups, and it survives a reload', async ({ app }) => {
+  const sidebar = app.getByRole('complementary', { name: 'Sidebar' })
+  const groups = () => app.locator('.nav-group').evaluateAll(els => els.map(g => [g.querySelector('.nav-label span')?.textContent ?? '', ...[...g.querySelectorAll('.nav-link .nav-text')].map(t => t.textContent)]))
+  await addProjects(app, ['Alpha', 'Beta', 'Gamma'])
+  expect(await groups()).toEqual([['', 'Home', 'Inbox', 'Projects', 'Snippets'], ['Your projects', 'Alpha', 'Beta', 'Gamma']])
+
+  // Outside edit mode, right-click to hide.
+  for (const name of ['Snippets', 'Beta']) {
+    await sidebar.getByRole('link', { name, exact: true }).click({ button: 'right' })
+    await app.getByRole('menuitem', { name: 'Hide from sidebar' }).click()
+    await expect(sidebar.getByRole('link', { name, exact: true })).toHaveCount(0)
+  }
+
+  // Edit mode: names of pages and groups. A project's name is the project's own.
+  await app.getByRole('button', { name: 'Edit sidebar' }).click()
+  await app.getByRole('textbox', { name: 'Name for Inbox' }).fill('')
+  await app.getByRole('textbox', { name: 'Name for Inbox' }).pressSequentially('Triage')
+  await expect(app.getByRole('textbox', { name: 'Name for Alpha' })).toHaveCount(0)
+
+  // A new group, named straight away, then a project dragged into it by its handle.
+  await app.getByRole('button', { name: 'New group' }).click()
+  const last = app.locator('.nav-edit-group').last()
+  await expect(last.locator('input')).toBeFocused()
+  await app.keyboard.type('Clients')
+  await app.getByRole('button', { name: /^Move Gamma/ }).dragTo(last.locator('.nav-edit-empty'))
+  await expect(last.locator('.nav-edit-name')).toHaveText(['Gamma'])
+
+  // The keyboard moves across groups: Alpha is first in its group, so ↑ puts it at the end of the one above.
+  await app.getByRole('button', { name: /^Move Alpha/ }).focus()
+  await app.keyboard.press('ArrowUp')
+  await expect(app.locator('.nav-edit-group').first().locator('.nav-edit-name')).toHaveText(['Alpha'])
+
+  // Hidden things wait at the bottom and come back where they belong.
+  const hidden = app.locator('.nav-edit-hidden .nav-edit-row')
+  await expect(hidden).toHaveCount(2)
+  await hidden.filter({ hasText: 'Beta' }).hover()
+  await hidden.filter({ hasText: 'Beta' }).getByRole('button', { name: 'Show' }).click()
+  await app.getByRole('button', { name: 'Done' }).click()
+
+  const expected = [['', 'Home', 'Triage', 'Projects', 'Alpha'], ['Your projects', 'Beta'], ['Clients', 'Gamma']]
+  expect(await groups()).toEqual(expected)
+  await app.reload()
+  await expect(app.locator('#snapshot')).toHaveCount(0) // the pre-reload picture has been swapped out
+  await expect.poll(groups).toEqual(expected)
+
+  // Removing a group keeps what was in it, and a new project still finds a place.
+  await app.getByRole('button', { name: 'Edit sidebar' }).click()
+  const own = app.locator('[data-edit-section="projects"]')
+  await own.hover()
+  await own.getByRole('button', { name: /Remove group/ }).click()
+  await app.keyboard.press('Escape')
+  await app.evaluate(() => { location.hash = '#/projects' })
+  await app.getByRole('heading', { level: 1, name: 'Projects' }).waitFor()
+  await addProjects(app, ['Delta'])
+  await expect.poll(groups).toEqual([['', 'Home', 'Triage', 'Projects', 'Alpha', 'Beta'], ['Clients', 'Gamma', 'Delta']])
+
+  // Reset goes back to the start.
+  await app.getByRole('button', { name: 'Edit sidebar' }).click()
+  await app.getByRole('button', { name: 'Reset' }).click()
+  await app.getByRole('button', { name: 'Done' }).click()
+  await expect.poll(groups).toEqual([['', 'Home', 'Inbox', 'Projects', 'Snippets'], ['Your projects', 'Alpha', 'Beta', 'Gamma', 'Delta']])
+})
+
+test('dragging in edit mode reorders live, and Esc cancels the drag', async ({ app }) => {
+  await app.getByRole('button', { name: 'Edit sidebar' }).click()
+  const order = () => app.locator('[data-section="top"] [data-edit-path]').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.editPath))
+  const start = ['home', 'inbox', 'projects', 'snippets'], moved = ['home', 'inbox', 'snippets', 'projects']
+  expect(await order()).toEqual(start)
+  const handle = (await app.getByRole('button', { name: /^Move Snippets/ }).boundingBox())!
+  const above = (await app.locator('[data-edit-path="projects"]').boundingBox())!
+  const x = handle.x + handle.width / 2
+  const drag = async () => {
+    await app.mouse.move(x, handle.y + handle.height / 2)
+    await app.mouse.down()
+    await app.mouse.move(x, above.y + 4, { steps: 6 })
+  }
+  // Still holding: the list already shows the new order, and the lifted row follows the pointer.
+  await drag()
+  await expect.poll(order).toEqual(moved)
+  await expect(app.locator('[data-edit-path="snippets"][data-lifted]')).toHaveCount(1)
+  await app.keyboard.press('Escape')
+  await app.mouse.up()
+  await expect.poll(order).toEqual(start)
+  await app.waitForTimeout(250) // let it finish sliding back before grabbing it again
+
+  // Released: the move is saved.
+  await drag()
+  await app.mouse.up()
+  await expect.poll(order).toEqual(moved)
+  await expect(app.locator('[data-lifted]')).toHaveCount(0)
+})
+
+test('a sidebar arranged before v3 starts over, keeping the names of pages that stayed', async ({ app }) => {
+  await app.evaluate(() => localStorage.setItem('devflow-nav', JSON.stringify({ version: 2, sections: [{ id: 'track', name: 'Track', items: ['time', 'inbox'] }], labels: { inbox: 'Triage', time: 'Hours' }, hidden: ['bugs'], folded: [] })))
+  await app.reload()
+  await expect(app.locator('#snapshot')).toHaveCount(0)
+  await expect(app.locator('.nav-link .nav-text')).toHaveText(['Home', 'Triage', 'Projects', 'Snippets'])
+})
