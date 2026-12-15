@@ -21,7 +21,7 @@ describe('projects and task numbers', () => {
     await execute('task.delete', { id: two.id })
     expect((await task(p.id, 'Three')).number).toBe(3)
   })
-  it('gives an Inbox task a number when it joins a project, and remembers old keys when it moves', async () => {
+  it('gives an unsorted task a number when it joins a project, and remembers old keys when it moves', async () => {
     const a = await project(), b = await project({ name: 'Other' })
     const t = (await execute('task.capture', { title: 'Idea' })).result
     expect(t.number).toBeNull()

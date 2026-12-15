@@ -19,7 +19,7 @@ const go = async (path: string, params?: Record<string, string>) => { await open
 const openTask = (t: Task) => go(t.projectId ? projectHref(t.projectId, 'tasks') : 'inbox', { task: t.id })
 
 const TABS: { id: 'home' | 'inbox' | 'projects'; label: string; icon: LucideIcon }[] = [
-  { id: 'home', label: 'Home', icon: Home }, { id: 'inbox', label: 'Inbox', icon: Inbox }, { id: 'projects', label: 'Projects', icon: FolderKanban },
+  { id: 'home', label: 'Home', icon: Home }, { id: 'inbox', label: 'Unsorted', icon: Inbox }, { id: 'projects', label: 'Projects', icon: FolderKanban },
 ]
 type Tab = (typeof TABS)[number]['id']
 const TAB_KEY = 'devflow-popup-tab', DEST_KEY = 'devflow-popup-dest'
@@ -127,7 +127,7 @@ function Capture({ projects }: { projects: Project[] }) {
       <Input ref={input} autoFocus size="l" wrapperClassName="p-capture-box" className="p-capture-input" value={text} onChange={e => setText(e.target.value)} placeholder="Write something down…" aria-label="New task"
         trailing={<>
           {page && <IconButton small type="button" label={withPage ? 'Don’t keep the page’s address' : 'Keep this page’s address with it'} className="p-attach" aria-pressed={withPage} onClick={() => setWithPage(w => !w)}><Link2 size={14} /></IconButton>}
-          <Dropdown variant="ghost" size="s" className="p-dest" label="Where it goes" value={project?.id ?? null} allowEmpty="Inbox" options={projects.map(p => ({ value: p.id, label: p.name }))}
+          <Dropdown variant="ghost" size="s" className="p-dest" label="Where it goes" value={project?.id ?? null} allowEmpty="Unsorted" options={projects.map(p => ({ value: p.id, label: p.name }))}
             onChange={v => { setDestState(v); if (v) localStorage.setItem(DEST_KEY, v); else localStorage.removeItem(DEST_KEY) }} />
         </>} />
       {text ? <p className="p-capture-foot"><span className="p-parsed">{Object.values(parsed.fields).map(v => <span key={String(v)} className="p-token">{String(v)}</span>)}</span><span className="page-spacer" /><Button small type="submit" variant="primary" loading={busy}>Add</Button></p>

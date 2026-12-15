@@ -72,7 +72,7 @@ It is remembered in this browser only, like the sidebar's width.
 - Right-click a page, some selected text or a link → **Add to DevFlow**.
 - On an issue, pull request, branch, commit or repo on github.com, the same command adds it as a task, a link or a project.
 
-What has no project waits in the **Inbox**.
+What has no project waits in **Unsorted**. Pick a project for it there and it moves.
 
 ## Agents
 

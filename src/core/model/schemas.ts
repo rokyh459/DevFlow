@@ -82,7 +82,7 @@ export const claimSchema = z.object({
 })
 
 export const taskSchema = record({
-  number: z.number().int().positive().nullable().default(null).describe('Per-project number; null while in the Inbox. Managed by DevFlow'),
+  number: z.number().int().positive().nullable().default(null).describe('Per-project number; null while in Unsorted. Managed by DevFlow'),
   aliases: z.array(z.string()).default([]).describe('Earlier keys of this task. Managed by DevFlow'),
   title: z.string().trim().min(1),
   description: z.string().default('').describe('Markdown'),
@@ -90,7 +90,7 @@ export const taskSchema = record({
   priority: z.enum(PRIORITY).default('None'),
   size: z.enum(SIZE).nullable().default(null).describe('Effort; weights progress'),
   labels: z.array(z.string()).default([]),
-  projectId: ref.nullable().default(null).describe('null: in the Inbox'),
+  projectId: ref.nullable().default(null).describe('null: in Unsorted'),
   milestoneId: ref.nullable().default(null),
   parentId: ref.nullable().default(null).describe('Parent task, for subtasks'),
   blockedBy: z.array(ref).default([]).describe('Tasks that must be finished first'),

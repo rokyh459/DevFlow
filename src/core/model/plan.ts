@@ -112,4 +112,4 @@ export const CLAIM_MS = 2 * 3_600_000
 export const activeClaim = (t: Pick<Task, 'claim'>, now = Date.now()) => (t.claim && now - Date.parse(t.claim.at) < CLAIM_MS ? t.claim : null)
 
 export const taskKey = (t: Pick<Task, 'number'>, project: Pick<Project, 'key'> | null | undefined) =>
-  t.number && project ? `${project.key}-${t.number}` : 'Inbox'
+  t.number && project ? `${project.key}-${t.number}` : 'Unsorted'

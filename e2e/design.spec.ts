@@ -25,9 +25,9 @@ test('the sidebar collapses, resizes and keeps both after a reload', async ({ ap
   await expect(sidebar).toHaveAttribute('data-rail', 'true')
 
   // In the rail, labels become tooltips.
-  await app.getByRole('link', { name: 'Inbox' }).focus()
+  await app.getByRole('link', { name: 'Unsorted' }).focus()
   await expect(app.getByRole('tooltip')).toHaveCount(0) // labelOnly tooltips are hidden from the a11y tree
-  await expect(app.locator('.tooltip')).toContainText('Inbox')
+  await expect(app.locator('.tooltip')).toContainText('Unsorted')
 
   await app.reload()
   await app.getByRole('heading', { level: 1, name: 'Home' }).waitFor()
@@ -126,7 +126,7 @@ test('the sidebar has an edit mode: rename, hide, move, add and remove groups, a
   const sidebar = app.getByRole('complementary', { name: 'Sidebar' })
   const groups = () => app.locator('.nav-group').evaluateAll(els => els.map(g => [g.querySelector('.nav-label span')?.textContent ?? '', ...[...g.querySelectorAll('.nav-link .nav-text')].map(t => t.textContent)]))
   await addProjects(app, ['Alpha', 'Beta', 'Gamma'])
-  expect(await groups()).toEqual([['', 'Home', 'Inbox', 'Projects', 'Snippets'], ['Your projects', 'Alpha', 'Beta', 'Gamma']])
+  expect(await groups()).toEqual([['', 'Home', 'Unsorted', 'Projects', 'Snippets'], ['Your projects', 'Alpha', 'Beta', 'Gamma']])
 
   // Outside edit mode, right-click to hide.
   for (const name of ['Snippets', 'Beta']) {
@@ -137,8 +137,8 @@ test('the sidebar has an edit mode: rename, hide, move, add and remove groups, a
 
   // Edit mode: names of pages and groups. A project's name is the project's own.
   await app.getByRole('button', { name: 'Edit sidebar' }).click()
-  await app.getByRole('textbox', { name: 'Name for Inbox' }).fill('')
-  await app.getByRole('textbox', { name: 'Name for Inbox' }).pressSequentially('Triage')
+  await app.getByRole('textbox', { name: 'Name for Unsorted' }).fill('')
+  await app.getByRole('textbox', { name: 'Name for Unsorted' }).pressSequentially('Triage')
   await expect(app.getByRole('textbox', { name: 'Name for Alpha' })).toHaveCount(0)
 
   // A new group, named straight away, then a project dragged into it by its handle.
@@ -182,7 +182,7 @@ test('the sidebar has an edit mode: rename, hide, move, add and remove groups, a
   await app.getByRole('button', { name: 'Edit sidebar' }).click()
   await app.getByRole('button', { name: 'Reset' }).click()
   await app.getByRole('button', { name: 'Done' }).click()
-  await expect.poll(groups).toEqual([['', 'Home', 'Inbox', 'Projects', 'Snippets'], ['Your projects', 'Alpha', 'Beta', 'Gamma', 'Delta']])
+  await expect.poll(groups).toEqual([['', 'Home', 'Unsorted', 'Projects', 'Snippets'], ['Your projects', 'Alpha', 'Beta', 'Gamma', 'Delta']])
 })
 
 test('dragging in edit mode reorders live, and Esc cancels the drag', async ({ app }) => {

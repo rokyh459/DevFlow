@@ -104,7 +104,7 @@ async function placeTask(ctx: ActionContext, input: Record<string, any>, before?
       if (old) patch.aliases = [...before.aliases, `${old.key}-${before.number}`]
     }
   }
-  if (!project && before?.projectId) throw new ActionError('A task that belongs to a project can’t go back to the Inbox. Move it to another project instead.')
+  if (!project && before?.projectId) throw new ActionError('A task that belongs to a project can’t go back to Unsorted. Move it to another project instead.')
   if (input.status !== undefined && input.status !== before?.status) {
     patch.completedAt = input.status === 'Done' ? ctx.now : null
     if (isClosed({ status: input.status })) patch.claim = null
@@ -301,12 +301,12 @@ for (const type of ['project', 'phase', 'milestone', 'task', 'doc'] as const) {
 
 defineAction({
   name: 'task.capture',
-  title: 'Capture to Inbox',
-  description: 'Quickly keep a thought or a web page in the Inbox, to sort into a project later.',
+  title: 'Capture to Unsorted',
+  description: 'Quickly keep a thought or a web page in Unsorted, to sort into a project later.',
   input: z.object({ title: z.string().trim().min(1), sourceUrl: z.string().nullable().optional(), description: z.string().optional() }).strict(),
   async run(ctx, input) {
     const record = await ctx.create('task', { ...input, title: input.title.slice(0, 300) })
-    return { result: record, summary: `Added${quoted(record.title)} to the Inbox` }
+    return { result: record, summary: `Added${quoted(record.title)} to Unsorted` }
   },
 })
 

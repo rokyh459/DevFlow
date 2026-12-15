@@ -13,7 +13,7 @@ export function InboxPage() {
   const projects = useProjects()
   const items = tasks?.list.filter(t => !t.projectId && !isClosed(t)).sort((a, b) => b.id.localeCompare(a.id))
   return (
-    <Page title="Inbox" icon={InboxIcon} count={items?.length} narrow>
+    <Page title="Unsorted" icon={InboxIcon} count={items?.length} narrow>
       {!items || !projects ? <Skeleton /> : (
         <>
           <div className="rows"><QuickAdd placeholder="Write down anything…" autoFocus={!items.length} /></div>

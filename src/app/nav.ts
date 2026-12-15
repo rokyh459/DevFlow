@@ -3,7 +3,7 @@ import { Code2, FolderKanban, Home, Inbox, Settings, ShieldCheck, type LucideIco
 export interface NavItem { path: string; label: string; icon: LucideIcon }
 export const NAV: NavItem[] = [
   { path: 'home', label: 'Home', icon: Home },
-  { path: 'inbox', label: 'Inbox', icon: Inbox },
+  { path: 'inbox', label: 'Unsorted', icon: Inbox },
   { path: 'projects', label: 'Projects', icon: FolderKanban },
   { path: 'snippets', label: 'Snippets', icon: Code2 },
 ]

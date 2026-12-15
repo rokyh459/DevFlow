@@ -12,7 +12,7 @@ const touchClaim = async (ctx: ActionContext, task: Task) => {
   if (ctx.session && task.claim?.session === ctx.session) await ctx.update('task', task.id, { claim: { ...task.claim, at: ctx.now } })
 }
 const projectIdOf = (task: Task) => {
-  if (!task.projectId) throw new ActionError('This task is still in the Inbox. Put it in a project first.')
+  if (!task.projectId) throw new ActionError('This task is still in Unsorted. Put it in a project first.')
   return task.projectId
 }
 

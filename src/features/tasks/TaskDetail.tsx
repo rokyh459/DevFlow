@@ -78,7 +78,7 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
   return (
     <Detail label="Task details" param="task" top={<>
       <span className="detail-crumb">
-        {project ? <button type="button" className="key key-copy" title="Copy key" onClick={() => copy(key)}>{key}</button> : <span className="key">Inbox</span>}
+        {project ? <button type="button" className="key key-copy" title="Copy key" onClick={() => copy(key)}>{key}</button> : <span className="key">Unsorted</span>}
         {parent && <><span className="faint">in</span><button type="button" className="link-btn" onClick={() => setParam('task', parent.id)}>{parent.title}</button></>}
       </span>
       <Menu label="Task actions" placement="bottom-end" onPick={more} items={[
@@ -108,7 +108,7 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
         <dd><DateField wrapperClassName="prop-date" aria-label="Due date" value={task.dueDate ?? ''} onChange={e => update({ dueDate: e.target.value || null })} /></dd>
         {!task.parentId && <>
           <dt><FolderKanban size={13} />Project</dt>
-          <dd><Select label="Project" value={task.projectId} allowEmpty={task.projectId ? undefined : 'Inbox'} options={projects.map(p => ({ value: p.id, label: p.name }))} onChange={v => v && act('task.update', { id: task.id, projectId: v })} /></dd>
+          <dd><Select label="Project" value={task.projectId} allowEmpty={task.projectId ? undefined : 'Unsorted'} options={projects.map(p => ({ value: p.id, label: p.name }))} onChange={v => v && act('task.update', { id: task.id, projectId: v })} /></dd>
         </>}
         {milestones.length > 0 && !task.parentId && <>
           <dt><MilestoneIcon size={13} />Milestone</dt>

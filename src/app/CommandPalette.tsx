@@ -53,7 +53,7 @@ function PaletteBody({ close }: { close: () => void }) {
     const where = (id: string | null) => (id ? byId.get(id)?.name : undefined)
     return [
       ...projects.filter(isLive).map(p => ({ id: p.id, label: p.name, hint: p.repo ?? p.key, icon: <FolderKanban size={14} />, group: 'Projects', run: go(() => navigate(projectHref(p))) })),
-      ...tasks.filter(isLive).map(t => ({ id: t.id, label: t.title, hint: t.number ? `${taskKey(t, byId.get(t.projectId!))} · ${t.status}` : 'Inbox', icon: <CheckSquare size={14} />, group: 'Tasks', run: go(() => (t.projectId ? navigate(projectHref(t.projectId, 'tasks'), { task: t.id }) : navigate('inbox', { task: t.id }))) })),
+      ...tasks.filter(isLive).map(t => ({ id: t.id, label: t.title, hint: t.number ? `${taskKey(t, byId.get(t.projectId!))} · ${t.status}` : 'Unsorted', icon: <CheckSquare size={14} />, group: 'Tasks', run: go(() => (t.projectId ? navigate(projectHref(t.projectId, 'tasks'), { task: t.id }) : navigate('inbox', { task: t.id }))) })),
       ...milestones.filter(isLive).map(m => ({ id: m.id, label: m.title, hint: where(m.projectId), icon: <Flag size={14} />, group: 'Milestones', run: go(() => navigate(projectHref(m.projectId, 'roadmap'), { milestone: m.id })) })),
       ...docs.filter(isLive).map(d => ({ id: d.id, label: d.title, hint: where(d.projectId), icon: <FileText size={14} />, group: 'Docs', run: go(() => navigate(projectHref(d.projectId, `docs/${d.id}`))) })),
       ...notes.filter(n => isLive(n) && (n.title || n.body)).map(n => ({ id: n.id, label: n.title || n.body.split('\n')[0].slice(0, 90), hint: where(n.projectId), icon: <StickyNote size={14} />, group: 'Notes', run: go(() => (n.taskId ? navigate(projectHref(n.projectId, 'tasks'), { task: n.taskId }) : navigate(projectHref(n.projectId, 'notes')))) })),
@@ -66,7 +66,7 @@ function PaletteBody({ close }: { close: () => void }) {
     const go = (fn: () => void) => () => { close(); fn() }
     const term = q.trim().toLowerCase()
     const commands: Item[] = [
-      ...(term ? [{ id: 'new-task', label: `Add “${parseQuickAdd(q).title}” to the Inbox`, icon: <Plus size={14} />, group: 'Commands', run: go(() => act('task.create', { ...parseQuickAdd(q).fields, title: parseQuickAdd(q).title })) }] : []),
+      ...(term ? [{ id: 'new-task', label: `Add “${parseQuickAdd(q).title}” to Unsorted`, icon: <Plus size={14} />, group: 'Commands', run: go(() => act('task.create', { ...parseQuickAdd(q).fields, title: parseQuickAdd(q).title })) }] : []),
       { id: 'new-project', label: 'New project…', icon: <Plus size={14} />, group: 'Commands', run: go(newProject) },
       { id: 'backup', label: 'Back up now', icon: <Archive size={14} />, group: 'Commands', run: go(() => requestBackup().then(r => useUi.getState().toast(r.ok ? { text: 'Backed up' } : { text: r.error, tone: 'error' }))) },
       { id: 'theme', label: 'Switch light and dark', icon: <Moon size={14} />, group: 'Commands', run: go(() => useUi.getState().setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')) },
@@ -94,7 +94,7 @@ function PaletteBody({ close }: { close: () => void }) {
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setIndex(i => Math.min(items.length - 1, i + 1)) }
     if (e.key === 'ArrowUp') { e.preventDefault(); setIndex(i => Math.max(0, i - 1)) }
-    // Until the index has loaded, Enter would only see "Add to the Inbox" and make a duplicate of what you searched for.
+    // Until the index has loaded, Enter would only see "Add to Unsorted" and make a duplicate of what you searched for.
     if (e.key === 'Enter') { e.preventDefault(); if (loaded) items[index]?.run() }
   }
 
@@ -103,7 +103,7 @@ function PaletteBody({ close }: { close: () => void }) {
     <div className="palette" onKeyDown={onKey}>
       <div className="palette-input">
         <Search size={16} className="faint" />
-        <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Search, or type something for the Inbox"
+        <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Search, or type something for Unsorted"
           role="combobox" aria-expanded aria-controls="palette-list" aria-activedescendant={items[index] ? `pal-${items[index].id}` : undefined} aria-label="Search or run a command" />
         <Kbd>esc</Kbd>
       </div>

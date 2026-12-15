@@ -58,7 +58,7 @@ test('screens', async ({ blank: page, github, extensionId, context }) => {
     await go('approvals')
     await page.screenshot({ path: `${OUT}/approvals-full-${theme}.png` })
     await popup.goto(`chrome-extension://${extensionId}/popup.html`)
-    for (const tab of ['Home', 'Inbox', 'Projects']) { await popup.getByRole('button', { name: new RegExp(`^\\d* ?${tab}`) }).last().click(); await popup.waitForTimeout(500); await popup.screenshot({ path: `${OUT}/popup-${tab.toLowerCase()}-${theme}.png` }) }
+    for (const tab of ['Home', 'Unsorted', 'Projects']) { await popup.getByRole('button', { name: new RegExp(`^\\d* ?${tab}`) }).last().click(); await popup.waitForTimeout(500); await popup.screenshot({ path: `${OUT}/popup-${tab.toLowerCase()}-${theme}.png` }) }
     await popup.close()
     await page.evaluate(() => new Promise<void>(ok => { const r = indexedDB.open('devflow-v3'); r.onsuccess = () => { const t = r.result.transaction('approvals', 'readwrite'); t.objectStore('approvals').clear(); t.oncomplete = () => ok() } }))
   }

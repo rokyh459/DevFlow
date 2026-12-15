@@ -80,7 +80,7 @@ test('sign in, plan a project without a repo, connect one, and a merged PR finis
 })
 
 test('a second browser restores everything from the backup', async ({ app, github, extensionId, context }) => {
-  await app.getByRole('link', { name: 'Inbox' }).click()
+  await app.getByRole('link', { name: 'Unsorted' }).click()
   await app.getByLabel(/Write down anything/).fill('Remember me')
   await app.keyboard.press('Enter')
   await expect(app.getByRole('button', { name: 'Open Remember me' })).toBeVisible()
@@ -93,7 +93,7 @@ test('a second browser restores everything from the backup', async ({ app, githu
   try {
     const page = await other.newPage()
     await signIn(page, await extensionIdOf(other))
-    await page.getByRole('link', { name: /Inbox/ }).click()
+    await page.getByRole('link', { name: /Unsorted/ }).click()
     await expect(page.getByRole('button', { name: 'Open Remember me' })).toBeVisible({ timeout: 15_000 })
   } finally { await other.close() }
 })

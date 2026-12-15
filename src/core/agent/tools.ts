@@ -201,15 +201,15 @@ export function agentTools(host: ToolHost): AgentTool[] {
       if (!row) throw new ActionError(`There is no ${type} ${id}.`, 'not_found')
       return { ...(row.deletedAt ? { inTrash: true } : {}), ...(type === 'task' ? await taskContext(row as Task) : tidy(row)) }
     })
-  add('tasks', 'List tasks', 'Tasks of a project (or the Inbox), filtered.',
-    z.object({ projectId: z.string().nullable().describe('Id or key; null for the Inbox'), status: z.array(z.enum(TASK_STATUS)).optional(), milestoneId: z.string().optional(), label: z.string().optional(), limit: z.number().int().min(1).max(300).default(100) }).strict(), READ,
+  add('tasks', 'List tasks', 'Tasks of a project (or Unsorted), filtered.',
+    z.object({ projectId: z.string().nullable().describe('Id or key; null for Unsorted'), status: z.array(z.enum(TASK_STATUS)).optional(), milestoneId: z.string().optional(), label: z.string().optional(), limit: z.number().int().min(1).max(300).default(100) }).strict(), READ,
     async i => {
       const p = i.projectId ? await getProject(i.projectId) : undefined
       const { list, byId } = await allTasks()
       const found = list.filter(t => t.projectId === (p?.id ?? null) && (i.status ? i.status.includes(t.status) : !isClosed(t)) && (!i.milestoneId || t.milestoneId === i.milestoneId) && (!i.label || t.labels.includes(i.label)))
       return { total: found.length, tasks: found.sort((a, b) => a.order - b.order).slice(0, i.limit).map(t => brief(t, p, byId)) }
     })
-  add('open_page', 'Show the person something', 'Open DevFlow for the person at a page: "home", "inbox", "projects/<id>/roadmap" (or tasks, notes, docs, github), "projects/<id>/docs/<doc id>", "projects/<id>/tasks?task=<id>".',
+  add('open_page', 'Show the person something', 'Open DevFlow for the person at a page: "home", "inbox" (Unsorted), "projects/<id>/roadmap" (or tasks, notes, docs, github), "projects/<id>/docs/<doc id>", "projects/<id>/tasks?task=<id>".',
     z.object({ page: z.string() }).strict(), {}, async ({ page }) => { host.openPage(page); return { ok: true } })
   add('guide', 'How to write it', 'How DevFlow docs, roadmaps and handoffs are written. Read "docs" before your first doc: it has the templates and blocks every doc must use.',
     z.object({ topic: z.enum(['docs', 'roadmap', 'handoff']) }).strict(), READ, async ({ topic }) => GUIDES[topic])
@@ -253,7 +253,7 @@ export function agentTools(host: ToolHost): AgentTool[] {
   /* Records */
   for (const type of ENTITY_TYPES) {
     const extra = type === 'doc' ? ' Read guide({ topic: "docs" }) first; a doc that doesn’t match the format is refused with what to fix.'
-      : type === 'task' ? ' For a subtask pass parentId and the same projectId as its parent. Leave projectId out to put it in the Inbox.' : ''
+      : type === 'task' ? ' For a subtask pass parentId and the same projectId as its parent. Leave projectId out to put it in Unsorted.' : ''
     action(`${type}.create`, `${type}_create`, `${getAction(`${type}.create`)!.description}${extra}`)
     action(`${type}.update`, `${type}_update`, `${getAction(`${type}.update`)!.description}${type === 'doc' ? ' Pass the whole new body; docs keep their format.' : ''}`)
   }
