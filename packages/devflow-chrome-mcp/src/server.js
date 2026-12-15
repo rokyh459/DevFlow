@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
@@ -25,6 +26,13 @@ const STATUS_TOOL = {
   annotations: { readOnlyHint: true },
 }
 
+/** "claude-code" → "Claude Code". The name is the agent's own word for itself; DevFlow shows it as that. */
+export function agentName(info) {
+  const raw = String(info?.title ?? info?.name ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 40)
+  const known = { 'claude-code': 'Claude Code', 'claude-ai': 'Claude', 'codex-mcp-client': 'Codex', 'cursor-vscode': 'Cursor', cursor: 'Cursor' }
+  return known[raw.toLowerCase()] ?? (raw || 'Agent')
+}
+
 /**
  * The MCP server an AI agent starts (stdio). It connects to the helper Chrome runs for DevFlow and
  * forwards tool listing and calls. It keeps working while Chrome is closed: tools are listed from the last
@@ -38,6 +46,8 @@ export function runServer() {
   let extension = null
   let initialized = false
   let nextId = 1
+  // Who is asking. One server process is one agent session, so a claim on a task can tell sessions apart.
+  const client = { name: 'Agent', version: '', session: randomUUID() }
   const waiting = new Map()
 
   const cachedTools = () => {
@@ -69,7 +79,7 @@ export function runServer() {
     const id = String(nextId++)
     const timer = setTimeout(() => { waiting.delete(id); resolve({ error: { message: 'DevFlow did not answer in time.' } }) }, CALL_TIMEOUT_MS)
     waiting.set(id, r => { clearTimeout(timer); resolve(r) })
-    socket.write(line({ type: 'request', id, method, params }))
+    socket.write(line({ type: 'request', id, method, params, client }))
   })
 
   async function handle(request) {
@@ -80,13 +90,17 @@ export function runServer() {
     switch (method) {
       case 'initialize': {
         const asked = params?.protocolVersion
+        client.name = agentName(params?.clientInfo)
+        client.version = String(params?.clientInfo?.version ?? '').slice(0, 20)
         reply({
           protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
           capabilities: { tools: { listChanged: true } },
           serverInfo: { name: 'devflow', title: 'DevFlow', version: VERSION },
-          instructions: 'DevFlow is the user’s developer workspace (tasks, projects, bugs, notes, milestones, time, linked GitHub repos). '
-            + 'Start with `overview` to see the active workspace and its projects, use `query` to find records, then the *_create / *_update tools. '
-            + 'Every change shows up instantly in DevFlow and can be undone with `undo`. If a tool says DevFlow is not reachable, call `status`.',
+          instructions: 'DevFlow is where the user plans and tracks their projects: roadmaps, tasks, notes, docs and the GitHub repo of each project. '
+            + 'Start with `overview`; in a git repo pass its remote URL as `repo` to find the project. `task_start` gives you a task with everything needed to work on it, '
+            + '`task_log` records progress, and `task_finish` or `task_handoff` ends your turn on it. Before writing a doc or a roadmap, read `guide`. '
+            + 'Changes inside DevFlow can be undone with `undo`. Changes to the GitHub repo go through `repo_write`, which the user has to allow in DevFlow; '
+            + 'if it is denied, do not make the same change another way. If a tool says DevFlow is not reachable, call `status`.',
         })
         return
       }
@@ -101,7 +115,7 @@ export function runServer() {
       case 'tools/call': {
         if (params?.name === 'status') {
           const text = extension
-            ? `Connected to DevFlow ${extension.version} (extension ${extension.id})${extension.workspace ? `, workspace “${extension.workspace}”` : ''}.`
+            ? `Connected to DevFlow ${extension.version} (extension ${extension.id})${extension.workspace ? `, signed in as ${extension.workspace}` : ', but nobody is signed in: open DevFlow and sign in with GitHub'}.`
             : `${NOT_CONNECTED}${socket ? ' (The Chrome helper is running but DevFlow has not said hello yet.)' : ' (The Chrome helper is not running: Chrome is closed, DevFlow is disabled, or setup is incomplete.)'}`
           reply({ content: [{ type: 'text', text }], isError: !extension })
           return

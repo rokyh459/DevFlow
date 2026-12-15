@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
+import { homedir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { HOST_NAME, browsers, findInstalledDevFlow, home, manifestDir, socketPath, unpackedExtensionId } from './paths.js'
@@ -13,6 +14,21 @@ const appBin = () => path.join(appDir(), 'bin', 'devflow-mcp.js')
 const launcher = () => path.join(home(), process.platform === 'win32' ? 'devflow-mcp-host.cmd' : 'devflow-mcp-host')
 const ok = msg => console.log(`  ✓ ${msg}`)
 const warn = msg => console.log(`  ! ${msg}`)
+
+const skillSource = () => path.join(packageRoot, 'skills', 'devflow')
+const skillDir = () => path.join(process.env.CLAUDE_CONFIG_DIR || path.join(homedir(), '.claude'), 'skills', 'devflow')
+/** Put there by install, so uninstall and updates never touch a skill someone wrote themselves. */
+const SKILL_MARK = '.installed-by-devflow'
+
+/** The skill that teaches Claude Code DevFlow's doc format, roadmaps and handoffs. */
+function installSkill() {
+  const dir = skillDir()
+  if (existsSync(dir) && !existsSync(path.join(dir, SKILL_MARK))) return false
+  rmSync(dir, { recursive: true, force: true })
+  cpSync(skillSource(), dir, { recursive: true })
+  writeFileSync(path.join(dir, SKILL_MARK), `${VERSION}\n`)
+  return true
+}
 
 function parseArgs(argv) {
   const opts = { ids: [], dirs: [], claude: true }
@@ -53,7 +69,7 @@ export async function install(argv) {
 Connects AI agents to the DevFlow Chrome extension:
   1. copies this server to ${appDir()}
   2. registers it with Chrome (and Chromium, Brave, Edge, Vivaldi if installed) as "${HOST_NAME}"
-  3. adds the "devflow" MCP server to Claude Code (if the claude CLI is installed)`)
+  3. adds the "devflow" MCP server and skill to Claude Code (if the claude CLI is installed)`)
     return
   }
   console.log(`DevFlow MCP ${VERSION}\n`)
@@ -71,7 +87,7 @@ Connects AI agents to the DevFlow Chrome extension:
   mkdirSync(home(), { recursive: true })
   if (path.resolve(packageRoot) !== path.resolve(appDir())) {
     rmSync(appDir(), { recursive: true, force: true })
-    for (const part of ['bin', 'src', 'package.json']) cpSync(path.join(packageRoot, part), path.join(appDir(), part), { recursive: true })
+    for (const part of ['bin', 'src', 'skills', 'package.json']) cpSync(path.join(packageRoot, part), path.join(appDir(), part), { recursive: true })
   }
   ok(`Installed to ${appDir()}`)
 
@@ -115,6 +131,11 @@ Connects AI agents to the DevFlow Chrome extension:
   if (opts.claude && registerClaude()) ok('Added the "devflow" MCP server to Claude Code')
   else if (opts.claude) warn('Claude Code CLI not found; add the server to your agent by hand (below).')
 
+  if (opts.claude) {
+    if (installSkill()) ok(`Added the DevFlow skill to ${skillDir()}`)
+    else warn(`${skillDir()} already holds a skill of your own, so DevFlow's was not installed.`)
+  }
+
   console.log(`
 Next:
   1. DevFlow connects by itself within a minute while Chrome is open. To connect now,
@@ -136,6 +157,7 @@ export async function uninstall() {
     if (process.platform === 'win32' && b.reg) spawnSync('reg', ['delete', `HKCU\\Software\\${b.reg}\\NativeMessagingHosts\\${HOST_NAME}`, '/f'], { stdio: 'ignore' })
   }
   if (spawnSync('claude', ['mcp', 'remove', '--scope', 'user', 'devflow'], { stdio: 'ignore' }).status === 0) ok('Removed from Claude Code')
+  if (existsSync(path.join(skillDir(), SKILL_MARK))) { rmSync(skillDir(), { recursive: true, force: true }); ok('Removed the DevFlow skill') }
   // Only what install and the helper created, in case DEVFLOW_HOME points at a folder with other things in it.
   for (const name of ['app', path.basename(launcher()), 'tools.json', 'host.log', 'bridge.sock']) rmSync(path.join(home(), name), { recursive: true, force: true })
   try { rmdirSync(home()) } catch { /* not empty: leave it */ }
@@ -172,7 +194,7 @@ export async function status() {
   if (found.length) ok(`DevFlow found in ${found.map(f => `${f.browser} (${f.profile}) as ${f.id}`).join('; ')}`)
 
   const live = await probe()
-  if (live.extension) ok(`Connected: DevFlow ${live.extension.version}${live.extension.workspace ? `, workspace “${live.extension.workspace}”` : ''}`)
+  if (live.extension) ok(`Connected: DevFlow ${live.extension.version}${live.extension.workspace ? `, signed in as ${live.extension.workspace}` : ''}`)
   else if (live.helper) warn('Chrome started the helper, but DevFlow has not connected yet. Wait a minute, or choose Check again in DevFlow → Settings → AI agents.')
   else warn('DevFlow is not connected. Open Chrome; it connects within a minute, or choose Check again in DevFlow → Settings → AI agents.')
   if (!live.extension) process.exitCode = 1
