@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { undoRun } from '../src/core/actions/registry'
 import { decideApproval, listGrants, requestRepoActions, runRepoAction, setGrants, waitForApproval } from '../src/core/actions/repoActions'
 import { mentions, refreshRepo } from '../src/core/github/automation'
-import { parseRepo } from '../src/core/github/client'
+import { freshAuth, parseRepo, renewal } from '../src/core/github/client'
 import { parseGitHubUrl } from '../src/core/github/repo'
 import { ctx, db, execute, getTask, project, task } from './helpers'
-import { waitForToken } from '../src/core/github/auth'
-import { getAuth } from '../src/core/session'
+import { signIn, waitForToken } from '../src/core/github/auth'
+import { getAuth, setAuth } from '../src/core/session'
 
 const REPO = 'octo/app'
 const later = (ms = 1000) => new Date(Date.now() + ms).toISOString()
@@ -40,6 +40,27 @@ it('signs in with a code', async () => {
   await waitForToken(code, new AbortController().signal, f, async ms => { waits.push(ms) })
   expect(waits).toEqual([5000, 5000, 10000])
   expect(await getAuth()).toMatchObject({ login: 'octo', token: 'gho_x', method: 'oauth' })
+})
+
+it('renews a sign-in that is about to run out, and keeps the rest of it', async () => {
+  const gh = (url: any, init: any) => ctx.gh.fetch(url, init)
+  await signIn('gho_old', 'oauth', gh, renewal({ refresh_token: 'ghr_1', expires_in: 60 }))
+  const sent: any[] = []
+  const f: typeof fetch = async (_url, init) => { sent.push(JSON.parse(String(init!.body))); return new Response(JSON.stringify({ access_token: 'gho_new', refresh_token: 'ghr_2', expires_in: 28800 })) }
+  expect(await freshAuth(f)).toMatchObject({ token: 'gho_new', refreshToken: 'ghr_2', login: 'octo', method: 'oauth' })
+  await freshAuth(f) // good for hours now
+  expect(sent).toHaveLength(1)
+  expect(sent[0]).toMatchObject({ grant_type: 'refresh_token', refresh_token: 'ghr_1' })
+  expect(sent[0]).not.toHaveProperty('client_secret')
+  expect(await getAuth()).toMatchObject({ token: 'gho_new', refreshToken: 'ghr_2' })
+})
+
+it('says so when a sign-in can no longer be renewed, and waits when offline', async () => {
+  const old = { token: 'gho_old', login: 'octo', name: null, avatarUrl: null, method: 'oauth' as const, refreshToken: 'ghr_1', expiresAt: Date.now() - 1 }
+  await setAuth(old)
+  await expect(freshAuth(async () => new Response(JSON.stringify({ error: 'bad_refresh_token' })))).rejects.toThrow(/sign in again/)
+  await expect(freshAuth(async () => { throw new TypeError('offline') })).rejects.toThrow(/reach GitHub/)
+  expect(await getAuth()).toMatchObject({ refreshToken: 'ghr_1' })
 })
 
 describe('tasks follow GitHub', () => {

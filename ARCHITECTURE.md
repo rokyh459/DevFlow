@@ -48,7 +48,8 @@ commit; if someone pushed meanwhile it starts over. When both sides changed the 
 and the other waits as a conflict in Settings. Files that don't match the schema are set aside and listed, not applied.
 If the repo becomes public, backup pauses.
 
-The token, the GitHub cache, approvals and grants stay in the browser.
+The token, the GitHub cache, approvals and grants stay in the browser. A sign-in with a code gets a token that lasts 8
+hours; `freshAuth` in `github/client.ts` renews it before it runs out, without a secret.
 
 ## GitHub automation
 

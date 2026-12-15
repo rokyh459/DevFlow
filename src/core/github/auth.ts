@@ -1,5 +1,5 @@
 import { GITHUB_CLIENT_ID, GITHUB_WEB, OAUTH_SCOPE } from './config'
-import { GitHub } from './client'
+import { GitHub, renewal } from './client'
 import { setAuth, type GitHubAuth } from '../session'
 
 /** Signing in with GitHub's device flow: DevFlow shows a code, the person enters it on github.com. */
@@ -32,7 +32,7 @@ export async function waitForToken(code: DeviceCode, signal: AbortSignal, fetchI
     const r = await post('/login/oauth/access_token', {
       client_id: GITHUB_CLIENT_ID, device_code: code.deviceCode, grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
     }, fetchImpl)
-    if (r.access_token) return signIn(r.access_token, 'oauth', fetchImpl)
+    if (r.access_token) return signIn(r.access_token, 'oauth', fetchImpl, renewal(r))
     if (r.error === 'authorization_pending') continue
     if (r.error === 'slow_down') { interval = r.interval ?? interval + 5; continue }
     if (r.error === 'expired_token') throw new Error('The code has expired. Get a new one.')
@@ -42,11 +42,11 @@ export async function waitForToken(code: DeviceCode, signal: AbortSignal, fetchI
   throw new Error('Cancelled')
 }
 
-export async function signIn(token: string, method: GitHubAuth['method'], fetchImpl = realFetch): Promise<GitHubAuth> {
+export async function signIn(token: string, method: GitHubAuth['method'], fetchImpl = realFetch, renew: ReturnType<typeof renewal> = {}): Promise<GitHubAuth> {
   const trimmed = token.trim()
   if (method === 'token' && !/^(github_pat_|ghp_|gho_)/.test(trimmed)) throw new Error('That doesn’t look like a GitHub token. It starts with github_pat_ or ghp_.')
   const user = await new GitHub(trimmed, fetchImpl).getUser()
-  const auth: GitHubAuth = { token: trimmed, method, ...user }
+  const auth: GitHubAuth = { token: trimmed, method, ...user, ...renew }
   await setAuth(auth)
   return auth
 }

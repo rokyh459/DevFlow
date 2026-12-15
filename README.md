@@ -134,10 +134,10 @@ flowchart LR
 <p align="center"><img src="docs/readme/divider.svg" width="100%" height="48" alt=""></p>
 
 <h3 align="center">Configuration</h3>
-<p align="center">Set at build time; a pasted token works without it.</p>
+<p align="center">Nothing to set for normal use; a fork can sign in through its own GitHub app.</p>
 
 ```sh
-VITE_GITHUB_CLIENT_ID=Iv1.xxxx    # a GitHub OAuth app with "Enable Device Flow" ticked, for the sign-in button
+VITE_GITHUB_CLIENT_ID=Ov23xxxx    # optional, at build time: your own GitHub OAuth app with "Enable Device Flow" ticked
 ```
 
 <p align="center"><img src="docs/readme/divider.svg" width="100%" height="48" alt=""></p>

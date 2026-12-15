@@ -29,6 +29,9 @@ export interface GitHubAuth {
   avatarUrl: string | null
   /** How the token was obtained, for the right advice when it stops working. */
   method: 'oauth' | 'token'
+  /** Signed in with a code: the token lasts 8 hours and is renewed with this one, which works once. */
+  refreshToken?: string
+  expiresAt?: number
 }
 
 export const AUTH_KEY = 'devflow_auth'
