@@ -1,57 +1,170 @@
+<div align="center">
+
+<img src="src/image/logo.svg" width="96" alt="">
+
 # DevFlow
 
-A developer workspace in a Chrome extension: projects, tasks, a board, bugs, milestones, notes, snippets and
-time tracking. Everything runs inside the extension. Data lives in the browser (IndexedDB) and is backed up
-to a GitHub repo you connect, as readable JSON/Markdown files. Teams share a workspace by sharing that repo,
-and **any AI agent can do anything** DevFlow can, either live in the browser or by editing the repo.
+**Plan your projects around their GitHub repos, with your AI agents.**
 
-## Install
+A Chrome extension that holds a project's roadmap, tasks, notes and docs, and moves the tasks along as branches and pull requests come in. Everything is backed up to a private repo on your own GitHub account, and an agent can do whatever you can.
+
+![Chrome MV3](https://img.shields.io/badge/Chrome-MV3-1a1b26?style=for-the-badge&logo=googlechrome&logoColor=6b8fe0&labelColor=292e42) ![TypeScript 5](https://img.shields.io/badge/TypeScript-5-1a1b26?style=for-the-badge&logo=typescript&logoColor=6b8fe0&labelColor=292e42) ![React 18](https://img.shields.io/badge/React-18-1a1b26?style=for-the-badge&logo=react&logoColor=7dcfff&labelColor=292e42) ![MCP ready](https://img.shields.io/badge/MCP-ready-1a1b26?style=for-the-badge&logo=modelcontextprotocol&logoColor=bb9af7&labelColor=292e42) ![Version 0.3.0](https://img.shields.io/badge/version-0.3.0-6b8fe0?style=for-the-badge&labelColor=292e42)
+
+[**Features**](#features) &nbsp;·&nbsp; [**Screenshots**](#screenshots) &nbsp;·&nbsp; [**Getting started**](#getting-started) &nbsp;·&nbsp; [**How it works**](#how-it-works) &nbsp;·&nbsp; [**Development**](#development)
+
+</div>
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" height="48" alt=""></p>
+
+<h3 align="center">Features</h3>
+<p align="center">One place for the plan, the work and the repo.</p>
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top"><b>Roadmaps</b><br><sub>Phases hold milestones, milestones hold tasks, and progress adds itself up from the finished work.</sub></td>
+    <td width="33%" align="center" valign="top"><b>Tasks that know more</b><br><sub>Subtasks, dependencies, sizes, acceptance lists and notes, in a list or on a board.</sub></td>
+    <td width="33%" align="center" valign="top"><b>Follows GitHub</b><br><sub>A branch, a pull request or a merge that names a task moves that task to its next status.</sub></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top"><b>Repo at a glance</b><br><sub>Issues, pull requests, checks, commits, branches and the README sit in the project.</sub></td>
+    <td width="33%" align="center" valign="top"><b>Designed docs</b><br><sub>Plans and specs from fixed blocks, so each one looks the same whoever writes it.</sub></td>
+    <td width="33%" align="center" valign="top"><b>Automatic backup</b><br><sub>Every change lands as a readable file in a private repo, and comes back on a new computer.</sub></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top"><b>Built for agents</b><br><sub>Claude Code, Codex or any MCP client can plan, work on tasks and write the docs.</sub></td>
+    <td width="33%" align="center" valign="top"><b>Asks first</b><br><sub>An agent shows you the exact change before anything happens in a project’s repo.</sub></td>
+    <td width="33%" align="center" valign="top"><b>Handoffs</b><br><sub>An agent leaves what is done and what is next, and the next session picks it up from there.</sub></td>
+  </tr>
+</table>
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" height="48" alt=""></p>
+
+<h3 align="center">Screenshots</h3>
+<p align="center">A project from its plan to its pull requests, in light and dark.</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/roadmap.png" alt="Roadmap"></td>
+    <td width="50%"><img src="docs/screenshots/overview.png" alt="Overview"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Roadmap</b><br><sub>Phases side by side, with the milestone you are working towards on top.</sub></td>
+    <td align="center"><b>Overview</b><br><sub>Where the project stands, what is next and what its repo is waiting for.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/task-dark.png" alt="Task"></td>
+    <td width="50%"><img src="docs/screenshots/github-dark.png" alt="GitHub"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Task</b><br><sub>Status, dependencies, links and acceptance list, beside the list it came from.</sub></td>
+    <td align="center"><b>GitHub</b><br><sub>Read, comment on and merge a pull request without leaving the project.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/doc.png" alt="Docs"></td>
+    <td width="50%"><img src="docs/screenshots/approvals.png" alt="Approvals"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Docs</b><br><sub>Diagrams, callouts and the live roadmap, always in the same layout.</sub></td>
+    <td align="center"><b>Approvals</b><br><sub>The whole change, word for word, before an agent may make it.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/popup.png" width="300" alt="Toolbar popup"></td>
+    <td width="50%" align="center"><img src="docs/screenshots/popup-dark.png" width="300" alt="Toolbar popup, dark"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Toolbar popup</b><br><sub>Write something down or see what is next from any page.</sub></td>
+    <td align="center"><b>Toolbar popup, dark</b><br><sub>The same popup after dark.</sub></td>
+  </tr>
+</table>
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" height="48" alt=""></p>
+
+<h3 align="center">Getting started</h3>
+<p align="center">Build it, load it, sign in.</p>
+
+> [!NOTE]
+> Needs Node 18+, Chrome 116+ and a GitHub account. Signing in creates a private repo called `devflow-backup` on that account.
 
 ```sh
+git clone https://github.com/rokyh459/dev-flow-chrome-extenction.git
+cd dev-flow-chrome-extenction
 npm install
-npm run build:extension
+npm run build:extension    # then chrome://extensions, Developer mode, Load unpacked, dist-extension/
+npm run mcp:install        # connects your AI agents
 ```
 
-Then `chrome://extensions` → Developer mode → **Load unpacked** → choose `dist-extension/`.
+<p align="center"><img src="docs/readme/divider.svg" width="100%" height="48" alt=""></p>
 
-## Back up to GitHub (and share with a team)
+<h3 align="center">Usage</h3>
+<p align="center">From an idea to a merged pull request. The <a href="USER_GUIDE.md">user guide</a> has the rest.</p>
 
-1. Settings → **GitHub account**: paste a fine-grained token with *Contents: Read and write* on your data repo
-   (add *Issues* and *Pull requests: Read* on code repos you want to link).
-2. Settings → **Backup & sync**: enter an empty private repo, e.g. `you/devflow-data`.
-3. To share: add teammates as collaborators on that repo and as members in Settings → Team. They connect
-   the same repo in their own DevFlow and get the same workspace.
+<table>
+  <tr>
+    <td width="25%" align="center" valign="top"><b>1 &nbsp;·&nbsp; Make a project</b><br><sub>Pick one of your repos, create a new one, or start without and connect it later.</sub></td>
+    <td width="25%" align="center" valign="top"><b>2 &nbsp;·&nbsp; Plan it</b><br><sub>Add phases, milestones and tasks, or ask your agent to plan it in DevFlow.</sub></td>
+    <td width="25%" align="center" valign="top"><b>3 &nbsp;·&nbsp; Work</b><br><sub>Start a task and name its key, like <code>DF-12</code>, in the branch or pull request.</sub></td>
+    <td width="25%" align="center" valign="top"><b>4 &nbsp;·&nbsp; Merge</b><br><sub>The task finishes itself, and the milestone moves on with it.</sub></td>
+  </tr>
+</table>
 
-Sync is two-way: a few seconds after each change, on a schedule, and with **Sync now**. Edits to different
-fields merge; the same field changed on both sides goes to **Sync → Conflicts**. Repo files that don't
-match the schema are refused and listed under **Sync → Rejected changes**.
+<p align="center"><img src="docs/readme/divider.svg" width="100%" height="48" alt=""></p>
 
-## AI agents
+<h3 align="center">How it works</h3>
+<p align="center">Everything happens in the browser; GitHub holds the copy.</p>
 
-- **DevFlow MCP** (recommended): run `npx devflow-chrome-mcp install` once, or `npm run mcp:install` from this
-  repo. Reload DevFlow and restart your agent. Claude Code, Codex, Cursor or any MCP client then gets DevFlow's
-  tools (`overview`, `query`, `task_create`, `undo`, …), the way Claude in Chrome gets browser tools. It uses
-  Chrome native messaging, so there's no remote debugging and no open port. Settings → AI agents shows the
-  status. See [packages/devflow-chrome-mcp](packages/devflow-chrome-mcp/README.md).
-- **In the browser** (Chrome DevTools MCP, Playwright MCP, Claude in Chrome…): open the extension page and run
-  `await devflow.help()`. It lists every action with a JSON Schema; `devflow.call("task.create", {...})`,
-  `devflow.query({...})`, `devflow.sync()`. Browsers with WebMCP (`navigator.modelContext`) also get every
-  action as a native tool.
-- **Through the repo**: the repo's generated `AGENTS.md` explains the file layout and rules; agents edit files
-  and commit, and DevFlow validates and pulls the change.
+```mermaid
+flowchart LR
+  P[You] --> D[DevFlow in Chrome]
+  A[AI agent] -->|MCP| D
+  D <-->|every change| B[(devflow-backup)]
+  D <-->|issues, PRs, commits| R[(Your project repos)]
+```
 
-Every agent action is logged under **Activity → Agents** with Undo. Settings → AI agents can require your
-approval before an agent deletes anything.
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top"><b>Local first</b><br><sub>Records live in the browser’s own database, so it opens at once and works offline.</sub></td>
+    <td width="33%" align="center" valign="top"><b>Two-way backup</b><br><sub>Edits from two computers merge field by field, and a real clash waits for your choice.</sub></td>
+    <td width="33%" align="center" valign="top"><b>One gate</b><br><sub>Agents reach a project’s repo through a request that you allow, for once or for an hour.</sub></td>
+  </tr>
+</table>
 
-## Develop
+> [!WARNING]
+> The gate covers DevFlow's own tools. An agent that can run `git` or `gh` itself, or that controls your browser, doesn't go through it.
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" height="48" alt=""></p>
+
+<h3 align="center">Configuration</h3>
+<p align="center">Set at build time; a pasted token works without it.</p>
 
 ```sh
-npm run dev            # the app in a normal tab (sync needs the extension)
-npm run typecheck
-npm test               # unit tests: model, actions, undo, migration, sync engine against a fake GitHub
-npm run test:e2e       # builds, loads the extension in Chromium, drives UI + agent API + MCP
-npm run test:mcp       # the MCP helper's own tests (framing, server ⇄ helper ⇄ extension)
-SHOTS=1 OUT=/tmp/shots npx playwright test   # screenshots of every screen, light/dark, wide/narrow
+VITE_GITHUB_CLIENT_ID=Iv1.xxxx    # a GitHub OAuth app with "Enable Device Flow" ticked, for the sign-in button
 ```
 
-See [ARCHITECTURE.md](./ARCHITECTURE.md) for how it fits together, and [USER_GUIDE.md](./USER_GUIDE.md).
+<p align="center"><img src="docs/readme/divider.svg" width="100%" height="48" alt=""></p>
+
+<h3 align="center">Development</h3>
+<p align="center">The commands, and where things are. <a href="ARCHITECTURE.md">Architecture</a> explains the parts.</p>
+
+```sh
+npm run typecheck          # types
+npm test                   # unit tests, against a fake GitHub
+npm run test:e2e           # the extension in Chromium, with the real MCP helper
+npm run test:mcp           # the helper's own tests
+npm run build:extension    # build into dist-extension/
+```
+
+```
+src/core/                        model, actions, backup, GitHub, docs format, agent tools
+src/background/                  service worker: backup, repo checks, approvals, MCP bridge
+src/app/  src/features/          the app: shell and one folder per area
+src/popup/                       the toolbar popup
+src/ui/                          design tokens and shared components
+packages/devflow-chrome-mcp/     the MCP helper and the agent skill
+tests/  e2e/                     unit and end-to-end tests
+```
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" height="48" alt=""></p>
+
+<h3 align="center">DevFlow</h3>
+<p align="center"><a href="#devflow">Back to top</a> &nbsp;·&nbsp; <a href="USER_GUIDE.md">User guide</a> &nbsp;·&nbsp; <a href="https://github.com/rokyh459/dev-flow-chrome-extenction/issues">Report an issue</a></p>
+<p align="center"><sub>Made by <a href="https://github.com/rokyh459">rokyh459</a></sub></p>
