@@ -1,10 +1,28 @@
-import React, { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import React, { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { PortalProvider, cx, reducedMotion, tabbables, useStableId } from './core'
 import { Button, IconButton } from './Button'
 import { ScrollArea } from './ScrollArea'
 
 let openCount = 0
+
+const Presence = createContext<{ open: boolean; onExited: () => void } | null>(null)
+
+/**
+ * For a dialog that only exists while it's needed: `<ModalPresence>{editing && <EditDialog />}</ModalPresence>`.
+ * Without this, React removes the dialog the moment the condition turns false and it vanishes instead of
+ * animating out. This keeps the last one rendered until its Modal has finished leaving. Every opening starts
+ * with fresh state.
+ */
+export function ModalPresence({ children }: { children: ReactNode }) {
+  const open = !!children
+  const [kept, setKept] = useState<{ node: ReactNode; opening: number; open: boolean }>({ node: children, opening: 0, open })
+  if (open ? kept.node !== children || !kept.open : kept.open) {
+    setKept({ node: open ? children : kept.node, opening: open && !kept.open ? kept.opening + 1 : kept.opening, open })
+  }
+  const value = useMemo(() => ({ open, onExited: () => setKept(k => (k.open ? k : { ...k, node: null })) }), [open])
+  return kept.node ? <Presence.Provider key={kept.opening} value={value}>{kept.node}</Presence.Provider> : null
+}
 
 export interface ModalProps {
   open: boolean
@@ -15,7 +33,8 @@ export interface ModalProps {
   children?: ReactNode
   /** Buttons at the bottom, secondary first, primary last. */
   footer?: ReactNode
-  size?: 's' | 'm' | 'l'
+  /** xl: a large window for reading, as tall as it is allowed to be. */
+  size?: 's' | 'm' | 'l' | 'xl'
   /** false: Escape and the backdrop don't close it (unsaved work); the × still does unless hideClose. */
   dismissible?: boolean
   hideClose?: boolean
@@ -38,10 +57,13 @@ export interface ModalProps {
  * - Escape and a press on the backdrop close it, unless `dismissible` is false;
  * - the page behind doesn't scroll; nested modals stack;
  * - it's labelled by its title and described by its description;
- * - it scales in and fades out (reduced motion: a plain fade).
+ * - it scales in and fades out (reduced motion: a plain fade). Rendered conditionally, it needs ModalPresence
+ *   around it for the way out.
  */
-export function Modal({ open, onClose, title, description, children, footer, size = 'm', dismissible = true, hideClose,
+export function Modal({ open: wanted, onClose, title, description, children, footer, size = 'm', dismissible = true, hideClose,
   initialFocus, onSubmit, className, label, bare }: ModalProps) {
+  const presence = useContext(Presence)
+  const open = wanted && presence?.open !== false
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useStableId()
   const descId = useStableId()
@@ -57,7 +79,8 @@ export function Modal({ open, onClose, title, description, children, footer, siz
       setMounted(true)
       return
     }
-    if (!el?.open) return
+    const leaving = wanted  // closed by ModalPresence, which is waiting to unmount it
+    if (!el?.open) { if (leaving) presence?.onExited(); return }
     el.dataset.state = 'closing'
     let done = false
     const finish = () => {
@@ -67,10 +90,11 @@ export function Modal({ open, onClose, title, description, children, footer, siz
       delete el.dataset.state
       anims.forEach(a => a.cancel())
       setMounted(false)
+      if (leaving) presence?.onExited()
     }
     // Animated in script, and closed when the animation has really finished: a timer would cut the fade short
     // whenever the page is busy and the first frame comes late.
-    const ease = { duration: 160, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' as const }
+    const ease = { duration: 200, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' as const }
     const anims = reducedMotion() ? [] : [
       el.animate([{ opacity: 1, scale: '1', translate: '0 0' }, { opacity: 0, scale: '0.97', translate: '0 4px' }], ease),
       el.animate([{ opacity: 1 }, { opacity: 0 }], { ...ease, pseudoElement: '::backdrop' }),
@@ -119,7 +143,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
       onPointerDown={e => { pressedBackdrop.current = e.target === ref.current }}
       onClick={e => { if (dismissible && pressedBackdrop.current && e.target === ref.current) onClose(); pressedBackdrop.current = false }}>
       {mounted && (
-        <PortalProvider value={ref.current}>
+        <Presence.Provider value={null}><PortalProvider value={ref.current}>
           <div className="modal-panel" tabIndex={-1}>
             {bare ? children : <>
             <header className="modal-head">
@@ -135,7 +159,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
             </Body>
             </>}
           </div>
-        </PortalProvider>
+        </PortalProvider></Presence.Provider>
       )}
     </dialog>
   )

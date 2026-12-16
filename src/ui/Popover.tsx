@@ -8,7 +8,7 @@ import { Portal, cx, useOutsidePress, usePresence, useStableId } from './core'
  * motion as menus and dropdowns; Escape or a press outside closes it and focus returns to the trigger.
  * Don't put a Dropdown inside: its list is portalled and a press on it would count as outside.
  */
-export function Popover({ trigger, children, label, placement = 'bottom-end', className, width }: {
+export function Popover({ trigger, children, label, placement = 'bottom-end', className, width, whole }: {
   trigger: (props: {
     ref: (el: HTMLElement | null) => void
     onClick: (e: React.MouseEvent) => void
@@ -22,6 +22,8 @@ export function Popover({ trigger, children, label, placement = 'bottom-end', cl
   placement?: Placement
   className?: string
   width?: string
+  /** For content that can't shrink (a calendar): without room on either side it moves over the trigger instead of getting shorter. */
+  whole?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const byPointer = useRef(false)
@@ -30,9 +32,9 @@ export function Popover({ trigger, children, label, placement = 'bottom-end', cl
   const id = useStableId()
   const { refs, floatingStyles, placement: final, isPositioned } = useFloating({
     placement, open, strategy: 'fixed', transform: false,
-    middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8 }),
+    middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8, crossAxis: whole }),
       // Never taller than the room on its side; content that can shrink (a scrolling list) gives way.
-      size({ padding: 8, apply: ({ availableHeight, elements }) => { elements.floating.style.maxHeight = `${Math.max(160, Math.floor(availableHeight))}px` } })],
+      size({ padding: 8, apply: ({ availableHeight, elements }) => { elements.floating.style.maxHeight = whole ? 'calc(100dvh - 16px)' : `${Math.max(160, Math.floor(availableHeight))}px` } })],
     whileElementsMounted: autoUpdate,
   })
   const { mounted } = usePresence(open, 140)
@@ -42,7 +44,7 @@ export function Popover({ trigger, children, label, placement = 'bottom-end', cl
   useEffect(() => {
     if (!open || !isPositioned) return
     // Opened with a click: focus the panel itself, so no ring jumps onto its first control. From the keyboard: that control.
-    const first = byPointer.current ? panel.current : panel.current?.querySelector<HTMLElement>('input:not([type="hidden"]), button, [tabindex="0"]')
+    const first = panel.current?.querySelector<HTMLElement>('[data-autofocus]') ?? (byPointer.current ? panel.current : panel.current?.querySelector<HTMLElement>('input:not([type="hidden"]), button, [tabindex="0"]'))
     first?.focus({ preventScroll: true })
   }, [open, isPositioned])
 

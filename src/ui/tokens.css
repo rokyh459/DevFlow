@@ -43,6 +43,7 @@
   --r-control: 10px;  /* buttons, fields, dropdowns */
   --r-card: 20px;     /* cards, modals, popovers use --r-popover */
   --r-popover: 14px;
+  --r-item: 14px;     /* cards that come in a grid or a list: a file, a task, a note, a project */
   --r-panel: 28px;    /* the stage inside the frame */
   --r-pill: 999px;
 
@@ -54,7 +55,6 @@
   --sidebar-w-max: 22rem;
   --sidebar-rail: 4.5rem;    /* collapsed */
   --frame-gap: 0.5rem;       /* frame visible around the stage */
-  --detail-w: 26rem;
   --content-max: 110rem;     /* fills a 1080p stage; caps only on ultra-wide screens */
 
   /* ── Motion. Short for feedback, longer for panels; out-curves for arriving things; a spring for presses. */
@@ -77,7 +77,8 @@
   --frame: oklch(0.175 0.01 var(--hue));
   --bg-page: oklch(0.962 0.004 var(--hue));    /* the stage */
   --bg: oklch(0.995 0.001 var(--hue));         /* cards */
-  --bg-raised: oklch(1 0 0);                   /* controls, popovers */
+  --bg-raised: oklch(1 0 0);                   /* controls */
+  --bg-float: oklch(1 0 0);                    /* menus and popovers: above everything, cards too */
   --bg-sunk: oklch(0.945 0.005 var(--hue));    /* tracks, pockets */
   --field-bg: oklch(1 0 0);                    /* fields: raised white on the grey stage */
   --bg-hover: oklch(0.935 0.007 var(--hue));
@@ -132,6 +133,7 @@
   --shadow-s: inset 0 1px 0 var(--highlight), 0 1px 2px oklch(0.2 0.02 var(--hue) / 0.07), 0 1px 3px oklch(0.2 0.02 var(--hue) / 0.04);
   --shadow-m: 0 2px 4px oklch(0.2 0.02 var(--hue) / 0.05), 0 6px 16px oklch(0.2 0.02 var(--hue) / 0.07);
   --shadow-l: 0 4px 10px oklch(0.2 0.02 var(--hue) / 0.07), 0 16px 40px oklch(0.2 0.02 var(--hue) / 0.14);
+  --shadow-float: 0 2px 6px oklch(0.2 0.02 var(--hue) / 0.1), 0 14px 40px oklch(0.2 0.02 var(--hue) / 0.2);
   --inset: inset 0 1px 2px oklch(0.2 0.02 var(--hue) / 0.06);
 
   color-scheme: light;
@@ -142,6 +144,7 @@
   --bg-page: oklch(0.155 0.006 var(--hue));
   --bg: oklch(0.198 0.007 var(--hue));
   --bg-raised: oklch(0.245 0.008 var(--hue));
+  --bg-float: oklch(0.275 0.009 var(--hue));
   --bg-sunk: oklch(0.172 0.006 var(--hue));
   --field-bg: oklch(0.185 0.006 var(--hue));
   --bg-hover: oklch(0.27 0.009 var(--hue));
@@ -192,6 +195,7 @@
   --shadow-s: inset 0 1px 0 var(--highlight), 0 1px 2px oklch(0 0 0 / 0.35);
   --shadow-m: inset 0 1px 0 var(--highlight), 0 2px 8px oklch(0 0 0 / 0.38);
   --shadow-l: inset 0 1px 0 var(--highlight), 0 12px 36px oklch(0 0 0 / 0.55);
+  --shadow-float: inset 0 1px 0 oklch(1 0 0 / 0.07), 0 3px 8px oklch(0 0 0 / 0.5), 0 18px 48px oklch(0 0 0 / 0.75);
   --inset: inset 0 1px 2px oklch(0 0 0 / 0.35);
 
   color-scheme: dark;

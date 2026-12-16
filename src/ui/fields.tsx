@@ -1,6 +1,9 @@
 import React, { cloneElement, forwardRef, isValidElement, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertCircle, Calendar, Check, Clock, Eye, EyeOff, Minus, Plus, Search, Upload, X } from 'lucide-react'
+import { AlertCircle, Check, Eye, EyeOff, Info, Minus, Plus, Search, Upload, X } from 'lucide-react'
 import { cx, useMergedRefs, useStableId } from './core'
+import { ColorPicker } from './ColorPicker'
+import { Popover } from './Popover'
+import { Tooltip } from './Tooltip'
 
 /* ───────────────────────── Field: label, hint, error around one control ───────────────────────── */
 
@@ -9,9 +12,11 @@ import { cx, useMergedRefs, useStableId } from './core'
  * it (aria-describedby), an error marks it invalid (aria-invalid) and is announced politely.
  * Works with every control here and with plain <input>/<textarea>.
  */
-export function Field({ label, hint, error, required, optional, children, className, id: givenId, hideLabel, aside }: {
+export function Field({ label, hint, info, error, required, optional, children, className, id: givenId, hideLabel, aside }: {
   label: ReactNode
   hint?: ReactNode
+  /** Extra help that isn't needed every time: an icon beside the label shows it in a tooltip. */
+  info?: ReactNode
   error?: ReactNode
   required?: boolean
   /** Mark the field "Optional" instead of marking required ones (when most fields are required). */
@@ -26,8 +31,9 @@ export function Field({ label, hint, error, required, optional, children, classN
 }) {
   const id = useStableId(givenId)
   const hintId = `${id}-hint`
+  const infoId = `${id}-info`
   const errorId = `${id}-error`
-  const describedBy = cx(hint ? hintId : null, error ? errorId : null) || undefined
+  const describedBy = cx(hint ? hintId : null, info ? infoId : null, error ? errorId : null) || undefined
   const control = isValidElement(children)
     ? cloneElement(children as React.ReactElement<any>, {
       id: (children.props as any).id ?? id,
@@ -39,11 +45,19 @@ export function Field({ label, hint, error, required, optional, children, classN
   return (
     <div className={cx('field', error && 'has-error', className)}>
       <div className={cx('field-label-row', hideLabel && 'visually-hidden')}>
-        <label htmlFor={id} className="field-label">
-          {label}
-          {required && !optional && <span className="field-req" aria-hidden="true">*</span>}
-          {optional && <span className="field-opt">Optional</span>}
-        </label>
+        <span className="field-label-start">
+          <label htmlFor={id} className="field-label">
+            {label}
+            {required && !optional && <span className="field-req" aria-hidden="true">*</span>}
+            {optional && <span className="field-opt">Optional</span>}
+          </label>
+          {info && <>
+            <Tooltip content={info} labelOnly openOnPress delay={150}>
+              <button type="button" className="field-info" aria-label="More info" aria-describedby={infoId}><Info size={13} aria-hidden="true" /></button>
+            </Tooltip>
+            <span id={infoId} className="visually-hidden">{info}</span>
+          </>}
+        </span>
         {aside && <span className="field-aside">{aside}</span>}
       </div>
       {control}
@@ -167,21 +181,6 @@ export const NumberField = forwardRef<HTMLInputElement, Omit<InputProps, 'type' 
       </>} />
   )
 })
-
-/** Date, time, date-time, month or week, with the browser's picker one click (or Alt+↓) away. */
-export const DateField = forwardRef<HTMLInputElement, Omit<InputProps, 'type'> & { type?: 'date' | 'time' | 'datetime-local' | 'month' | 'week' }>(
-  function DateField({ type = 'date', ...props }, ref) {
-    const inner = useRef<HTMLInputElement>(null)
-    const merged = useMergedRefs(ref, inner)
-    const open = () => { try { inner.current?.showPicker() } catch { inner.current?.focus() } }
-    return (
-      <Input ref={merged} type={type} {...props} wrapperClassName={cx('date', props.wrapperClassName)}
-        onKeyDown={e => { if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); open() } props.onKeyDown?.(e) }}
-        trailing={<button type="button" tabIndex={-1} className="control-btn" aria-label="Open picker" onClick={open}>
-          {type === 'time' ? <Clock size={15} /> : <Calendar size={15} />}
-        </button>} />
-    )
-  })
 
 /** Multi-line text. `autosize` grows with the content up to `maxRows`; `maxLength` shows a counter. */
 export const TextArea = forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement> & {
@@ -421,10 +420,32 @@ export function TagInput({ value, onChange, placeholder = 'Add…', suggestions 
 }
 
 /** A colour from a few swatches (radios), or any colour with the picker. */
-export function ColorField({ value, onChange, swatches = [], id: givenId, label = 'Colour' }: {
+export function ColorField({ value, onChange, swatches = [], id: givenId, label = 'Colour', compact }: {
   value: string; onChange: (v: string) => void; swatches?: string[]; id?: string; label?: string
+  /** One control showing the colour; the swatches and the picker open from it. For tight rows. */
+  compact?: boolean
 }) {
+  if (compact) return (
+    <Popover label={label} placement="bottom-start" whole className="color-pop" trigger={t => (
+      <button {...t} type="button" id={givenId} className="dropdown-trigger small color-trigger" aria-label={`${label}: ${value}`}>
+        <span className="color-dot" style={{ background: value }} /><span className="dropdown-value mono">{value.toUpperCase()}</span>
+      </button>
+    )}>
+      <div className="color-pick">
+        <div className="color-field" role="radiogroup" aria-label={label}>
+          {swatches.map(s => (
+            <button key={s} type="button" role="radio" aria-checked={value.toLowerCase() === s.toLowerCase()} aria-label={s}
+              className="swatch" style={{ '--swatch': s } as React.CSSProperties} onClick={() => onChange(s)}>
+              {value.toLowerCase() === s.toLowerCase() && <Check size={12} strokeWidth={3} />}
+            </button>
+          ))}
+        </div>
+        <ColorPicker key={value} value={value} onChange={onChange} />
+      </div>
+    </Popover>
+  )
   const id = useStableId(givenId)
+  const own = !swatches.some(s => s.toLowerCase() === value.toLowerCase())
   return (
     <div className="color-field" role="radiogroup" aria-label={label}>
       {swatches.map(s => (
@@ -433,9 +454,10 @@ export function ColorField({ value, onChange, swatches = [], id: givenId, label 
           {value.toLowerCase() === s.toLowerCase() && <Check size={12} strokeWidth={3} />}
         </button>
       ))}
-      <label className="swatch custom" style={{ '--swatch': value } as React.CSSProperties} title="Custom colour">
-        <input id={id} type="color" value={value} onChange={e => onChange(e.target.value)} aria-label={`Custom ${label.toLowerCase()}`} />
-      </label>
+      <Popover label={`Custom ${label.toLowerCase()}`} placement="bottom-end" whole className="color-pop" trigger={t => (
+        <button {...t} type="button" id={id} className="swatch custom" data-chosen={own || undefined} style={{ '--swatch': value } as React.CSSProperties}
+          aria-label={`Custom ${label.toLowerCase()}${own ? `, ${value}` : ''}`} title="Another colour">{own ? <Check size={12} strokeWidth={3} /> : <Plus size={12} strokeWidth={3} />}</button>
+      )}><ColorPicker value={value} onChange={onChange} /></Popover>
     </div>
   )
 }

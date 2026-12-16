@@ -7,7 +7,8 @@ import type { ReactNode } from 'react'
 
 export type SortDirection = 'asc' | 'desc'
 export interface TableSort { id: string; direction: SortDirection }
-export type TableView = 'table' | 'cards'
+/** 'table', 'cards', or the id of one of the screen's own views. */
+export type TableView = string
 export type TableDensity = 'comfortable' | 'compact'
 
 /** Everything a query depends on. */
@@ -40,8 +41,14 @@ export interface TableColumn<T> {
   /** False keeps it out of the column picker: it's always shown. */
   hideable?: boolean
   hiddenByDefault?: boolean
-  /** Where it goes on a card: `title` leads, `badge` sits beside the title, `subtitle` under it, `hidden` stays off; else a labelled field. */
-  card?: 'title' | 'badge' | 'subtitle' | 'field' | 'hidden'
+  /**
+   * Where it goes on a card: `title` leads with `badge` beside it; `subtitle`, then every `meta`, make the quiet line
+   * under it (so what they say must be clear without a label); `plain` goes in the row below, unlabelled (pills, a
+   * progress bar, a sentence); `hidden` stays off. Else a labelled field.
+   */
+  card?: 'title' | 'badge' | 'subtitle' | 'meta' | 'plain' | 'field' | 'hidden'
+  /** What a card shows in place of `cell` ("3 files", not "3"). Null leaves it out: a card has no empty values. */
+  cardCell?: (row: T) => ReactNode
   /** Classes on every cell of the column. */
   className?: string
 }
@@ -218,7 +225,7 @@ export function readPrefs(key: string): Partial<TablePrefs> {
   try {
     const raw = JSON.parse(localStorage.getItem(PREFIX + key) ?? '{}') as Partial<TablePrefs>
     return {
-      ...(raw.view === 'table' || raw.view === 'cards' ? { view: raw.view } : {}),
+      ...(typeof raw.view === 'string' ? { view: raw.view } : {}),
       ...(raw.density === 'comfortable' || raw.density === 'compact' ? { density: raw.density } : {}),
       ...(Array.isArray(raw.hidden) ? { hidden: raw.hidden.filter(x => typeof x === 'string') } : {}),
     }

@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState, type ReactNode } from 'react'
-import { autoUpdate, flip, offset, shift, useFloating, type Placement } from '@floating-ui/react-dom'
+import { autoUpdate, flip, offset, shift, size, useFloating, type Placement } from '@floating-ui/react-dom'
 import { Check } from 'lucide-react'
 import { Portal, cx, useOutsidePress, usePresence } from './core'
 
+export type MenuHeading = { heading: string }
 export interface MenuItem<T = string> { value: T; label: ReactNode; icon?: ReactNode; checked?: boolean; danger?: boolean; disabled?: boolean; hint?: ReactNode }
 
 /**
@@ -18,7 +19,7 @@ export function Menu<T>({ trigger, items, onPick, label, placement = 'bottom-sta
     'aria-expanded': boolean
     'aria-haspopup': 'menu'
   }) => ReactNode
-  items: (MenuItem<T> | 'divider')[]
+  items: (MenuItem<T> | MenuHeading | 'divider')[]
   onPick: (value: T) => void
   label: string
   placement?: Placement
@@ -30,7 +31,9 @@ export function Menu<T>({ trigger, items, onPick, label, placement = 'bottom-sta
   const menuRef = useRef<HTMLDivElement>(null)
   const { refs, floatingStyles, placement: final, isPositioned } = useFloating({
     placement, open: !!open, strategy: 'fixed', transform: false,  // left/top, so the open animation's scale can't move it
-    middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8 })],
+    middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8 }),
+      // Never taller than the room on its side: the list inside scrolls instead of running off the window.
+      size({ padding: 8, apply: ({ availableHeight, elements }) => { elements.floating.style.setProperty('--menu-room', `${Math.max(120, Math.floor(availableHeight))}px`) } })],
     whileElementsMounted: autoUpdate,
   })
   const { mounted, state } = usePresence(!!open, 140)
@@ -66,7 +69,7 @@ export function Menu<T>({ trigger, items, onPick, label, placement = 'bottom-sta
     }
   }
 
-  const hasChecks = items.some(i => i !== 'divider' && i.checked !== undefined)
+  const hasChecks = items.some(i => i !== 'divider' && !('heading' in i) && i.checked !== undefined)
   return (
     <>
       {trigger({
@@ -84,7 +87,8 @@ export function Menu<T>({ trigger, items, onPick, label, placement = 'bottom-sta
         <Portal>
           <div ref={el => { menuRef.current = el; refs.setFloating(el) }} className="menu popover" role="menu" aria-label={label}
             data-state={open ? 'open' : 'closed'} data-side={final.split('-')[0]} data-align={final.split('-')[1]} data-pointer={byPointer || undefined} data-placed={isPositioned || !open || undefined} style={floatingStyles} onKeyDown={onKey}>
-            {items.map((item, i) => item === 'divider' ? <div key={i} role="separator" className="menu-sep" /> : (
+            <div className="menu-scroll" role="presentation">
+            {items.map((item, i) => item === 'divider' ? <div key={i} role="separator" className="menu-sep" /> : 'heading' in item ? <div key={i} role="presentation" className="menu-heading">{item.heading}</div> : (
               <button key={i} type="button" tabIndex={-1}
                 role={item.checked !== undefined ? 'menuitemradio' : 'menuitem'} aria-checked={item.checked !== undefined ? item.checked : undefined}
                 aria-disabled={item.disabled || undefined}
@@ -96,6 +100,7 @@ export function Menu<T>({ trigger, items, onPick, label, placement = 'bottom-sta
                 {hasChecks && <span className="menu-tick" aria-hidden="true">{item.checked && <Check size={14} />}</span>}
               </button>
             ))}
+            </div>
           </div>
         </Portal>
       )}

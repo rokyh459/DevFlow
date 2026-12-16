@@ -13,6 +13,7 @@ import {
   FileField, IconButton, Input, Kbd, Menu, Modal, NumberField, PasswordField, Pill, RadioGroup, ScrollArea, SearchField, Segmented, Slider,
   StatCard, Switch, TagInput, TextArea, Tooltip, Avatar, AiBadge, TaskCheck, EmptyState, Skeleton,
 } from '../../ui'
+import { Art, ART_NAMES } from '../../ui/Art'
 
 /** A smooth line through points, for the sparklines (one series: the accent; no legend needed). */
 function Sparkline({ points, fill = true, tone = 'var(--chart)' }: { points: number[]; fill?: boolean; tone?: string }) {
@@ -98,6 +99,7 @@ export function Sandbox() {
   const [files, setFiles] = useState<File[]>([])
   const [tags, setTags] = useState(['design', 'sync'])
   const [color, setColor] = useState('#8b5cf6')
+  const [date, setDate] = useState<string | null>(null)
   const [desc, setDesc] = useState('')
   const [tab, setTab] = useState('tasks')
   const [checks, setChecks] = useState<Record<string, string>>({ a: 'Todo', b: 'In Progress', c: 'In Review', d: 'Done', e: 'Cancelled' })
@@ -293,8 +295,7 @@ export function Sandbox() {
           <Field label="GitHub token" hint="Stays on this computer."><PasswordField placeholder="github_pat_…" /></Field>
           <Field label="Repository URL" optional><Input type="url" leading={<Github size={15} />} placeholder="https://github.com/you/repo" /></Field>
           <Field label="Estimate" hint="↑ ↓ to step, hold the buttons to repeat."><NumberField value={estimate} onChange={setEstimate} min={0} max={40} step={0.5} unit="h" /></Field>
-          <Field label="Due date"><DateField /></Field>
-          <Field label="Reminder time"><DateField type="time" /></Field>
+          <Field label="Due date"><DateField value={date} onChange={setDate} /></Field>
           <Field label="Email" error="That doesn't look like an email address."><Input type="email" defaultValue="sami@" leading={<Globe size={15} />} /></Field>
           <Field label="Disabled"><Input value="Read-only value" disabled onChange={() => {}} /></Field>
           <Field label="Tags" hint="Enter or comma adds; Backspace removes the last."><TagInput value={tags} onChange={setTags} suggestions={['design', 'sync', 'agents', 'bug', 'ui']} /></Field>
@@ -366,11 +367,12 @@ export function Sandbox() {
           <Button variant="primary" loading>Saving…</Button>
         </div>
         <div className="ds-grid ds-cards">
-          <Card><EmptyState icon={<Inbox size={22} />} title="Inbox zero" actions={<Button size="s" icon={<Plus size={14} />}>Capture a task</Button>}>
+          <Card><EmptyState art="clear" title="Inbox zero" actions={<Button size="s" icon={<Plus size={14} />}>Capture a task</Button>}>
             Things you capture from the popup or the command bar land here until you sort them.
           </EmptyState></Card>
-          <Card><EmptyState icon={<Bug size={22} />} title="No bugs match">Try a different severity, or clear the filters.</EmptyState></Card>
+          <Card><EmptyState art="search" title="No bugs match">Try a different severity, or clear the filters.</EmptyState></Card>
         </div>
+        <div className="ds-arts">{ART_NAMES.map(n => <figure key={n}><Art name={n} /><figcaption>{n}</figcaption></figure>)}</div>
       </Section>
 
       <Section id="ds-content" title="Content" description="Notes, docs and descriptions render Markdown: headings, lists, links, code and quotes.">
@@ -408,7 +410,7 @@ export function Sandbox() {
         </Field>
         <div className="modal-grid">
           <Field label="Project"><Dropdown value={project} onChange={setProject} options={PROJECTS} /></Field>
-          <Field label="Due"><DateField /></Field>
+          <Field label="Due"><DateField value={date} onChange={setDate} /></Field>
         </div>
         <div className="field"><span className="field-label" aria-hidden="true">Who can see it</span><Segmented label="Who can see it" value={visibility ?? 'team'} onChange={setVisibility} options={[{ value: 'private', label: 'Only me', icon: <Lock size={14} /> }, { value: 'team', label: 'Team', icon: <Users size={14} /> }]} /></div>
         <Field label="Notes" optional><TextArea autosize rows={3} placeholder="Anything the assignee should know" /></Field>
