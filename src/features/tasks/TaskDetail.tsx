@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react'
+import { TaskGoogle } from '../google/TaskGoogle'
 import {
   Ban, Bot, CalendarDays, CircleDot, Copy, Flag, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Link2, Milestone as MilestoneIcon,
-  MoreHorizontal, Plus, RotateCcw, Ruler, Tag, Trash2, X,
+  MoreHorizontal, Plus, RotateCcw, Ruler, Tag, Trash2, X, MapPin,
 } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../database/db'
@@ -9,49 +10,38 @@ import { activeClaim, isClosed, openBlockers, taskKey } from '../../core/model/p
 import { linkLabel } from '../../core/actions/entities'
 import { linkUrl, parseGitHubUrl } from '../../core/github/repo'
 import { branchName } from '../../core/model/ids'
-import { PRIORITY, SIZE, TASK_STATUS, type Note, type Project, type Task, type TaskLink } from '../../core/model/schemas'
-import { Button, Checkbox, DateField, Dropdown, IconButton, Menu, Modal, Select, TagInput } from '../../ui'
+import { customStatusOf } from '../../core/model/status'
+import { StatusSelect, useStatuses } from '../statuses/status'
+import { PRIORITY, SIZE, type Project, type Task, type TaskLink } from '../../core/model/schemas'
+import { Button, Checkbox, Dropdown, IconButton, Menu, Modal, Select, SheetContent, TagInput, TaskCheck } from '../../ui'
 import { Markdown } from '../../ui/Markdown'
-import { act, repoAct, useBusy, useProjects, useRecord, useRecords, useSnapshot, useTasks } from '../../app/hooks'
+import { act, copyLocation, repoAct, useBusy, useProjects, useRecord, useRecords, useSnapshot, useTasks } from '../../app/hooks'
 import { ago } from '../../app/format'
 import { setParam } from '../../app/router'
 import { EditableText } from '../../app/EditableText'
 import { useUi } from '../../app/state'
 import { NoteItem, NoteComposer } from '../notes/NoteItem'
 import { HistoryList } from '../activity/HistoryList'
-import { QuickAdd, TaskRow } from './TaskRow'
-
-/** The detail pane's frame: closes with Escape or ✕. */
-export function Detail({ label, param, top, children }: { label: string; param: string; top?: React.ReactNode; children: React.ReactNode }) {
-  const close = () => setParam(param, null)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as HTMLElement).closest('dialog, .menu, [role="listbox"], input, textarea')) close() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-  return (
-    <aside className="detail" aria-label={label}>
-      <div className="detail-inner">
-        <div className="detail-top">{top ?? <span className="key" />}<IconButton small label="Close details" onClick={close}><X size={16} /></IconButton></div>
-        {children}
-      </div>
-    </aside>
-  )
-}
+import { newProject } from '../projects/NewProject'
+import { DayPicker } from './TaskOptions'
+import { QuickAdd, TaskRow, toggleDone } from './TaskRow'
+import './detail.css'
 
 export function TaskDetail({ id }: { id: string }) {
   const task = useRecord('task', id)
   const project = useRecord('project', task?.projectId)
   if (task === undefined || project === undefined) return null
-  if (!task) return <Detail label="Task details" param="task"><p className="muted">This task doesn’t exist. It may have been deleted on another device.</p></Detail>
+  if (!task) return <SheetContent label="Task details"><p className="muted">This task doesn’t exist. It may have been deleted on another device.</p></SheetContent>
   return <TaskBody task={task} project={project} />
 }
 
 function TaskBody({ task, project }: { task: Task; project: Project | null }) {
   const all = useTasks()
+  const statuses = useStatuses()
   const projects = useProjects() ?? []
   const milestones = useRecords('milestone', m => m.projectId === task.projectId, [task.projectId]) ?? []
   const notes = useLiveQuery(() => db.notes.where('taskId').equals(task.id).toArray(), [task.id])?.filter(n => !n.deletedAt).sort((a, b) => b.id.localeCompare(a.id)) ?? []
+  const handoffs = notes.filter(n => n.kind === 'handoff'), written = notes.filter(n => n.kind !== 'handoff')
   const [publishing, setPublishing] = useState(false)
   const [busy, run] = useBusy()
   const snap = useSnapshot(project?.repo)
@@ -70,22 +60,31 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
   const more = (v: string) => {
     if (v === 'copy-key') copy(key)
     else if (v === 'copy-branch') copy(branch)
+    else if (v === 'locate') copyLocation('task', task.id)
     else if (v === 'branch') run(() => repoAct('branch.create', { projectId: project!.id, taskId: task.id }))
     else if (v === 'publish') setPublishing(true)
     else if (v === 'trash') act('task.delete', { id: task.id }).then(ok => { if (ok) setParam('task', null) })
   }
 
+  // First for a task that still needs a project, further down once it has one.
+  const place = !task.parentId && <>
+    <dt><FolderKanban size={14} />Project</dt>
+    <dd>{projects.length || project ? <Select label="Project" value={task.projectId} placeholder="Choose a project" options={projects.map(p => ({ value: p.id, label: p.name }))} onChange={v => v && act('task.update', { id: task.id, projectId: v })} />
+      : <Button small variant="quiet" onClick={newProject}>New project</Button>}</dd>
+  </>
+
   return (
-    <Detail label="Task details" param="task" top={<>
+    <SheetContent label="Task details" header={<>
       <span className="detail-crumb">
         {project ? <button type="button" className="key key-copy" title="Copy key" onClick={() => copy(key)}>{key}</button> : <span className="key">Unsorted</span>}
         {parent && <><span className="faint">in</span><button type="button" className="link-btn" onClick={() => setParam('task', parent.id)}>{parent.title}</button></>}
       </span>
       <Menu label="Task actions" placement="bottom-end" onPick={more} items={[
         ...(project ? [{ value: 'copy-key', label: 'Copy key', icon: <Copy size={14} />, hint: key }, { value: 'copy-branch', label: 'Copy branch name', icon: <GitBranch size={14} /> }] : []),
+        { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> },
         ...(project?.repo ? ['divider' as const, { value: 'branch', label: 'Create the branch on GitHub', icon: <GitBranch size={14} />, disabled: busy || task.links.some(l => l.kind === 'branch') },
           { value: 'publish', label: hasIssue ? 'Has an issue' : 'Open an issue from this…', icon: <CircleDot size={14} />, disabled: hasIssue }] : []),
-        ...(project ? ['divider' as const] : []),
+        'divider',
         { value: 'trash', label: 'Move to Trash', icon: <Trash2 size={14} />, danger: true },
       ]} trigger={props => <IconButton small label="Task actions" {...props}><MoreHorizontal size={16} /></IconButton>} />
     </>}>
@@ -93,37 +92,38 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
         <div className="notice amber"><Trash2 size={15} /><div style={{ flex: 1 }}>This task is in Trash.</div>
           <Button small icon={<RotateCcw size={13} />} onClick={() => act('task.restore', { id: task.id })}>Restore</Button></div>
       )}
-      <EditableText className="detail-title" value={task.title} label="Title" onSave={title => title && update({ title })} />
+      <div className="detail-head"><TaskCheck status={task.status} color={customStatusOf(task, statuses)?.color} title={task.title} onToggle={() => toggleDone(task)} />
+        <EditableText className="detail-title" value={task.title} label="Title" onSave={title => title && update({ title })} /></div>
       {claim && <p className="claim-line"><Bot size={15} /><span><strong>{claim.agent}</strong> is working on this, active {ago(claim.at)}</span></p>}
       {waits.length > 0 && <p className="waits-line"><Ban size={14} /><span>Waits for {waits.map((w, i) => <React.Fragment key={w.id}>{i > 0 && ', '}<button type="button" className="link-btn" onClick={() => setParam('task', w.id)}>{w.title}</button></React.Fragment>)}</span></p>}
 
+      <div className="detail-split">
+      <div className="detail-side">
       <dl className="props">
-        <dt><CircleDot size={13} />Status</dt>
-        <dd><Select label="Status" value={task.status} options={TASK_STATUS} onChange={v => v && update({ status: v })} /></dd>
-        <dt><Flag size={13} />Priority</dt>
-        <dd><Select label="Priority" value={task.priority} options={PRIORITY} onChange={v => v && update({ priority: v })} /></dd>
-        <dt><Ruler size={13} />Size</dt>
+        {!project && place}
+        <dt><CircleDot size={14} />Status</dt>
+        <dd><StatusSelect record={task} of="task" onChange={update} /></dd>
+        <dt><Flag size={14} />Priority</dt>
+        <dd><Select label="Priority" placeholder="Not set" value={task.priority === 'None' ? null : task.priority} options={PRIORITY} onChange={v => v && update({ priority: v })} /></dd>
+        <dt><Ruler size={14} />Size</dt>
         <dd><Select label="Size" value={task.size} allowEmpty="Not set" options={SIZE.map(s => ({ value: s, label: s, description: { XS: 'Under an hour', S: 'Half a day', M: 'A day or two', L: 'Most of a week', XL: 'Too big: split it' }[s] }))} onChange={v => update({ size: v })} /></dd>
-        <dt><CalendarDays size={13} />Due</dt>
-        <dd><DateField wrapperClassName="prop-date" aria-label="Due date" value={task.dueDate ?? ''} onChange={e => update({ dueDate: e.target.value || null })} /></dd>
-        {!task.parentId && <>
-          <dt><FolderKanban size={13} />Project</dt>
-          <dd><Select label="Project" value={task.projectId} allowEmpty={task.projectId ? undefined : 'Unsorted'} options={projects.map(p => ({ value: p.id, label: p.name }))} onChange={v => v && act('task.update', { id: task.id, projectId: v })} /></dd>
-        </>}
+        <dt><CalendarDays size={14} />Due</dt>
+        <dd><DayPicker label="Due date" value={task.dueDate} onChange={dueDate => update({ dueDate })} /></dd>
+        {project && place}
         {milestones.length > 0 && !task.parentId && <>
-          <dt><MilestoneIcon size={13} />Milestone</dt>
+          <dt><MilestoneIcon size={14} />Milestone</dt>
           <dd><Select label="Milestone" value={task.milestoneId} allowEmpty="None" options={milestones.sort((a, b) => a.order - b.order).map(m => ({ value: m.id, label: m.title }))} onChange={v => update({ milestoneId: v })} /></dd>
         </>}
         {project && <>
-          <dt><Ban size={13} />Waits for</dt>
+          <dt><Ban size={14} />Waits for</dt>
           <dd><Dropdown multiple variant="ghost" size="s" label="Tasks that have to be finished first" placeholder="Nothing" value={task.blockedBy.filter(b => { const t = all.byId.get(b); return t && !t.deletedAt })} searchable
             options={all.list.filter(t => t.projectId === project.id && t.id !== task.id && (!isClosed(t) || task.blockedBy.includes(t.id))).map(t => ({ value: t.id, label: `${taskKey(t, project)} ${t.title}` }))}
             onChange={blockedBy => update({ blockedBy })} /></dd>
         </>}
-        <dt><Tag size={13} />Labels</dt>
+        <dt><Tag size={14} />Labels</dt>
         <dd><TagInput value={task.labels} onChange={labels => update({ labels })} placeholder="Add a label" suggestions={[...new Set(all.list.filter(t => t.projectId === task.projectId).flatMap(t => t.labels))]} aria-label="Labels" /></dd>
         {project?.repo && <>
-          <dt><Link2 size={13} />GitHub</dt>
+          <dt><Link2 size={14} />GitHub</dt>
           <dd className="links">
             {task.links.map(l => <LinkPill key={`${l.kind}${l.ref}`} link={l} onRemove={() => act('task.unlink', { id: task.id, link: l })} />)}
             <LinkPicker task={task} project={project} items={[
@@ -133,9 +133,11 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
             ]} />
           </dd>
         </>}
-        {task.sourceUrl && <><dt><Link2 size={13} />Source</dt><dd><a className="source-link" href={task.sourceUrl} target="_blank" rel="noreferrer">{task.sourceUrl.replace(/^https?:\/\/(www\.)?/, '')}</a></dd></>}
+        <TaskGoogle task={task} />
+        {task.sourceUrl && <><dt><Link2 size={14} />Source</dt><dd><a className="source-link" href={task.sourceUrl} target="_blank" rel="noreferrer">{task.sourceUrl.replace(/^https?:\/\/(www\.)?|\/$/g, '')}</a></dd></>}
       </dl>
-
+      </div>
+      <div className="detail-main">
       <MarkdownField value={task.description} label="Description" placeholder="What has to happen, and why…" onSave={description => update({ description })} />
       <Acceptance task={task} update={update} />
 
@@ -154,16 +156,22 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
           <div className="rows">{blocks.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} />)}</div>
         </section>
       )}
-      {project ? (
+      {handoffs.length > 0 && (
         <section className="section">
-          <div className="section-head"><h2>Notes {notes.length > 0 && <span className="count">{notes.length}</span>}</h2></div>
-          <NoteComposer projectId={project.id} taskId={task.id} />
-          {notes.length > 0 && <div className="note-feed">{notes.map((n: Note) => <NoteItem key={n.id} note={n} />)}</div>}
+          <div className="section-head"><h2>Handoff {handoffs.length > 1 && <span className="count">{handoffs.length}</span>}</h2></div>
+          <div className="note-feed">{handoffs.map(n => <NoteItem key={n.id} note={n} />)}</div>
         </section>
-      ) : <p className="faint detail-hint">Put this in a project to add notes, a milestone and GitHub links.</p>}
+      )}
+      <section className="section">
+        <div className="section-head"><h2>Notes {written.length > 0 && <span className="count">{written.length}</span>}</h2></div>
+        <NoteComposer projectId={task.projectId} taskId={task.id} />
+        {written.length > 0 && <div className="note-feed">{written.map(n => <NoteItem key={n.id} note={n} />)}</div>}
+      </section>
       <HistoryList targetId={task.id} />
+      </div>
+      </div>
       {project && <PublishModal open={publishing} task={task} project={project} onClose={() => setPublishing(false)} />}
-    </Detail>
+    </SheetContent>
   )
 }
 
@@ -193,6 +201,7 @@ function Acceptance({ task, update }: { task: Task; update: (p: Partial<Task>) =
   return (
     <section className="section">
       <div className="section-head"><h2>Done when {list.length > 0 && <span className="count">{list.filter(a => a.done).length}/{list.length}</span>}</h2></div>
+      <div className="group">
       <ul className="acceptance">
         {list.map((a, i) => (
           <li key={i}>
@@ -205,6 +214,7 @@ function Acceptance({ task, update }: { task: Task; update: (p: Partial<Task>) =
         <span className="quick-add-plus" aria-hidden>+</span>
         <input className="input bare" value={text} onChange={e => setText(e.target.value)} placeholder="Something that must be true…" aria-label="Add an acceptance item" />
       </form>
+      </div>
     </section>
   )
 }

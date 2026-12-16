@@ -1,35 +1,44 @@
-import React, { useState } from 'react'
-import { StickyNote } from 'lucide-react'
-import type { Note, Project } from '../../core/model/schemas'
+import React, { useMemo } from 'react'
+import { Pin } from 'lucide-react'
+import { taskKey } from '../../core/model/plan'
+import { type Note, type Project } from '../../core/model/schemas'
 import { useRecords, useTasks } from '../../app/hooks'
-import { EmptyState, SearchField, Segmented, Skeleton } from '../../ui'
-import { Section } from '../../app/Shell'
-import { NoteComposer, NoteItem } from './NoteItem'
+import { ago } from '../../app/format'
+import { setParam } from '../../app/router'
+import { DataTable, EmptyState, Skeleton, type TableColumn, type TableFilter } from '../../ui'
+import { AddNote, KIND, NOTE_KINDS, NoteItem, NoteMenu, previewOf } from './NoteItem'
 
-/** A project's notes: its own, and what was written on its tasks. Pinned first. */
-export function ProjectNotes({ project }: { project: Project }) {
-  const notes = useRecords('note', n => n.projectId === project.id, [project.id])
+/** A project's notes (or, with null, the ones outside any project): its own, and what was written on its tasks. Pinned first. Handoffs have their own tab. */
+export function ProjectNotes({ project }: { project: Project | null }) {
+  const projectId = project?.id ?? null
+  const notes = useRecords('note', n => n.projectId === projectId && n.kind !== 'handoff', [projectId])
   const tasks = useTasks()
-  const [show, setShow] = useState<'project' | 'decision' | 'all'>('project')
-  const [search, setSearch] = useState('')
+  const rows = useMemo(() => [...(notes ?? [])].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.id.localeCompare(a.id)), [notes])
+  const columns = useMemo<TableColumn<Note>[]>(() => {
+    const taskOf = (n: Note) => (n.taskId ? tasks?.byId.get(n.taskId) : undefined)
+    const heading = (n: Note) => { const p = previewOf(n); return p.heading ?? p.text }
+    return [
+      { id: 'title', header: 'Note', hideable: false, sortValue: heading, searchValue: n => `${n.title} ${n.body}`,
+        cell: n => <button type="button" className="cell-open" onClick={() => setParam('note', n.id)}>{n.pinned && <Pin size={12} className="note-pin" aria-label="Pinned" />}<span className="clamp-2">{heading(n)}</span></button> },
+      { id: 'kind', header: 'Kind', width: '8rem', sortValue: n => KIND[n.kind].label, searchValue: () => '', cell: n => <span data-kind={n.kind}><span className="note-kind">{React.createElement(KIND[n.kind].icon, { size: 13 })}{KIND[n.kind].label}</span></span> },
+      { id: 'task', header: 'Task', width: '7rem', sortValue: n => taskOf(n)?.number, cell: n => { const t = taskOf(n); return t ? <button type="button" className="key link-btn" title={t.title} onClick={() => setParam('task', t.id)}>{taskKey(t, project ?? undefined)}</button> : <span className="faint">—</span> } },
+      { id: 'by', header: 'Written by', width: '9rem', sortValue: n => n.createdBy ?? 'You', cell: n => n.createdBy ?? 'You' },
+      { id: 'created', header: 'Written', width: '8rem', align: 'end', sortValue: n => new Date(n.createdAt), cell: n => <span className="muted">{ago(n.createdAt)}</span> },
+    ]
+  }, [tasks, project])
+  const onTasks = rows.some(n => n.taskId)
+  const filters = useMemo<TableFilter<Note>[]>(() => [
+    { id: 'kind', label: 'Kind', options: NOTE_KINDS.map(k => ({ value: k, label: KIND[k].label })), value: n => n.kind },
+    ...(onTasks ? [{ id: 'on', label: 'Written on', options: [{ value: 'here', label: project ? 'The project' : 'Nothing else' }, { value: 'task', label: 'A task' }], value: (n: Note) => (n.taskId ? 'task' : 'here') }] : []),
+    { id: 'by', label: 'By', options: [...new Set(rows.map(n => n.createdBy ?? 'You'))].sort().map(v => ({ value: v, label: v })), value: n => n.createdBy ?? 'You' },
+    { kind: 'date-range', id: 'created', label: 'Written', value: n => new Date(n.createdAt) },
+  ], [rows, onTasks, project])
   if (!notes || !tasks) return <Skeleton />
-  const words = search.trim().toLowerCase()
-  const shown = notes
-    .filter(n => (show === 'all' || (show === 'decision' ? n.kind === 'decision' : !n.taskId)) && (!words || `${n.title} ${n.body}`.toLowerCase().includes(words)))
-    .sort((a, b) => b.id.localeCompare(a.id))
-  const pinned = shown.filter(n => n.pinned), rest = shown.filter(n => !n.pinned)
-  const list = (l: Note[]) => <div className="note-list">{l.map(n => <NoteItem key={n.id} note={n} project={project} task={n.taskId ? tasks.byId.get(n.taskId) : null} />)}</div>
+  const add = <div className="rows"><AddNote projectId={projectId} autoFocus={!notes.length} /></div>
+  if (!notes.length) return <div className="stack">{add}<EmptyState art="notes" title="No notes yet">{project ? 'Keep what you learn and decide here. Agents read pinned notes before they start on a task.' : 'For anything that belongs to no project. You can put a note in one later.'}</EmptyState></div>
   return (
-    <div className="stack readable">
-      <div className="toolbar">
-        <SearchField wrapperClassName="toolbar-search" value={search} onChange={setSearch} placeholder="Find a note…" aria-label="Find a note" />
-        <Segmented size="s" label="Show" value={show} onChange={setShow} options={[{ value: 'project', label: 'Project' }, { value: 'decision', label: 'Decisions' }, { value: 'all', label: 'With task notes' }]} />
-      </div>
-      <NoteComposer projectId={project.id} />
-      {pinned.length > 0 && <Section title="Pinned">{list(pinned)}</Section>}
-      {rest.length > 0 && (pinned.length ? <Section title="Others">{list(rest)}</Section> : list(rest))}
-      {!shown.length && <EmptyState icon={<StickyNote size={18} />} title={words ? 'No note matches' : show === 'decision' ? 'No decisions written down' : 'No notes yet'}>
-        {words ? 'Try other words, or show task notes too.' : 'Keep what you learn and decide here. Agents read pinned notes before they start on a task.'}</EmptyState>}
-    </div>
+    <DataTable label="Notes" noun={['note', 'notes']} data={rows} columns={columns} filters={filters} getRowId={n => n.id} searchPlaceholder="Find a note…" persistKey="notes"
+      selectable={false} defaultView="cards" pageSizes={[12, 24, 48]} defaultState={{ pageSize: 12, ...(onTasks && rows.some(n => !n.taskId) ? { filters: { on: ['here'] } } : {}) }} top={add} onRowOpen={n => setParam('note', n.id)} rowActions={n => <NoteMenu note={n} />}
+      cardsClassName="note-list" renderCard={n => <NoteItem note={n} project={project ?? undefined} task={n.taskId ? tasks.byId.get(n.taskId) : null} />} />
   )
 }

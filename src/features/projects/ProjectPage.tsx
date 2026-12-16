@@ -1,15 +1,22 @@
-import React from 'react'
-import { FolderX, MoreHorizontal, RefreshCw, RotateCcw, Trash2 } from 'lucide-react'
+import React, { useRef } from 'react'
+import { MoreHorizontal, RefreshCw, RotateCcw, Sheet, Trash2 } from 'lucide-react'
+import { googleAct, useGoogle } from '../../app/google'
+import { ProjectGoogleTab } from '../google/ProjectGoogle'
+import { useUi } from '../../app/state'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '../../database/db'
 import { refreshRepo } from '../../core/github/automation'
+import { currentHandoffs } from '../../core/model/handoff'
 import type { Project } from '../../core/model/schemas'
 import { Page, ProjectMark } from '../../app/Shell'
 import { EditableText } from '../../app/EditableText'
-import { act, projectHref, useBusy, useRecord, useSnapshot } from '../../app/hooks'
+import { act, projectHref, useBusy, useRecord, useRecords, useSnapshot } from '../../app/hooks'
 import { confirmAction } from '../../app/FormDialog'
 import { href, navigate, useRoute } from '../../app/router'
-import { Button, EmptyState, IconButton, Menu } from '../../ui'
+import { Button, EmptyState, IconButton, Menu, TabNav } from '../../ui'
 import { ProjectTasks } from '../tasks/Tasks'
 import { Roadmap } from '../roadmap/Roadmap'
+import { Handoffs } from '../handoffs/Handoffs'
 import { ProjectNotes } from '../notes/Notes'
 import { ProjectDocs } from '../docs/Docs'
 import { DocPage } from '../docs/DocPage'
@@ -17,17 +24,31 @@ import { GitHubTab } from '../github/GitHubTab'
 import { ActivityFeed } from '../activity/Activity'
 import { Overview } from './Overview'
 
-const TABS = [['', 'Overview'], ['roadmap', 'Roadmap'], ['tasks', 'Tasks'], ['notes', 'Notes'], ['docs', 'Docs'], ['github', 'GitHub'], ['activity', 'Activity']] as const
+const TABS = [['', 'Overview'], ['roadmap', 'Roadmap'], ['tasks', 'Tasks'], ['handoff', 'Handoff'], ['notes', 'Notes'], ['docs', 'Docs'], ['github', 'GitHub'], ['google', 'Google'], ['activity', 'Activity']] as const
 
 export function ProjectPage({ id }: { id: string }) {
   const project = useRecord('project', id)
   const route = useRoute()
   const tab = route.path[2] ?? ''
+  const firstTab = useRef(tab) // it comes in with the page; the ones after it fade in on their own
+  if (firstTab.current !== tab) firstTab.current = '-'
+  const open = useRecords('task', t => t.projectId === id && !t.parentId && t.status !== 'Done' && t.status !== 'Cancelled', [id])?.length
+  const notes = useRecords('note', n => n.projectId === id && !n.taskId && n.kind !== 'handoff', [id])?.length
+  const handoffs = useLiveQuery(async () => {
+    const list = await db.notes.where('projectId').equals(id).filter(n => n.kind === 'handoff').toArray()
+    return currentHandoffs(list, new Map((await db.tasks.where('projectId').equals(id).toArray()).map(t => [t.id, t]))).length
+  }, [id])
+  const docs = useRecords('doc', d => d.projectId === id, [id])?.length
+  const google = useGoogle()
   if (project === undefined) return null
+  const linked = project?.google?.filter(r => r.kind !== 'file').length ?? 0
+  const counts: Record<string, number | undefined> = { tasks: open, handoff: handoffs, notes, docs, google: linked || undefined }
+  // The Google tab is there once Google is connected, or while the project still holds something from it.
+  const tabs = TABS.filter(([path]) => path !== 'google' || !!google || linked > 0)
   if (!project || project.deletedAt) {
     return (
       <Page title="Project" crumbs={[{ label: 'Projects', href: href('projects') }]}>
-        <EmptyState icon={<FolderX size={18} />} title={project ? `${project.name} is in Trash` : 'This project doesn’t exist'}
+        <EmptyState art={project ? 'trash' : 'missing'} title={project ? `${project.name} is in Trash` : 'This project doesn’t exist'}
           actions={project && <Button variant="primary" icon={<RotateCcw size={14} />} onClick={() => act('project.restore', { id })}>Restore it</Button>}>
           {project ? 'Its tasks, notes and docs come back with it.' : 'It may have been deleted on another device.'}
         </EmptyState>
@@ -38,21 +59,33 @@ export function ProjectPage({ id }: { id: string }) {
   return (
     <Page title={<><ProjectMark project={project} size="m" /><EditableText fit className="page-title-edit" value={project.name} label="Project name" onSave={name => name && act('project.update', { id, name }, { quiet: true })} /></>}
       actions={<ProjectActions project={project} />}
-      tabs={<nav className="tabs" aria-label="Project">{TABS.map(([path, label]) => <a key={path} href={href(projectHref(id, path))} aria-current={tab === path ? 'page' : undefined}>{label}</a>)}</nav>}>
-      {tab === 'roadmap' ? <Roadmap project={project} /> : tab === 'tasks' ? <ProjectTasks project={project} /> : tab === 'notes' ? <ProjectNotes project={project} />
-        : tab === 'docs' ? <ProjectDocs project={project} /> : tab === 'github' ? <GitHubTab project={project} /> : tab === 'activity' ? <ActivityFeed projectId={id} /> : <Overview project={project} />}
+      tabs={<TabNav label="Project" items={tabs.map(([path, label]) => ({ href: href(projectHref(id, path)), label, current: tab === path, count: counts[path] }))} />}>
+      <div key={tab} className="tab-body" data-enter={firstTab.current !== tab || undefined}>
+        {tab === 'roadmap' ? <Roadmap project={project} /> : tab === 'tasks' ? <ProjectTasks project={project} /> : tab === 'handoff' ? <Handoffs project={project} /> : tab === 'notes' ? <ProjectNotes project={project} />
+          : tab === 'docs' ? <ProjectDocs project={project} /> : tab === 'github' ? <GitHubTab project={project} /> : tab === 'google' ? <ProjectGoogleTab project={project} /> : tab === 'activity' ? <ActivityFeed projectId={id} /> : <Overview project={project} />}
+      </div>
     </Page>
   )
+}
+
+/** The project's tasks and milestones in a Google Sheet, then that Sheet, open here. */
+async function exportSheet(project: Project) {
+  useUi.getState().toast({ text: `Exporting ${project.name}…` })
+  const r = await googleAct<{ spreadsheetId: string }>('sheets.export', { projectId: project.id })
+  if (r) navigate(`google/docs/file/${r.spreadsheetId}`)
 }
 
 function ProjectActions({ project }: { project: Project }) {
   const snap = useSnapshot(project.repo)
   const [busy, run] = useBusy()
+  const google = useGoogle()
   return (
     <>
       {project.repo && <IconButton small label={snap ? 'Check GitHub now' : 'Read the repo'} disabled={busy} onClick={() => run(() => refreshRepo(project))}><RefreshCw size={14} className={busy ? 'spin' : ''} /></IconButton>}
-      <Menu label="Project actions" placement="bottom-end" items={[{ value: 'trash', label: 'Move project to Trash…', icon: <Trash2 size={14} />, danger: true }]}
-        onPick={() => confirmAction(`Move ${project.name} to Trash?`, 'Its roadmap, tasks, notes and docs go with it, and come back if you restore it. Nothing changes on GitHub.', 'Move to Trash',
+      <Menu label="Project actions" placement="bottom-end" items={[
+        ...(google?.services.includes('docs') ? [{ value: 'sheets', label: 'Export to Google Sheets', icon: <Sheet size={14} /> }, 'divider' as const] : []),
+        { value: 'trash', label: 'Move project to Trash…', icon: <Trash2 size={14} />, danger: true }]}
+        onPick={v => v === 'sheets' ? void exportSheet(project) : confirmAction(`Move ${project.name} to Trash?`, 'Its roadmap, tasks, notes and docs go with it, and come back if you restore it. Nothing changes on GitHub.', 'Move to Trash',
           async () => { if (await act('project.delete', { id: project.id })) navigate('projects') })}
         trigger={p => <IconButton small label="Project actions" {...p}><MoreHorizontal size={16} /></IconButton>} />
     </>

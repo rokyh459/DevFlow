@@ -1,13 +1,13 @@
-import React, { useState } from 'react'
+import React, { useMemo } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Archive, Bot, Github, History, RotateCcw, Trash2, Undo2 } from 'lucide-react'
+import { Archive, Bot, Github, History, List, RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import { db } from '../../database/db'
-import { ENTITY_META, ENTITY_TYPES, type EntityRecord, type EntityType, type Via } from '../../core/model/schemas'
-import { Page } from '../../app/Shell'
+import { ENTITY_META, ENTITY_TYPES, type Activity, type EntityRecord, type EntityType, type Via } from '../../core/model/schemas'
+import { Page, Section } from '../../app/Shell'
 import { ago, plural } from '../../app/format'
 import { act, undo, useProjects } from '../../app/hooks'
 import { confirmAction } from '../../app/FormDialog'
-import { Avatar, Button, EmptyState, Segmented, Skeleton } from '../../ui'
+import { Avatar, Button, DataTable, EmptyState, Skeleton, type TableColumn, type TableFilter } from '../../ui'
 
 /** Who did it: a person, an agent, GitHub, or an edit in the backup repo. */
 export function ActorMark({ via, actor }: { via: Via; actor: string | null }) {
@@ -17,38 +17,73 @@ export function ActorMark({ via, actor }: { via: Via; actor: string | null }) {
   return <Avatar login={actor} />
 }
 
-export function ActivityFeed({ projectId, limit = 100, only }: { projectId?: string; limit?: number; only?: 'agent' | null }) {
+const dayOf = (at: string) => {
+  const d = new Date(at), key = d.toDateString(), now = new Date()
+  if (key === now.toDateString()) return 'Today'
+  if (key === new Date(now.getTime() - 864e5).toDateString()) return 'Yesterday'
+  return d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
+}
+const KEPT = 2000
+type Entry = Activity & { undoable: boolean }
+const whoOf = (a: Activity) => (a.via === 'ui' ? (a.actor ? `@${a.actor}` : 'You') : a.actor ?? (a.via === 'agent' ? 'Agent' : a.via === 'github' ? 'GitHub' : 'Backup'))
+const ABOUT = { ...Object.fromEntries(ENTITY_TYPES.map(t => [t, ENTITY_META[t].label])), repo: 'GitHub repo', other: 'Something else' } as Record<string, string>
+const aboutOf = (a: Activity) => { const type = a.action.split('.')[0]; return type in ABOUT ? type : a.action.startsWith('github') || ['issue', 'pr', 'branch'].includes(type) ? 'repo' : a.targets[0]?.type && a.targets[0].type in ABOUT ? a.targets[0].type : 'other' }
+const timeOf = (at: string) => new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+
+/** What happened, newest first: by day, or as a table. In one project, or everywhere. */
+export function ActivityFeed({ projectId }: { projectId?: string }) {
   const projects = useProjects()
   const data = useLiveQuery(async () => {
-    const list = await db.activity.orderBy('at').reverse().filter(a => (!projectId || a.projectId === projectId) && (!only || a.via === only)).limit(limit).toArray()
+    const list = await db.activity.orderBy('at').reverse().filter(a => !projectId || a.projectId === projectId).limit(KEPT).toArray()
     const runs = await db.runs.bulkGet(list.map(a => a.id))
-    return list.map((a, i) => ({ ...a, undoable: runs[i]?.status === 'done' }))
-  }, [projectId, limit, only])
+    return list.map((a, i): Entry => ({ ...a, undoable: runs[i]?.status === 'done' }))
+  }, [projectId])
+  const nameOf = (a: Activity) => projects?.find(p => p.id === a.projectId)?.name
+  const columns = useMemo<TableColumn<Entry>[]>(() => [
+    { id: 'what', header: 'What', hideable: false, searchValue: a => a.summary, cell: a => a.summary },
+    { id: 'who', header: 'Who', width: '11rem', sortValue: whoOf, cell: a => <span className="feed-who"><ActorMark via={a.via} actor={a.actor} />{whoOf(a)}</span> },
+    { id: 'about', header: 'About', width: '8rem', sortValue: a => ABOUT[aboutOf(a)], searchValue: () => '', cell: a => ABOUT[aboutOf(a)] },
+    ...(projectId ? [] : [{ id: 'project', header: 'Project', width: '10rem', sortValue: nameOf, cell: (a: Entry) => nameOf(a) ?? <span className="faint">—</span> }]),
+    { id: 'at', header: 'When', width: '9rem', align: 'end', sortValue: a => new Date(a.at), cell: a => <time className="muted" dateTime={a.at} title={new Date(a.at).toLocaleString()}>{ago(a.at)}</time> },
+  ], [projectId, projects])
+  const filters = useMemo<TableFilter<Entry>[]>(() => [
+    { id: 'via', label: 'Who', options: [{ value: 'ui', label: 'People' }, { value: 'agent', label: 'Agents' }, { value: 'github', label: 'GitHub' }, { value: 'repo', label: 'Backup' }], value: a => (a.via === 'system' ? 'repo' : a.via) },
+    { id: 'about', label: 'About', options: [...new Set((data ?? []).map(aboutOf))].map(value => ({ value, label: ABOUT[value] })).sort((a, b) => a.label.localeCompare(b.label)), value: aboutOf },
+    ...(projectId ? [] : [{ id: 'project', label: 'Project', options: (projects ?? []).map(p => ({ value: p.id, label: p.name })), value: (a: Entry) => a.projectId }]),
+    { kind: 'date-range', id: 'at', label: 'When', value: a => new Date(a.at) },
+  ], [data, projectId, projects])
   if (!data) return <Skeleton />
-  if (!data.length) return <EmptyState icon={<History size={18} />} title="Nothing has happened yet">Every change shows up here, yours, your agents’ and GitHub’s, with Undo.</EmptyState>
+  if (!data.length) return <EmptyState art="history" title="Nothing has happened yet">Every change shows up here, yours, your agents’ and GitHub’s, with Undo.</EmptyState>
+  const undoButton = (a: Entry) => a.undoable && <Button small variant="quiet" className="feed-undo" icon={<Undo2 size={12} />} onClick={() => undo([a.id])}>Undo</Button>
   return (
-    <ol className="feed">
-      {data.map(a => (
-        <li key={a.id}>
-          <ActorMark via={a.via} actor={a.actor} />
-          <span className="feed-text"><strong>{a.via === 'ui' ? (a.actor ? `@${a.actor}` : 'You') : a.actor ?? (a.via === 'agent' ? 'Agent' : a.via === 'github' ? 'GitHub' : 'Backup')}</strong> <span>{a.summary.charAt(0).toLowerCase() + a.summary.slice(1)}</span></span>
-          {!projectId && a.projectId && <span className="faint hide-narrow">{projects?.find(p => p.id === a.projectId)?.name}</span>}
-          {a.undoable && <Button small variant="quiet" className="feed-undo" icon={<Undo2 size={12} />} onClick={() => undo([a.id])}>Undo</Button>}
-          <time className="faint" dateTime={a.at} title={new Date(a.at).toLocaleString()}>{ago(a.at)}</time>
-        </li>
-      ))}
-    </ol>
+    <DataTable label="Activity" noun={['change', 'changes']} data={data} columns={columns} filters={filters} getRowId={a => a.id} searchPlaceholder="Find a change…" persistKey="activity"
+      selectable={false} cards={false} defaultView="list" pageSizes={[25, 50, 100]} defaultState={{ pageSize: 50 }} rowActions={undoButton}
+      views={[{ id: 'list', label: 'By day', icon: <List size={14} />, paged: true, render: shown => <Days entries={shown} undo={undoButton} nameOf={projectId ? undefined : nameOf} /> }]} />
   )
 }
 
-export function ActivityPage() {
-  const [only, setOnly] = useState<'all' | 'agent'>('all')
-  return (
-    <Page title="Activity" icon={History} narrow views={<Segmented size="s" label="Show" value={only} onChange={setOnly} options={[{ value: 'all', label: 'Everything' }, { value: 'agent', label: 'Agents' }]} />}>
-      <ActivityFeed only={only === 'agent' ? 'agent' : null} limit={200} />
-    </Page>
-  )
+function Days({ entries, undo, nameOf }: { entries: Entry[]; undo: (a: Entry) => React.ReactNode; nameOf?: (a: Entry) => string | undefined }) {
+  // In the order they come in; a day is named again when the order isn't by time.
+  const days: [string, Entry[]][] = []
+  for (const a of entries) { const d = dayOf(a.at); if (days.at(-1)?.[0] !== d) days.push([d, []]); days.at(-1)![1].push(a) }
+  return <>{days.map(([d, list]) => (
+    <Section key={list[0].id} title={d}>
+      <ol className="feed">
+        {list.map(a => (
+          <li key={a.id}>
+            <ActorMark via={a.via} actor={a.actor} />
+            <span className="feed-text"><strong>{whoOf(a)}</strong> <span>{a.summary.charAt(0).toLowerCase() + a.summary.slice(1)}</span></span>
+            {nameOf?.(a) && <span className="faint hide-narrow">{nameOf(a)}</span>}
+            {undo(a)}
+            <time className="faint" dateTime={a.at} title={new Date(a.at).toLocaleString()}>{d === 'Today' || d === 'Yesterday' ? timeOf(a.at) : ago(a.at)}</time>
+          </li>
+        ))}
+      </ol>
+    </Section>
+  ))}</>
 }
+
+export const ActivityPage = () => <Page title="Activity" icon={History}><ActivityFeed /></Page>
 
 export function Trash() {
   const projects = useProjects()
@@ -62,7 +97,7 @@ export function Trash() {
   }, [])
   const titleOf = (type: EntityType, r: any) => String(r[ENTITY_META[type].titleField] || r.body?.split('\n')[0] || ENTITY_META[type].label)
   return (
-    <Page title="Trash" icon={Trash2} narrow count={items?.length} actions={!!items?.length && <Button variant="danger" onClick={() =>
+    <Page title="Trash" icon={Trash2} count={items?.length} actions={!!items?.length && <Button variant="danger" onClick={() =>
       confirmAction('Delete everything in Trash?', `${plural(items.length, 'item')} will be deleted for good, here and in the backup.`, 'Delete forever', () => act('trash.empty', {}))}>Empty Trash</Button>}>
       {!items ? <Skeleton /> : items.length ? (
         <div className="rows">
@@ -77,7 +112,7 @@ export function Trash() {
             </div>
           ))}
         </div>
-      ) : <EmptyState icon={<Trash2 size={18} />} title="Trash is empty">What you delete lands here first, so a mistake is one click from undone.</EmptyState>}
+      ) : <EmptyState art="trash" title="Trash is empty">What you delete lands here first, so a mistake is one click from undone.</EmptyState>}
     </Page>
   )
 }

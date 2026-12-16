@@ -1,34 +1,28 @@
-import React from 'react'
-import { Inbox as InboxIcon, Trash2 } from 'lucide-react'
-import { isClosed } from '../../core/model/plan'
+import React, { useMemo } from 'react'
 import { Page } from '../../app/Shell'
-import { act, useProjects, useTasks } from '../../app/hooks'
-import { Button, Dropdown, EmptyState, IconButton, Skeleton } from '../../ui'
-import { newProject } from '../projects/NewProject'
-import { QuickAdd, TaskRow } from '../tasks/TaskRow'
+import { useTasks } from '../../app/hooks'
+import { UNSORTED } from '../../app/nav'
+import { useRoute } from '../../app/router'
+import { Skeleton } from '../../ui'
+import { DocPage } from '../docs/DocPage'
+import { ProjectDocs } from '../docs/Docs'
+import { ProjectNotes } from '../notes/Notes'
+import { TaskTable } from '../tasks/Tasks'
 
-/** Things caught in passing, to be put in a project. */
+/** What belongs to no project: tasks (also what was caught in passing), docs and notes. Any of it can be put in one. */
 export function InboxPage() {
-  const tasks = useTasks()
-  const projects = useProjects()
-  const items = tasks?.list.filter(t => !t.projectId && !isClosed(t)).sort((a, b) => b.id.localeCompare(a.id))
+  const { path } = useRoute()
+  if (path[1] === 'docs' && path[2]) return <DocPage key={path[2]} project={null} id={path[2]} />
+  const page = UNSORTED.find(i => i.path === `inbox/${path[1]}`) ?? UNSORTED[0]
   return (
-    <Page title="Unsorted" icon={InboxIcon} count={items?.length} narrow>
-      {!items || !projects ? <Skeleton /> : (
-        <>
-          <div className="rows"><QuickAdd placeholder="Write down anything…" autoFocus={!items.length} /></div>
-          {items.length ? (
-            <div className="rows">
-              {items.map(t => <TaskRow key={t.id} task={t} byId={tasks!.byId} trailing={<>
-                {projects.length ? <Dropdown variant="ghost" size="s" className="compact" label={`Put “${t.title}” in a project`} placeholder="Put in…" value={null}
-                  options={projects.map(p => ({ value: p.id, label: p.name }))} onChange={projectId => projectId && act('task.update', { id: t.id, projectId })} />
-                  : <Button small variant="quiet" onClick={newProject}>New project</Button>}
-                <IconButton small label={`Move “${t.title}” to Trash`} onClick={() => act('task.delete', { id: t.id })}><Trash2 size={14} /></IconButton>
-              </>} />)}
-            </div>
-          ) : <EmptyState icon={<InboxIcon size={18} />} title="Nothing to sort">Capture from any page: right-click it and choose “Add to DevFlow”, or use the toolbar button.</EmptyState>}
-        </>
-      )}
+    <Page title={page.label} icon={page.icon} meta="Outside any project">
+      {path[1] === 'docs' ? <ProjectDocs project={null} /> : path[1] === 'notes' ? <ProjectNotes project={null} /> : <LooseTasks />}
     </Page>
   )
+}
+
+function LooseTasks() {
+  const tasks = useTasks()
+  const loose = useMemo(() => tasks?.list.filter(t => !t.projectId && !t.parentId), [tasks])
+  return loose ? <TaskTable tasks={loose} placeholder="Write down anything…" empty="Capture from any page: right-click it and choose “Add to DevFlow”, or use the toolbar button." /> : <Skeleton />
 }

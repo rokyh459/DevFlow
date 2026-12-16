@@ -34,7 +34,7 @@ export function Approvals() {
   return (
     <Page title="Approvals" icon={ShieldCheck} narrow>
       {sorted.length ? sorted.map(a => <ApprovalCard key={a.id} approval={a} />) : (
-        <EmptyState icon={<ShieldCheck size={18} />} title="Nothing is waiting">When an agent wants to change a project’s GitHub repo, it asks here first.</EmptyState>
+        <EmptyState art="approvals" title="Nothing is waiting">When an agent wants to change a project’s GitHub repo or a connected Google service, it asks here first.</EmptyState>
       )}
       {past.length > 0 && (
         <Section title="Earlier">
@@ -71,7 +71,7 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
   return (
     <article className="card approval" aria-label={`${approval.agent} wants to change ${approval.repo}`}>
       <header>
-        <p><strong>{approval.agent}</strong> wants to change <strong className="mono">{approval.repo}</strong></p>
+        <p><strong>{approval.agent}</strong> wants to change <strong className={approval.projectId ? 'mono' : undefined}>{approval.repo}</strong></p>
         <span className="faint"><Clock size={12} />{minutes} min left</span>
       </header>
       <Changes approval={approval} />
@@ -83,7 +83,7 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
           <Button variant="primary" icon={<Check size={14} />} disabled={!!busy} loading={busy === 'once' || busy === 'hour'} onClick={() => answer('once')}>Allow once</Button>
           {!approval.always && (
             <Menu label="More ways to allow" placement="bottom-end" onPick={() => answer('hour')}
-              items={[{ value: 'hour', label: 'Allow this kind in this project for 1 hour' }]}
+              items={[{ value: 'hour', label: approval.projectId ? 'Allow this kind in this project for 1 hour' : `Allow this kind in ${approval.repo} for 1 hour` }]}
               trigger={props => <Button variant="primary" className="split-more" aria-label="More ways to allow" disabled={!!busy} {...props}><ChevronDown size={14} /></Button>} />
           )}
         </span>

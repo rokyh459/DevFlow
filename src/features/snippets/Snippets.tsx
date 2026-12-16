@@ -4,7 +4,7 @@ import type { Snippet } from '../../core/model/schemas'
 import { Page } from '../../app/Shell'
 import { act, useProjects, useRecords } from '../../app/hooks'
 import { useUi } from '../../app/state'
-import { Button, EmptyState, Field, IconButton, Input, Menu, Modal, SearchField, Select, Skeleton, TagInput } from '../../ui'
+import { Button, EmptyState, Field, IconButton, Input, Menu, Modal, ModalPresence, SearchField, Select, Skeleton, TagInput } from '../../ui'
 
 const LANGUAGES = ['text', 'bash', 'css', 'go', 'html', 'java', 'javascript', 'json', 'kotlin', 'markdown', 'php', 'python', 'ruby', 'rust', 'sql', 'swift', 'typescript', 'yaml']
 
@@ -22,7 +22,7 @@ export function Snippets() {
       {!shown ? <Skeleton /> : shown.length ? (
         <div className="snippet-grid">
           {shown.map(s => (
-            <article key={s.id} className="card snippet-card">
+            <article key={s.id} className="item-card snippet-card">
               <header>
                 <h3>{s.title}</h3>
                 <IconButton small label={`Copy ${s.title}`} onClick={() => copy(s)}><Copy size={14} /></IconButton>
@@ -35,9 +35,9 @@ export function Snippets() {
             </article>
           ))}
         </div>
-      ) : words ? <EmptyState icon={<Code2 size={18} />} title="No snippet matches">Search looks at titles, tags, languages and the code itself.</EmptyState>
-        : <EmptyState icon={<Code2 size={18} />} title="No snippets yet">Keep commands and bits of code you look up again and again. Copying one takes a click.</EmptyState>}
-      {editing && <SnippetForm key={editing.id ?? 'new'} snippet={editing} onClose={() => setEditing(null)} />}
+      ) : words ? <EmptyState art="search" title="No snippet matches">Search looks at titles, tags, languages and the code itself.</EmptyState>
+        : <EmptyState art="snippets" title="No snippets yet">Keep commands and bits of code you look up again and again. Copying one takes a click.</EmptyState>}
+      <ModalPresence>{editing && <SnippetForm key={editing.id ?? 'new'} snippet={editing} onClose={() => setEditing(null)} />}</ModalPresence>
     </Page>
   )
 }

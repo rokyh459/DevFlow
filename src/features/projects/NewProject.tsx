@@ -1,15 +1,15 @@
 import React, { useEffect, useState } from 'react'
 import { create } from 'zustand'
-import { GitBranch, Lock } from 'lucide-react'
+import { CircleDashed, FolderPlus, GitBranch, Github, Lock } from 'lucide-react'
 import { github, parseRepo } from '../../core/github/client'
 import { refreshRepo } from '../../core/github/automation'
 import { db } from '../../database/db'
 import { keyFromName } from '../../core/model/ids'
 import type { Project } from '../../core/model/schemas'
 import type { Issue } from '../../core/github/repo'
-import { Button, Checkbox, Dropdown, Field, Input, Modal, RadioGroup, ScrollArea } from '../../ui'
+import { Button, Checkbox, Dropdown, Field, Input, Modal, ModalPresence, RadioGroup, ScrollArea } from '../../ui'
 import { act, actMany, projectHref, repoAct, useBusy, useRecords } from '../../app/hooks'
-import { plural } from '../../app/format'
+import { plural, useAuth } from '../../app/format'
 import { navigate } from '../../app/router'
 
 interface Dialogs { creating: { repo?: string } | null; importing: { project: Project; issues: Issue[] } | null; connecting: Project | null }
@@ -21,7 +21,7 @@ export const connectRepo = (project: Project) => useDialogs.setState({ connectin
 type RepoItem = Awaited<ReturnType<Awaited<ReturnType<typeof github>>['listRepos']>>[number]
 
 /** Your repos, most recently pushed first; or type any owner/name. */
-export function RepoPicker({ value, onChange }: { value: string | null; onChange: (repo: string | null) => void }) {
+function RepoField({ value, onChange }: { value: string | null; onChange: (repo: string | null) => void }) {
   const [repos, setRepos] = useState<RepoItem[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [typed, setTyped] = useState<string | null>(null)
@@ -29,21 +29,19 @@ export function RepoPicker({ value, onChange }: { value: string | null; onChange
   useEffect(() => { github().then(g => g.listRepos()).then(setRepos, e => setError((e as Error).message)) }, [])
   if (typed !== null || error) {
     return (
-      <div className="repo-typed">
-        <Input autoFocus={typed !== null} value={typed ?? value ?? ''} placeholder="owner/name or a GitHub address" aria-label="Repository" spellCheck={false}
+      <Field label="Repository" required hint={error ? `Your repos couldn’t be listed: ${error}` : undefined}
+        aside={!error && <button type="button" className="link-btn" onClick={() => { setTyped(null); onChange(null) }}>Choose from your repos</button>}>
+        <Input autoFocus={typed !== null} value={typed ?? value ?? ''} placeholder="owner/name or a GitHub address" spellCheck={false}
           onChange={e => { setTyped(e.target.value); onChange(parseRepo(e.target.value)) }} />
-        {!error && <button type="button" className="link-btn" onClick={() => { setTyped(null); onChange(null) }}>Choose from your repos</button>}
-        {error && <p className="faint">Your repos couldn’t be listed: {error}</p>}
-      </div>
+      </Field>
     )
   }
   const options = (repos ?? []).map(r => ({ value: r.fullName, label: r.fullName, icon: r.private ? <Lock size={13} /> : <GitBranch size={13} />, description: used.includes(r.fullName.toLowerCase()) ? 'Already connected' : r.description?.slice(0, 80) || undefined, disabled: used.includes(r.fullName.toLowerCase()) }))
   return (
-    <div className="repo-typed">
+    <Field label="Repository" required aside={<button type="button" className="link-btn" onClick={() => setTyped('')}>Not in the list?</button>}>
       <Dropdown value={value} options={value && !options.some(o => o.value === value) ? [{ value, label: value }, ...options] : options} onChange={onChange} searchable searchPlaceholder="Find a repo…"
-        placeholder={repos ? 'Choose a repo' : 'Loading your repos…'} label="Repository" emptyText="No repo matches" />
-      <button type="button" className="link-btn" onClick={() => setTyped('')}>It isn’t in the list</button>
-    </div>
+        placeholder={repos ? 'Choose a repo' : 'Loading your repos…'} label="Repository" emptyText={repos ? 'No repo matches' : 'Loading your repos…'} />
+    </Field>
   )
 }
 
@@ -51,9 +49,9 @@ export function NewProjectHost() {
   const { creating, importing, connecting } = useDialogs()
   return (
     <>
-      {creating && <CreateDialog repo={creating.repo} />}
-      {connecting && <ConnectDialog project={connecting} />}
-      {importing && <ImportDialog {...importing} />}
+      <ModalPresence>{creating && <CreateDialog repo={creating.repo} />}</ModalPresence>
+      <ModalPresence>{connecting && <ConnectDialog project={connecting} />}</ModalPresence>
+      <ModalPresence>{importing && <ImportDialog {...importing} />}</ModalPresence>
     </>
   )
 }
@@ -77,6 +75,8 @@ function CreateDialog({ repo: given }: { repo?: string }) {
   const [named, setNamed] = useState(false)
   const [busy, run] = useBusy()
   const close = () => useDialogs.setState({ creating: null })
+  const auth = useAuth()
+  const autoKey = keyFromName(name || 'Project')
   const slug = name.trim().toLowerCase().replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '')
 
   const submit = (e: React.FormEvent) => {
@@ -95,15 +95,22 @@ function CreateDialog({ repo: given }: { repo?: string }) {
     <Modal open onClose={close} size="l" title="New project" onSubmit={submit}
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button type="submit" variant="primary" loading={busy} disabled={!name.trim() || (where === 'existing' && !repo)}>Create project</Button></>}>
       <div className="form-grid">
-        <RadioGroup legend="Code" variant="cards" columns={3} value={where} onChange={setWhere} options={[
-          { value: 'existing', label: 'A repo I have', description: 'Issues, PRs and commits show up here' },
-          { value: 'new', label: 'A new repo', description: 'Created private on GitHub' },
-          { value: 'none', label: 'No repo yet', description: 'Connect one whenever you like' },
+        <RadioGroup legend="Where’s the code?" variant="cards" columns={3} value={where} onChange={setWhere} options={[
+          { value: 'existing', label: 'A repo I have', description: 'Pick it from GitHub', icon: <Github size={16} /> },
+          { value: 'new', label: 'A new repo', description: 'Made for you, private', icon: <FolderPlus size={16} /> },
+          { value: 'none', label: 'No repo yet', description: 'Connect one later', icon: <CircleDashed size={16} /> },
         ]} />
-        {where === 'existing' && <Field label="Repository"><RepoPicker value={repo} onChange={r => { setRepo(r); if (r && !named) setName(r.split('/')[1]) }} /></Field>}
-        <Field label="Name" required hint={where === 'new' && slug ? <>The repo will be called <strong>{slug}</strong>.</> : undefined}><Input value={name} autoFocus={where !== 'existing'} onChange={e => { setName(e.target.value); setNamed(true) }} /></Field>
-        <Field label="Goal" hint="What is true when it has succeeded? Agents read this first."><Input value={goal} onChange={e => setGoal(e.target.value)} placeholder="One sentence" /></Field>
-        <Field label="Key" hint="Starts every task’s number and branch, and can’t change later." className="half"><Input className="mono" value={key} placeholder={keyFromName(name || 'Project')} maxLength={5} onChange={e => setKey(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} /></Field>
+        {/* Always one row here, the same height for each choice, so the dialog doesn't jump when it changes. */}
+        {where === 'existing' ? <RepoField value={repo} onChange={r => { setRepo(r); if (r && !named) setName(r.split('/')[1]) }} />
+          : <div className="field">
+            <span className="field-label">{where === 'new' ? 'Repository' : 'Without a repo'}</span>
+            <p className="repo-preview">{where === 'new' ? <><Lock size={14} /><span>{auth?.login}/<strong>{slug || 'project-name'}</strong></span></> : <span>Tasks, notes and docs all work. Issues and PRs appear once you connect one.</span>}</p>
+          </div>}
+        <div className="project-identity">
+          <Field label="Name" required><Input value={name} placeholder="What you call it" onChange={e => { setName(e.target.value); setNamed(true) }} /></Field>
+          <Field label="Key" info={<>Tasks become {key || autoKey}-1. It can’t change later.</>}><Input className="mono" value={key} placeholder={autoKey} maxLength={5} onChange={e => setKey(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} /></Field>
+        </div>
+        <Field label="Goal" info="Agents read this first."><Input value={goal} onChange={e => setGoal(e.target.value)} placeholder="In one sentence, what is true when it has succeeded?" /></Field>
       </div>
     </Modal>
   )
@@ -127,7 +134,7 @@ function ConnectDialog({ project }: { project: Project }) {
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button type="submit" variant="primary" loading={busy} disabled={where === 'existing' ? !repo : !name}>{where === 'existing' ? 'Connect repo' : 'Create repo'}</Button></>}>
       <div className="form-grid">
         <RadioGroup legend="Repo" hideLegend variant="cards" columns={2} value={where} onChange={setWhere} options={[{ value: 'existing', label: 'A repo I have' }, { value: 'new', label: 'A new private repo' }]} />
-        {where === 'existing' ? <Field label="Repository"><RepoPicker value={repo} onChange={setRepo} /></Field>
+        {where === 'existing' ? <RepoField value={repo} onChange={setRepo} />
           : <Field label="Repo name"><Input value={name} onChange={e => setName(e.target.value.replace(/[^\w.-]+/g, '-'))} /></Field>}
       </div>
     </Modal>

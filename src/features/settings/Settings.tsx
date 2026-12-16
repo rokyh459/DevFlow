@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Archive, Bot, Download, ExternalLink, FileWarning, Github, LogOut, Palette, PanelLeft, RefreshCw, Settings as SettingsIcon, Trash2, TriangleAlert, X } from 'lucide-react'
+import { Archive, Bot, CircleDot, Download, ExternalLink, FileWarning, Github, LogOut, Palette, PanelLeft, Plug, RefreshCw, Settings as SettingsIcon, Trash2, TriangleAlert, X } from 'lucide-react'
 import { db, type Conflict } from '../../database/db'
 import { ENTITY_META, ENTITY_TYPES, type EntityRecord } from '../../core/model/schemas'
 import { getRepoAction, listGrants, setGrants, type Grant } from '../../core/actions/repoActions'
@@ -15,7 +15,9 @@ import { confirmAction } from '../../app/FormDialog'
 import { href, useRoute } from '../../app/router'
 import { editSidebar } from '../../app/SidebarNav'
 import { Avatar, Button, ButtonLink, Segmented } from '../../ui'
+import { StatusSettings } from '../statuses/StatusSettings'
 import { AgentConnect } from '../agents/AgentConnect'
+import { Connections } from './Connections'
 
 function Panel({ id, icon, title, description, children }: { id: string; icon: React.ReactNode; title: string; description: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -34,12 +36,11 @@ export function Settings() {
   const part = useRoute().path[1]
   useEffect(() => { if (part) document.getElementById(`settings-${part}`)?.scrollIntoView({ block: 'start' }) }, [part])
   return (
-    <Page title="Settings" icon={SettingsIcon} narrow>
-      <AccountPanel />
-      <BackupPanel />
-      <AgentsPanel />
-      <AppearancePanel />
-      <DataPanel />
+    <Page title="Settings" icon={SettingsIcon}>
+      <div className="settings-grid">
+        <div><AccountPanel /><ConnectionsPanel /><BackupPanel /><DataPanel /></div>
+        <div><AgentsPanel /><StatusesPanel /><AppearancePanel /></div>
+      </div>
     </Page>
   )
 }
@@ -54,6 +55,14 @@ function AccountPanel() {
         <Button icon={<LogOut size={14} />} onClick={() => confirmAction('Sign out?', 'Backup stops and agents can’t use DevFlow until you sign in again. Everything stays in this browser and in the backup repo.', 'Sign out', () => setAuth(null))}>Sign out</Button>
       </SettingRow>
       {auth.method === 'oauth' && <p className="hint-line"><span>Missing a repo of an organisation? An owner may have to <a href="https://github.com/settings/applications" target="_blank" rel="noreferrer">approve DevFlow</a> for it first.</span></p>}
+    </Panel>
+  )
+}
+
+function ConnectionsPanel() {
+  return (
+    <Panel id="connections" icon={<Plug size={16} />} title="Connections" description="Connect Google services one by one or all at once. You and your agents can use them; agents ask before changing anything.">
+      <Connections />
     </Panel>
   )
 }
@@ -120,6 +129,10 @@ function AgentsPanel() {
     </Panel>
   )
 }
+
+const StatusesPanel = () => (
+  <Panel id="statuses" icon={<CircleDot size={16} />} title="Statuses" description="What a task or a project can be. Add your own next to the built-in ones."><StatusSettings /></Panel>
+)
 
 function AppearancePanel() {
   const theme = useUi(s => s.theme)

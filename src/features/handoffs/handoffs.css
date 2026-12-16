@@ -1,0 +1,29 @@
+/* Handoffs: one card each. The next step is the headline, the rest stands back. */
+.handoff-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
+.handoff { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); padding: var(--s-4) var(--s-5) var(--s-5); background: var(--bg-raised); box-shadow: var(--shadow-m); }
+.handoff > header { display: flex; align-items: center; gap: var(--s-3); min-height: var(--control-h-s); font: var(--t-meta); color: var(--text-muted); }
+.handoff > header > :last-child { margin-right: calc(-1 * var(--s-2)); }
+.handoff-about { display: inline-flex; align-items: center; gap: var(--s-2); min-width: 0; padding: 0; border: 0; background: none; color: var(--text-muted); font: var(--t-meta); font-weight: 500; text-align: left; }
+.handoff-about > :first-child { flex: none; }
+.handoff-about > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.handoff-about { cursor: pointer; }
+.handoff-by { flex: none; }
+.handoff h3 { display: flex; align-items: center; gap: 6px; margin-bottom: var(--s-1); font: var(--t-meta); font-weight: 600; color: var(--text-muted); }
+.handoff .markdown { max-width: 80ch; overflow-wrap: anywhere; }
+.handoff-next { padding-left: var(--s-4); border-left: 3px solid var(--accent); }
+.handoff-next h3 { color: var(--accent-text); }
+.handoff-next .markdown { font-size: var(--fs-m); font-weight: 500; line-height: 1.55; }
+.handoff-rest { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: var(--s-4) var(--s-8); padding-top: var(--s-4); border-top: 1px solid var(--border); }
+.handoff-rest .markdown { color: var(--text-muted); }
+.handoff-rest h3 svg { color: var(--green); }
+.handoff-watch h3 svg { color: var(--amber); }
+.handoff > footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.handoff-branch { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; margin-left: auto; padding: 2px var(--s-2); border: 0; border-radius: var(--r-xs); background: none; color: var(--text-muted); font: var(--t-mono); cursor: pointer; }
+.handoff-branch svg { flex: none; }
+.handoff-branch span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { button.handoff-about:hover { color: var(--text); text-decoration: underline; text-underline-offset: 2px; } .handoff-branch:hover { background: var(--bg-hover); color: var(--text); } }
+@media (max-width: 40rem) {
+  .handoff { padding: var(--s-3) var(--s-4) var(--s-4); }
+  .handoff > footer > .btn { flex: 1 1 auto; }
+  .handoff-branch { margin-left: calc(-1 * var(--s-2)); }
+}

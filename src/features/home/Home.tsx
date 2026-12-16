@@ -1,6 +1,6 @@
 import React from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Flag, FolderKanban, Home as HomeIcon, PartyPopper, Plus } from 'lucide-react'
+import { Flag, Home as HomeIcon, Plus } from 'lucide-react'
 import { db } from '../../database/db'
 import { activeClaim, isClosed, isReady, rankReady } from '../../core/model/plan'
 import { Page, Section } from '../../app/Shell'
@@ -10,7 +10,12 @@ import { href } from '../../app/router'
 import { Button, ButtonLink, EmptyState, Pill, Skeleton } from '../../ui'
 import { newProject } from '../projects/NewProject'
 import { TaskRow } from '../tasks/TaskRow'
-import { PullIcon } from '../github/GitHubTab'
+import { PullIcon } from '../github/rows'
+import { TodaySection, useToday } from '../google/Today'
+import { useDeadlineCalendarId } from '../google/links-ui'
+import { placeHref } from '../../app/hooks'
+import { taskKey } from '../../core/model/plan'
+import { todayIso } from '../../app/format'
 
 /** What needs you, across every active project: continue, start next, and what GitHub waits on. */
 export function Home() {
@@ -20,12 +25,13 @@ export function Home() {
   const milestones = useRecords('milestone')
   const phases = useRecords('phase')
   const repos = useLiveQuery(() => db.repoCache.toArray(), [])
+  const today = useToday(useDeadlineCalendarId())
   const actions = <Button variant="primary" icon={<Plus size={14} />} onClick={newProject}>New project</Button>
   if (!projects || !tasks || !milestones || !phases || !repos || !auth) return <Page title="Home" icon={HomeIcon}><Skeleton /></Page>
   if (!projects.length) {
     return (
       <Page title="Home" icon={HomeIcon}>
-        <EmptyState icon={<FolderKanban size={18} />} title="Start with a project" actions={<>{actions}<ButtonLink href={href('settings/agents')}>Connect an agent</ButtonLink></>}>
+        <EmptyState art="projects" title="Start with a project" actions={<>{actions}<ButtonLink href={href('settings/agents')}>Connect an agent</ButtonLink></>}>
           Pick one of your GitHub repos, or begin without one. Then plan it as a roadmap and work through the tasks.
         </EmptyState>
       </Page>
@@ -50,17 +56,23 @@ export function Home() {
             : own && p.review === 'approved' && p.checks !== 'running' ? { text: 'Ready to merge', tone: 'green' as const } : null
     return why ? [{ project, p, why }] : []
   }))
-  const quiet = !doing.length && !next.length && !pulls.length && !late.length
+  // Due today or late, open, in an active project: the dates people tend to miss.
+  const due = mine.filter(t => !isClosed(t) && t.dueDate && t.dueDate <= todayIso()).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!)).slice(0, 5)
+    .map(t => ({ task: t, late: t.dueDate! < todayIso(), label: `${taskKey(t, active.get(t.projectId!))} · ${active.get(t.projectId!)!.name}`, open: href(placeHref(t.projectId, 'tasks'), { task: t.id }) }))
+  const hasToday = !!today && (today.events.length > 0 || today.unread > 0) || due.length > 0
+  const quiet = !doing.length && !next.length && !pulls.length && !late.length && !hasToday
+  const side = hasToday || pulls.length > 0 || late.length > 0
 
   return (
     <Page title="Home" icon={HomeIcon} actions={actions}>
-      {quiet ? <EmptyState icon={<PartyPopper size={18} />} title="Nothing is waiting for you" actions={<ButtonLink variant="primary" href={href('projects')}>Open a project</ButtonLink>}>Every task is finished or waits for something else.</EmptyState> : (
-        <div className={pulls.length || late.length ? 'home-grid' : 'stack'}>
+      {quiet ? <EmptyState art="clear" title="Nothing is waiting for you" actions={<ButtonLink variant="primary" href={href('projects')}>Open a project</ButtonLink>}>Every task is finished or waits for something else.</EmptyState> : (
+        <div className={side && (doing.length || next.length) ? 'home-grid' : 'stack'}>
           <div className="stack">
             {doing.length > 0 && <Section title="In progress" count={doing.length}><div className="rows">{doing.slice(0, 10).map(t => <TaskRow key={t.id} task={t} project={active.get(t.projectId!)} byId={tasks.byId} showProject={projects.length > 1} />)}</div></Section>}
             {next.length > 0 && <Section title="Ready to start"><div className="rows">{next.map(t => <TaskRow key={t.id} task={t} project={active.get(t.projectId!)} byId={tasks.byId} showProject={projects.length > 1} showStatus={false} />)}</div></Section>}
           </div>
-          {(pulls.length > 0 || late.length > 0) && <div className="stack">
+          {side && <div className="stack">
+            <TodaySection today={today} due={due} />
             {pulls.length > 0 && <Section title="Pull requests" count={pulls.length}><div className="rows">{pulls.map(({ project, p, why }) => (
               <div key={`${project.id}${p.number}`} className="row gh-row">
                 <a className="row-open" href={href(projectHref(project, 'github'), { pr: String(p.number) })} aria-label={`Open pull request ${p.number}: ${p.title}`} />

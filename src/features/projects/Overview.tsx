@@ -1,20 +1,21 @@
 import React, { useEffect } from 'react'
-import { CalendarDays, CircleDot, GitBranch, GitPullRequest, KeyRound, Palette, Target, Unplug, Workflow } from 'lucide-react'
+import { CalendarDays, CircleDot, ExternalLink, GitBranch, GitPullRequest, Github, KeyRound, MoreHorizontal, Palette, RefreshCw, SlidersHorizontal, Unplug, Workflow } from 'lucide-react'
 import { isClosed, isReady, progressOf, rankReady } from '../../core/model/plan'
 import { refreshRepo } from '../../core/github/automation'
-import { PROJECT_STATUS, type Project } from '../../core/model/schemas'
+import { StatusSelect } from '../statuses/status'
+import type { Project } from '../../core/model/schemas'
 import { Section } from '../../app/Shell'
 import { EditableText } from '../../app/EditableText'
 import { ago, plural } from '../../app/format'
 import { act, projectHref, usePlan, useRecords, useSnapshot, useTasks } from '../../app/hooks'
 import { confirmAction } from '../../app/FormDialog'
 import { href } from '../../app/router'
-import { Button, ButtonLink, ColorField, DateField, EmptyState, Select, Skeleton, Switch } from '../../ui'
+import { Avatar, Button, ButtonLink, ColorField, IconButton, Menu, DateField, EmptyState, Select, Skeleton, Switch } from '../../ui'
 import { MarkdownField } from '../tasks/TaskDetail'
 import { TaskRow } from '../tasks/TaskRow'
 import { NoteItem } from '../notes/NoteItem'
 import { connectRepo } from './NewProject'
-import { Progress } from './Projects'
+import { ProjectGoogle } from '../google/ProjectGoogle'
 
 export const COLORS = ['#4f6ef7', '#7c5ce0', '#c24fa0', '#d9534f', '#c9822b', '#2f9e6b', '#1f93a8', '#5c6675']
 
@@ -32,7 +33,7 @@ export function useFreshRepo(project: Project) {
 export function Overview({ project }: { project: Project }) {
   const data = usePlan(project.id)
   const all = useTasks()
-  const pinned = useRecords('note', n => n.projectId === project.id && n.pinned, [project.id])
+  const pinned = useRecords('note', n => n.projectId === project.id && n.pinned && n.kind !== 'handoff', [project.id])
   const snap = useFreshRepo(project)
   if (!data || !all) return <Skeleton />
   const update = (patch: Partial<Project>) => act('project.update', { id: project.id, ...patch }, { quiet: true })
@@ -47,7 +48,7 @@ export function Overview({ project }: { project: Project }) {
     <div className="overview">
       <div className="stack">
         <header className="goal-block">
-          <EditableText className="goal" value={project.goal} label="Goal" placeholder="What is this project for, and when has it succeeded?" onSave={goal => update({ goal })} />
+          <EditableText className="goal" value={project.goal} label="Goal" placeholder="Write the goal: what is this for, and when is it done?" onSave={goal => update({ goal })} />
           {data.tasks.length > 0 && <div className="goal-progress"><progress max={100} value={progress.percent} aria-label="Project progress" /><p><strong>{progress.percent}%</strong> done · {plural(open, 'open task')}</p></div>}
         </header>
 
@@ -64,41 +65,51 @@ export function Overview({ project }: { project: Project }) {
         {doing.length > 0 && <Section title="In progress" count={doing.length}><div className="rows">{doing.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} />)}</div></Section>}
         {next.length > 0 && <Section title="Up next" actions={<ButtonLink size="s" variant="quiet" href={href(projectHref(project, 'tasks'))}>All tasks</ButtonLink>}><div className="rows">{next.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} showStatus={false} />)}</div></Section>}
         {!data.tasks.length && !data.plan.length && (
-          <EmptyState icon={<Target size={18} />} title="Start with a plan" actions={<ButtonLink variant="primary" href={href(projectHref(project, 'roadmap'))}>Build the roadmap</ButtonLink>}>
+          <EmptyState compact art="roadmap" title="Start with a plan" actions={<ButtonLink variant="primary" href={href(projectHref(project, 'roadmap'))}>Build the roadmap</ButtonLink>}>
             Break the goal into phases, milestones and tasks, or ask your agent: “plan {project.name} in DevFlow”.</EmptyState>
         )}
+        <ProjectGoogle project={project} />
         {!!pinned?.length && <Section title="Pinned notes"><div className="note-list">{pinned.sort((a, b) => b.id.localeCompare(a.id)).map(n => <NoteItem key={n.id} note={n} project={project} task={n.taskId ? all.byId.get(n.taskId) : null} />)}</div></Section>}
         <MarkdownField value={project.description} label="About" placeholder="Background, links, how to run it…" onSave={description => update({ description })} />
       </div>
 
       <aside className="stack" aria-label="Project details">
         <section className="card side-card">
-          <h2>GitHub</h2>
+          <header className="side-head"><Github size={15} /><h2>GitHub</h2>
+            {project.repo && <Menu label="GitHub actions" placement="bottom-end" onPick={v => (v === 'open' ? window.open(`https://github.com/${project.repo}`, '_blank', 'noopener') : v === 'read' ? refreshRepo(project) : confirmAction(`Disconnect ${project.repo}?`, 'Tasks keep their links, but stop following the repo. Nothing changes on GitHub.', 'Disconnect', () => act('project.update', { id: project.id, repo: null })))}
+              items={[{ value: 'open', label: 'Open on GitHub', icon: <ExternalLink size={14} /> }, { value: 'read', label: 'Read the repo now', icon: <RefreshCw size={14} /> }, 'divider', { value: 'disconnect', label: 'Disconnect repo…', icon: <Unplug size={14} />, danger: true }]}
+              trigger={p => <IconButton small label="GitHub actions" {...p}><MoreHorizontal size={15} /></IconButton>} />}
+          </header>
           {!project.repo ? <><p className="muted">Connect a repo to see its issues, pull requests and commits here, and to let tasks follow them.</p><Button icon={<GitBranch size={14} />} onClick={() => connectRepo(project)}>Connect a repo</Button></> : (
             <>
-              <a className="repo-name mono" href={`https://github.com/${project.repo}`} target="_blank" rel="noreferrer">{project.repo}</a>
+              <a className="repo-chip" href={`https://github.com/${project.repo}`} target="_blank" rel="noreferrer">
+                <Avatar login={project.repo.split('/')[0]} /><span><span className="faint">{project.repo.split('/')[0]} /</span> {project.repo.split('/')[1]}</span><ExternalLink size={13} className="faint" />
+              </a>
               {snap?.error && <p className="notice amber">{snap.error}</p>}
-              {snap ? <ul className="repo-facts">
-                <li><a href={href(projectHref(project, 'github'), { show: 'pulls' })}><GitPullRequest size={14} /><strong>{snap.openPulls}</strong> open pull {snap.openPulls === 1 ? 'request' : 'requests'}</a>{pulls.some(p => p.checks === 'failing') && <span className="late">checks failing</span>}</li>
-                <li><a href={href(projectHref(project, 'github'), { show: 'issues' })}><CircleDot size={14} /><strong>{snap.openIssues}</strong> open {snap.openIssues === 1 ? 'issue' : 'issues'}</a></li>
-                {snap.commits[0] && <li className="last-commit"><span>{snap.commits[0].message.split('\n')[0]}</span><span className="faint">{snap.commits[0].author} · {ago(snap.commits[0].date)}</span></li>}
-              </ul> : <Skeleton rows={2} />}
+              {snap ? <>
+                <div className="repo-stats">
+                  <a href={href(projectHref(project, 'github'), { show: 'pulls' })}><strong>{snap.openPulls}</strong><span><GitPullRequest size={13} />Pull {snap.openPulls === 1 ? 'request' : 'requests'}</span>{pulls.some(p => p.checks === 'failing') && <em className="late">Checks failing</em>}</a>
+                  <a href={href(projectHref(project, 'github'), { show: 'issues' })}><strong>{snap.openIssues}</strong><span><CircleDot size={13} />Open {snap.openIssues === 1 ? 'issue' : 'issues'}</span></a>
+                </div>
+                {snap.commits[0] && <a className="last-commit" href={snap.commits[0].url} target="_blank" rel="noreferrer">
+                  <span className="side-label">Latest commit</span>
+                  <span className="last-commit-msg">{snap.commits[0].message.split('\n')[0]}</span>
+                  <span className="last-commit-by"><Avatar login={snap.commits[0].author && !snap.commits[0].author.includes(' ') ? snap.commits[0].author : null} />{snap.commits[0].author} · {ago(snap.commits[0].date)}</span>
+                </a>}
+              </> : <Skeleton rows={2} />}
+              <div className="side-switch"><Workflow size={14} /><div><strong>Follow GitHub</strong><p className="muted">Branches, pull requests and closed issues move their tasks.</p></div>
+                <Switch label="Follow GitHub" checked={project.automation} onChange={automation => update({ automation })} /></div>
             </>
           )}
         </section>
         <section className="card side-card">
-          <h2>Details</h2>
-          <dl className="props">
-            <dt><CircleDot size={13} />Status</dt><dd><Select label="Status" value={project.status} options={PROJECT_STATUS} onChange={v => v && update({ status: v })} /></dd>
-            <dt><CalendarDays size={13} />Target</dt><dd><DateField wrapperClassName="prop-date" aria-label="Target date" value={project.targetDate ?? ''} onChange={e => update({ targetDate: e.target.value || null })} /></dd>
-            <dt><Palette size={13} />Colour</dt><dd><ColorField label="Project colour" value={project.color ?? COLORS[0]} swatches={COLORS} onChange={color => update({ color })} /></dd>
-            <dt><KeyRound size={13} />Key</dt><dd><span className="key">{project.key}</span></dd>
+          <header className="side-head"><SlidersHorizontal size={15} /><h2>Details</h2></header>
+          <dl className="props side-props">
+            <dt><CircleDot size={13} />Status</dt><dd><StatusSelect record={project} of="project" onChange={update} /></dd>
+            <dt><CalendarDays size={13} />Target</dt><dd><DateField className="prop-date" label="Target date" placeholder="No date" value={project.targetDate} onChange={targetDate => update({ targetDate })} /></dd>
+            <dt><Palette size={13} />Colour</dt><dd><ColorField compact label="Project colour" value={project.color ?? COLORS[0]} swatches={COLORS} onChange={color => update({ color })} /></dd>
+            <dt><KeyRound size={13} />Key</dt><dd><span className="prop-text key" title={`Tasks are numbered with it, like ${project.key}-1`}>{project.key}</span></dd>
           </dl>
-          {project.repo && <>
-            <div className="side-switch"><Workflow size={14} /><div><strong>Follow GitHub</strong><p className="muted">Branches, pull requests and closed issues move their tasks.</p></div>
-              <Switch label="Follow GitHub" checked={project.automation} onChange={automation => update({ automation })} /></div>
-            <Button small variant="quiet" icon={<Unplug size={13} />} onClick={() => confirmAction(`Disconnect ${project.repo}?`, 'Tasks keep their links, but stop following the repo. Nothing changes on GitHub.', 'Disconnect', () => act('project.update', { id: project.id, repo: null }))}>Disconnect repo</Button>
-          </>}
         </section>
       </aside>
     </div>
