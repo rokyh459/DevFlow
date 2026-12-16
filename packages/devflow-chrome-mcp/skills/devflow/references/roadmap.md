@@ -42,4 +42,4 @@ saved or nothing is, and one `undo` removes it.
 `ref` names a task inside the call. `blockedBy` takes refs, ids or keys like `DF-12`. To extend a roadmap, pass the `id`
 of an existing phase, milestone or task; whatever you leave out stays as it is.
 
-A plan worth explaining also deserves a `plan` doc with a `<df-roadmap>` in it.
+A plan worth explaining also deserves a `plan` doc with `::roadmap` in it.

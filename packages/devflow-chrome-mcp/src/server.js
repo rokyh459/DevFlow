@@ -99,7 +99,7 @@ export function runServer() {
           instructions: 'DevFlow is where the user plans and tracks their projects: roadmaps, tasks, notes, docs and the GitHub repo of each project. '
             + 'Start with `overview`; in a git repo pass its remote URL as `repo` to find the project. `task_start` gives you a task with everything needed to work on it, '
             + '`task_log` records progress, and `task_finish` or `task_handoff` ends your turn on it. Before writing a doc or a roadmap, read `guide`. '
-            + 'Changes inside DevFlow can be undone with `undo`. Changes to the GitHub repo go through `repo_write`, which the user has to allow in DevFlow; '
+            + 'Changes inside DevFlow can be undone with `undo`. Changes to the GitHub repo go through `repo_write`, and changes in connected Google services (Calendar, Gmail, Drive, Docs, Sheets) through `google_write`; the user has to allow both in DevFlow; '
             + 'if it is denied, do not make the same change another way. If a tool says DevFlow is not reachable, call `status`.',
         })
         return

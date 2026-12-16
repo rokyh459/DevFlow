@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { agentActions, agentTools, runTool } from '../src/core/agent/tools'
 import { GUIDES } from '../src/core/agent/guide'
-import { BLOCKS } from '../src/core/docs/format'
 import { docProblems } from '../src/core/docs/validate'
 import { renderDiagram } from '../src/core/docs/diagram'
-import { renderHtmlDoc } from '../src/core/docs/render'
-import { exportHtmlDoc } from '../src/core/docs/load'
+import { renderDocMarkdown } from '../src/core/docs/markdown'
+import { liveData } from '../src/core/docs/load'
+import { handoffBody, handoffPrompt, readHandoff } from '../src/core/model/handoff'
+import { locationPrompt } from '../src/core/model/locate'
 import { TEMPLATES } from '../src/core/docs/templates'
 import { listRepoActions, decideApproval } from '../src/core/actions/repoActions'
 import { ctx, db, execute, getTask, project, task } from './helpers'
@@ -46,6 +47,47 @@ describe('a session', () => {
     expect((await codex('task_next', { projectId: 'DF' })).tasks[0].key).toBe('DF-2')
     expect((await codex('activity', { limit: 1 }))[0].by).toBe('Codex')
   })
+  it('finds the handoffs that are still open, also one for the whole project', async () => {
+    const p = await project()
+    const a = await task(p.id, 'A'), b = await task(p.id, 'B')
+    const body = (next: string) => handoffBody({ done: 'Some', next })
+    await claude('task_handoff', { id: 'DF-1', done: 'Some', next: 'old' })
+    await claude('note_create', { projectId: 'DF', kind: 'handoff', body: body('old plan') })
+    await claude('task_handoff', { id: 'DF-2', done: 'All', next: 'nothing' })
+    await new Promise(r => setTimeout(r, 3))
+    await claude('task_handoff', { id: 'DF-1', done: 'More', next: 'new', branch: 'df-1-a' })
+    await claude('note_create', { projectId: 'DF', kind: 'handoff', body: body('new plan') })
+    await execute('task.update', { id: b.id, status: 'Done' })
+    const { handedOff } = await codex('overview', { projectId: 'DF' })
+    expect(handedOff.map((h: any) => [h.task, readHandoff(h.text).next])).toEqual([[null, 'new plan'], [null, 'old plan'], ['DF-1', 'new']])
+    expect(readHandoff((await db.notes.where('taskId').equals(a.id).toArray()).sort((x, y) => y.id.localeCompare(x.id))[0].body)).toEqual({ done: 'More', next: 'new', branch: 'df-1-a' })
+    expect(readHandoff('Just some words')).toEqual({})
+    // Done is done: it isn't handed out again, and the older one on the same task doesn't come back in its place.
+    await codex('handoff_done', { id: handedOff[0].id })
+    await codex('handoff_done', { id: handedOff[2].id })
+    expect((await codex('overview', { projectId: 'DF' })).handedOff.map((h: any) => h.id)).toEqual([handedOff[1].id])
+    expect((await codex('get', { type: 'task', id: 'DF-1' })).lastHandoff).toBeUndefined()
+    await codex('handoff_done', { id: handedOff[2].id, done: false })
+    expect((await codex('get', { type: 'task', id: 'DF-1' })).lastHandoff.id).toBe(handedOff[2].id)
+    // The prompt to paste names the one handoff it is about, and carries its text.
+    for (const h of handedOff) {
+      const prompt = handoffPrompt((await db.notes.get(h.id))!, p, h.task ? a : null)
+      expect(prompt).toContain(`Handoff id: ${h.id}`)
+      expect(prompt).toContain(h.text)
+      expect(prompt).toContain(h.task ? 'task_start with id "DF-1"' : 'overview with projectId "DF"')
+    }
+  })
+  it('a copied location leads an agent to the thing it is about', async () => {
+    const p = await project()
+    const t = await task(p.id, 'A')
+    const loose = await execute('note.create', { body: 'Renew the passport' }, { via: 'ui', actor: 'octo' }).then(r => r.result as any)
+    for (const [type, record, owner, words] of [['task', t, p, 'DF-1'], ['note', loose, null, 'Unsorted']] as const) {
+      const prompt = locationPrompt(type, record, { project: owner })
+      expect(prompt).toContain(words)
+      const call = JSON.parse(prompt.slice(prompt.lastIndexOf('{')))
+      expect(JSON.stringify(await codex('get', call))).toContain(record.id)
+    }
+  })
   it('accepts keys for ids, explains mistakes, and undoes', async () => {
     const p = await project()
     const a = await task(p.id, 'A')
@@ -72,35 +114,36 @@ describe('a session', () => {
 
 describe('the guide', () => {
   it('names every block and every template section', () => {
-    for (const tag of Object.keys(BLOCKS)) expect(GUIDES.docs, tag).toContain(`\`${tag}\``)
+    for (const block of ['[!NOTE]', ':::steps', '::::tabs', ':::tab{title=', ':::accordion{title=', '::::cards', ':::card{title=', '```mermaid', '::roadmap', '::tasks', 'file:<doc id>'])
+      expect(GUIDES.docs, block).toContain(block)
     for (const [name, t] of Object.entries(TEMPLATES)) {
       expect(GUIDES.docs).toContain(`\`${name}\``)
       if (t.sections.length) expect(GUIDES.docs).toContain(`| ${t.use} | ${t.sections.map(s => s.title).join(', ')} |`)
     }
   })
-  it('its example is a valid start of a doc, and its diagram draws', () => {
-    const [html] = /<df-hero title[\s\S]*?(?=```)/.exec(GUIDES.docs)!
-    expect(docProblems({ format: 'html', template: 'blank', body: html })).toEqual([])
+  it('its example renders, and its diagram draws', () => {
+    const [, example] = /```md\n([\s\S]*?)\n```/.exec(GUIDES.docs)!
+    expect(docProblems({ format: 'md', template: 'blank', body: example })).toEqual([])
+    const { html } = renderDocMarkdown(example)
+    expect(html).toContain('class="callout callout-info"')
+    expect(html).toContain('class="steps"')
     expect(renderDiagram(/flowchart LR[\s\S]*?(?=```)/.exec(GUIDES.docs)![0])).toContain('<svg')
   })
 })
 
 describe('drawing docs', () => {
   it('never lets markup through', () => {
-    const evil = '<df-hero title="&lt;script&gt;alert(1)&lt;/script&gt;" onclick="x"></df-hero><script>alert(2)</script><df-section title="a"><a href="javascript:alert(3)">x</a><df-code>&lt;img src=x onerror=alert(4)&gt;</df-code><df-diagram>flowchart LR\nA["<img src=x onerror=alert(5)>"] --> B</df-diagram></df-section>'
-    const html = renderHtmlDoc(evil, null)
-    expect(html).not.toMatch(/<script|<img|javascript:|onclick/i)
+    const evil = '# <script>alert(1)</script>\n\n<img src=x onerror=alert(2)>\n\n[x](javascript:alert(3)) ![y](javascript:alert(4))\n\n:::card{title="<b onclick=x>" href="javascript:alert(5)"}\nz\n:::\n\n```mermaid\nflowchart LR\nA["<img src=x onerror=alert(6)>"] --> B\n```\n'
+    const { html } = renderDocMarkdown(evil)
+    expect(html).not.toMatch(/<script|<img|<b |javascript:|onclick=/i)
     expect(html).toContain('&lt;script&gt;')
   })
-  it('exports one file with the roadmap as it is now', async () => {
+  it('fills the live blocks with the project as it is now', async () => {
     const p = await project()
     await execute('roadmap.apply', { projectId: p.id, phases: [{ title: 'Build', milestones: [{ title: 'Core', tasks: [{ title: 'x', status: 'Done' }, { title: 'y' }] }] }] })
-    const d = (await execute('doc.create', { projectId: p.id, title: 'Plan', format: 'html', body: '<df-hero title="Plan"></df-hero><df-section title="R"><df-roadmap></df-roadmap><df-tasks/></df-section>' })).result
-    const html = await exportHtmlDoc(d.id)
-    expect(html).toMatch(/^<!doctype html>/)
+    const { html } = renderDocMarkdown('## Plan\n\n::roadmap\n\n::tasks{show="all"}\n', await liveData(p.id))
     expect(html).toContain('50%')
     expect(html).toContain('DF-2')
-    expect(html).not.toContain('<script')
   })
   it('draws loops and gives up on what it doesn’t know', () => {
     expect(renderDiagram('graph TD\nA[One] --> B{Two}\nB -->|no| A\nB --> C[(Three)]')).toContain('</svg>')

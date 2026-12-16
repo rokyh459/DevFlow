@@ -4,7 +4,7 @@ import net from 'node:net'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { HOST_NAME, browsers, findInstalledDevFlow, home, manifestDir, socketPath, unpackedExtensionId } from './paths.js'
+import { HOST_NAME, browsers, findInstalledDevFlow, home, manifestDir, socketPath, builtExtensionId } from './paths.js'
 import { line, lineReader } from './framing.js'
 import { VERSION } from './version.js'
 
@@ -47,7 +47,7 @@ function parseArgs(argv) {
 function extensionIds(opts) {
   const ids = new Set(opts.ids)
   const repoBuild = path.resolve(packageRoot, '..', '..', 'dist-extension')
-  if (existsSync(path.join(repoBuild, 'manifest.json'))) ids.add(unpackedExtensionId(repoBuild))
+  if (existsSync(path.join(repoBuild, 'manifest.json'))) ids.add(builtExtensionId(repoBuild))
   for (const f of findInstalledDevFlow()) ids.add(f.id)
   return [...ids].filter(id => /^[a-p]{32}$/.test(id))
 }

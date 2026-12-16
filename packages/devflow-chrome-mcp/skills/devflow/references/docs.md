@@ -1,14 +1,19 @@
 # Writing DevFlow docs
 
-Every DevFlow doc looks the same because DevFlow draws it: you write **content in fixed blocks**, never styling.
-`doc_create` checks the format and tells you what to fix.
+Every DevFlow doc looks the same because DevFlow draws it: you write **Markdown**, DevFlow shows it in its doc
+reader (title, description, the text, "On this page" beside it). You never style a doc.
+`doc_create` checks the template's sections and tells you what to fix.
 
-**Format.** Use `format: "html"` for anything people read and come back to. Use `"md"` for quick working notes.
-Both use the same templates and the same required sections.
+**Format.** Docs are `format: "md"`. Use `"page"` only when the doc needs behaviour or a drawing Markdown can't
+give: an interactive demo, a chart from data, a complex diagram. A page is a whole HTML page that runs in a sandbox;
+read `references/pages.md` (or `guide({ topic: "pages" })`) before writing one, and keep `template: "blank"`.
+
+**Title and description.** `title` is the doc's name; `description` is one sentence under it saying what the doc is
+for. Don't repeat the title as a `#` heading in the body: the reader already shows it.
 
 ## Templates
 
-Sections in this order. You may add more; you may not leave one out. Nothing to say? Say that in one line.
+Sections in this order, each a `## heading`. You may add more; you may not leave one out. Nothing to say? Say that in one line.
 
 | `template` | Use it for | Required sections |
 |---|---|---|
@@ -20,54 +25,69 @@ Sections in this order. You may add more; you may not leave one out. Nothing to 
 | `report` | Where a project stands | Status, Done, Next, Problems |
 | `blank` | Anything else | none |
 
-## Structure of an HTML doc
+## Example
 
-1. `<df-hero>` first, once. 2. `<df-summary>`: the whole doc in two or three sentences, so a reader can stop there.
-3. One `<df-section title="…">` per section. Everything else goes inside sections.
+```md
+The app keeps working offline and catches up when the connection returns. Changes are stored on the device first.
 
-```html
-<df-hero title="Offline mode" subtitle="Keep working without a connection" status="Draft" date="12 March 2026"></df-hero>
+## Goal
 
-<df-summary>
-  <p>The app keeps working offline and catches up when the connection returns. We store changes on the device first.</p>
-</df-summary>
+Someone on a train can do everything except sign in.
 
-<df-section title="Goal">
-  <p>Someone on a train can do everything except sign in.</p>
-  <df-stats>
-    <df-stat value="0" label="Lost changes" note="in a week of testing"></df-stat>
-    <df-stat value="< 1 s" label="To open offline"></df-stat>
-  </df-stats>
-</df-section>
+> [!NOTE]
+> Sign-in needs GitHub, so it stays online-only.
+
+## Scope
+
+:::steps
+### Store every change locally
+Writes go to IndexedDB before anything else.
+
+### Send them when the connection returns
+One batch, oldest first.
+:::
+
+## Roadmap
+
+::roadmap
 ```
 
-## Blocks
+## Markdown
 
-| Block | For | Attributes |
+GitHub's flavour: headings, lists, task lists (`- [ ]`, `- [x]`), tables, links, images, `inline code`, fenced code.
+Raw HTML is shown as text, never run. On top of that, these blocks (the same syntax as remark-directive):
+
+| Block | Write | For |
 |---|---|---|
-| `df-hero` | Title of the doc | `title`, `subtitle`, `status`, `date` |
-| `df-summary` | The doc in short | |
-| `df-section` | A section | `title` |
-| `df-callout` | One thing that must not be missed | `kind`: info, tip, warning, danger, decision; `title` |
-| `df-stats` > `df-stat` | 2 to 4 numbers that matter | `value`, `label`, `note` |
-| `df-timeline` > `df-event` | Things in time | `title`, `date`, `state`: done, active, upcoming |
-| `df-steps` > `df-step` | Things done in order | `title` |
-| `df-compare` > `df-option` | Alternatives side by side | `title`, `verdict`: chosen, rejected, open |
-| `df-checklist` > `df-item` | Things that are true or not yet | `done` |
-| `df-diagram` | How parts connect | `title` |
-| `df-code` | Code | `lang`, `title` |
-| `df-figure` | An attached image | `file` (id of the attached doc), `caption` |
-| `df-roadmap` | The project's live roadmap | |
-| `df-tasks` | The project's live tasks | `milestone` (id), `show`: open, all |
+| Callout | `> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]` on the first line of a quote | One thing that must not be missed. At most one per section |
+| Steps | `:::steps` with one `### heading` per step, closed by `:::` | Things done in order |
+| Tabs | `::::tabs` around `:::tab{title="…"}` blocks, closed by `::::` | The same thing in a few variants (npm / pnpm, macOS / Linux) |
+| Accordion | `:::accordion{title="…"}` … `:::` | Detail most readers can skip |
+| Cards | `::::cards` around `:::card{title="…" href="…"}` with one line of text | A set of links to go on to |
+| Code | ```` ```ts title="src/app.ts" ```` | Code, with a file name if it has one |
+| Diagram | ```` ```mermaid ```` | How parts connect (see below) |
+| Live roadmap | `::roadmap` on its own line | The project's phases and milestones, always current |
+| Live tasks | `::tasks` or `::tasks{show="all" milestone="<id>"}` | The project's open (or all) tasks, always current |
+| Attached image | `![caption](file:<doc id>)` | An image attached to the project (`doc_attach`) |
 
-Inside blocks you can use: `p h3 h4 ul ol li table thead tbody tr th td a strong em code kbd del sub sup blockquote br hr`.
-`th` and `td` take `align`. Nothing else exists: no `div`, `span`, `class`, `style`, `script` or `img`.
-In text, write `<` as `&lt;` and `&` as `&amp;`. Inside `df-code` and `df-diagram`, write them as they are.
+A block closes on a line with the same number of colons it opened with, so the outer block of a nested pair
+(`::::tabs`, `::::cards`) has one more colon than the inner ones.
 
-**Live blocks.** `df-roadmap` and `df-tasks` always show the current state. Use them instead of copying milestones or
+```md
+::::tabs
+:::tab{title="npm"}
+`npm install devflow`
+:::
+:::tab{title="pnpm"}
+`pnpm add devflow`
+:::
+::::
+```
+
+**Live blocks.** `::roadmap` and `::tasks` always show the current state. Use them instead of copying milestones or
 tasks into a doc, where they go stale.
 
-**Diagrams** are flowcharts in this form, up to 60 boxes:
+**Diagrams** are flowcharts in Mermaid's form, up to 60 boxes:
 
 ```
 flowchart LR
@@ -76,17 +96,17 @@ flowchart LR
 ```
 
 `LR` runs across (up to four steps; longer ones are drawn down the page), `TD` runs down. `[box]` `(rounded)` `{choice}` `[(store)]`; `-->` `---` `-.->`. Labels of one to four
-words. For anything else, use a table or steps.
+words. For anything else, use a table or steps, or a page.
 
 ## Writing
 
 - Lead each section with its point. The first sentence should be enough for someone in a hurry.
 - Be specific: names, numbers, dates, file paths. "Faster" is nothing; "opens in under 1 s" is something.
-- Pick the block that fits the content: a comparison is `df-compare`, a sequence is `df-steps`, plain reasoning is
-  paragraphs. Most of a doc is paragraphs. At most one callout per section.
+- Most of a doc is paragraphs. Use a block only when the content has that shape: a sequence is steps, variants are
+  tabs, a comparison is a table.
 - Short sentences, everyday words. No filler, no emoji, no restating the heading.
 - Don't invent facts. What you don't know goes under open questions.
 
 ## Changing a doc
 
-`doc_get` first, then `doc_update` with the whole new `body`. Keep what you weren't asked to change.
+`get` first, then `doc_update` with the whole new `body`. Keep what you weren't asked to change.
