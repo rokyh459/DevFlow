@@ -1,0 +1,450 @@
+import { getKV, setKV } from '../../database/db'
+import { bytesToBase64 } from '../github/client'
+import { dropToken, forgetPhotosAdd, googleToken, GoogleError } from './auth'
+import type { GoogleService } from './config'
+
+/* Google's REST APIs, only the parts DevFlow uses. Every call renews the token once if Google refuses it. */
+
+/** For an upload: told how much is sent (0 to 1), and able to stop it. */
+export interface Watch { onProgress?: (share: number) => void; signal?: AbortSignal }
+/** fetch can't say how far an upload is, so a watched one goes by XMLHttpRequest. The service worker has none; nobody watches there. */
+function send(url: string, init: RequestInit, watch?: Watch): Promise<Response> {
+  if (!watch || typeof XMLHttpRequest === 'undefined') return fetch(url, { ...init, ...(watch?.signal ? { signal: watch.signal } : {}) })
+  return new Promise((ok, fail) => {
+    const { signal, onProgress } = watch
+    const stopped = () => fail(new DOMException('Cancelled', 'AbortError'))
+    if (signal?.aborted) return stopped()
+    const x = new XMLHttpRequest(), stop = () => x.abort()
+    x.open(init.method ?? 'GET', url)
+    x.responseType = 'arraybuffer'
+    new Headers(init.headers).forEach((v, k) => x.setRequestHeader(k, v))
+    x.upload.onprogress = e => { if (e.lengthComputable && e.total) onProgress?.(e.loaded / e.total) }
+    x.onload = () => ok(new Response(x.status === 204 ? null : x.response, { status: x.status, statusText: x.statusText }))
+    x.onerror = () => fail(new GoogleError('The connection to Google was lost.'))
+    x.onabort = stopped
+    x.onloadend = () => signal?.removeEventListener('abort', stop)
+    signal?.addEventListener('abort', stop)
+    x.send(init.body as XMLHttpRequestBodyInit)
+  })
+}
+
+async function call<T = any>(service: GoogleService, url: string, init: RequestInit & { json?: unknown; raw?: boolean; watch?: Watch } = {}): Promise<T> {
+  const go = async () => {
+    const headers = new Headers(init.headers)
+    headers.set('Authorization', `Bearer ${await googleToken(service)}`)
+    if (init.json !== undefined) headers.set('Content-Type', 'application/json')
+    const { json, raw: _raw, watch, ...rest } = init
+    return send(url, { ...rest, headers, body: json !== undefined ? JSON.stringify(json) : init.body }, watch)
+  }
+  let res = await go()
+  if (res.status === 401) { await dropToken(); res = await go() }
+  if (!res.ok) {
+    const body = await res.json().catch(() => null)
+    const msg = body?.error?.message ?? body?.message ?? (res.statusText || 'it gave no reason')
+    if (res.status === 403 && /insufficient|scope/i.test(msg)) throw new GoogleError('Google didn’t give DevFlow that access. Reconnect the service in Settings → Connections.', 'reconnect', 403)
+    throw new GoogleError(`Google: ${msg} (${res.status})`, 'api', res.status)
+  }
+  if (init.raw) return res as unknown as T
+  const text = await res.text() // some answers are empty (a delete)
+  return (text ? JSON.parse(text) : undefined) as T
+}
+const q = (params: Record<string, string | number | boolean | undefined>) =>
+  new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString()
+
+/** A few at a time, in order: Google slows down an account that asks for everything at once. */
+async function eachOf<A, B>(list: A[], fn: (a: A) => Promise<B>, width = 8): Promise<B[]> {
+  const out: B[] = new Array(list.length)
+  let at = 0
+  await Promise.all(Array.from({ length: Math.min(width, list.length) }, async () => { while (at < list.length) { const i = at++; out[i] = await fn(list[i]) } }))
+  return out
+}
+
+/* ── Drive (files DevFlow made, or the whole Drive once the person allows that) ── */
+
+const DRIVE = 'https://www.googleapis.com/drive/v3'
+export interface DriveFile { id: string; name: string; mimeType: string; size?: string; modifiedTime?: string; webViewLink?: string; parents?: string[]; starred?: boolean; trashed?: boolean; ownedByMe?: boolean; owners?: { displayName?: string }[]; capabilities?: { canEdit?: boolean; canTrash?: boolean } }
+const FIELDS = 'id,name,mimeType,size,modifiedTime,webViewLink,parents,starred,trashed,ownedByMe,owners(displayName),capabilities(canEdit,canTrash)'
+export const DRIVE_TYPE = {
+  folder: 'application/vnd.google-apps.folder', doc: 'application/vnd.google-apps.document',
+  sheet: 'application/vnd.google-apps.spreadsheet', slides: 'application/vnd.google-apps.presentation',
+}
+
+/** DevFlow's folder in the person's Drive, or a project's folder inside it, made the first time. */
+export async function driveFolder(name?: string): Promise<string> {
+  const key = `google:folder:${name ?? ''}`
+  const known = await getKV<string | null>(key, null)
+  if (known) {
+    const f = await call<DriveFile>('drive', `${DRIVE}/files/${known}?fields=id,trashed`).catch(() => null) as (DriveFile & { trashed?: boolean }) | null
+    if (f && !f.trashed) return known
+  }
+  const parent = name ? await driveFolder() : undefined
+  const made = await call<DriveFile>('drive', `${DRIVE}/files?fields=id`, { method: 'POST', json: { name: name ?? 'DevFlow', mimeType: 'application/vnd.google-apps.folder', ...(parent ? { parents: [parent] } : {}) } })
+  await setKV(key, made.id)
+  return made.id
+}
+
+/** Upload a file (resumable, so 20 MB videos go through). */
+export async function driveUpload(service: GoogleService, file: { name: string; mime: string; bytes: Uint8Array; folder?: string }, watch?: Watch): Promise<DriveFile> {
+  const start = await call<Response>(service, `https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=${FIELDS}`, {
+    method: 'POST', raw: true, json: { name: file.name, mimeType: file.mime, ...(file.folder ? { parents: [file.folder] } : {}) },
+    headers: { 'X-Upload-Content-Type': file.mime, 'X-Upload-Content-Length': String(file.bytes.byteLength) },
+  })
+  const at = start.headers.get('Location')
+  if (!at) throw new GoogleError('Google Drive didn’t accept the upload.')
+  watch?.signal?.throwIfAborted()
+  const res = await send(at, { method: 'PUT', headers: { 'Content-Type': file.mime }, body: file.bytes as BodyInit }, watch)
+  if (!res.ok) throw new GoogleError(`Google Drive upload failed (${res.status}).`, 'api', res.status)
+  return res.json()
+}
+export const driveDownload = async (id: string, service: GoogleService = 'drive') =>
+  new Uint8Array(await (await call<Response>(service, `${DRIVE}/files/${id}?alt=media`, { raw: true })).arrayBuffer())
+const quoted = (v: string) => `'${v.replace(/['\\]/g, '\\$&')}'`
+export type DriveView = 'folder' | 'recent' | 'starred' | 'shared' | 'trash'
+export interface DriveQuery { view?: DriveView; folder?: string; text?: string; types?: string[]; limit?: number; page?: string }
+/** The search Google is asked for. A search by text looks everywhere but in the trash. */
+export function driveQuery({ view = 'recent', folder = 'root', text, types }: DriveQuery) {
+  const words = text?.trim()
+  return [
+    `trashed=${view === 'trash'}`,
+    words ? `(name contains ${quoted(words)} or fullText contains ${quoted(words)})`
+      : view === 'folder' ? `${quoted(folder)} in parents` : view === 'starred' ? 'starred=true' : view === 'shared' ? 'sharedWithMe=true' : '',
+    types?.length ? `(${types.map(t => `mimeType=${quoted(t)}`).join(' or ')})` : view === 'recent' && !words ? `mimeType!=${quoted(DRIVE_TYPE.folder)}` : '',
+  ].filter(Boolean).join(' and ')
+}
+/** One page of files, folders first inside a folder, newest first everywhere else. */
+export const driveBrowse = (service: GoogleService, opts: DriveQuery = {}) =>
+  call<{ files: DriveFile[]; nextPageToken?: string }>(service, `${DRIVE}/files?${q({
+    // Google sorts by how well a file matches when it searches the text inside files, and refuses another order.
+    q: driveQuery(opts), pageSize: opts.limit ?? 50, orderBy: opts.text?.trim() ? undefined : opts.view === 'folder' ? 'folder,name_natural' : 'modifiedTime desc', pageToken: opts.page, fields: `nextPageToken,files(${FIELDS})`,
+  })}`)
+export const driveList = (service: GoogleService, opts: DriveQuery = {}) => driveBrowse(service, opts).then(r => r.files)
+/** The folders a folder is in, the outermost first, without My Drive itself. */
+export async function drivePath(service: GoogleService, id: string): Promise<DriveFile[]> {
+  const out: DriveFile[] = []
+  for (let at: string | undefined = id; at && at !== 'root' && out.length < 12;) {
+    const f: DriveFile | null = await driveGet(service, at).catch(() => null)
+    if (!f?.parents?.length && out.length) break // My Drive has no parent
+    if (!f) break
+    out.unshift(f)
+    at = f.parents?.[0]
+  }
+  return out
+}
+export const driveMakeFolder = (service: GoogleService, name: string, parent?: string) =>
+  call<DriveFile>(service, `${DRIVE}/files?fields=${FIELDS}`, { method: 'POST', json: { name, mimeType: DRIVE_TYPE.folder, ...(parent ? { parents: [parent] } : {}) } })
+export const driveUpdate = (service: GoogleService, id: string, patch: { name?: string; starred?: boolean; trashed?: boolean }) =>
+  call<DriveFile>(service, `${DRIVE}/files/${id}?fields=${FIELDS}`, { method: 'PATCH', json: patch })
+export async function driveMove(service: GoogleService, id: string, folder: string) {
+  const f = await driveGet(service, id)
+  return call<DriveFile>(service, `${DRIVE}/files/${id}?${q({ addParents: folder, removeParents: f.parents?.join(','), fields: FIELDS })}`, { method: 'PATCH', json: {} })
+}
+/** New contents for a file. Markdown sent to a Google Doc becomes the doc's text; Google keeps the earlier version. */
+export const driveReplace = (service: GoogleService, id: string, mime: string, bytes: Uint8Array) =>
+  call<DriveFile>(service, `https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media&fields=${FIELDS}`, { method: 'PATCH', headers: { 'Content-Type': mime }, body: bytes as BodyInit })
+/** A Google file as another kind (a Doc as Markdown, Slides as PDF). */
+export const driveExport = async (service: GoogleService, id: string, mime: string) =>
+  new Uint8Array(await (await call<Response>(service, `${DRIVE}/files/${id}/export?mimeType=${encodeURIComponent(mime)}`, { raw: true })).arrayBuffer())
+export const driveGet = (service: GoogleService, id: string) => call<DriveFile>(service, `${DRIVE}/files/${id}?fields=${FIELDS}`)
+/** Moved to the Drive trash, where it can be restored for 30 days. */
+export const driveTrash = (service: GoogleService, id: string) => call(service, `${DRIVE}/files/${id}`, { method: 'PATCH', json: { trashed: true } })
+export const isTextFile = (f: { mimeType: string; name: string }) => /^text\/|json|xml|csv|yaml|javascript/.test(f.mimeType) && !f.mimeType.startsWith('application/vnd.') || /\.(md|txt|log|ya?ml|toml|ini|json|csv)$/i.test(f.name)
+/** A file's text: Docs and Sheets exported, text files as they are. */
+export async function driveText(service: GoogleService, id: string, limit = 200_000): Promise<string> {
+  const f = await driveGet(service, id)
+  const exportAs = f.mimeType === 'application/vnd.google-apps.document' ? 'text/markdown' : f.mimeType === 'application/vnd.google-apps.spreadsheet' ? 'text/csv' : f.mimeType === 'application/vnd.google-apps.presentation' ? 'text/plain' : null
+  const res = await call<Response>(service, exportAs ? `${DRIVE}/files/${id}/export?mimeType=${encodeURIComponent(exportAs)}` : `${DRIVE}/files/${id}?alt=media`, { raw: true })
+  if (!exportAs && !isTextFile(f)) throw new GoogleError(`“${f.name}” isn’t text (${f.mimeType}).`)
+  return (await res.text()).slice(0, limit)
+}
+
+/** Files DevFlow marked with one of its own notes (appProperties): which Doc came from which DevFlow doc, which Sheet is a project's export. */
+export const driveFindMarked = (service: GoogleService, key: string, value: string) =>
+  call<{ files: DriveFile[] }>(service, `${DRIVE}/files?${q({ q: `appProperties has { key=${quoted(key)} and value=${quoted(value)} } and trashed=false`, fields: `files(${FIELDS})`, pageSize: 5 })}`).then(r => r.files)
+export const driveMark = (service: GoogleService, id: string, marks: Record<string, string>) =>
+  call<DriveFile>(service, `${DRIVE}/files/${id}?fields=${FIELDS}`, { method: 'PATCH', json: { appProperties: marks } })
+/** A new Google Doc made from Markdown: Google turns headings, lists, tables and links into the Doc's own. */
+export async function docFromMarkdown(name: string, markdown: string, marks: Record<string, string> = {}, folder?: string) {
+  const boundary = `devflow${Math.random().toString(36).slice(2)}`
+  const meta = { name, mimeType: DRIVE_TYPE.doc, appProperties: marks, ...(folder ? { parents: [folder] } : {}) }
+  const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${boundary}\r\nContent-Type: text/markdown; charset=UTF-8\r\n\r\n${markdown}\r\n--${boundary}--`
+  return call<DriveFile>('docs', `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=${FIELDS}`, { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body })
+}
+
+/* ── Docs and Sheets ── */
+
+export async function docCreate(title: string, text?: string) {
+  const d = await call<{ documentId: string }>('docs', 'https://docs.googleapis.com/v1/documents', { method: 'POST', json: { title } })
+  if (text) await docAppend(d.documentId, text)
+  return { id: d.documentId, url: `https://docs.google.com/document/d/${d.documentId}/edit` }
+}
+export const docAppend = (id: string, text: string) =>
+  call('docs', `https://docs.googleapis.com/v1/documents/${id}:batchUpdate`, { method: 'POST', json: { requests: [{ insertText: { endOfSegmentLocation: {}, text } }] } })
+export async function docReplace(id: string, find: string, replace: string) {
+  const r = await call<any>('docs', `https://docs.googleapis.com/v1/documents/${id}:batchUpdate`, { method: 'POST', json: { requests: [{ replaceAllText: { containsText: { text: find, matchCase: true }, replaceText: replace } }] } })
+  return r.replies?.[0]?.replaceAllText?.occurrencesChanged ?? 0
+}
+export async function sheetCreate(title: string, rows?: unknown[][]) {
+  const s = await call<{ spreadsheetId: string }>('docs', 'https://sheets.googleapis.com/v4/spreadsheets', { method: 'POST', json: { properties: { title } } })
+  if (rows?.length) await sheetWrite(s.spreadsheetId, 'A1', rows)
+  return { id: s.spreadsheetId, url: `https://docs.google.com/spreadsheets/d/${s.spreadsheetId}/edit` }
+}
+export const sheetRead = (id: string, range: string) =>
+  call<{ values?: unknown[][] }>('docs', `https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(range)}`).then(r => r.values ?? [])
+export interface SheetTab { id: number; title: string; rows: number; columns: number }
+export const sheetTabs = (id: string) =>
+  call<{ properties: { title: string }; sheets: { properties: { sheetId: number; title: string; sheetType?: string; gridProperties?: { rowCount: number; columnCount: number } } }[] }>('docs', `https://sheets.googleapis.com/v4/spreadsheets/${id}?fields=properties.title,sheets.properties`)
+    .then(r => r.sheets.filter(s => s.properties.gridProperties).map(({ properties: p }): SheetTab => ({ id: p.sheetId, title: p.title, rows: p.gridProperties!.rowCount, columns: p.gridProperties!.columnCount })))
+/** A tab's name in a range: 'Q3 ''26'!A1. */
+export const sheetRange = (tab: string, cells: string) => `'${tab.replace(/'/g, "''")}'!${cells}`
+/** What each cell shows, and what was typed into it (a formula, where there is one). */
+export async function sheetCells(id: string, range: string) {
+  const read = (as: string) => call<{ values?: unknown[][] }>('docs', `https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(range)}?valueRenderOption=${as}`).then(r => (r.values ?? []).map(row => row.map(v => String(v ?? ''))))
+  const [shown, typed] = await Promise.all([read('FORMATTED_VALUE'), read('FORMULA')])
+  return { shown, typed }
+}
+export const sheetWrite = (id: string, range: string, rows: unknown[][]) =>
+  call('docs', `https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED`, { method: 'PUT', json: { values: rows } })
+/**
+ * Tabs filled from scratch: made where missing, emptied, then written. The note on the first cell says where the
+ * rows came from. A new spreadsheet when `id` is null.
+ */
+export async function sheetFill(id: string | null, title: string, tabs: { title: string; rows: unknown[][] }[], note?: string) {
+  const S = 'https://sheets.googleapis.com/v4/spreadsheets'
+  const sheetId = id ?? (await call<{ spreadsheetId: string }>('docs', S, { method: 'POST', json: { properties: { title }, sheets: tabs.map(t => ({ properties: { title: t.title, gridProperties: { frozenRowCount: 1 } } })) } })).spreadsheetId
+  let have = await sheetTabs(sheetId)
+  const missing = tabs.filter(t => !have.some(h => h.title === t.title))
+  if (missing.length) {
+    await call('docs', `${S}/${sheetId}:batchUpdate`, { method: 'POST', json: { requests: missing.map(t => ({ addSheet: { properties: { title: t.title, gridProperties: { frozenRowCount: 1 } } } })) } })
+    have = await sheetTabs(sheetId)
+  }
+  await call('docs', `${S}/${sheetId}/values:batchClear`, { method: 'POST', json: { ranges: tabs.map(t => sheetRange(t.title, 'A:ZZ')) } })
+  await call('docs', `${S}/${sheetId}/values:batchUpdate`, { method: 'POST', json: { valueInputOption: 'RAW', data: tabs.map(t => ({ range: sheetRange(t.title, 'A1'), values: t.rows })) } })
+  const first = have.find(h => h.title === tabs[0].title)
+  await call('docs', `${S}/${sheetId}:batchUpdate`, { method: 'POST', json: { requests: [
+    ...(id ? [] : [{ updateSpreadsheetProperties: { properties: { title }, fields: 'title' } }]),
+    ...(note && first ? [{ updateCells: { start: { sheetId: first.id, rowIndex: 0, columnIndex: 0 }, rows: [{ values: [{ note }] }], fields: 'note' } }] : []),
+    ...have.filter(h => tabs.some(t => t.title === h.title)).map(h => ({ repeatCell: { range: { sheetId: h.id, startRowIndex: 0, endRowIndex: 1 }, cell: { userEnteredFormat: { textFormat: { bold: true } } }, fields: 'userEnteredFormat.textFormat.bold' } })),
+  ] } })
+  return { id: sheetId, url: `https://docs.google.com/spreadsheets/d/${sheetId}/edit` }
+}
+export const sheetAppend = (id: string, range: string, rows: unknown[][]) =>
+  call('docs', `https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(range)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`, { method: 'POST', json: { values: rows } })
+
+/* ── Calendar ── */
+
+const CAL = 'https://www.googleapis.com/calendar/v3'
+export interface CalEvent { id: string; updated?: string; extendedProperties?: { private?: Record<string, string> }; summary?: string; description?: string; location?: string; start: { date?: string; dateTime?: string; timeZone?: string }; end: { date?: string; dateTime?: string; timeZone?: string }; htmlLink?: string; attendees?: { email: string; displayName?: string; self?: boolean; organizer?: boolean; responseStatus?: string }[]; status?: string; hangoutLink?: string; recurringEventId?: string; organizer?: { email?: string; displayName?: string; self?: boolean }; guestsCanModify?: boolean }
+export interface Cal { id: string; summary: string; summaryOverride?: string; primary?: boolean; selected?: boolean; accessRole: string; timeZone?: string; backgroundColor?: string }
+export const calendars = () =>
+  call<{ items: Cal[] }>('calendar', `${CAL}/users/me/calendarList?minAccessRole=reader`).then(r => r.items)
+/** Every event in a span, however many pages that takes. */
+export async function allEvents(calendarId: string, from: string, to: string): Promise<CalEvent[]> {
+  const out: CalEvent[] = []
+  let page: string | undefined
+  do {
+    const r = await call<{ items?: CalEvent[]; nextPageToken?: string }>('calendar', `${CAL}/calendars/${encodeURIComponent(calendarId)}/events?${q({ timeMin: from, timeMax: to, singleEvents: true, orderBy: 'startTime', maxResults: 250, pageToken: page })}`)
+    out.push(...(r.items ?? []))
+    page = r.nextPageToken
+  } while (page && out.length < 2000)
+  return out
+}
+export const events = (calendarId: string, opts: { from: string; to: string; text?: string; limit?: number }) =>
+  call<{ items: CalEvent[] }>('calendar', `${CAL}/calendars/${encodeURIComponent(calendarId)}/events?${q({ timeMin: opts.from, timeMax: opts.to, q: opts.text, singleEvents: true, orderBy: 'startTime', maxResults: opts.limit ?? 50 })}`).then(r => r.items)
+/** Events DevFlow marked (extendedProperties.private): a project's meetings, a task's planned time, a deadline. */
+export async function eventsMarked(calendarId: string, key: string, value: string | null, opts: { from?: string; to?: string; limit?: number } = {}) {
+  const out: CalEvent[] = []
+  let page: string | undefined
+  do {
+    const r = await call<{ items?: CalEvent[]; nextPageToken?: string }>('calendar', `${CAL}/calendars/${encodeURIComponent(calendarId)}/events?${new URLSearchParams([
+      // Google takes only name=value here; for "has this mark at all" every event is read and sorted below.
+      ...(value === null ? [] : [['privateExtendedProperty', `${key}=${value}`]]), ['singleEvents', 'true'], ['maxResults', String(Math.min(opts.limit ?? 250, 250))],
+      ...(value === null ? [['showDeleted', 'false']] : [['orderBy', 'startTime']]), ...(opts.from ? [['timeMin', opts.from]] : []), ...(opts.to ? [['timeMax', opts.to]] : []), ...(page ? [['pageToken', page]] : []),
+    ])}`)
+    out.push(...(r.items ?? []).filter(e => value !== null || key in (e.extendedProperties?.private ?? {})))
+    page = r.nextPageToken
+  } while (page && out.length < (opts.limit ?? 2000))
+  return out.filter(e => e.status !== 'cancelled')
+}
+/** A calendar of DevFlow's own (needs calendar.app.created): DevFlow may make and change it, and nothing else. */
+export const calendarCreate = (summary: string, description: string) => call<Cal>('calendar', `${CAL}/calendars`, { method: 'POST', json: { summary, description } })
+export const calendarExists = (id: string) => call<Cal>('calendar', `${CAL}/calendars/${encodeURIComponent(id)}`).then(() => true, e => { if ((e as GoogleError).status === 404) return false; throw e })
+/** Quiet: for DevFlow's own calendar, where nobody is invited. */
+export const eventPut = (calendarId: string, body: Partial<CalEvent>, id?: string) =>
+  call<CalEvent>('calendar', `${CAL}/calendars/${encodeURIComponent(calendarId)}/events${id ? `/${encodeURIComponent(id)}` : ''}?sendUpdates=none`, { method: id ? 'PATCH' : 'POST', json: body })
+export const eventRemove = (calendarId: string, id: string) => call('calendar', `${CAL}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(id)}?sendUpdates=none`, { method: 'DELETE' })
+export const eventGet = (calendarId: string, id: string) => call<CalEvent>('calendar', `${CAL}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(id)}`)
+/** Guests get Google's invitation and update emails, as they would from Google Calendar. */
+export const eventCreate = (calendarId: string, body: Partial<CalEvent>) => call<CalEvent>('calendar', `${CAL}/calendars/${encodeURIComponent(calendarId)}/events?sendUpdates=all`, { method: 'POST', json: body })
+/** `notify` sends the guests an email about it. */
+export const eventUpdate = (calendarId: string, id: string, body: Partial<CalEvent>, notify = false) => call<CalEvent>('calendar', `${CAL}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(id)}?sendUpdates=${notify ? 'all' : 'none'}`, { method: 'PATCH', json: body })
+export const eventDelete = (calendarId: string, id: string) => call('calendar', `${CAL}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(id)}?sendUpdates=all`, { method: 'DELETE' })
+
+/* ── Gmail ── */
+
+const GM = 'https://gmail.googleapis.com/gmail/v1/users/me'
+export interface Mail { id: string; threadId: string; from: string; to: string; cc?: string; subject: string; date: string; snippet: string; text?: string; labels: string[]
+  /** The Message-ID header, which an answer points at. */
+  messageId?: string; html?: string; files?: MailFile[]
+}
+export interface MailFile { id: string; name: string; mime: string; size: number }
+const header = (m: any, name: string) => m.payload?.headers?.find((h: any) => h.name.toLowerCase() === name.toLowerCase())?.value ?? ''
+const b64url = (s: string) => atob(s.replace(/-/g, '+').replace(/_/g, '/'))
+const utf8 = (bin: string) => new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)))
+/** The message's plain text, or its HTML with the tags taken out. */
+function bodyText(part: any): string {
+  if (!part) return ''
+  if (part.mimeType === 'text/plain' && part.body?.data) return utf8(b64url(part.body.data))
+  const kids = part.parts ?? []
+  const plain = kids.map(bodyText).find(Boolean)
+  if (plain) return plain
+  if (part.mimeType === 'text/html' && part.body?.data) return utf8(b64url(part.body.data)).replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
+  return ''
+}
+/** Google writes the snippet as HTML text: "Don&#39;t". */
+const unescape = (s: string) => s.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+const partsOf = (part: any): any[] => (part ? [part, ...(part.parts ?? []).flatMap(partsOf)] : [])
+/** The message as it was written, for reading on screen; agents get only its text. */
+const readable = (m: any): Pick<Mail, 'html' | 'files'> => {
+  const all = partsOf(m.payload)
+  const html = all.find(p => p.mimeType === 'text/html' && p.body?.data && !p.filename)
+  return { html: html && utf8(b64url(html.body.data)), files: all.filter(p => p.filename && p.body?.attachmentId).map(p => ({ id: p.body.attachmentId, name: p.filename, mime: p.mimeType, size: p.body.size ?? 0 })) }
+}
+const toMail = (m: any, full: boolean): Mail => ({
+  id: m.id, threadId: m.threadId, from: header(m, 'From'), to: header(m, 'To'), subject: header(m, 'Subject'), date: header(m, 'Date'),
+  ...(header(m, 'Cc') ? { cc: header(m, 'Cc') } : {}), ...(header(m, 'Message-ID') ? { messageId: header(m, 'Message-ID') } : {}), snippet: unescape(m.snippet ?? ''), labels: m.labelIds ?? [], ...(full ? { text: bodyText(m.payload).slice(0, 50_000) } : {}),
+})
+export async function mailSearch(text: string, limit = 20): Promise<Mail[]> {
+  const list = await call<{ messages?: { id: string }[] }>('gmail', `${GM}/messages?${q({ q: text, maxResults: limit })}`)
+  return Promise.all((list.messages ?? []).map(async m => toMail(await call('gmail', `${GM}/messages/${m.id}?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject&metadataHeaders=Date`), false)))
+}
+export const mailRead = async (id: string) => toMail(await call('gmail', `${GM}/messages/${id}?format=full`), true)
+export interface MailThread { id: string; subject: string; people: string[]; date: number; snippet: string; count: number; unread: boolean; starred: boolean; draft: boolean; labels: string[] }
+export interface MailLabel { id: string; name: string; type: 'system' | 'user'; threadsUnread?: number }
+const META = ['From', 'To', 'Subject', 'Date'].map(h => `metadataHeaders=${h}`).join('&')
+const nameOf = (address: string) => address.replace(/<[^>]*>/, '').replace(/^\s*"?|"?\s*$/g, '').trim() || address.replace(/[<>]/g, '')
+export function toThread(t: any, box?: string): MailThread {
+  const mails = (t.messages ?? []) as any[]
+  const last = mails[mails.length - 1]
+  const labels = [...new Set(mails.flatMap(m => (m.labelIds ?? []) as string[]))]
+  // In Sent and Drafts every sender is you: who it went to says more.
+  const who = mails.map(m => ((box === 'SENT' || box === 'DRAFT') ? `To: ${header(m, 'To').split(',').map(nameOf).join(', ') || 'nobody yet'}` : (m.labelIds ?? []).includes('SENT') ? 'me' : nameOf(header(m, 'From'))))
+  return {
+    id: t.id, subject: header(mails[0], 'Subject'), people: [...new Set(who)], date: Number(last?.internalDate) || 0, snippet: unescape(last?.snippet ?? t.snippet ?? ''), count: mails.length,
+    unread: labels.includes('UNREAD'), starred: labels.includes('STARRED'), draft: labels.includes('DRAFT'), labels,
+  }
+}
+/** One page of conversations: in a label (INBOX, SENT …), or found with Gmail's own search. */
+export async function mailThreads(opts: { label?: string; text?: string; page?: string; limit?: number }) {
+  const list = await call<{ threads?: { id: string }[]; nextPageToken?: string }>('gmail', `${GM}/threads?${q({ q: opts.text, labelIds: opts.label, maxResults: opts.limit ?? 25, pageToken: opts.page, includeSpamTrash: opts.label === 'SPAM' || opts.label === 'TRASH' || undefined })}`)
+  const threads = await eachOf(list.threads ?? [], async t => toThread(await call('gmail', `${GM}/threads/${t.id}?format=metadata&${META}`), opts.label))
+  return { threads, nextPageToken: list.nextPageToken }
+}
+export async function mailThread(id: string): Promise<Mail[]> {
+  const t = await call<{ messages?: any[] }>('gmail', `${GM}/threads/${id}?format=full`)
+  return (t.messages ?? []).map(m => ({ ...toMail(m, true), ...readable(m) }))
+}
+export const mailLabels = () => call<{ labels?: MailLabel[] }>('gmail', `${GM}/labels`).then(r => r.labels ?? [])
+export const labelCreate = (name: string) => call<MailLabel>('gmail', `${GM}/labels`, { method: 'POST', json: { name, labelListVisibility: 'labelShow', messageListVisibility: 'show' } })
+export const labelRename = (id: string, name: string) => call<MailLabel>('gmail', `${GM}/labels/${encodeURIComponent(id)}`, { method: 'PATCH', json: { name } })
+export const mailLabel = (id: string) => call<MailLabel>('gmail', `${GM}/labels/${encodeURIComponent(id)}`)
+export const mailFile = async (messageId: string, id: string) =>
+  Uint8Array.from(b64url((await call<{ data: string }>('gmail', `${GM}/messages/${messageId}/attachments/${id}`)).data), c => c.charCodeAt(0))
+export const threadLabel = (id: string, change: { add?: string[]; remove?: string[] }) => call('gmail', `${GM}/threads/${id}/modify`, { method: 'POST', json: { addLabelIds: change.add ?? [], removeLabelIds: change.remove ?? [] } })
+/** "Invoice for May, from Ana": how a person knows a conversation. */
+/** One conversation as a list shows it: subject, people, date. */
+export const threadSummary = async (id: string) => toThread(await call('gmail', `${GM}/threads/${id}?format=metadata&${META}`))
+export const threadSummaries = (ids: string[]) => eachOf(ids, threadSummary)
+export const threadNames = (ids: string[]) => eachOf(ids, async id => { const t = toThread(await call('gmail', `${GM}/threads/${id}?format=metadata&${META}`)); return `${t.subject || '(no subject)'}, from ${t.people.join(', ')}` })
+export const threadTrash = (id: string, out = false) => call('gmail', `${GM}/threads/${id}/${out ? 'untrash' : 'trash'}`, { method: 'POST' })
+/** A plain-text message, as Gmail wants it (RFC 2822, base64url). */
+const oneLine = (s: string) => s.replace(/[\r\n]+/g, ' ').trim()
+export function rawMail(m: { to: string; subject: string; text: string; cc?: string; inReplyTo?: string }) {
+  const b64 = (s: string) => bytesToBase64(new TextEncoder().encode(s))
+  const enc = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64(s)}?=`)
+  // One line each, so nothing in a field can add a header of its own.
+  m = { ...m, to: oneLine(m.to), subject: oneLine(m.subject), ...(m.cc ? { cc: oneLine(m.cc) } : {}), ...(m.inReplyTo ? { inReplyTo: oneLine(m.inReplyTo) } : {}) }
+  const people = (s: string) => s.replace(/(^|,)\s*"?([^",<]*[^\x20-\x7e][^",<]*?)"?\s*(?=<)/g, (_, c, name) => `${c}${c ? ' ' : ''}${enc(name.trim())} `)
+  const lines = [`To: ${people(m.to)}`, ...(m.cc ? [`Cc: ${people(m.cc)}`] : []), `Subject: ${enc(m.subject)}`, ...(m.inReplyTo ? [`In-Reply-To: ${m.inReplyTo}`, `References: ${m.inReplyTo}`] : []), 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', b64(m.text).replace(/.{76}/g, '$&\r\n')]
+  return b64(lines.join('\r\n')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+export const draftCreate = (raw: string, threadId?: string) => call<{ id: string; message: { id: string } }>('gmail', `${GM}/drafts`, { method: 'POST', json: { message: { raw, ...(threadId ? { threadId } : {}) } } })
+export const draftUpdate = (id: string, raw: string, threadId?: string) => call<{ id: string; message: { id: string } }>('gmail', `${GM}/drafts/${id}`, { method: 'PUT', json: { message: { raw, ...(threadId ? { threadId } : {}) } } })
+export const draftDelete = (id: string) => call('gmail', `${GM}/drafts/${id}`, { method: 'DELETE' })
+/** The draft a message belongs to: Gmail names the two differently. */
+export async function draftOf(messageId: string): Promise<string | null> {
+  let page: string | undefined
+  do {
+    const r = await call<{ drafts?: { id: string; message: { id: string } }[]; nextPageToken?: string }>('gmail', `${GM}/drafts?${q({ maxResults: 100, pageToken: page })}`)
+    const hit = r.drafts?.find(d => d.message.id === messageId)
+    if (hit) return hit.id
+    page = r.nextPageToken
+  } while (page)
+  return null
+}
+export const draftSend = (id: string) => call<{ id: string; threadId: string }>('gmail', `${GM}/drafts/send`, { method: 'POST', json: { id } })
+/** Drafts with their own ids, newest first. */
+export async function draftList(limit = 15) {
+  const r = await call<{ drafts?: { id: string }[] }>('gmail', `${GM}/drafts?${q({ maxResults: limit })}`)
+  return eachOf(r.drafts ?? [], async d => { const { draftId, to, subject, snippet, date } = await draftGet(d.id); return { draftId, to, subject, snippet, date } })
+}
+export async function draftGet(id: string) {
+  const d = await call<any>('gmail', `${GM}/drafts/${id}?format=full`)
+  return { draftId: d.id as string, inReplyTo: header(d.message, 'In-Reply-To') || undefined, ...toMail(d.message, true), files: readable(d.message).files }
+}
+
+/* ── Photos: only what the person picks, through Google's own picker, and adding new ones ── */
+
+const PICK = 'https://photospicker.googleapis.com/v1'
+export interface PickedItem { id: string; type: 'PHOTO' | 'VIDEO' | string; mediaFile: { baseUrl: string; mimeType: string; filename: string } }
+export const pickerStart = () => call<{ id: string; pickerUri: string; pollingConfig?: { pollInterval?: string; timeoutIn?: string } }>('photos', `${PICK}/sessions`, { method: 'POST', json: {} })
+export const pickerState = (id: string) => call<{ mediaItemsSet?: boolean; pollingConfig?: { pollInterval?: string; timeoutIn?: string } }>('photos', `${PICK}/sessions/${id}`)
+export async function pickerItems(id: string): Promise<PickedItem[]> {
+  const out: PickedItem[] = []
+  let page: string | undefined
+  do {
+    const r = await call<{ mediaItems?: PickedItem[]; nextPageToken?: string }>('photos', `${PICK}/mediaItems?${q({ sessionId: id, pageSize: 100, pageToken: page })}`)
+    out.push(...(r.mediaItems ?? []))
+    page = r.nextPageToken
+  } while (page)
+  return out
+}
+export const pickerEnd = (id: string) => call('photos', `${PICK}/sessions/${id}`, { method: 'DELETE' }).catch(() => {})
+/** The picked file itself: full size for a photo, the video file for a video. */
+export const pickedBytes = async (item: PickedItem) =>
+  new Uint8Array(await (await call<Response>('photos', `${item.mediaFile.baseUrl}=${item.type === 'VIDEO' ? 'dv' : 'd'}`, { raw: true })).arrayBuffer())
+
+const LIBRARY = 'https://photoslibrary.googleapis.com/v1'
+/** The upload address answers 401 whatever is wrong. The one that makes items says why, so ask that with nothing to make. */
+async function whyNoPhotos(refused: GoogleError): Promise<GoogleError> {
+  const e = await call('photos', `${LIBRARY}/mediaItems:batchCreate`, { method: 'POST', json: { newMediaItems: [] } }).then(() => null, (e: GoogleError) => e)
+  if (e?.status === 403 && /has not been used|disabled/i.test(e.message)) {
+    return new GoogleError('The Photos Library API is off in DevFlow’s Google Cloud project. Turn it on there, wait a few minutes and try again.', 'setup', 403)
+  }
+  if (e?.code === 'reconnect' || e?.status === 401) {
+    await forgetPhotosAdd() // so the next try asks Google again
+    return new GoogleError('Google hasn’t allowed DevFlow to add photos. Try again and tick the box for Google Photos when Google asks.', 'reconnect', e.status)
+  }
+  return e?.status === 403 ? e : refused
+}
+/** Add one photo or video to the person's Google Photos: the bytes first, then the item made from them. */
+export async function photosAdd(file: { name: string; mime: string; bytes: Uint8Array }, watch?: Watch) {
+  const sent = await call<Response>('photos', `${LIBRARY}/uploads`, {
+    method: 'POST', raw: true, body: file.bytes as BodyInit, watch,
+    headers: { 'Content-Type': 'application/octet-stream', 'X-Goog-Upload-Content-Type': file.mime, 'X-Goog-Upload-Protocol': 'raw' },
+  }).catch(async (e: GoogleError) => { throw e.status === 401 || e.status === 403 ? await whyNoPhotos(e) : e })
+  const uploadToken = await sent.text()
+  const r = await call<{ newMediaItemResults?: { status?: { code?: number; message?: string }; mediaItem?: { id: string } }[] }>('photos', `${LIBRARY}/mediaItems:batchCreate`, {
+    method: 'POST', json: { newMediaItems: [{ simpleMediaItem: { fileName: file.name, uploadToken } }] },
+  })
+  // The answer is fine as a whole even when the photo was refused.
+  const one = r.newMediaItemResults?.[0]
+  if (!one?.mediaItem) throw new GoogleError(`Google Photos didn’t take it: ${one?.status?.message ?? 'no reason given'}`)
+  return one.mediaItem
+}
+/** A photo or video DevFlow added, read back. Google gives it an address that works for an hour. */
+export async function photosGet(id: string) {
+  const item = await call<{ baseUrl: string; mimeType: string }>('photos', `${LIBRARY}/mediaItems/${encodeURIComponent(id)}`)
+  const res = await fetch(`${item.baseUrl}=${item.mimeType.startsWith('video/') ? 'dv' : 'd'}`)
+  if (!res.ok) throw new GoogleError(`Google Photos didn’t send it (${res.status}).`, 'api', res.status)
+  return new Uint8Array(await res.arrayBuffer())
+}
