@@ -25,8 +25,8 @@ test('screens', async ({ blank: page, github, extensionId, context }) => {
   const milestone = ms.find(m => m.title === 'Retries').id
   const screens: [string, string][] = [
     ['home', 'home'], ['inbox', 'inbox'], ['projects', 'projects'], ['overview', p], ['roadmap', `${p}/roadmap`], ['milestone', `${p}/roadmap?milestone=${milestone}`],
-    ['tasks', `${p}/tasks`], ['task', `${p}/tasks?task=${retry.id}`], ['notes', `${p}/notes`], ['docs', `${p}/docs`], ['doc', `${p}/docs/${doc}`], ['doc-edit', `${p}/docs/${doc}?edit=1`], ['doc-csv', `${p}/docs/${csv}`], ['doc-md', `${p}/docs/${md}`],
-    ['github', `${p}/github`], ['github-pr', `${p}/github?pr=3`], ['github-issues', `${p}/github?show=issues&issue=1`], ['github-readme', `${p}/github?show=readme`], ['activity', `${p}/activity`],
+    ['tasks', `${p}/tasks`], ['task', `${p}/tasks?task=${retry.id}`], ['handoff', `${p}/handoff`], ['notes', `${p}/notes`], ['docs', `${p}/docs`], ['doc', `${p}/docs/${doc}`], ['doc-edit', `${p}/docs/${doc}?edit=1`], ['doc-csv', `${p}/docs/${csv}`], ['doc-md', `${p}/docs/${md}`],
+    ['github', `${p}/github`], ['github-pr', `${p}/github?pr=3`], ['github-issues', `${p}/github?show=issues&issue=1`], ['github-commits', `${p}/github?show=commits`], ['github-branches', `${p}/github?show=branches`], ['github-releases', `${p}/github?show=releases`], ['github-pulls', `${p}/github?show=pulls`], ['github-readme', `${p}/github?show=readme`], ['activity', `${p}/activity`],
     ['snippets', 'snippets'], ['settings', 'settings'], ['trash', 'trash'], ['add', 'add?url=https://github.com/octo/relay/issues/2'],
   ]
   const only = process.env.ONLY?.split(',')
@@ -42,7 +42,7 @@ test('screens', async ({ blank: page, github, extensionId, context }) => {
         await go(path)
         await page.screenshot({ path: `${OUT}/${name}-${size}-${theme}.png` })
         if (name === 'roadmap' && size === 'full') { await page.getByRole('radio', { name: 'Timeline' }).or(page.getByRole('button', { name: 'Timeline' })).first().click(); await page.waitForTimeout(400); await page.screenshot({ path: `${OUT}/timeline-full-${theme}.png` }) }
-        if (name === 'tasks' && size === 'full') { await page.locator('.toolbar .segmented').getByText('Board').click(); await page.waitForTimeout(400); await page.screenshot({ path: `${OUT}/board-full-${theme}.png` }); await page.locator('.toolbar .segmented').getByText('List').click() }
+        if (name === 'tasks' && size === 'full') { await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Board' }).click(); await page.waitForTimeout(400); await page.screenshot({ path: `${OUT}/board-full-${theme}.png` }); await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'List' }).click() }
       }
     }
     await page.setViewportSize({ width: 1440, height: 900 })
