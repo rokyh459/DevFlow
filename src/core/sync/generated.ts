@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { db } from '../../database/db'
 import { buildPlan, isClosed, isLive, progressOf, taskKey } from '../model/plan'
+import { statusName } from '../model/status'
 import { ENTITY_META, ENTITY_SCHEMAS, ENTITY_TYPES } from '../model/schemas'
 import { FORMAT_VERSION, pathFor } from './files'
 
@@ -21,8 +22,8 @@ export async function generatedFiles(): Promise<Record<string, string>> {
 const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim()
 
 async function readme() {
-  const [projects, phases, milestones, tasks, docs] = await Promise.all([
-    db.projects.toArray(), db.phases.toArray(), db.milestones.toArray(), db.tasks.toArray(), db.docs.toArray(),
+  const [projects, phases, milestones, tasks, docs, statuses] = await Promise.all([
+    db.projects.toArray(), db.phases.toArray(), db.milestones.toArray(), db.tasks.toArray(), db.docs.toArray(), db.statuses.toArray(),
   ])
   const live = projects.filter(isLive).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))
   const of = <T extends { projectId: string | null; deletedAt: string | null }>(rows: T[], id: string) => rows.filter(r => r.projectId === id && isLive(r))
@@ -31,7 +32,7 @@ async function readme() {
     'Everything in DevFlow: projects, roadmaps, tasks, notes and docs. DevFlow keeps this up to date; sign in with the same GitHub account on another computer to get it all back. Keep this repo private.',
     live.length ? ['| Project | Status | Progress | Open tasks | Repo |', '|---|---|---|---|---|', ...live.map(p => {
       const own = of(tasks, p.id)
-      return `| [${cell(p.name)}](#${p.key.toLowerCase()}) | ${p.status} | ${progressOf(own).percent}% | ${own.filter(t => !isClosed(t)).length} | ${p.repo ? `[${p.repo}](https://github.com/${p.repo})` : '—'} |`
+      return `| [${cell(p.name)}](#${p.key.toLowerCase()}) | ${cell(statusName(p, statuses))} | ${progressOf(own).percent}% | ${own.filter(t => !isClosed(t)).length} | ${p.repo ? `[${p.repo}](https://github.com/${p.repo})` : '—'} |`
     })].join('\n') : '_No projects yet._',
   ]
   for (const p of live) {
@@ -50,6 +51,12 @@ async function readme() {
     if (written.length) lines.push(`**Docs:** ${written.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id)).map(d => `[${d.title}](${pathFor('doc', d)})`).join(' · ')}`)
     parts.push(lines.join('\n\n'))
   }
+  const loose = tasks.filter(t => !t.projectId && !t.parentId && isLive(t) && !isClosed(t)).sort((a, b) => a.id.localeCompare(b.id))
+  const looseDocs = docs.filter(d => !d.projectId && isLive(d)).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))
+  if (loose.length || looseDocs.length) {
+    parts.push(['## Unsorted', ...(loose.length ? [loose.map(t => `- [ ] [${cell(t.title)}](${pathFor('task', t)})`).join('\n')] : []),
+      ...(looseDocs.length ? [`**Docs:** ${looseDocs.map(d => `[${d.title}](${pathFor('doc', d)})`).join(' · ')}`] : [])].join('\n\n'))
+  }
   return `${parts.join('\n\n')}\n`
 }
 
@@ -61,6 +68,7 @@ can undo what you do. Edit these files only when the tools aren't available.
 - One file per record, named by its id. \`schema/<type>.schema.json\` has the exact fields.
 - JSON records are one object. Notes, snippets and Markdown docs are YAML front matter, then the text.
   HTML docs start with a \`<!--devflow … -->\` comment that holds the fields.
+- \`status\` is one of the built-in ones. \`customStatus\` is the id of one the person added (\`statuses/\`), whose \`base\` is then the \`status\`.
 - To add a record, put a file with any name in its folder (\`tasks/fix-login.json\`) with at least the required
   fields. DevFlow gives it an id and renames it.
 - To edit, change only the fields you mean to. To delete, set \`deletedAt\` to the current ISO time.

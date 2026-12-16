@@ -35,7 +35,8 @@ async function localFiles(): Promise<Map<string, LocalFile>> {
   }
   const contents = new Map((await db.files.toArray()).map(f => [f.id, f.data]))
   for (const doc of await db.docs.toArray()) {
-    if (doc.format === 'file' && contents.has(doc.id)) files.set(filePath(doc), { kind: 'file', content: contents.get(doc.id)!, binary: true })
+    // A file kept in Google Drive or Photos is only described in the backup; its contents stay there.
+    if (doc.format === 'file' && (doc.file?.store ?? 'github') === 'github' && contents.has(doc.id)) files.set(filePath(doc), { kind: 'file', content: contents.get(doc.id)!, binary: true })
   }
   const months = new Map<string, Activity[]>()
   for (const entry of await db.activity.toArray()) {
@@ -107,7 +108,7 @@ async function syncOnce(config: BackupConfig, client: GitHub): Promise<SyncResul
   await db.transaction('rw', db.tables, async () => {
     const pulled: { type: EntityType; id: string }[] = []
     for (const { path, kind, sha, text } of incoming) {
-      const base = bases.get(path)
+      let base = bases.get(path)
       if (kind === 'file') {
         if (sha) { await db.files.put({ id: path.slice(6, 32), data: text }); result.pulled++; touched.add('files') }
         continue // a deleted file goes with its doc
@@ -125,6 +126,12 @@ async function syncOnce(config: BackupConfig, client: GitHub): Promise<SyncResul
       const { type } = parsed
       const table = db.entityTable(type)
       const here = parsed.canonical ? await table.get(parsed.stem) : undefined
+      // A doc moved to or from Google Drive on another computer comes under another extension: compare with the one it had.
+      let baseExt = parsed.ext
+      if (sha && !base && here && pathFor(type, here) !== path) {
+        base = bases.get(pathFor(type, here))
+        baseExt = parsePath(pathFor(type, here))!.ext
+      }
       // Compared now, not when the backup began: an edit made while files were downloading counts.
       const unchangedHere = !!here && !!base && serializeRecord(type, here) === base.content
       if (!sha) {
@@ -146,16 +153,18 @@ async function syncOnce(config: BackupConfig, client: GitHub): Promise<SyncResul
       }
       let raw: Record<string, unknown>
       try { raw = deserializeRecord(text, parsed.ext) } catch (e) { await reject(`It can’t be read: ${(e as Error).message}`); continue }
+      // Docs in the retired "Designed" format are left out, and go from the backup with the next push.
+      if (type === 'doc' && raw.format === 'html') { if (!localSha.has(path)) ignored.set(path, { path, sha, content: '', ignored: true }); continue }
 
       const id = parsed.canonical ? parsed.stem : importIds.get(path)!
       const current = await table.get(id)
-      const baseRecord = base?.content ? tryParse(base.content, parsed.ext) : null
+      const baseRecord = base?.content ? tryParse(base.content, baseExt) : null
       const now = nowIso()
       // Edited by hand: the bookkeeping fields are missing or were left as they were.
       const byHand = !raw.updatedAt || (!!baseRecord && raw.updatedAt === baseRecord.updatedAt)
       const candidate = ENTITY_SCHEMAS[type].safeParse({
         createdAt: current?.createdAt ?? now, createdBy: current?.createdBy ?? null, deletedAt: null,
-        ...(type === 'doc' ? { format: parsed.ext === 'json' ? 'file' : parsed.ext } : {}),
+        ...(type === 'doc' ? { format: parsed.ext === 'json' ? 'file' : parsed.ext === 'html' ? 'page' : parsed.ext } : {}),
         ...raw, id, ...(byHand ? { updatedAt: now, updatedBy: null, via: 'repo' } : {}),
       })
       if (!candidate.success) { await reject(candidate.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('\n')); continue }

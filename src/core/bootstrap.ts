@@ -1,7 +1,6 @@
 import './actions/entities'
 import './actions/work'
 import './github/automation'
-import './docs/load'
 import { db } from '../database/db'
 
 let ready: Promise<void> | null = null

@@ -28,7 +28,7 @@ export async function gitBlobSha(content: string | Uint8Array): Promise<string> 
 export const base64Sha = (data: string) => gitBlobSha(base64ToBytes(data))
 
 const extOf = (type: EntityType, record: EntityRecord) => {
-  if (type === 'doc') return { md: 'md', html: 'html', file: 'json' }[(record as Doc).format]
+  if (type === 'doc') return { md: 'md', page: 'html', file: 'json' }[(record as Doc).format]
   return ENTITY_META[type].text ? 'md' : 'json'
 }
 export const pathFor = (type: EntityType, record: EntityRecord) => `${ENTITY_META[type].table}/${record.id}.${extOf(type, record)}`

@@ -32,6 +32,20 @@ describe('projects and task numbers', () => {
     expect((await findTask('df-1'))?.id).toBe(t.id)
     expect((await findTask('OTH-1'))?.id).toBe(t.id)
   })
+  it('keeps notes and docs outside a project until they are put in one, and a task takes its notes along', async () => {
+    const a = await project(), b = await project({ name: 'Other' })
+    const doc = (await execute('doc.create', { title: 'Loose', format: 'md', body: 'Text' })).result
+    expect(doc.projectId).toBeNull()
+    await execute('doc.update', { id: doc.id, projectId: a.id })
+    await expect(execute('doc.update', { id: doc.id, projectId: b.id })).rejects.toThrow(/can’t move/)
+    await expect(execute('doc.update', { id: doc.id, projectId: null })).rejects.toThrow(/can’t move/)
+
+    const t = (await execute('task.capture', { title: 'Idea' })).result
+    const note = (await execute('note.create', { taskId: t.id, body: 'Why' })).result
+    await expect(execute('note.update', { id: note.id, projectId: a.id })).rejects.toThrow(/belongs to a task/)
+    await execute('task.update', { id: t.id, projectId: a.id })
+    expect((await db.notes.get(note.id))?.projectId).toBe(a.id)
+  })
   it('refuses unknown fields and managed fields instead of ignoring them', async () => {
     const p = await project()
     await expect(execute('task.create', { projectId: p.id, title: 'x', prio: 'High' })).rejects.toThrow(/prio/)
@@ -186,4 +200,34 @@ it('searches by words and by key', async () => {
   expect((await search('config')).map(h => h.title)).toEqual(['Config screen', 'Write the parser'])
   expect((await search('df-1'))[0].title).toBe('Write the parser')
   expect(await search('parser missing')).toEqual([])
+})
+
+describe('statuses of one’s own', () => {
+  const add = async (input: object) => (await execute('status.create', input)).result
+  it('works like a built-in one, and is left when the task moves on', async () => {
+    const p = await project(), t = await task(p.id, 'A')
+    const s = await add({ title: 'Testing', base: 'In Review', color: '#7c5ce0' })
+    await execute('task.update', { id: t.id, customStatus: 'testing' })
+    expect(await getTask(t.id)).toMatchObject({ customStatus: s.id, status: 'In Review' })
+    await execute('task.update', { id: t.id, status: 'Done' })
+    expect(await getTask(t.id)).toMatchObject({ customStatus: null, status: 'Done' })
+    const shipped = await add({ title: 'Shipped', base: 'Done' })
+    await execute('task.update', { id: t.id, customStatus: shipped.id })
+    expect((await getTask(t.id)).completedAt).toBeTruthy()
+  })
+  it('refuses names that are taken and meanings that don’t fit', async () => {
+    await add({ title: 'Testing', base: 'In Review' })
+    await expect(add({ title: 'testing', base: 'Todo' })).rejects.toThrow(/already a status/)
+    await expect(add({ title: 'todo', base: 'Todo' })).rejects.toThrow(/already a status/)
+    await expect(add({ title: 'Waiting', for: 'project', base: 'Todo' })).rejects.toThrow(/works like one of these: Idea/)
+    expect((await add({ title: 'Testing', for: 'project', base: 'Active' })).for).toBe('project')
+  })
+  it('goes back to the built-in one when it is removed, and undo brings it back', async () => {
+    const p = await project(), t = await task(p.id, 'A'), s = await add({ title: 'Testing', base: 'In Review' })
+    await execute('task.update', { id: t.id, customStatus: s.id })
+    const { runId } = await execute('status.delete', { id: s.id })
+    expect(await getTask(t.id)).toMatchObject({ customStatus: null, status: 'In Review' })
+    await undoRun(runId!)
+    expect((await getTask(t.id)).customStatus).toBe(s.id)
+  })
 })

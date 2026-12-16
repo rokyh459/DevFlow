@@ -1,10 +1,12 @@
+import { BUILT_IN, type StatusOf } from '../model/status'
 import { z } from 'zod'
 import { db } from '../../database/db'
 import { keyFromName, uniqueKey } from '../model/ids'
 import { findCycle, isClosed, isLive } from '../model/plan'
 import {
-  BASE_KEYS, ENTITY_META, ENTITY_SCHEMAS, ENTITY_TYPES, MANAGED, linkSchema, type EntityType, type Project, type Task, type TypeMap,
+  BASE_KEYS, ENTITY_META, ENTITY_SCHEMAS, ENTITY_TYPES, MANAGED, googleRefSchema, linkSchema, writtenFile, type GoogleRef, type EntityType, type Project, type Status, type Task, type TypeMap,
 } from '../model/schemas'
+import { bytesToBase64 } from '../github/client'
 import { checkDoc } from '../docs/validate'
 import { ActionError, defineAction, type ActionContext } from './registry'
 
@@ -62,8 +64,29 @@ const descendants = async (id: string) => {
   return out
 }
 
+/** One of the person's own statuses, given by id or by name, with the built-in one it works like. Choosing a built-in one leaves it. */
+async function placeStatus(ctx: ActionContext, of: StatusOf, input: Record<string, any>) {
+  if (!input.customStatus) return input.status === undefined ? input : { ...input, customStatus: null }
+  const mine = (await db.statuses.toArray()).filter(s => isLive(s) && s.for === of)
+  const name = String(input.customStatus).trim().toLowerCase()
+  const found = mine.find(s => s.id === input.customStatus) ?? mine.find(s => s.title.toLowerCase() === name)
+  if (!found) throw new ActionError(`There is no ${of} status “${input.customStatus}”. ${mine.length ? `There is: ${mine.map(s => s.title).join(', ')}.` : 'None were added yet; use the built-in ones.'}`, 'not_found')
+  if (input.status !== undefined && input.status !== found.base) throw new ActionError(`“${found.title}” works like ${found.base}, not ${input.status}. Pass one of the two.`)
+  return { ...input, customStatus: found.id, status: found.base }
+}
+
+async function checkStatus(input: Record<string, any>, before?: Status) {
+  const next = { for: 'task', ...before, ...input } as Status
+  if (before && (next.for !== before.for || next.base !== before.base)) throw new ActionError('What a status works like can’t change, because things already have it. Add a new one instead.')
+  if (!BUILT_IN[next.for].includes(next.base)) throw new ActionError(`A ${next.for} status works like one of these: ${BUILT_IN[next.for].join(', ')}.`)
+  const name = next.title.trim().toLowerCase()
+  const others = (await db.statuses.toArray()).filter(s => isLive(s) && s.for === next.for && s.id !== before?.id)
+  if ([...BUILT_IN[next.for], ...others.map(s => s.title)].some(t => t.toLowerCase() === name)) throw new ActionError(`There is already a status called “${next.title.trim()}”.`)
+}
+
 /** Checks and fills in what a task's place in the plan implies. Used for both create and update. */
-async function placeTask(ctx: ActionContext, input: Record<string, any>, before?: Task) {
+async function placeTask(ctx: ActionContext, given: Record<string, any>, before?: Task) {
+  const input: Record<string, any> = await placeStatus(ctx, 'task', given)
   const next = { ...(before ?? {}), ...input } as Task
   const patch: Record<string, any> = { ...input }
 
@@ -117,12 +140,14 @@ async function beforeCreate(type: EntityType, ctx: ActionContext, input: Record<
     const taken = (await db.projects.toArray()).map(p => p.key)
     if (input.key && taken.includes(input.key)) throw new ActionError(`The key ${input.key} is already used by another project (or one in Trash).`)
     await checkRepoFree(input.repo)
+    input = await placeStatus(ctx, 'project', input)
     return { ...input, repoSince: input.repo ? ctx.now : null, key: input.key ?? uniqueKey(keyFromName(input.name), taken), order: input.order || await nextOrder('project', () => true) }
   }
   if (type === 'task') {
     const placed = await placeTask(ctx, input)
     return { ...placed, order: input.order || await nextOrder('task', t => t.projectId === (placed.projectId ?? null)) }
   }
+  if (type === 'status') { await checkStatus(input); return { ...input, order: input.order || await nextOrder('status', s => s.for === (input.for ?? 'task')) } }
   if (input.projectId) await ctx.need('project', input.projectId)
   if (type === 'phase') return { ...input, order: input.order || await nextOrder('phase', p => p.projectId === input.projectId) }
   if (type === 'milestone') {
@@ -140,8 +165,15 @@ async function beforeCreate(type: EntityType, ctx: ActionContext, input: Record<
 
 async function beforeUpdate(type: EntityType, ctx: ActionContext, before: any, patch: Record<string, any>): Promise<Record<string, any>> {
   if (type === 'task') return placeTask(ctx, patch, before)
-  if (type !== 'snippet' && type !== 'project' && patch.projectId && patch.projectId !== before.projectId) {
-    throw new ActionError(`A ${ENTITY_META[type].label.toLowerCase()} can’t move to another project.`)
+  if (type === 'status') { await checkStatus(patch, before); return patch }
+  if (type === 'project') patch = await placeStatus(ctx, 'project', patch)
+  if (type !== 'snippet' && type !== 'project' && patch.projectId !== undefined && patch.projectId !== before.projectId) {
+    const { label } = ENTITY_META[type]
+    // Notes and docs outside a project can be put in one. A note on a task goes where the task goes.
+    if (before.projectId !== null) throw new ActionError(`A ${label.toLowerCase()} can’t move to another project.`)
+    if (type === 'note' && before.taskId) throw new ActionError('This note belongs to a task. Put the task in the project and the note goes along.')
+    await ctx.need('project', patch.projectId)
+    if (type === 'doc') patch = { ...patch, order: await nextOrder('doc', d => d.projectId === patch.projectId) }
   }
   if (type === 'project') {
     if (patch.key && patch.key !== before.key) throw new ActionError('A project’s key can’t change: branches and PRs already refer to it.')
@@ -153,6 +185,7 @@ async function beforeUpdate(type: EntityType, ctx: ActionContext, before: any, p
   if (type === 'snippet' && patch.projectId) await ctx.need('project', patch.projectId)
   if (type === 'milestone' && patch.phaseId) await checkPhase(ctx, patch.phaseId, before.projectId)
   if (type === 'note' && patch.taskId) await checkNoteTask(ctx, patch.taskId, before.projectId)
+  if (type === 'doc' && before.file?.written && patch.body !== undefined) throw new ActionError('This doc is kept in Google Drive. The person has to move it back into DevFlow before its text can change here.')
   if (type === 'doc' && (patch.body !== undefined || patch.template !== undefined || patch.format !== undefined)) {
     if (patch.format && patch.format !== before.format) throw new ActionError('A doc’s format can’t change. Create a new doc in the other format.')
     if (before.format !== 'file') checkDoc({ ...before, ...patch })
@@ -168,7 +201,7 @@ async function checkRepoFree(repo: string | null | undefined, projectId?: string
 async function checkPhase(ctx: ActionContext, phaseId: string, projectId: string) {
   if ((await ctx.need('phase', phaseId)).projectId !== projectId) throw new ActionError('That phase belongs to another project.')
 }
-async function checkNoteTask(ctx: ActionContext, taskId: string | null | undefined, projectId: string) {
+async function checkNoteTask(ctx: ActionContext, taskId: string | null | undefined, projectId: string | null) {
   if (taskId && (await ctx.need('task', taskId)).projectId !== projectId) throw new ActionError('That task belongs to another project.')
 }
 
@@ -215,8 +248,8 @@ for (const type of ENTITY_TYPES) {
       const record = await ctx.update(type, id, patch)
       if (type === 'task') await moveSubtasks(ctx, before as Task, record as Task)
       const names = Object.keys(fields)
-      const summary = type === 'task' && fields.status && names.length === 1
-        ? `Moved${titleOf(type, record)} to ${fields.status}`
+      const summary = (type === 'task' || type === 'project') && names.length === 1 && (fields.status || fields.customStatus)
+        ? `Moved${titleOf(type, record)} to ${fields.status ?? (await ctx.get('status', (record as Task).customStatus!))?.title}`
         : `Changed ${names.map(n => FIELD_NAMES[n] ?? n).join(', ') || 'nothing'} of ${lower}${titleOf(type, record)}`
       return { result: record, summary }
     },
@@ -225,7 +258,7 @@ for (const type of ENTITY_TYPES) {
   defineAction({
     name: `${type}.delete`,
     title: `Move ${lower} to Trash`,
-    description: `Move a ${lower} to Trash${type === 'project' ? ', with everything in it' : type === 'task' ? ', with its subtasks and notes' : ''}. It can be restored.`,
+    description: `Move a ${lower} to Trash${type === 'project' ? ', with everything in it' : type === 'task' ? ', with its subtasks and notes' : type === 'status' ? '. What has it goes back to the built-in one it works like' : ''}. It can be restored.`,
     input: z.object({ id: z.string() }).strict(),
     destructive: true,
     async run(ctx, { id }) {
@@ -235,6 +268,9 @@ for (const type of ENTITY_TYPES) {
       }
       if (type === 'milestone') {
         for (const t of await db.tasks.where('milestoneId').equals(id).toArray()) if (isLive(t)) await ctx.update('task', t.id, { milestoneId: null })
+      }
+      if (type === 'status') {
+        for (const t of ['task', 'project'] as const) for (const r of await db.entityTable(t).toArray()) if (isLive(r) && (r as Task | Project).customStatus === id) await ctx.update(t, r.id, { customStatus: null })
       }
       for (const [t, child] of await dependants(type, id)) if (isLive((await ctx.get(t, child))!)) await ctx.trash(t, child, ctx.now)
       await ctx.trash(type, id, ctx.now)
@@ -263,16 +299,21 @@ for (const type of ENTITY_TYPES) {
 }
 
 const FIELD_NAMES: Record<string, string> = {
+  customStatus: 'status',
   projectId: 'project', milestoneId: 'milestone', parentId: 'parent', phaseId: 'phase', taskId: 'task', blockedBy: 'dependencies',
   dueDate: 'due date', startDate: 'start date', targetDate: 'target date', finishLine: 'finish line', acceptance: 'acceptance list', body: 'text',
 }
 
-/** Subtasks follow their parent to another project or milestone. */
+/** Subtasks follow their parent to another project or milestone, and notes follow their task. */
 async function moveSubtasks(ctx: ActionContext, before: Task, after: Task) {
   if (before.projectId === after.projectId && before.milestoneId === after.milestoneId) return
   const project = after.projectId ? await ctx.get('project', after.projectId) : null
   const old = before.projectId ? await ctx.get('project', before.projectId) : null
-  for (const child of await descendants(after.id)) {
+  const below = await descendants(after.id)
+  if (before.projectId !== after.projectId) {
+    for (const n of await db.notes.where('taskId').anyOf([after.id, ...below.map(t => t.id)]).toArray()) if (isLive(n)) await ctx.update('note', n.id, { projectId: after.projectId })
+  }
+  for (const child of below) {
     if (!isLive(child)) continue
     const moved = child.projectId !== after.projectId && project
     await ctx.update('task', child.id, {
@@ -335,6 +376,45 @@ defineAction({
   },
 })
 
+const REF_NAME = { mail: 'an email', event: 'an event', file: 'a Drive file' } as const
+export const sameRef = (a: Pick<GoogleRef, 'kind' | 'id'>, b: Pick<GoogleRef, 'kind' | 'id'>) => a.kind === b.kind && a.id === b.id
+const LINKS_GOOGLE = {
+  task: { what: 'a task', also: '' },
+  note: { what: 'a note', also: ' Notes taken in a meeting or about an email carry it, so the event or email shows them.' },
+  project: { what: 'a project', also: ' A conversation or event can be in several projects; each shows it among its mail or meetings.' },
+} as const
+for (const type of ['task', 'note', 'project'] as const) {
+  const { what, also } = LINKS_GOOGLE[type]
+  defineAction({
+    name: `${type}.google.link`,
+    title: `Link ${what} to Google`,
+    description: `Link ${what} to a Gmail conversation (threadId), a Calendar event (eventId with calendarId) or a Drive file (fileId). The title is kept with the link so it reads well anywhere; nothing in Google changes.${also}`,
+    input: z.object({ id: z.string(), ref: googleRefSchema }).strict(),
+    async run(ctx, { id, ref }) {
+      const record = await ctx.need(type, id) as { google?: GoogleRef[] }
+      const name = titleOf(type, record as never)
+      if (ref.kind === 'event' && !ref.calendarId) throw new ActionError('An event needs its calendarId.')
+      const list = record.google ?? []
+      if (list.some(r => sameRef(r, ref))) return { result: record, summary: 'Already linked' }
+      const next = await ctx.update(type, id, { google: [...list, ref] } as never)
+      return { result: next, summary: `Linked${name} to ${REF_NAME[ref.kind]}${quoted(ref.title)}` }
+    },
+  })
+  defineAction({
+    name: `${type}.google.unlink`,
+    title: 'Remove a Google link',
+    description: `Remove a link between ${what} and a Gmail conversation, event or Drive file. Nothing in Google changes.`,
+    input: z.object({ id: z.string(), ref: googleRefSchema.pick({ kind: true, id: true }) }).strict(),
+    async run(ctx, { id, ref }) {
+      const record = await ctx.need(type, id) as { google?: GoogleRef[] }
+      const list = record.google ?? []
+      const gone = list.find(r => sameRef(r, ref))
+      const next = await ctx.update(type, id, { google: list.filter(r => !sameRef(r, ref)) } as never)
+      return { result: next, summary: `Removed the link from${titleOf(type, record as never)} to ${REF_NAME[ref.kind]}${gone ? quoted(gone.title) : ''}` }
+    },
+  })
+}
+
 export const sameLink = (a: TaskLinkLike, b: TaskLinkLike) => a.kind === b.kind && a.ref === b.ref && a.repo.toLowerCase() === b.repo.toLowerCase()
 type TaskLinkLike = z.infer<typeof linkSchema>
 export const linkLabel = (l: TaskLinkLike) =>
@@ -352,24 +432,85 @@ defineAction({
 })
 
 export const MAX_FILE_BYTES = 5 * 1024 * 1024
+/** Audio and video, already compressed on this device (core/media/compress.ts), may be bigger. */
+export const MAX_MEDIA_BYTES = 20 * 1024 * 1024
 defineAction({
   name: 'doc.attach',
   title: 'Attach a file',
-  description: 'Add a file (image, PDF, CSV, JSON, text) to a project’s docs, up to 5 MB.',
+  description: 'Add a file (image, PDF, CSV, JSON, text, audio, video) to a project’s docs, up to 5 MB (audio and video up to 20 MB; compress them first). Leave projectId out to keep it in Unsorted.',
   input: z.object({
-    projectId: z.string(), name: z.string().min(1), mime: z.string().default('application/octet-stream'),
+    projectId: z.string().nullable().default(null), name: z.string().min(1), mime: z.string().default('application/octet-stream'),
     data: z.string().describe('File contents, base64'),
+    store: z.enum(['github', 'drive', 'photos']).optional().describe('Left out: kept in the GitHub backup'),
+    driveId: z.string().optional().describe('With store "drive": the Google Drive file it was uploaded as (DevFlow uploads it first)'),
+    photosId: z.string().optional().describe('With store "photos": the Google Photos item it was added as (DevFlow adds it first)'),
+    from: z.enum(['photos']).optional().describe('"photos" when it was picked from Google Photos'),
   }).strict(),
-  async run(ctx, { projectId, name, mime, data }) {
-    await ctx.need('project', projectId)
+  async run(ctx, { projectId, name, mime, data, store, driveId, photosId, from }) {
+    if (store === 'photos' && !photosId) throw new ActionError('A file kept in Google Photos needs its photosId.')
+    if (store === 'drive' && !driveId) throw new ActionError('A file kept in Google Drive needs its driveId.')
+    if (projectId) await ctx.need('project', projectId)
     if (!/^[A-Za-z0-9+/]*={0,2}$/.test(data)) throw new ActionError('data has to be base64.')
     const size = Math.floor((data.length * 3) / 4) - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0)
-    if (size > MAX_FILE_BYTES) throw new ActionError('Files can be up to 5 MB.')
+    const media = /^(audio|video)\//.test(mime) || store === 'photos'
+    if (size > (media ? MAX_MEDIA_BYTES : MAX_FILE_BYTES)) throw new ActionError(media ? 'Audio, video and files in Google Photos can be up to 20 MB.' : 'Files can be up to 5 MB.')
     const doc = await ctx.create('doc', {
-      projectId, title: name, format: 'file', file: { name, mime, size }, order: await nextOrder('doc', d => d.projectId === projectId),
+      projectId, title: name, format: 'file', file: { name, mime, size, ...(store === 'drive' ? { store, driveId } : store === 'photos' ? { store, photosId } : {}) }, ...(from ? { from } : {}), order: await nextOrder('doc', d => d.projectId === projectId),
     })
     await ctx.put('files', doc.id, { id: doc.id, data })
     return { result: doc, summary: `Attached${quoted(name)}` }
+  },
+})
+
+defineAction({
+  name: 'doc.link',
+  title: 'Add a Drive file to a project',
+  description: 'Show a file that is in Google Drive (a Doc, a Sheet, a PDF …) among a project’s docs, by its fileId. Only the link is kept: the file stays in Drive, and removing the doc leaves it there. Leave projectId out for Unsorted.',
+  input: z.object({ projectId: z.string().nullable().default(null), fileId: z.string().min(1), name: z.string().trim().min(1), mime: z.string().min(1) }).strict(),
+  async run(ctx, { projectId, fileId, name, mime }) {
+    if (projectId) await ctx.need('project', projectId)
+    const there = (await db.docs.toArray()).find(d => isLive(d) && d.projectId === projectId && d.file?.driveId === fileId)
+    if (there) return { result: there, summary: `${quoted(name).trim()} is already there` }
+    const doc = await ctx.create('doc', {
+      projectId, title: name, format: 'file', file: { name, mime, size: 0, store: 'drive', driveId: fileId, linked: true }, order: await nextOrder('doc', d => d.projectId === projectId),
+    })
+    return { result: doc, summary: `Added${quoted(name)} from Google Drive` }
+  },
+})
+
+defineAction({
+  name: 'doc.store',
+  title: 'Move a doc or file between GitHub, Google Drive and Google Photos',
+  description: 'Record where a doc or an attached file is kept. DevFlow uploads it first; this only notes the place.',
+  input: z.object({
+    id: z.string(), store: z.enum(['github', 'drive', 'photos']), driveId: z.string().optional(), photosId: z.string().optional(),
+    body: z.string().optional().describe('For a doc written in DevFlow: the text that was uploaded, or that came back'),
+  }).strict(),
+  internal: true,
+  async run(ctx, { id, store, driveId, photosId, body }) {
+    const doc = await ctx.need('doc', id)
+    if (doc.format !== 'file') {
+      if (store !== 'drive') throw new ActionError('That doc is already in the GitHub backup.')
+      if (!driveId) throw new ActionError('A doc kept in Google Drive needs its driveId.')
+      if (body !== doc.body) throw new ActionError('The doc changed while it was being moved. Try again.', 'conflict')
+      const bytes = new TextEncoder().encode(doc.body)
+      const next = await ctx.update('doc', id, { format: 'file', body: '', file: { ...writtenFile(doc), size: bytes.byteLength, store, driveId, written: doc.format } })
+      await ctx.put('files', id, { id, data: bytesToBase64(bytes) })
+      return { result: next, summary: `Moved${quoted(doc.title)} to Google Drive` }
+    }
+    if (!doc.file) throw new ActionError('That doc isn’t a file.')
+    if (doc.file.written && store === 'github') {
+      if (body === undefined) throw new ActionError('The doc’s text from Google Drive is missing.')
+      const next = await ctx.update('doc', id, { format: doc.file.written, body, file: null })
+      await ctx.remove('files', id)
+      return { result: next, summary: `Moved${quoted(doc.title)} back into DevFlow` }
+    }
+    if (doc.file.linked) throw new ActionError('That file lives in Google Drive; DevFlow only links to it.')
+    if (store === 'drive' && !driveId) throw new ActionError('A file kept in Google Drive needs its driveId.')
+    if (store === 'photos' && !photosId) throw new ActionError('A file kept in Google Photos needs its photosId.')
+    const { store: _s, driveId: _d, photosId: _p, ...rest } = doc.file
+    const next = await ctx.update('doc', id, { file: store === 'drive' ? { ...rest, store, driveId } : store === 'photos' ? { ...rest, store, photosId } : rest, ...(store === 'photos' ? { from: 'photos' } : {}) })
+    return { result: next, summary: `Moved${quoted(doc.title)} to ${store === 'drive' ? 'Google Drive' : store === 'photos' ? 'Google Photos' : 'the GitHub backup'}` }
   },
 })
 

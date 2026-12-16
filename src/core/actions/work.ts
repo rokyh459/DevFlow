@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { db } from '../../database/db'
+import { handoffBody } from '../model/handoff'
 import { branchName } from '../model/ids'
 import { activeClaim, findCycle, isClosed, taskKey } from '../model/plan'
 import { NOTE_KIND, PRIORITY, SIZE, TASK_STATUS, acceptanceSchema, type Task } from '../model/schemas'
@@ -63,12 +64,24 @@ defineAction({
   }).strict(),
   async run(ctx, { id, done, next, watchOut, branch }) {
     const task = await ctx.need('task', id)
-    const body = [
-      `**Done**\n\n${done}`, `**Next**\n\n${next}`, watchOut && `**Watch out**\n\n${watchOut}`, branch && `**Branch:** \`${branch}\``,
-    ].filter(Boolean).join('\n\n')
+    const body = handoffBody({ done, next, watchOut, branch })
     const note = await ctx.create('note', { projectId: projectIdOf(task), taskId: id, kind: 'handoff', title: 'Handoff', body })
     await ctx.update('task', id, { claim: null })
     return { result: note, summary: `Handed off${quoted(task.title)}` }
+  },
+})
+
+defineAction({
+  name: 'handoff.done',
+  title: 'Mark a handoff done',
+  description: 'What a handoff asked for is finished, so nobody else picks it up. done: false opens it again. Finishing a task settles its handoff by itself.',
+  input: z.object({ id: z.string().describe('The handoff’s id, as overview and task_start give it'), done: z.boolean().default(true) }).strict(),
+  async run(ctx, { id, done }) {
+    const note = await ctx.need('note', id)
+    if (note.kind !== 'handoff') throw new ActionError('That note isn’t a handoff.')
+    const result = await ctx.update('note', id, { doneAt: done ? ctx.now : null })
+    const about = note.taskId ? (await ctx.get('task', note.taskId))?.title : null
+    return { result, summary: `${done ? 'Finished' : 'Reopened'} the handoff${about ? quoted(about) : ''}` }
   },
 })
 

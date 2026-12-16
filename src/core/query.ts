@@ -22,7 +22,7 @@ export async function search(text: string, opts: { types?: EntityType[]; project
   if (!words.length) return []
   const projects = new Map((await db.projects.toArray()).map(p => [p.id, p]))
   const hits: SearchHit[] = []
-  for (const type of opts.types?.length ? opts.types : ENTITY_TYPES) {
+  for (const type of opts.types?.length ? opts.types : ENTITY_TYPES.filter(t => t !== 'status')) {
     for (const row of await db.entityTable(type).toArray()) {
       const r = row as Record<string, any>
       if (r.deletedAt) continue

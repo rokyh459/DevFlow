@@ -8,6 +8,7 @@ import { branchName, newId, nowIso } from '../model/ids'
 import { taskKey } from '../model/plan'
 import { REPO_NAME, type Project } from '../model/schemas'
 import { ActionError, execute, formatIssues } from './registry'
+import { withKit } from '../docs/pageKit'
 
 /**
  * Changes to a project's real repo. Never undoable from here, so they go through a gate when an agent asks:
@@ -236,19 +237,15 @@ define({
   },
 })
 
-/** Set by the app: turns an HTML doc into a standalone file. */
-let exportHtml: ((docId: string) => Promise<string>) | null = null
-export const setHtmlExporter = (f: typeof exportHtml) => { exportHtml = f }
-
 async function docFile(docId: string, wanted: string | undefined, env: Env) {
   const doc = await db.docs.get(docId)
   if (!doc || doc.deletedAt || doc.projectId !== env.project.id) throw new ActionError('That doc isn’t in this project.')
   const slug = doc.title.toLowerCase().normalize('NFKD').replace(/\.\w+$/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'doc'
-  const ext = doc.format === 'file' ? /\.(\w+)$/.exec(doc.file?.name ?? '')?.[1] ?? 'bin' : doc.format
+  const ext = doc.format === 'file' ? /\.(\w+)$/.exec(doc.file?.name ?? '')?.[1] ?? 'bin' : doc.format === 'page' ? 'html' : doc.format
   const target = (wanted ?? `docs/${slug}.${ext}`).replace(/^\/+/, '')
   if (target.split('/').includes('..')) throw new ActionError('The path has to stay inside the repo.')
   const content = doc.format === 'file' ? (await db.files.get(docId))?.data ?? ''
-    : doc.format === 'html' && exportHtml ? await exportHtml(docId) : `# ${doc.title}\n\n${doc.body}\n`
+    : doc.format === 'page' ? withKit(doc.body) : `# ${doc.title}\n\n${doc.description ? `${doc.description}\n\n` : ''}${doc.body}\n`
   return { doc, file: { path: target, content, binary: doc.format === 'file' } }
 }
 
@@ -297,11 +294,29 @@ async function prepare(name: string, raw: unknown, via: 'ui' | 'agent', actor: s
   const env: Env = { project, repo, gh: await github(), snap: await cachedSnapshot(project.repo), via, actor }
   const preview = await def.preview(parsed.data, env)
   const input = preview.input ?? parsed.data
-  return { def, env, input, title: preview.title, details: preview.details, always: def.always(input, env) }
+  const item = { def, env, input, title: preview.title, details: preview.details, always: def.always(input, env) }
+  return { ...item, name: def.name, projectId: project.id as string | null, scope: repo, perform: () => perform(item) }
 }
-type Prepared = Awaited<ReturnType<typeof prepare>>
 
-async function perform({ def, env, input }: Prepared) {
+/**
+ * A change outside DevFlow that goes through the same gate: a repo change above, or one from another source
+ * (a connected Google service). `scope` is what it changes, shown to the person and kept with a grant.
+ */
+export interface GateItem {
+  name: string; input: unknown; title: string; details: Detail[]; always: boolean
+  projectId: string | null; scope: string
+  perform(): Promise<{ result: unknown; summary: string }>
+}
+type GateSource = { owns(name: string): boolean; names(): string[]; prepare(name: string, raw: unknown, via: 'ui' | 'agent', actor: string | null): Promise<GateItem> }
+const sources: GateSource[] = []
+export const addGateSource = (s: GateSource) => { sources.push(s) }
+async function prepareAny(name: string, raw: unknown, via: 'ui' | 'agent', actor: string | null): Promise<GateItem> {
+  const other = sources.find(s => s.owns(name))
+  return other ? other.prepare(name, raw, via, actor) : prepare(name, raw, via, actor)
+}
+type Prepared = GateItem
+
+async function perform({ def, env, input }: { def: RepoActionDef; env: Env; input: unknown }) {
   const out = await def.run(input, env)
   const now = nowIso()
   await db.activity.put({ id: newId(), at: now, actor: env.actor, via: env.via, action: `repo:${def.name}`, summary: `${out.summary} on GitHub`, projectId: env.project.id, targets: [{ type: 'project', id: env.project.id }] })
@@ -313,11 +328,11 @@ async function perform({ def, env, input }: Prepared) {
 
 /** A person did this in DevFlow: their click is the permission. */
 export async function runRepoAction(name: string, input: unknown, actor: string | null) {
-  return perform(await prepare(name, input, 'ui', actor))
+  return (await prepareAny(name, input, 'ui', actor)).perform()
 }
 /** What an action would do, for a confirmation. */
 export async function previewRepoAction(name: string, input: unknown) {
-  const { title, details } = await prepare(name, input, 'ui', null)
+  const { title, details } = await prepareAny(name, input, 'ui', null)
   return { title, details }
 }
 
@@ -328,22 +343,22 @@ export async function requestRepoActions(items: { action: string; input: unknown
   if (!items.length) throw new ActionError('There is nothing to do.')
   if (items.length > 20) throw new ActionError('Ask for at most 20 changes at once.')
   const prepared: Prepared[] = []
-  for (const i of items) prepared.push(await prepare(i.action, i.input, 'agent', who.agent))
-  const repos = new Set(prepared.map(p => p.env.repo))
-  if (repos.size > 1) throw new ActionError('One request can only change one repo.')
+  for (const i of items) prepared.push(await prepareAny(i.action, i.input, 'agent', who.agent))
+  const repos = new Set(prepared.map(p => p.scope))
+  if (repos.size > 1) throw new ActionError('One request can only change one repo or one service.')
 
   const grants = await listGrants()
-  const allowed = prepared.every(p => !p.always && grants.some(g => g.projectId === p.env.project.id && g.repo === p.env.repo && g.action === p.def.name))
+  const allowed = prepared.every(p => !p.always && grants.some(g => g.projectId === (p.projectId ?? '') && g.repo === p.scope && g.action === p.name))
   if (allowed) {
     const outs = []
-    for (const p of prepared) outs.push(await perform(p))
+    for (const p of prepared) outs.push(await p.perform())
     return { state: 'done', results: outs.map(o => o.result), summary: outs.map(o => o.summary).join('; ') }
   }
   const now = Date.now()
   const approval: Approval = {
     id: newId(), at: new Date(now).toISOString(), expiresAt: new Date(now + APPROVAL_MS).toISOString(), agent: who.agent, session: who.session,
-    projectId: prepared[0].env.project.id, repo: [...repos][0], always: prepared.some(p => p.always), status: 'waiting',
-    items: prepared.map(p => ({ action: p.def.name, input: p.input, title: p.title, details: p.details })),
+    projectId: prepared[0].projectId, repo: [...repos][0], always: prepared.some(p => p.always), status: 'waiting',
+    items: prepared.map(p => ({ action: p.name, input: p.input, title: p.title, details: p.details })),
   }
   await db.approvals.put(approval)
   emitChange('approvals')
@@ -363,23 +378,23 @@ export async function decideApproval(id: string, decision: 'once' | 'hour' | 'de
   })
   emitChange('approvals')
   if (approval.status !== 'running') return approval
-  if (decision === 'hour' && !approval.always && approval.projectId) {
+  if (decision === 'hour' && !approval.always) {
     const until = Date.now() + GRANT_MS
-    const mine = [...new Set(approval.items.map(i => i.action))].map(action => ({ projectId: approval.projectId!, repo: approval.repo, action, until }))
+    const mine = [...new Set(approval.items.map(i => i.action))].map(action => ({ projectId: approval.projectId ?? '', repo: approval.repo, action, until }))
     await setGrants([...(await listGrants()).filter(g => !mine.some(m => m.projectId === g.projectId && m.repo === g.repo && m.action === g.action)), ...mine])
   }
   const results: unknown[] = []
   const summaries: string[] = []
   try {
     for (const item of approval.items) {
-      const p = await prepare(item.action, item.input, 'agent', approval.agent)
+      const p = await prepareAny(item.action, item.input, 'agent', approval.agent)
       // The project may have been pointed at another repo since this was shown.
-      if (p.env.repo !== approval.repo) throw new ActionError('The project’s repo changed after this was asked. Nothing more was done.', 'conflict')
+      if (p.scope !== approval.repo) throw new ActionError('The project’s repo changed after this was asked. Nothing more was done.', 'conflict')
       // What happens must be what was shown, word for word.
       if (p.title !== item.title || JSON.stringify(p.details.filter(d => d.label !== 'Checks')) !== JSON.stringify(item.details.filter(d => d.label !== 'Checks'))) {
         throw new ActionError('What this would do has changed since it was shown. Ask again.', 'conflict')
       }
-      const out = await perform(p)
+      const out = await p.perform()
       results.push(out.result)
       summaries.push(out.summary)
     }

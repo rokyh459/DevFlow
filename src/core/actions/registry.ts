@@ -120,6 +120,8 @@ export async function execute(name: string, rawInput: unknown, opts: ExecuteOpti
     async update(type, id, patch) {
       const before = await ctx.need(type, id)
       const clean = Object.fromEntries(Object.entries(patch).filter(([k, v]) => v !== undefined && !BASE_KEYS.includes(k as any)))
+      // Moved on to another status, by anyone or anything: the person's own one no longer describes it.
+      if ((type === 'task' || type === 'project') && clean.status !== undefined && clean.status !== (before as any).status && clean.customStatus === undefined) clean.customStatus = null
       return save(type, before, { ...before, ...clean, ...stamp })
     },
     async trash(type, id, at) {

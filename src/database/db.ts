@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import type {
-  Activity, Doc, EntityRecord, EntityType, Milestone, Note, Phase, Project, Snippet, Task, Via,
+  Activity, Doc, EntityRecord, EntityType, Milestone, Note, Phase, Project, Snippet, Status, Task, Via,
 } from '../core/model/schemas'
 import { ENTITY_META } from '../core/model/schemas'
 import type { RepoSnapshot } from '../core/github/repo'
@@ -102,6 +102,7 @@ export class DevFlowDB extends Dexie {
   notes!: Table<Note, string>
   docs!: Table<Doc, string>
   snippets!: Table<Snippet, string>
+  statuses!: Table<Status, string>
   files!: Table<FileRow, string>
   activity!: Table<Activity, string>
   runs!: Table<Run, string>
@@ -134,6 +135,9 @@ export class DevFlowDB extends Dexie {
       repoCache: 'repo',
       kv: 'key',
     })
+    // The "Designed" doc format is gone; its docs go with it. Their backup files are removed on the next push.
+    this.version(2).stores({}).upgrade(tx => tx.table('docs').filter((d: { format?: string }) => d.format === 'html').delete())
+    this.version(3).stores({ statuses: 'id' })
   }
 
   entityTable(type: EntityType): Table<EntityRecord, string> {

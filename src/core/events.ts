@@ -11,7 +11,7 @@ export const onChange = (fn: Listener) => {
 }
 
 /** Tables that are backed up. Changes to the others never start a backup. */
-export const BACKED_UP = ['projects', 'phases', 'milestones', 'tasks', 'notes', 'docs', 'snippets', 'files', 'activity']
+export const BACKED_UP = ['projects', 'phases', 'milestones', 'tasks', 'notes', 'docs', 'snippets', 'statuses', 'files', 'activity']
 
 export function emitChange(tables: string | string[]) {
   const list = Array.isArray(tables) ? tables : [tables]
@@ -19,6 +19,6 @@ export function emitChange(tables: string | string[]) {
   listeners.forEach(fn => fn(list))
   if (!list.some(t => BACKED_UP.includes(t))) return
   if (typeof chrome !== 'undefined' && chrome.runtime?.id && typeof window !== 'undefined') {
-    chrome.runtime.sendMessage({ type: 'devflow:changed' }).catch(() => {})
+    chrome.runtime.sendMessage({ type: 'devflow:changed', tables: list }).catch(() => {})
   }
 }

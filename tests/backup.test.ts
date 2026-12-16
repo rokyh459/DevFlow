@@ -37,7 +37,7 @@ describe('setting up', () => {
     const p = await project()
     const t = await task(p.id, 'Task', { blockedBy: [], acceptance: [{ text: 'ok' }] })
     const note = (await execute('note.create', { projectId: p.id, taskId: t.id, title: 'N', body: 'line\n\n---\nmore\n' })).result
-    const html = (await execute('doc.create', { projectId: p.id, title: 'a --> b', format: 'html', body: '<df-hero title="x"></df-hero>\n<df-section title="s"><p>é</p></df-section>\n' })).result
+    const html = (await execute('doc.create', { projectId: p.id, title: 'a --> b', format: 'page', body: '<!DOCTYPE html>\n<!-- a comment -->\n<p>é</p>\n' })).result
     const png = Buffer.from([0x89, 0x50, 0, 255, 254, 10])
     const file = (await execute('doc.attach', { projectId: p.id, name: 'a.png', mime: 'image/png', data: png.toString('base64') })).result
     await start()
@@ -160,5 +160,13 @@ describe('files edited by hand', () => {
     expect(JSON.parse(ctx.gh.files(REPO)[path(t.id)]).status).toBe('Todo')
     expect(await db.docs.count()).toBe(0)
     expect((await sync()).rejected).toBe(0)
+  })
+  it('leaves out docs in the retired “Designed” format, without calling them broken', async () => {
+    await project(); await start()
+    const front = JSON.stringify({ id: '01JDXDESGNED00000000000000', title: 'Old', format: 'html', template: 'blank', updatedAt: '2026-01-01T00:00:00.000Z' })
+    ctx.gh.push(REPO, { 'docs/01JDXDESGNED00000000000000.html': `<!--devflow\n${front}\n-->\n\n<df-hero title="Old"></df-hero>\n` })
+    const r = await sync()
+    expect(r.rejected).toBe(0)
+    expect(await db.docs.count()).toBe(0)
   })
 })

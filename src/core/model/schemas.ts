@@ -10,7 +10,7 @@ export const PRIORITY = ['None', 'Low', 'Medium', 'High', 'Urgent'] as const
 export const TASK_STATUS = ['Backlog', 'Todo', 'In Progress', 'In Review', 'Done', 'Cancelled'] as const
 export const SIZE = ['XS', 'S', 'M', 'L', 'XL'] as const
 export const NOTE_KIND = ['note', 'decision', 'progress', 'handoff'] as const
-export const DOC_FORMAT = ['md', 'html', 'file'] as const
+export const DOC_FORMAT = ['md', 'page', 'file'] as const
 export const DOC_TEMPLATE = ['plan', 'spec', 'architecture', 'decision', 'research', 'report', 'blank'] as const
 export const VIA = ['ui', 'agent', 'repo', 'github', 'system'] as const
 export const LINK_KIND = ['issue', 'pr', 'branch', 'commit'] as const
@@ -35,17 +35,27 @@ export const BASE_KEYS = Object.keys(baseShape) as (keyof typeof baseShape)[]
 
 const record = <T extends z.ZodRawShape>(shape: T) => z.object({ ...baseShape, ...shape })
 
+export const GOOGLE_REF_KIND = ['mail', 'event', 'file'] as const
+export const googleRefSchema = z.object({
+  kind: z.enum(GOOGLE_REF_KIND),
+  id: z.string().min(1).describe('Gmail threadId, Calendar eventId or Drive fileId'),
+  calendarId: z.string().optional().describe('For an event: its calendar'),
+  title: z.string().trim().min(1).max(300).describe('Subject, event title or file name, so it reads well without Google'),
+})
+
 export const projectSchema = record({
   name: z.string().trim().min(1),
   key: z.string().regex(PROJECT_KEY, '1–5 capital letters or digits, starting with a letter').describe('Short prefix for task keys, e.g. DF'),
   goal: z.string().default('').describe('One sentence: what this project is for and when it has succeeded'),
   description: z.string().default('').describe('Markdown'),
   status: z.enum(PROJECT_STATUS).default('Active'),
+  customStatus: ref.nullable().default(null).describe('One of the person’s own project statuses, by id or name. It sets status to the one it works like'),
   color: z.string().nullable().default(null),
   repo: z.string().regex(REPO_NAME, 'Use owner/name').nullable().default(null).describe('Connected GitHub repo, owner/name'),
   repoSince: isoDate.nullable().default(null).describe('When the repo was connected. Managed by DevFlow'),
   targetDate: dayDate.nullable().default(null),
   automation: z.boolean().default(true).describe('Move tasks automatically when their branches, PRs and issues change'),
+  google: z.array(googleRefSchema).default([]).describe('Gmail conversations and Calendar events that belong to the project'),
   order: z.number().default(0),
 })
 
@@ -75,6 +85,7 @@ export const linkSchema = z.object({
   ref: z.string().describe('Issue or PR number, branch name, or commit sha'),
 })
 
+/** Something in a connected Google service a task points to: a Gmail conversation, a Calendar event or a Drive file. */
 export const claimSchema = z.object({
   agent: z.string(),
   session: z.string(),
@@ -87,6 +98,7 @@ export const taskSchema = record({
   title: z.string().trim().min(1),
   description: z.string().default('').describe('Markdown'),
   status: z.enum(TASK_STATUS).default('Todo'),
+  customStatus: ref.nullable().default(null).describe('One of the person’s own statuses, by id or name. It sets status to the one it works like'),
   priority: z.enum(PRIORITY).default('None'),
   size: z.enum(SIZE).nullable().default(null).describe('Effort; weights progress'),
   labels: z.array(z.string()).default([]),
@@ -98,6 +110,7 @@ export const taskSchema = record({
   startDate: dayDate.nullable().default(null),
   dueDate: dayDate.nullable().default(null),
   links: z.array(linkSchema).default([]).describe('Linked GitHub issues, PRs, branches and commits'),
+  google: z.array(googleRefSchema).default([]).describe('Linked Gmail conversations, Calendar events and Drive files'),
   claim: claimSchema.nullable().default(null).describe('The agent working on it. Managed by task_start'),
   sourceUrl: z.string().nullable().default(null),
   order: z.number().default(0),
@@ -106,23 +119,37 @@ export const taskSchema = record({
 })
 
 export const noteSchema = record({
-  projectId: ref,
+  projectId: ref.nullable().default(null).describe('null: in Unsorted, outside any project'),
   taskId: ref.nullable().default(null),
   title: z.string().default(''),
   kind: z.enum(NOTE_KIND).default('note'),
   pinned: z.boolean().default(false),
   body: z.string().default('').describe('Markdown'),
+  doneAt: isoDate.nullable().default(null).describe('For a handoff: when it was picked up and finished. Managed by handoff_done'),
+  google: z.array(googleRefSchema).default([]).describe('The Gmail conversation or Calendar event the note is about'),
 })
 
 export const docSchema = record({
-  projectId: ref,
+  projectId: ref.nullable().default(null).describe('null: in Unsorted, outside any project'),
   title: z.string().trim().min(1),
+  description: z.string().trim().max(300).optional().describe('One sentence under the title: what the doc is for'),
   template: z.enum(DOC_TEMPLATE).default('blank'),
   format: z.enum(DOC_FORMAT).default('md'),
   order: z.number().default(0),
-  file: z.object({ name: z.string(), mime: z.string(), size: z.number() }).nullable().default(null)
+  file: z.object({
+    name: z.string(), mime: z.string(), size: z.number(),
+    /** Where the contents are kept: the GitHub backup repo (the default), the person's Google Drive or their Google Photos. */
+    store: z.enum(['github', 'drive', 'photos']).optional(),
+    driveId: z.string().optional(),
+    photosId: z.string().optional(),
+    /** A file that was already in the person's Drive, linked rather than copied: DevFlow never holds its contents, and removing the doc leaves the file. */
+    linked: z.boolean().optional(),
+    /** Written in DevFlow, then moved to Drive: the format it gets back, with its text, when it is moved back. */
+    written: z.enum(['md', 'page']).optional(),
+  }).nullable().default(null)
     .describe('For format "file": the attachment. Managed by DevFlow'),
-  body: z.string().default('').describe('Markdown, or DevFlow HTML blocks'),
+  from: z.enum(['photos', 'docs']).optional().describe('Where a copy came from: "photos" (Google Photos) or "docs" (copied from Google Docs). Left out: written or uploaded in DevFlow'),
+  body: z.string().default('').describe('Markdown with DevFlow\'s blocks (md, see guide "docs"), or a whole web page with its own CSS and JavaScript (page, built with the DevFlow kit, see guide "pages")'),
 })
 
 export const snippetSchema = record({
@@ -133,6 +160,15 @@ export const snippetSchema = record({
   body: z.string().default('').describe('The code'),
 })
 
+export const statusSchema = record({
+  title: z.string().trim().min(1).max(40),
+  color: z.string().regex(/^#[0-9a-f]{6}$/i, 'Use a colour like #4f6ef7').default('#5c6675'),
+  for: z.enum(['task', 'project']).default('task').describe('What it is a status of'),
+  base: z.enum(['Backlog', 'Todo', 'In Progress', 'In Review', 'Done', 'Cancelled', 'Idea', 'Active', 'Paused'])
+    .describe('The built-in status it works like. For a task: Backlog, Todo, In Progress, In Review, Done or Cancelled; for a project: Idea, Active, Paused or Done'),
+  order: z.number().default(0),
+})
+
 export const ENTITY_SCHEMAS = {
   project: projectSchema,
   phase: phaseSchema,
@@ -141,6 +177,7 @@ export const ENTITY_SCHEMAS = {
   note: noteSchema,
   doc: docSchema,
   snippet: snippetSchema,
+  status: statusSchema,
 } as const
 
 export type EntityType = keyof typeof ENTITY_SCHEMAS
@@ -155,6 +192,7 @@ export const ENTITY_META: Record<EntityType, { table: string; text?: boolean; ti
   note: { table: 'notes', text: true, titleField: 'title', label: 'Note' },
   doc: { table: 'docs', text: true, titleField: 'title', label: 'Doc' },
   snippet: { table: 'snippets', text: true, titleField: 'title', label: 'Snippet' },
+  status: { table: 'statuses', titleField: 'title', label: 'Status' },
 }
 
 /** Fields DevFlow sets itself; not accepted from forms or agents. */
@@ -162,6 +200,7 @@ export const MANAGED: Partial<Record<EntityType, string[]>> = {
   project: ['repoSince'],
   task: ['number', 'aliases', 'claim', 'applied', 'completedAt'],
   milestone: ['completedAt'],
+  note: ['doneAt'],
   doc: ['file'],
 }
 
@@ -182,13 +221,17 @@ export type Milestone = z.infer<typeof milestoneSchema>
 export type Task = z.infer<typeof taskSchema>
 export type Note = z.infer<typeof noteSchema>
 export type Doc = z.infer<typeof docSchema>
+/** The file a written doc becomes in Google Drive. */
+export const writtenFile = (doc: Doc) => (doc.format === 'page' ? { name: `${doc.title}.html`, mime: 'text/html' } : { name: `${doc.title}.md`, mime: 'text/markdown' })
 export type Snippet = z.infer<typeof snippetSchema>
+export type Status = z.infer<typeof statusSchema>
 export type TaskLink = z.infer<typeof linkSchema>
+export type GoogleRef = z.infer<typeof googleRefSchema>
 export type Claim = z.infer<typeof claimSchema>
 export type Activity = z.infer<typeof activitySchema>
 export type TaskStatus = (typeof TASK_STATUS)[number]
 export type Via = (typeof VIA)[number]
 
-export interface TypeMap { project: Project; phase: Phase; milestone: Milestone; task: Task; note: Note; doc: Doc; snippet: Snippet }
+export interface TypeMap { project: Project; phase: Phase; milestone: Milestone; task: Task; note: Note; doc: Doc; snippet: Snippet; status: Status }
 export type EntityRecord = TypeMap[EntityType]
 export type BaseRecord = z.infer<z.ZodObject<typeof baseShape>>
