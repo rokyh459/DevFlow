@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, FolderKanban, Image, Plus, Trash2, Upload, Video } from 'lucide-react'
+import { ArrowUpRight, FolderKanban, Image, MapPin, Plus, Trash2, Upload, Video } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../database/db'
 import { base64ToBytes } from '../../core/github/client'
 import { isLive } from '../../core/model/plan'
 import type { Doc } from '../../core/model/schemas'
-import { act, placeHref, useProjects } from '../../app/hooks'
+import { act, copyLocation, placeHref, useProjects } from '../../app/hooks'
 import { day, plural } from '../../app/format'
 import { href } from '../../app/router'
 import { Page } from '../../app/Shell'
@@ -77,7 +77,10 @@ function Photo({ doc, project }: { doc: Doc; project: string }) {
         <span className="g-photo">{url ? video ? <video src={url} muted preload="metadata" /> : <img src={url} alt={doc.title} /> : <Image size={20} />}{video && <Video size={15} className="g-photo-kind" aria-label="Video" />}</span>
         <span className="g-name">{doc.title}</span><span className="faint">{project} · {day(doc.createdAt.slice(0, 10))}</span>
       </a>
-      <IconButton small className="g-photo-bin" label={`Move “${doc.title}” to Trash`} onClick={() => act('doc.delete', { id: doc.id })}><Trash2 size={14} /></IconButton>
+      <span className="g-photo-acts">
+        <IconButton small label={`Copy location of “${doc.title}” for AI`} onClick={() => void copyLocation('doc', doc.id)}><MapPin size={14} /></IconButton>
+        <IconButton small label={`Move “${doc.title}” to Trash`} onClick={() => act('doc.delete', { id: doc.id })}><Trash2 size={14} /></IconButton>
+      </span>
     </li>
   )
 }

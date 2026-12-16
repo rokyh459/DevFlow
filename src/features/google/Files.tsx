@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, ChevronRight, Download, File, FileImage, FileInput, FolderKanban, FileSpreadsheet, FileText, FileVideo, Folder, FolderInput, FolderPlus, HardDrive, MoreHorizontal, Pencil, Plus, Presentation, RotateCcw, Star, TextCursorInput, Trash2, Upload, type LucideIcon } from 'lucide-react'
+import { ArrowUpRight, ChevronRight, Download, File, FileImage, FileInput, FolderKanban, FileSpreadsheet, FileText, FileVideo, Folder, FolderInput, FolderPlus, HardDrive, MapPin, MoreHorizontal, Pencil, Plus, Presentation, RotateCcw, Star, TextCursorInput, Trash2, Upload, type LucideIcon } from 'lucide-react'
 import { DRIVE_TYPE, driveBrowse, driveDownload, driveExport, drivePath, driveUpload, type DriveFile, type DriveView } from '../../core/google/api'
 import { seesWholeDrive, type GoogleAccount } from '../../core/google/auth'
 import type { GoogleService } from '../../core/google/config'
@@ -16,7 +16,7 @@ import { FilePage } from './FilePage'
 import { AgentNote, Connect, Reload, Trouble } from './Google'
 import { editorUrl, mayEdit } from './GoogleEditor'
 import { pickProject, useFilePlaces, type FilePlace } from './links-ui'
-import { act, placeHref } from '../../app/hooks'
+import { act, copyGoogleLocation, placeHref } from '../../app/hooks'
 import type { Doc } from '../../core/model/schemas'
 
 type Service = 'drive' | 'docs'
@@ -192,6 +192,7 @@ export function FileMenu({ file: f, places = [], service, markdown, onMove, onGo
     if (v === 'google') window.open(f.webViewLink, '_blank', 'noopener')
     else if (v === 'edit' || v === 'markdown') navigate(`google/${service}/file/${f.id}`, v === 'markdown' ? { edit: v } : undefined)
     else if (v === 'download') void saveDriveFile(service, f)
+    else if (v === 'locate') void copyGoogleLocation({ kind: 'file', id: f.id, name: f.name, mime: f.mimeType, url: f.webViewLink })
     else if (v === 'rename') renameFile(f)
     else if (v === 'move') onMove()
     else if (v === 'star') void googleAct('drive.star', { fileId: f.id, starred: !f.starred }, { quiet: true })
@@ -227,6 +228,7 @@ export function FileMenu({ file: f, places = [], service, markdown, onMove, onGo
         ...(markdown ? [{ value: 'markdown', label: 'Edit as Markdown', icon: <FileText size={14} /> }] : []),
         { value: 'google', label: 'Open in Google', icon: <ArrowUpRight size={14} />, disabled: !f.webViewLink },
         ...(isGoogleFile(f) ? [] : [{ value: 'download', label: 'Download', icon: <Download size={14} /> }]),
+        { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> },
         'divider',
         ...(isFolder(f) ? [] : placed.length ? placed.map(p => ({ value: `doc:${p.docId}`, label: `Open in ${p.project!.name}`, icon: <FolderKanban size={14} /> })) : [{ value: 'project', label: 'Add to project…', icon: <FolderKanban size={14} /> }]),
         ...(f.mimeType === DRIVE_TYPE.doc ? [{ value: 'devflow', label: 'Copy into DevFlow…', icon: <FileInput size={14} /> }] : []),

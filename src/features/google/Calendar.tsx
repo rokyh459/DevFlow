@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, CalendarDays, Check, CheckSquare, ChevronLeft, ChevronRight, Clock, FolderKanban, GripVertical, HelpCircle, ListFilter, MapPin, NotebookPen, Pencil, Plus, Repeat, Trash2, Users, Video, X } from 'lucide-react'
+import { ArrowUpRight, CalendarDays, Check, CheckSquare, Circle, Milestone as MilestoneIcon, ChevronLeft, ChevronRight, Clock, FolderKanban, GripVertical, HelpCircle, ListFilter, MapPin, MapPinned, NotebookPen, Pencil, Plus, Repeat, Trash2, Users, Video, X } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../database/db'
 import { isClosed, isLive, taskKey } from '../../core/model/plan'
+import type { Project } from '../../core/model/schemas'
 import { EVENT_TASK } from '../../core/google/links'
 import type { Note } from '../../core/model/schemas'
 import { allEvents, calendars, eventGet, type Cal, type CalEvent } from '../../core/google/api'
@@ -10,7 +11,7 @@ import type { GoogleAccount } from '../../core/google/auth'
 import { confirmAction } from '../../app/FormDialog'
 import { todayIso, useNow } from '../../app/format'
 import { googleAct, useGoogleData } from '../../app/google'
-import { act, placeHref, projectHref, useMedia, useProjects } from '../../app/hooks'
+import { act, copyGoogleLocation, placeHref, projectHref, useMedia, useProjects } from '../../app/hooks'
 import { detailShown, href, setParams, useRoute } from '../../app/router'
 import { useUi } from '../../app/state'
 import { Page } from '../../app/Shell'
@@ -35,12 +36,14 @@ function useDeadlines(from: string, to: string, shown: boolean): Entry[] {
     if (!shown) return []
     const projects = new Map((await db.projects.toArray()).filter(isLive).map(p => [p.id, p]))
     const at = (day: string) => new Date(`${day}T00:00:00`)
-    const entry = (id: string, kind: 'task' | 'milestone', title: string, day: string): Entry => ({ key: `${kind}|${id}`, id, calendarId: `devflow:${kind}`, color: DEVFLOW_COLOR, title, allDay: true, start: at(day), end: at(plusDays(day, 1)), from: day, to: day, declined: false })
+    const today = isoDay(new Date())
+    const entry = (id: string, kind: 'task' | 'milestone', title: string, day: string, project?: Project, key?: string): Entry => ({ key: `${kind}|${id}`, id, calendarId: `devflow:${kind}`, color: DEVFLOW_COLOR, title, allDay: true, start: at(day), end: at(plusDays(day, 1)), from: day, to: day, declined: false,
+      devflow: { kind, key, project: project?.name, late: day < today } })
     const tasks = (await db.tasks.toArray()).filter(t => isLive(t) && !isClosed(t) && t.dueDate && t.dueDate >= from && t.dueDate < to && (!t.projectId || projects.has(t.projectId)))
     const milestones = (await db.milestones.toArray()).filter(m => isLive(m) && !m.completedAt && m.targetDate && m.targetDate >= from && m.targetDate < to && projects.has(m.projectId))
     return [
-      ...tasks.map(t => entry(t.id, 'task', `✓ ${t.projectId ? `${taskKey(t, projects.get(t.projectId))} ` : ''}${t.title}`, t.dueDate!)),
-      ...milestones.map(m => entry(m.id, 'milestone', `◆ ${m.title}`, m.targetDate!)),
+      ...tasks.map(t => { const p = t.projectId ? projects.get(t.projectId) : undefined; return entry(t.id, 'task', t.title, t.dueDate!, p, p ? taskKey(t, p) : undefined) }),
+      ...milestones.map(m => entry(m.id, 'milestone', m.title, m.targetDate!, projects.get(m.projectId))),
     ]
   }, [from, to, shown]) ?? []
 }
@@ -104,10 +107,12 @@ export function CalendarPage({ google }: { google: GoogleAccount }) {
             <IconButton small label="Later" onClick={() => step(1)}><ChevronRight size={16} /></IconButton>
             <Button size="s" onClick={() => show({ on: todayIso() })} disabled={on === todayIso()}>Today</Button>
           </div>
+          <ScrollArea className="g-cal-days" innerClassName="g-cal-days-inner" aria-label={label} focusable={false}>
           {!cals.data && !error ? <Skeleton rows={8} />
             : view === 'month' ? <Month days={days} month={on.slice(0, 7)} list={list} narrow={narrow} onAdd={day => addAt({ day })} onOpen={day => show({ view: narrow ? 'list' : 'week', on: day })} />
               : view === 'week' ? <Week days={days} list={list} onAdd={(day, hour) => addAt({ day, hour })} planning={!narrow} />
                 : <Agenda days={days} list={list} ready={!!events.data} onAdd={() => setAdding({ day: on })} />}
+          </ScrollArea>
         </div>
       </div>
       <ModalPresence>{adding && cals.data && <EventForm draft={adding} calendars={cals.data} onClose={() => setAdding(null)} />}</ModalPresence>
@@ -125,8 +130,17 @@ function CalendarList({ list, shown, onToggle, devflow }: { list: Cal[]; shown: 
 /** "9:30am", "2pm": a day in the month has little room. */
 const shortTime = (d: Date) => time(d).replace(/^(\d+):00(?=\s?[ap])/i, '$1').replace(/\s?([AP])M$/i, (_, x) => `${x.toLowerCase()}m`)
 const color = (e: Entry) => ({ '--cal': e.color }) as React.CSSProperties
+/** What a DevFlow item is, in words: for hover and screen readers. */
+const devflowWords = (e: Entry) => e.devflow && `${e.devflow.kind === 'task' ? 'Task' : 'Milestone'}${e.devflow.key ? ` ${e.devflow.key}` : ''} “${e.title}”${e.devflow.project ? ` in ${e.devflow.project}` : ''}, ${e.devflow.kind === 'task' ? 'due' : 'target'}${e.devflow.late ? ', late' : ''}`
+/** The sign of a DevFlow item: a task's circle, a milestone's post. */
+const DevflowMark = ({ e }: { e: Entry }) => <span className="g-df-mark" aria-hidden="true">{e.devflow!.kind === 'task' ? <Circle size={11} strokeWidth={2.4} /> : <MilestoneIcon size={12} />}</span>
 function Chip({ e, day }: { e: Entry; day: string }) {
   const long = e.allDay || e.from !== e.to
+  if (e.devflow) return (
+    <button type="button" className="g-chip g-df" data-late={e.devflow.late || undefined} data-kind={e.devflow.kind} onClick={() => open(e)} title={devflowWords(e)} aria-label={devflowWords(e)}>
+      <DevflowMark e={e} /><span className="g-chip-title">{e.title}</span>
+    </button>
+  )
   return (
     <button type="button" className="g-chip" data-long={long || undefined} data-declined={e.declined || undefined} style={color(e)} onClick={() => open(e)} aria-label={`${e.title}, ${whenText(e)}`}>
       {(!long || (!e.allDay && e.from === day)) && <span className="g-chip-time">{shortTime(e.start)}</span>}<span className="g-chip-title">{e.title}</span>
@@ -231,8 +245,8 @@ function Agenda({ days, list, ready, onAdd }: { days: string[]; list: Entry[]; r
         <section key={d} data-today={d === today || undefined}>
           <h3><b>{Number(d.slice(8))}</b><span>{d === today ? 'Today' : d === plusDays(today, 1) ? 'Tomorrow' : noon(d).toLocaleDateString(undefined, { weekday: 'long' })}</span><span className="faint">{noon(d).toLocaleDateString(undefined, { month: 'long' })}</span></h3>
           <div>{here.map(e => (
-            <button key={e.key} type="button" className="g-agenda-row" data-declined={e.declined || undefined} style={color(e)} onClick={() => open(e)}>
-              <span className="g-agenda-time">{e.allDay ? 'All day' : e.from === e.to ? `${time(e.start)} – ${time(e.end)}` : e.from === d ? `From ${time(e.start)}` : e.to === d ? `Until ${time(e.end)}` : 'All day'}</span>
+            <button key={e.key} type="button" className={e.devflow ? 'g-agenda-row g-df' : 'g-agenda-row'} data-late={e.devflow?.late || undefined} data-declined={e.declined || undefined} style={e.devflow ? undefined : color(e)} onClick={() => open(e)} aria-label={e.devflow ? devflowWords(e) : undefined}>
+              <span className="g-agenda-time">{e.devflow ? <><DevflowMark e={e} />{e.devflow.kind === 'task' ? `Due${e.devflow.key ? ` · ${e.devflow.key}` : ''}` : 'Milestone'}</> : e.allDay ? 'All day' : e.from === e.to ? `${time(e.start)} – ${time(e.end)}` : e.from === d ? `From ${time(e.start)}` : e.to === d ? `Until ${time(e.end)}` : 'All day'}</span>
               <span className="g-agenda-title">{e.title}</span>{e.place && <span className="g-agenda-place">{e.place}</span>}
             </button>))}</div>
         </section>
@@ -314,6 +328,7 @@ export function EventDetail({ calendarId, id }: { calendarId: string; id: string
     <SheetContent label={entry.title} header={<><span className="g-cal-dot" style={color(entry)} /><span className="muted g-name">{cal ? nameOf(cal) : 'Event'}</span><span className="page-spacer" />
       {canEdit && <IconButton small label="Edit" onClick={() => setEditing(true)}><Pencil size={15} /></IconButton>}
       {mine && <IconButton small label="Delete" onClick={remove}><Trash2 size={15} /></IconButton>}
+      <IconButton small label="Copy location for AI" onClick={() => void copyGoogleLocation({ kind: 'event', id, calendarId, calendar: cal ? nameOf(cal) : undefined, title: entry.title, start: e.start.dateTime ?? e.start.date ?? '', end: e.end.dateTime ?? e.end.date ?? '', url: e.htmlLink })}><MapPinned size={15} /></IconButton>
       {e.htmlLink && <ButtonLink size="s" variant="ghost" className="icon" href={e.htmlLink} target="_blank" rel="noreferrer" aria-label="Open in Google Calendar" title="Open in Google Calendar" icon={<ArrowUpRight size={15} />} />}</>}>
       <h2 className="g-event-title" data-declined={entry.declined || undefined}>{entry.title}</h2>
       <ul className="g-facts">

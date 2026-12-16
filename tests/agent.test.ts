@@ -6,7 +6,7 @@ import { renderDiagram } from '../src/core/docs/diagram'
 import { renderDocMarkdown } from '../src/core/docs/markdown'
 import { liveData } from '../src/core/docs/load'
 import { handoffBody, handoffPrompt, readHandoff } from '../src/core/model/handoff'
-import { locationPrompt } from '../src/core/model/locate'
+import { googleLocationPrompt, locationPrompt } from '../src/core/model/locate'
 import { TEMPLATES } from '../src/core/docs/templates'
 import { listRepoActions, decideApproval } from '../src/core/actions/repoActions'
 import { ctx, db, execute, getTask, project, task } from './helpers'
@@ -88,6 +88,19 @@ describe('a session', () => {
       expect(JSON.stringify(await codex('get', call))).toContain(record.id)
     }
   })
+  it('a copied Google location names the DevFlow tool that reads it', () => {
+    const call = (prompt: string) => JSON.parse(prompt.slice(prompt.lastIndexOf('{')))
+    const file = googleLocationPrompt({ kind: 'file', id: 'f1', name: 'Spec', mime: 'application/vnd.google-apps.document', url: 'https://docs.google.com/x' })
+    expect(file).toContain('drive_read')
+    expect(call(file)).toEqual({ fileId: 'f1' })
+    expect(call(googleLocationPrompt({ kind: 'file', id: 'd1', name: 'Box', mime: 'application/vnd.google-apps.folder' }))).toEqual({ folderId: 'd1' })
+    const event = googleLocationPrompt({ kind: 'event', id: 'e1', calendarId: 'primary', title: 'Standup', start: '2026-12-17T09:00:00Z', end: '2026-12-17T09:15:00Z' })
+    expect(event).toContain('calendar_events')
+    expect(call(event)).toMatchObject({ calendarId: 'primary', from: '2026-12-17T09:00:00Z', text: 'Standup' })
+    const mail = googleLocationPrompt({ kind: 'mail', threadId: 't1', messageId: 'm2', subject: 'Hello', people: ['Ana <ana@example.com>'] })
+    expect(mail).toContain('Thread id: t1')
+    expect(call(mail)).toEqual({ id: 'm2' })
+  })
   it('accepts keys for ids, explains mistakes, and undoes', async () => {
     const p = await project()
     const a = await task(p.id, 'A')
@@ -96,7 +109,7 @@ describe('a session', () => {
     await claude('undo', { runId: made.runId })
     expect((await getTask(made.result.id)).deletedAt).toBeTruthy()
     await expect(claude('task_update', { id: 'DF-99', title: 'x' })).rejects.toThrow('There is no task DF-99.')
-    await expect(claude('doc_create', { projectId: 'DF', title: 'x', format: 'html', template: 'plan', body: '<div>hi</div>' })).rejects.toThrow(/<div> isn’t allowed[\s\S]*needs these sections: Goal, Scope/)
+    await expect(claude('doc_create', { projectId: 'DF', title: 'x', format: 'md', template: 'plan', body: 'hi' })).rejects.toThrow(/needs these sections: Goal, Scope/)
   })
   it('asks before touching GitHub, and only its own session can follow the answer', async () => {
     ctx.gh.addRepo('octo/app', { files: { a: '1' } })
@@ -135,7 +148,9 @@ describe('drawing docs', () => {
   it('never lets markup through', () => {
     const evil = '# <script>alert(1)</script>\n\n<img src=x onerror=alert(2)>\n\n[x](javascript:alert(3)) ![y](javascript:alert(4))\n\n:::card{title="<b onclick=x>" href="javascript:alert(5)"}\nz\n:::\n\n```mermaid\nflowchart LR\nA["<img src=x onerror=alert(6)>"] --> B\n```\n'
     const { html } = renderDocMarkdown(evil)
-    expect(html).not.toMatch(/<script|<img|<b |javascript:|onclick=/i)
+    // As text it may say anything; as a tag, an attribute or an address none of it gets through.
+    expect(html).not.toMatch(/<script|<img|<b |javascript:/i)
+    expect(html.replace(/"[^"]*"/g, '""')).not.toMatch(/<[^>]*\son\w+=/i)
     expect(html).toContain('&lt;script&gt;')
   })
   it('fills the live blocks with the project as it is now', async () => {

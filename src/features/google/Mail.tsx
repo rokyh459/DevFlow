@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Archive, ArrowLeft, ArrowUpRight, CheckSquare, FolderKanban, FolderPlus, Forward, Inbox, Mail as MailIcon, ImageOff, MailOpen, Maximize2, Minimize2, MoreHorizontal, NotebookPen, Paperclip, Pencil, Reply, ReplyAll, RotateCcw, Star, Tag, Trash2, X } from 'lucide-react'
+import { Archive, ArrowLeft, ArrowUpRight, CheckSquare, FolderKanban, FolderPlus, Forward, Inbox, Mail as MailIcon, ImageOff, MapPin, MailOpen, Maximize2, Minimize2, MoreHorizontal, NotebookPen, Paperclip, Pencil, Reply, ReplyAll, RotateCcw, Star, Tag, Trash2, X } from 'lucide-react'
 import { draftOf, mailFile, mailLabels, mailThread, mailThreads, type Mail, type MailFile, type MailThread } from '../../core/google/api'
 import type { GoogleAccount } from '../../core/google/auth'
 import { confirmAction } from '../../app/FormDialog'
@@ -18,7 +18,7 @@ import { Compose, type ComposeStart } from './Compose'
 import { AgentNote, Reload, Trouble } from './Google'
 import { InDevflow, MakeTask, addToProjectOf, takeNotesOn, useInProjects } from './links-ui'
 import { taskKey } from '../../core/model/plan'
-import { placeHref } from '../../app/hooks'
+import { copyGoogleLocation, placeHref } from '../../app/hooks'
 import { isDesigned, originalHtml, readingHtml, textHtml } from './mailHtml'
 
 const BOXES: { id: string; label: string; google?: string; empty: string; art?: ArtName }[] = [
@@ -193,8 +193,8 @@ function Conversation({ id, google, inTrash, onBack, onClose, onMark, onBin, onW
             : sent.length > 0 && <IconButton small label="Move to the inbox" onClick={() => mark('inbox', false)}><Inbox size={15} /></IconButton>)}
           <IconButton small label={full ? 'Exit full screen' : 'Full screen'} onClick={toggleFull}>{full ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</IconButton>
           <IconButton small label={inTrash ? 'Take out of the trash' : 'Move to trash'} onClick={onBin}>{inTrash ? <RotateCcw size={15} /> : <Trash2 size={15} />}</IconButton>
-          <Menu label="More" placement="bottom-end" onPick={v => { if (v === 'unread') { void mark('unread'); onBack() } else window.open(`https://mail.google.com/mail/?authuser=${encodeURIComponent(google.email)}#all/${id}`, '_blank', 'noopener') }}
-            items={[{ value: 'unread', label: 'Mark as unread', icon: <MailIcon size={14} /> }, { value: 'gmail', label: 'Open in Gmail', icon: <ArrowUpRight size={14} /> }]}
+          <Menu label="More" placement="bottom-end" onPick={v => { if (v === 'unread') { void mark('unread'); onBack() } else if (v === 'locate') { void copyGoogleLocation({ kind: 'mail', threadId: id, messageId: (last ?? mails[mails.length - 1]).id, subject, people: [...new Set(mails.map(m => m.from))], url: `https://mail.google.com/mail/?authuser=${encodeURIComponent(google.email)}#all/${id}` }) } else window.open(`https://mail.google.com/mail/?authuser=${encodeURIComponent(google.email)}#all/${id}`, '_blank', 'noopener') }}
+            items={[{ value: 'unread', label: 'Mark as unread', icon: <MailIcon size={14} /> }, { value: 'gmail', label: 'Open in Gmail', icon: <ArrowUpRight size={14} /> }, { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> }]}
             trigger={p => <IconButton small label="More" {...p}><MoreHorizontal size={16} /></IconButton>} />
           {onClose && <IconButton small label="Close" onClick={onClose}><X size={16} /></IconButton>}
         </span>

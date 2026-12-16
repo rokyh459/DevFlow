@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Approval } from '../database/db'
 import { ActionError, execute, undoRun } from '../core/actions/registry'
 import { runRepoAction } from '../core/actions/repoActions'
-import { locationPrompt, type Locatable } from '../core/model/locate'
+import { googleLocationPrompt, locationPrompt, type GoogleLocatable, type Locatable } from '../core/model/locate'
 import { buildPlan } from '../core/model/plan'
 import { ENTITY_META, type EntityType, type Project, type Task, type TypeMap } from '../core/model/schemas'
 import { currentLogin } from '../core/session'
@@ -77,6 +77,14 @@ export async function copyLocation(type: Locatable, id: string) {
   } catch (error) { fail(error) }
 }
 
+/** The same for something in Google: a Drive file, a calendar event or an email. */
+export async function copyGoogleLocation(item: GoogleLocatable) {
+  try {
+    await navigator.clipboard.writeText(googleLocationPrompt(item))
+    useUi.getState().toast({ text: 'Copied. Paste it into your agent.' })
+  } catch (error) { fail(error) }
+}
+
 /** One action over many records, then a single toast whose Undo reverts them all. Stops at the first failure. */
 export async function actMany(name: string, inputs: unknown[], summary: (n: number) => string): Promise<number> {
   const undo: string[] = []
@@ -129,6 +137,10 @@ export function useMedia(query: string) {
 }
 
 export const projectHref = (p: Pick<Project, 'id'> | string, tab = '') => `projects/${typeof p === 'string' ? p : p.id}${tab ? `/${tab}` : ''}`
-/** Where a project's tasks, notes and docs are; without a project they're under Unsorted. */
+/** What the pages with all tasks, docs and notes show: everything, or only what is in a project, or in none. One choice for all three, kept on this device. */
+export type Scope = 'all' | 'project' | 'none'
+export const inScope = (scope: Scope, projectId: string | null | undefined) => scope === 'all' || !!projectId === (scope === 'project')
+
+/** Where a project's tasks, notes and docs are; without a project they're on the pages that list everything. */
 export const placeHref = (projectId: string | null, tab: 'tasks' | 'notes' | 'docs' | 'handoff', id = '') =>
   [projectId ? projectHref(projectId, tab) : tab === 'tasks' ? 'inbox' : `inbox/${tab}`, id].filter(Boolean).join('/')
