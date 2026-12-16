@@ -1,0 +1,64 @@
+/*
+ * The page kit: what a web-page doc gets with <meta name="devflow-kit">. The reader (reader.css) gives it the
+ * same look as every Markdown doc; this adds the page itself and the few controls interactive pages need,
+ * on the reader's tokens.
+ */
+
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; background: var(--bg); }
+/* A thin rounded scrollbar without arrows (the webkit rules: scrollbar-width would switch them off). */
+::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 10px; background: color-mix(in oklab, var(--fg) 24%, transparent) padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in oklab, var(--fg) 40%, transparent); }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 1rem/1.75 var(--ff); -webkit-font-smoothing: antialiased; }
+*, *::before, *::after { box-sizing: border-box; }
+img, svg, video, canvas { max-width: 100%; }
+::selection { background: var(--primary-soft); }
+.muted { color: var(--fg-muted); }
+.faint { color: var(--fg-faint); }
+
+/* Controls. :where keeps the base light, so .primary, .seg and the page's own rules win over it. */
+.btn, .prose :where(button:not(.tabs-tab, .code-copy)) {
+  -webkit-appearance: none; appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem;
+  height: 2rem; padding: 0 0.75rem; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface);
+  color: var(--fg); font: 500 0.8125rem/1 var(--ff); white-space: nowrap; text-decoration: none; cursor: pointer;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.btn:hover, .prose button:not(.tabs-tab, .code-copy):hover { background: var(--hover); }
+.btn:disabled, .prose button:disabled { opacity: 0.45; cursor: default; }
+.btn.primary, .prose button.primary { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+.btn.primary:hover, .prose button.primary:hover { background: var(--fg-muted); border-color: var(--fg-muted); }
+.btn svg, .prose button svg { width: 0.875rem; height: 0.875rem; flex: none; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.spacer { flex: 1; }
+
+/* A choice: <div class="seg"><button aria-pressed="true">…</button>…</div> */
+.seg { display: inline-flex; flex-wrap: wrap; gap: 0.125rem; padding: 0.1875rem; border: 1px solid var(--border); border-radius: calc(var(--r-md) + 3px); background: var(--muted); }
+.prose .seg > button { height: 1.75rem; border-color: transparent; background: transparent; color: var(--fg-muted); }
+.prose .seg > button:hover { color: var(--fg); background: transparent; }
+.prose .seg > button[aria-pressed='true'] { border-color: var(--border); background: var(--surface); color: var(--fg); }
+
+/* A box for a demo or an interactive figure: <figure class="frame">…<figcaption>…</figcaption></figure> */
+.frame { margin: 1.5rem 0; padding: 1.25rem; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
+.frame > figcaption { margin-top: 0.75rem; color: var(--fg-muted); font-size: 0.875rem; text-align: center; }
+
+/* Status: <span class="badge success|warning|danger|info">…</span> */
+.badge { display: inline-flex; align-items: center; height: 1.375rem; padding: 0 0.5rem; border: 1px solid var(--border); border-radius: 999px; background: var(--muted); color: var(--fg-muted); font-size: 0.75rem; font-weight: 500; white-space: nowrap; }
+.badge.info { --c: var(--primary); } .badge.success { --c: var(--success); } .badge.warning { --c: var(--warning); } .badge.danger { --c: var(--danger); }
+.badge:is(.info, .success, .warning, .danger) { border-color: color-mix(in oklab, var(--c) 30%, var(--border)); background: color-mix(in oklab, var(--c) 10%, var(--surface)); color: var(--fg); }
+
+/* Interactive SVG diagrams: <svg class="chart"> with g.node (rect, text, text.sub), path.edge, rect.zone; .on / .lit highlight. */
+.chart { display: block; width: 100%; height: auto; font-family: var(--ff); }
+.chart .zone { fill: none; stroke: var(--border); stroke-dasharray: 3 4; }
+.chart .zone-label { fill: var(--fg-faint); font-size: 11px; font-weight: 500; }
+.chart .node rect { fill: var(--muted); stroke: var(--border-strong); stroke-width: 1; transition: fill var(--dur), stroke var(--dur); }
+.chart .node text { fill: var(--fg); font-size: 12.5px; font-weight: 500; text-anchor: middle; pointer-events: none; }
+.chart .node text.sub { fill: var(--fg-muted); font-size: 10.5px; font-weight: 400; }
+.chart .node[tabindex] { cursor: pointer; outline: none; }
+.chart .node[tabindex]:hover rect, .chart .node:focus-visible rect { fill: var(--hover); }
+.chart .node.lit rect { stroke: var(--primary); }
+.chart .node.on rect { fill: var(--primary-soft); stroke: var(--primary); }
+.chart .edge { fill: none; stroke: var(--fg-faint); stroke-width: 1.25; transition: stroke var(--dur); }
+.chart .edge.lit { stroke: var(--primary); stroke-width: 1.75; }
+.chart .arrow { fill: var(--fg-faint); }

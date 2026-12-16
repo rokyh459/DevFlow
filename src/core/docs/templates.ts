@@ -4,7 +4,7 @@ export type Template = (typeof DOC_TEMPLATE)[number]
 
 /**
  * What each kind of doc contains, in this order. More sections may be added; these may not be left out.
- * The same sections apply to HTML docs (<df-section title>) and Markdown docs (## headings).
+ * Each is a `## heading` in the doc's Markdown.
  */
 export const TEMPLATES: Record<Template, { label: string; use: string; sections: { title: string; hint: string }[] }> = {
   plan: {
@@ -12,7 +12,7 @@ export const TEMPLATES: Record<Template, { label: string; use: string; sections:
     sections: [
       { title: 'Goal', hint: 'The one outcome this is for, and how you will know it worked.' },
       { title: 'Scope', hint: 'What is in, and what is deliberately out.' },
-      { title: 'Roadmap', hint: 'Phases and milestones. In HTML docs use the live roadmap block.' },
+      { title: 'Roadmap', hint: 'Phases and milestones. ::roadmap shows the live roadmap here.' },
       { title: 'Risks', hint: 'What could go wrong, and what you will do about it.' },
       { title: 'Open questions', hint: 'What is still undecided, and who or what decides it.' },
     ],
@@ -69,14 +69,40 @@ export const TEMPLATES: Record<Template, { label: string; use: string; sections:
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 
 /** A new doc with its sections in place, ready to fill in. */
-export function starter(template: Template, format: 'md' | 'html', title: string): string {
-  const { sections, use } = TEMPLATES[template]
-  if (format === 'md') return sections.map(s => `## ${s.title}\n\n_${s.hint}_\n`).join('\n')
-  const body = sections.map(s =>
-    `<df-section title="${esc(s.title)}">\n  ${template === 'plan' && s.title === 'Roadmap' ? '<df-roadmap></df-roadmap>' : `<p><em>${esc(s.hint)}</em></p>`}\n</df-section>`)
-  return [
-    `<df-hero title="${esc(title)}" status="Draft"></df-hero>`,
-    `<df-summary>\n  <p><em>${sections.length ? 'The whole doc in two or three sentences.' : esc(use)}</em></p>\n</df-summary>`,
-    ...(body.length ? body : ['<df-section title="Notes">\n  <p></p>\n</df-section>']),
-  ].join('\n\n') + '\n'
+export function starter(template: Template): string {
+  const { sections } = TEMPLATES[template]
+  return sections.map(s => `## ${s.title}\n\n${template === 'plan' && s.title === 'Roadmap' ? '::roadmap' : `_${s.hint}_`}\n`).join('\n')
+}
+
+export function pageStarter(title: string): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="devflow-kit">
+  <title>${esc(title)}</title>
+  <style>
+    /* DevFlow's look comes from the kit above (remove that tag for a blank page). Your CSS here wins over it. */
+  </style>
+</head>
+<body>
+  <div class="reader-wrap"><div class="reader">
+    <article class="reader-main">
+      <header class="reader-header">
+        <h1 class="reader-title">${esc(title)}</h1>
+        <p class="reader-desc">One sentence: what this page is for.</p>
+      </header>
+      <div class="prose">
+        <h2 id="first">First section</h2>
+        <p>Any HTML, CSS and JavaScript works here, libraries from a CDN too. It runs in a sandbox, apart from DevFlow.</p>
+      </div>
+    </article>
+  </div></div>
+  <script>
+    // Your script.
+  </script>
+</body>
+</html>
+`
 }
