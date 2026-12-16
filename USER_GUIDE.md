@@ -13,7 +13,7 @@ every task's number. When the repo has open issues, you can turn the ones you wa
 
 | Tab | What it is for |
 |---|---|
-| Overview | The goal, progress, what is next, pinned notes, and the repo in short |
+| Overview | The goal, progress, what is next, the milestones ahead, pinned notes, and the repo in short |
 | Roadmap | Phases and milestones, as a path or a timeline |
 | Tasks | Everything to do, as a list or a board |
 | Notes | What you learned and decided. Pinned notes are read by agents before they start |
@@ -42,8 +42,8 @@ Put the task's key in the branch name or the pull request. The task's menu copie
 | It is closed without merging | In Progress |
 | The linked issue is closed as completed | Done |
 
-Repos are checked every few minutes, and at once with the refresh button. Turn this off per project under
-Overview → Details → *Follow GitHub*.
+Repos are checked every few minutes, and at once with the refresh button. Turn this off per project in the
+⋯ menu of the repo’s card on the Overview: *Follow GitHub*.
 
 ## Docs
 
@@ -72,7 +72,8 @@ It is remembered in this browser only, like the sidebar's width.
 - Right-click a page, some selected text or a link → **Add to DevFlow**.
 - On an issue, pull request, branch, commit or repo on github.com, the same command adds it as a task, a link or a project.
 
-What has no project waits in **Unsorted**. Pick a project for it there and it moves.
+**Tasks**, **Docs** and **Notes** in the sidebar list everything, in a project or not. To see what still has no project, choose
+**No project** at the top. Pick a project for it there and it moves.
 
 ## Agents
 

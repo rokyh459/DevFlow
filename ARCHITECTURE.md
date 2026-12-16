@@ -6,14 +6,16 @@ things DevFlow talks to are GitHub and, through the helper, AI agents on the sam
 
 ```
 src/core/model       zod schemas (schemas.ts) are the source of truth for records, action inputs, files and tools;
-                     plan.ts calculates progress, readiness and milestone states, which are never stored
+                     plan.ts calculates progress, readiness and milestone states, and stats.ts the dashboard's numbers on
+                     Home; none of them are stored
 src/core/actions     registry.ts: every local write goes through execute(name, input): validated, logged, undoable
                      repoActions.ts: writes to a project's GitHub repo, and the approvals in front of them
 src/core/sync        the backup: files.ts (record <-> file), merge.ts (three-way, per field), engine.ts (pull, merge,
                      push as one commit), backup.ts (finding or creating the repo, one run at a time)
 src/core/github      auth.ts (device flow), client.ts (REST), repo.ts (one GraphQL query per repo), details.ts (what only the
                      GitHub tab shows, read when it is open), automation.ts
-                     (links tasks to branches and PRs, and moves them)
+                     (links tasks to branches and PRs, and moves them); contributions.ts (all the person did, year by
+                     year), history.ts (a repo's commits by day) and feed.ts (what happened in the connected repos) feed the charts
 src/core/docs        the doc format: parser, checker, templates, flowcharts, renderer and stylesheet
 src/core/agent       the MCP tools, built from the actions, and the guides they serve
 src/background       service worker: backup triggers, repo checks, approvals, context menu, MCP bridge
@@ -48,6 +50,10 @@ is never touched. Each run reads what changed, merges it field by field against 
 commit; if someone pushed meanwhile it starts over. When both sides changed the same field, this device's value stays
 and the other waits as a conflict in Settings. Files that don't match the schema are set aside and listed, not applied.
 If the repo becomes public, backup pauses.
+
+`google.json` holds the ids of what DevFlow made in Google (its calendar and Drive folders), per Google account under a
+hash of the address, so every computer uses the same ones (`src/core/google/ids.ts`). When two computers made the same
+thing, the one backed up first wins.
 
 The token, the GitHub cache, approvals and grants stay in the browser. A sign-in with a code gets a token that lasts 8
 hours; `freshAuth` in `github/client.ts` renews it before it runs out, without a secret.
@@ -95,7 +101,9 @@ this computer keep its name only, and `LinkedFile` reads it from Drive each time
 Due dates can also go into a calendar of DevFlow's own ("DevFlow", made with `calendar.app.created`, asked for only
 when the person turns it on). `deadlines.ts` keeps it in step from the background worker, a few seconds after a task or
 milestone changes and every few minutes: each event carries `devflowItem` and the date last synced, so a date moved in
-Google comes back into DevFlow, and when both moved the newer change wins (`planDeadlines`, pure and tested).
+Google comes back into DevFlow, and when both moved the newer change wins (`planDeadlines`, pure and tested). All
+computers share that calendar: each backs up first, so it has the others' changes, and leaves events for records it
+doesn't know. The calendar and the Drive folders are looked up in Google before a new one is ever made.
 
 The Calendar page always shows DevFlow's dates as a layer of its own read from this computer, and tasks can be
 dragged onto the week to plan time. ⌘K searches the connected services after DevFlow's own records, and Home shows
