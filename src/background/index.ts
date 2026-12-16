@@ -4,7 +4,7 @@ import { decideApproval, tidyApprovals } from '../core/actions/repoActions'
 import '../core/google/actions' // Google changes go through the same gate as repo changes
 import { BACKED_UP, onChange } from '../core/events'
 import { refreshDue } from '../core/github/automation'
-import { syncDeadlines } from '../core/google/deadlines'
+import { deadlinesOn, syncDeadlines } from '../core/google/deadlines'
 import { followProjectNames } from '../core/google/links'
 import { getGoogle } from '../core/google/auth'
 import { parseGitHubUrl } from '../core/github/repo'
@@ -36,11 +36,19 @@ async function backUp() {
   if (again) { again = false; scheduleBackup() }
 }
 /* ── The DevFlow calendar: shortly after a dated record changes, and every 5 minutes for moves made in Google. ── */
+/** The backup first: computers share this calendar, so each needs the others' changes before it touches it. */
+async function deadlinesInStep() {
+  if ((await deadlinesOn()) && (await getAuth()) && (await db.backup.get('backup'))) {
+    if (isBackingUp()) await runBackup().catch(() => {}) // may have started before the change that brought us here
+    await runBackup().catch(() => {})
+  }
+  await syncDeadlines()
+}
 let deadlineTimer: ReturnType<typeof setTimeout> | null = null
 let deadlinesAt = 0
 function syncDeadlinesSoon(delay = 4_000) {
   if (deadlineTimer) clearTimeout(deadlineTimer)
-  deadlineTimer = setTimeout(() => { deadlineTimer = null; deadlinesAt = Date.now(); syncDeadlines().catch(e => console.warn('[DevFlow] deadlines:', (e as Error).message)) }, delay)
+  deadlineTimer = setTimeout(() => { deadlineTimer = null; deadlinesAt = Date.now(); deadlinesInStep().catch(e => console.warn('[DevFlow] deadlines:', (e as Error).message)) }, delay)
 }
 
 let namesTimer: ReturnType<typeof setTimeout> | null = null
@@ -119,7 +127,7 @@ const handlers: Record<string, (m: any) => Promise<unknown>> = {
   'devflow:backup-state': async () => ({ running: isBackingUp() }),
   'devflow:mcp-connect': async () => { await connectBridge() },
   'devflow:decide': async m => ({ approval: await decideApproval(m.id, m.decision) }),
-  'devflow:deadlines-now': async () => { deadlinesAt = Date.now(); await syncDeadlines() },
+  'devflow:deadlines-now': async () => { deadlinesAt = Date.now(); await deadlinesInStep() },
 }
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return false

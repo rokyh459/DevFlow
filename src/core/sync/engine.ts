@@ -8,6 +8,7 @@ import { execute } from '../actions/registry'
 import { docProblems } from '../docs/validate'
 import { base64Sha, deserializeRecord, filePath, gitBlobSha, parsePath, pathFor, serializeRecord } from './files'
 import { generatedFiles } from './generated'
+import { IDS_PATH, adoptOldIds, idsFile, takeIds } from '../google/ids'
 import { mergeRecord } from './merge'
 
 /**
@@ -16,12 +17,13 @@ import { mergeRecord } from './merge'
  */
 export interface SyncResult { pulled: number; pushed: number; conflicts: number; rejected: number }
 
-type Kind = 'record' | 'file' | 'activity' | 'generated'
+type Kind = 'record' | 'file' | 'activity' | 'ids' | 'generated'
 interface LocalFile { kind: Kind; content: string; binary?: boolean }
 
 const ACTIVITY = /^activity\/(\d{4}-\d{2})\.jsonl$/
 const kindOf = (path: string): Kind | null => {
   if (ACTIVITY.test(path)) return 'activity'
+  if (path === IDS_PATH) return 'ids'
   if (['devflow.json', 'AGENTS.md', 'README.md'].includes(path) || path.startsWith('schema/')) return 'generated'
   if (/^files\/[0-9A-Z]{26}\.\w+$/.test(path)) return 'file'
   return parsePath(path) ? 'record' : null // anything else isn't ours and is never touched
@@ -47,6 +49,8 @@ async function localFiles(): Promise<Map<string, LocalFile>> {
     entries.sort((a, b) => (a.at + a.id).localeCompare(b.at + b.id))
     files.set(`activity/${month}.jsonl`, { kind: 'activity', content: `${entries.map(e => JSON.stringify(e)).join('\n')}\n` })
   }
+  const ids = await idsFile()
+  if (ids) files.set(IDS_PATH, { kind: 'ids', content: ids })
   for (const [path, content] of Object.entries(await generatedFiles())) files.set(path, { kind: 'generated', content })
   return files
 }
@@ -85,6 +89,7 @@ async function syncOnce(config: BackupConfig, client: GitHub): Promise<SyncResul
   if (head && head.commitSha === config.lastCommit) for (const b of bases.values()) remote.set(b.path, b.sha)
   else if (head) for (const e of await client.getTree(config, head.treeSha)) remote.set(e.path, e.sha)
 
+  await adoptOldIds()
   let local = await localFiles()
   const localSha = new Map<string, string>()
   for (const [path, file] of local) localSha.set(path, await shaOf(file))
@@ -120,6 +125,11 @@ async function syncOnce(config: BackupConfig, client: GitHub): Promise<SyncResul
         }))
         touched.add('activity')
         continue
+      }
+
+      if (kind === 'ids') {
+        if (sha) { await takeIds(text, base?.content); result.pulled++ }
+        continue // deleted there: written again from what is known here
       }
 
       const parsed = parsePath(path)!
@@ -230,7 +240,7 @@ async function syncOnce(config: BackupConfig, client: GitHub): Promise<SyncResul
     const rows: SyncBase[] = [...ignored.values()].filter(b => !local.has(b.path))
     for (const [path, file] of local) {
       const skipped = !writes.length && generated.some(g => g.path === path)
-      rows.push({ path, sha: skipped ? remote.get(path)! : shas.get(path)!, content: file.kind === 'record' ? file.content : '' })
+      rows.push({ path, sha: skipped ? remote.get(path)! : shas.get(path)!, content: file.kind === 'record' || file.kind === 'ids' ? file.content : '' })
     }
     await db.syncBase.clear()
     await db.syncBase.bulkPut(rows)

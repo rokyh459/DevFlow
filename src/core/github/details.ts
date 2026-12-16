@@ -1,5 +1,7 @@
 import { db } from '../../database/db'
 import { github, GitHubError, splitRepo, type GitHub } from './client'
+import type { ContributionDay } from './contributions'
+import { commitDays } from './history'
 import { checksOf, type Checks, type RepoSnapshot } from './repo'
 
 /**
@@ -24,6 +26,8 @@ export interface RepoDetails {
   totalReleases: number
   /** Commits on the default branch in 7-day steps that end today, oldest first. */
   weeks: Week[]
+  /** Commits on the default branch on each of the last 365 days, oldest first. null: GitHub didn't say; missing: read by an older version. */
+  days?: ContributionDay[] | null
   /** On the default branch's latest commit: what they add up to, and each of them. */
   checksState: Checks
   checks: Check[]
@@ -87,10 +91,11 @@ export async function fetchDetails(snap: Pick<RepoSnapshot, 'repo' | 'defaultBra
   const gh = client ?? await github()
   const { owner, repo: name } = splitRepo(snap.repo)
   const ranges = weekRanges()
-  const [data, people] = await Promise.all([
+  const [data, people, days] = await Promise.all([
     gh.graphql(query(ranges), { owner, name, base: snap.defaultBranch ?? 'HEAD' }),
     // Not in GraphQL. GitHub refuses it for some very large repos: then the rest still shows.
     gh.call<any[]>('GET', `/repos/${owner}/${name}/contributors?per_page=8`).catch(() => null),
+    commitDays(gh, snap.repo).catch(() => null),
   ])
   const r = data?.repository
   if (!r) throw new GitHubError('GitHub’s answer was empty.', 502)
@@ -107,6 +112,7 @@ export async function fetchDetails(snap: Pick<RepoSnapshot, 'repo' | 'defaultBra
     languages: (r.languages?.edges ?? []).map((e: any) => ({ name: e.node.name, color: e.node.color ?? null, percent: (e.size / size) * 100 })),
     totalCommits: total(tip?.all), totalBranches: total(r.refs), totalReleases: total(r.releases),
     weeks: tip ? ranges.map((w, i) => ({ from: w.from.toISOString(), to: w.to.toISOString(), commits: total(tip[`w${i}`]) })) : [],
+    days,
     checksState: checksOf(tip?.statusCheckRollup?.state),
     checks: nodes(tip?.statusCheckRollup?.contexts).map(readCheck).sort((a, b) => URGENCY.indexOf(a.state) - URGENCY.indexOf(b.state)),
     totalChecks: total(tip?.statusCheckRollup?.contexts),

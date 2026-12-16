@@ -73,5 +73,6 @@ can undo what you do. Edit these files only when the tools aren't available.
   fields. DevFlow gives it an id and renames it.
 - To edit, change only the fields you mean to. To delete, set \`deletedAt\` to the current ISO time.
 - Files that don't match the schema are not applied; DevFlow shows them to the person under Settings → Backup.
+- \`google.json\` says which Google calendar and Drive folders are DevFlow's. Leave it as it is.
 - \`README.md\`, \`AGENTS.md\`, \`devflow.json\`, \`schema/\` and \`activity/\` are generated. Don't edit them.
 `

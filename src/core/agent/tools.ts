@@ -234,7 +234,7 @@ export function agentTools(host: ToolHost): AgentTool[] {
       const found = list.filter(t => t.projectId === (p?.id ?? null) && (i.status ? i.status.includes(t.status) : !isClosed(t)) && (!i.milestoneId || t.milestoneId === i.milestoneId) && (!i.label || t.labels.includes(i.label)))
       return { total: found.length, tasks: found.sort((a, b) => a.order - b.order).slice(0, i.limit).map(t => brief(t, p, byId)) }
     })
-  add('open_page', 'Show the person something', 'Open DevFlow for the person at a page: "home", "inbox" (Unsorted: what belongs to no project), "inbox/docs", "inbox/notes", "projects/<id>/roadmap" (or tasks, handoff, notes, docs, github, google), "projects/<id>/docs/<doc id>", "projects/<id>/tasks?task=<id>".',
+  add('open_page', 'Show the person something', 'Open DevFlow for the person at a page: "home", "inbox" (all tasks), "inbox/docs", "inbox/notes", "projects/<id>/roadmap" (or tasks, handoff, notes, docs, github, google), "projects/<id>/docs/<doc id>", "projects/<id>/tasks?task=<id>".',
     z.object({ page: z.string() }).strict(), {}, async ({ page }) => { host.openPage(page); return { ok: true } })
   add('guide', 'How to write it', 'How DevFlow docs, roadmaps and handoffs are written. Read "docs" before your first doc: it has the templates and blocks every doc must use; "pages" before a web-page doc: the kit every page is built with; "google" before tying projects and tasks to Gmail, Calendar or Drive.',
     z.object({ topic: z.enum(['docs', 'pages', 'roadmap', 'handoff', 'google']) }).strict(), READ, async ({ topic }) => GUIDES[topic])
