@@ -1,0 +1,102 @@
+/* DevFlow's site. Colours, font and shape follow src/ui/tokens.css: a dark frame holding a rounded stage. */
+@font-face { font-family: Outfit; src: url(outfit.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+
+:root {
+  --frame: oklch(0.175 0.01 255);
+  --stage: oklch(0.962 0.004 255);
+  --card: oklch(0.995 0.001 255);
+  --text: oklch(0.2 0.012 255);
+  --muted: oklch(0.43 0.012 255);
+  --border: oklch(0.885 0.006 255);
+  --accent: oklch(0.49 0.16 257);
+  --shadow: 0 2px 4px oklch(0.2 0.02 255 / 0.05), 0 12px 32px oklch(0.2 0.02 255 / 0.1);
+  --on-frame: oklch(0.97 0.003 255);
+  --on-frame-muted: oklch(0.76 0.01 255);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --stage: oklch(0.215 0.008 255);
+    --card: oklch(0.255 0.009 255);
+    --text: oklch(0.96 0.004 255);
+    --muted: oklch(0.77 0.01 255);
+    --border: oklch(0.34 0.009 255);
+    --accent: oklch(0.79 0.13 257);
+    --shadow: 0 12px 32px oklch(0 0 0 / 0.4);
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--frame); scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { font: 400 1.0625rem/1.65 Outfit, ui-sans-serif, system-ui, sans-serif; color: var(--text); }
+img { display: block; max-width: 100%; height: auto; }
+a { color: var(--accent); text-underline-offset: 0.2em; }
+:focus-visible { outline: 2px solid oklch(0.74 0.15 257); outline-offset: 3px; border-radius: 6px; }
+.wrap { width: min(72rem, 100% - 3rem); margin-inline: auto; }
+h1, h2, h3 { line-height: 1.15; text-wrap: balance; }
+p { text-wrap: pretty; }
+
+.top { display: flex; align-items: center; gap: 1.5rem; padding-block: 1.25rem; }
+.brand { display: flex; align-items: center; gap: 0.625rem; margin-right: auto; font-weight: 600; font-size: 1.125rem; color: var(--on-frame); text-decoration: none; }
+.brand img { width: 2rem; border-radius: 8px; }
+.top a:not(.brand), .foot a { color: var(--on-frame-muted); text-decoration: none; }
+.top a:not(.brand):hover, .foot a:hover { color: var(--on-frame); text-decoration: underline; }
+
+.hero { padding-block: clamp(3rem, 8vw, 6rem) 3.5rem; color: var(--on-frame); }
+.hero h1 { font-size: clamp(2.25rem, 6vw, 4rem); font-weight: 600; letter-spacing: -0.02em; max-width: 15ch; }
+.hero p { margin-top: 1.25rem; max-width: 36rem; font-size: 1.1875rem; color: var(--on-frame-muted); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; margin-top: 2rem; }
+.button { display: inline-block; padding: 0.75rem 1.25rem; border-radius: 10px; background: var(--on-frame); color: var(--frame); font-weight: 600; text-decoration: none; }
+.button:hover { background: oklch(0.89 0.006 255); }
+.actions span { color: var(--on-frame-muted); font-size: 0.9375rem; }
+.shot { border-radius: 14px; border: 1px solid var(--border); box-shadow: var(--shadow); }
+.hero-shot { border-color: oklch(1 0 0 / 0.12); }
+
+.stage { background: var(--stage); border-radius: 28px; margin: 0 0.5rem; padding-block: clamp(3.5rem, 8vw, 6rem); }
+.row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(1.5rem, 5vw, 4rem); align-items: center; }
+.row + .row { margin-top: clamp(3.5rem, 8vw, 6rem); }
+.row:nth-child(even) > :first-child { order: 2; }
+.row:nth-child(even) { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+.row h2, .google h2 { font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 600; letter-spacing: -0.01em; }
+.row p, .google > p { margin-top: 0.875rem; color: var(--muted); }
+.google { margin-top: clamp(3.5rem, 8vw, 6rem); }
+.google > p { max-width: 42rem; }
+
+.table { margin-top: 1.5rem; overflow-x: auto; background: var(--card); border: 1px solid var(--border); border-radius: 14px; }
+table { width: 100%; min-width: 34rem; border-collapse: collapse; font-size: 1rem; line-height: 1.5; }
+th, td { padding: 0.875rem 1.25rem; text-align: left; vertical-align: top; }
+tr + tr > *, tbody tr > * { border-top: 1px solid var(--border); }
+thead th { color: var(--muted); font-weight: 500; font-size: 0.9375rem; }
+tbody th { font-weight: 600; width: 11rem; }
+td { color: var(--muted); }
+
+.foot { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; padding-block: 2rem; color: var(--on-frame-muted); font-size: 0.9375rem; }
+.foot span { margin-right: auto; }
+
+/* The policy: one readable column. */
+.policy { width: min(46rem, 100% - 3rem); margin-inline: auto; }
+.policy h1 { font-size: clamp(2rem, 5vw, 2.75rem); font-weight: 600; letter-spacing: -0.02em; }
+.policy .date { margin-top: 0.5rem; color: var(--muted); }
+.policy h2 { margin-top: 3rem; font-size: 1.5rem; font-weight: 600; }
+.policy h3 { margin-top: 1.75rem; font-size: 1.125rem; font-weight: 600; }
+.policy p, .policy ul { margin-top: 0.875rem; }
+.policy ul { padding-left: 1.25rem; }
+.policy li + li { margin-top: 0.5rem; }
+.policy .date + p { margin-top: 1.5rem; font-size: 1.1875rem; line-height: 1.6; }
+code { font-family: ui-monospace, 'SFMono-Regular', monospace; font-size: 0.9em; overflow-wrap: anywhere; }
+
+@media (max-width: 48rem) {
+  .row, .row:nth-child(even) { grid-template-columns: minmax(0, 1fr); }
+  .row:nth-child(even) > :first-child { order: 0; }
+  .stage { border-radius: 20px; }
+  /* Tables become a list: the service, then what it means, one under the other. */
+  table { min-width: 0; }
+  table, tbody, tr, tbody th, td { display: block; width: auto; }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  tbody tr { padding: 1rem 1.25rem; }
+  tbody tr + tr { border-top: 1px solid var(--border); }
+  tbody tr > * { border: 0; padding: 0; }
+  tbody td { margin-top: 0.25rem; }
+}

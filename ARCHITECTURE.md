@@ -11,7 +11,8 @@ src/core/actions     registry.ts: every local write goes through execute(name, i
                      repoActions.ts: writes to a project's GitHub repo, and the approvals in front of them
 src/core/sync        the backup: files.ts (record <-> file), merge.ts (three-way, per field), engine.ts (pull, merge,
                      push as one commit), backup.ts (finding or creating the repo, one run at a time)
-src/core/github      auth.ts (device flow), client.ts (REST), repo.ts (one GraphQL query per repo), automation.ts
+src/core/github      auth.ts (device flow), client.ts (REST), repo.ts (one GraphQL query per repo), details.ts (what only the
+                     GitHub tab shows, read when it is open), automation.ts
                      (links tasks to branches and PRs, and moves them)
 src/core/docs        the doc format: parser, checker, templates, flowcharts, renderer and stylesheet
 src/core/agent       the MCP tools, built from the actions, and the guides they serve
@@ -58,14 +59,72 @@ Progress, PR opened → In Review, PR merged → Done once no other linked PR is
 issue closed as completed → Done. Each event is applied once, so a status set by hand afterwards stays. What happened
 before a repo was connected is linked but moves nothing.
 
+## Google services
+
+`src/core/google/`. Drive, Docs and Sheets, Calendar, Gmail and Photos, connected one by one or all in one sign-in, in Settings →
+Connections, so Google is asked only for that service's permission (`config.ts`). Sign-in is
+`chrome.identity.launchWebAuthFlow` with a token that lasts an hour and is renewed silently from any part of the
+extension (`auth.ts`); the token lives in session storage only. Drive, Docs and Sheets use `drive.file`: DevFlow sees
+only the files it made, until the person chooses "Whole Drive", which asks for `drive`. Gmail uses `gmail.modify`. The
+account keeps which scopes were allowed, so a service that needs a new one asks for it and the others keep working.
+Photos come only from Google's picker, since apps can no longer browse a library; adding to Google Photos is a permission of its own (`PHOTOS_ADD`), asked for on first use. A photo added that way stays in Google Photos (`store: 'photos'`) and the backup only describes it.
+
+Each connected service has a page (`src/features/google/`, `#/google/<service>`) that lists what Google has, read live
+and never stored: `useGooglePages` and `useGoogleData` (`src/app/google.ts`) keep answers in memory only, and read again
+when an agent's change went through. What the person does there runs the same actions agents ask for, without the gate.
+Mail is other people's HTML: `mailHtml.ts` sanitises it to plain structure and loads no remote pictures; "Show as it was
+sent" opens it in the sandboxed page frame.
+
+Agents read through tools (`calendar_events`, `gmail_search`, `drive_read` …) and change things through
+`google_write`, which goes through the same gate as `repo_write` (`actions.ts` adds itself to it as a gate source).
+Sending mail, deleting and inviting guests always ask. Per service a person can limit agents to reading, or to nothing.
+
+Attached files are kept in the GitHub backup or, when chosen, in `DevFlow/<project>` in Google Drive (`files.ts`).
+A Drive file is only described in the backup; each computer fetches its contents from Drive when it is opened.
+
+### DevFlow's own work in Google
+
+Which projects, tasks and notes a conversation or event belongs to is kept in DevFlow, as `google` on the project, task
+or note (the id and title of the conversation, event or file): that works for read-only calendars and lets one item be
+in several projects. An event or a conversation shows all of them (`InDevflow`). Mail put in a project also gets the
+Gmail label `DevFlow/<project>` (renamed with the project by the background worker), as a courtesy that may fail.
+Marks that only DevFlow reads stay in Google: time planned for a task is an event marked `devflowTask`, and a Sheet
+export or a Doc copied from DevFlow carries `appProperties` so a second export finds the same file. A Drive file put among a project's docs is a file doc with `linked: true`: the backup and
+this computer keep its name only, and `LinkedFile` reads it from Drive each time.
+
+Due dates can also go into a calendar of DevFlow's own ("DevFlow", made with `calendar.app.created`, asked for only
+when the person turns it on). `deadlines.ts` keeps it in step from the background worker, a few seconds after a task or
+milestone changes and every few minutes: each event carries `devflowItem` and the date last synced, so a date moved in
+Google comes back into DevFlow, and when both moved the newer change wins (`planDeadlines`, pure and tested).
+
+The Calendar page always shows DevFlow's dates as a layer of its own read from this computer, and tasks can be
+dragged onto the week to plan time. ⌘K searches the connected services after DevFlow's own records, and Home shows
+the rest of the day.
+
 ## Docs
 
-An HTML doc is a fixed set of `df-*` blocks plus plain text tags. It is parsed and written out again by DevFlow, with
-everything escaped, so nothing the format doesn't know reaches the page, and it is shown in a shadow root. The same check
-runs for people and agents. Diagrams are a subset of Mermaid's flowcharts, drawn by `docs/diagram.ts`.
+Docs are Markdown, shown in one reader (`docs/reader.css`, ported from the loadbearing templates' Fumadocs-style
+reader): title, description, the text, "On this page", previous and next. `docs/markdown.ts` adds GitHub alerts,
+`:::steps`, `::::tabs`, `:::accordion`, `::::cards`, titled code, Mermaid flowcharts (drawn by `docs/diagram.ts`) and the
+live `::roadmap` and `::tasks` blocks; raw HTML is shown as text and the result is sanitised. The app shows it in a shadow
+root, and exports carry the same stylesheet, fonts and script. A web-page doc (`format: "page"`) is the author's own HTML,
+run in the sandbox page; `<meta name="devflow-kit">` gives it the same reader look (`docs/pageKit.ts`).
 
 `packages/devflow-chrome-mcp/skills/devflow` is the one source of the agent guides: the installer copies it for Claude
 Code and the `guide` tool serves the same text to every other agent.
+
+## Hot reload
+
+`npm run dev:extension` (`scripts/dev-extension.mjs`) makes a second extension, "DevFlow (dev)", in `dist-dev-extension/`.
+Its pages load from a Vite server on this computer, so edits show up in place. The service worker is rebuilt on change and
+reloads the extension when it really differs, then opens its tabs again. It has its own database and sign-in, but the same
+backup repo if you sign in with the same account.
+
+## Extension IDs
+
+Chrome ties an extension's data, its Google sign-in address and the agent helper's permission to its ID. The build adds a
+public key to the manifest (`scripts/extension-keys.mjs`), so the ID is the same on every computer: one key for DevFlow, one
+for DevFlow (dev). Each ID's `https://<id>.chromiumapp.org/` is a redirect URI on the Google OAuth client.
 
 ## Tests
 

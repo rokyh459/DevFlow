@@ -27,7 +27,7 @@ A Chrome extension that holds a project's roadmap, tasks, notes and docs, and mo
   </tr>
   <tr>
     <td width="33%" align="center" valign="top"><b>Repo at a glance</b><br><sub>Issues, pull requests, checks, commits, branches and the README sit in the project.</sub></td>
-    <td width="33%" align="center" valign="top"><b>Designed docs</b><br><sub>Plans and specs from fixed blocks, so each one looks the same whoever writes it.</sub></td>
+    <td width="33%" align="center" valign="top"><b>Docs in Markdown</b><br><sub>Plans and specs in one clean reader, with callouts, steps, diagrams and the live roadmap.</sub></td>
     <td width="33%" align="center" valign="top"><b>Automatic backup</b><br><sub>Every change lands as a readable file in a private repo, and comes back on a new computer.</sub></td>
   </tr>
   <tr>
@@ -146,6 +146,7 @@ VITE_GITHUB_CLIENT_ID=Ov23xxxx    # optional, at build time: your own GitHub OAu
 <p align="center">The commands, and where things are. <a href="ARCHITECTURE.md">Architecture</a> explains the parts.</p>
 
 ```sh
+npm run dev:extension      # hot reload, as a second extension: load dist-dev-extension/
 npm run typecheck          # types
 npm test                   # unit tests, against a fake GitHub
 npm run test:e2e           # the extension in Chromium, with the real MCP helper

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DevFlow: plan projects around their GitHub repos</title>
+<meta name="description" content="DevFlow is a Chrome extension that holds a project's roadmap, tasks, notes and docs, follows its GitHub repo, and backs everything up to your own private repo.">
+<link rel="icon" href="images/favicon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="wrap top">
+  <a class="brand" href="./"><img src="images/logo.svg" width="32" height="32" alt="">DevFlow</a>
+  <a href="#google">Google</a>
+  <a href="privacy.html">Privacy</a>
+</header>
+
+<main>
+  <section class="wrap hero">
+    <h1>Plan projects around their GitHub repos.</h1>
+    <p>DevFlow is a Chrome extension that holds a project’s roadmap, tasks, notes and docs. Branches and pull requests move the tasks along, and your AI agents can work in it too.</p>
+    <div class="actions">
+      <a class="button" href="https://github.com/rokyh459/DevFlow">Get DevFlow on GitHub</a>
+      <span>Free. Needs Chrome and a GitHub account.</span>
+    </div>
+  </section>
+  <div class="wrap" style="padding-bottom: 4rem"><img class="shot hero-shot" src="images/roadmap.png" width="1440" height="900" alt="A project’s roadmap in DevFlow: three phases side by side, each with its milestones and their tasks."></div>
+
+  <div class="stage">
+    <div class="wrap">
+      <section class="row">
+        <div>
+          <h2>The repo updates the plan</h2>
+          <p>Name a task in a branch or pull request and it moves to its next status by itself. Issues, pull requests, checks and commits sit in the project, next to the tasks they belong to.</p>
+        </div>
+        <img class="shot" src="images/github-dark.png" width="1440" height="900" loading="lazy" alt="A pull request open inside a DevFlow project.">
+      </section>
+      <section class="row">
+        <div>
+          <h2>Agents ask before they change things</h2>
+          <p>Claude Code, Codex and other MCP agents can plan, pick up tasks and write docs. When one uses DevFlow to change your repo or a Google service, you see the change first and decide.</p>
+        </div>
+        <img class="shot" src="images/approvals.png" width="1440" height="900" loading="lazy" alt="The approvals page, showing exactly what an agent wants to change.">
+      </section>
+      <section class="row">
+        <div>
+          <h2>Your data stays with you</h2>
+          <p>DevFlow has no server of its own. Your work lives in your browser and is backed up as readable files to a private repo on your own GitHub account.</p>
+        </div>
+        <img class="shot" src="images/doc.png" width="1440" height="900" loading="lazy" alt="A project doc in DevFlow’s reader.">
+      </section>
+
+      <section class="google" id="google">
+        <h2>Connect Google, if you want to</h2>
+        <p>DevFlow works without Google. Connect one service or all of them; DevFlow asks Google only for the access those services need.</p>
+        <div class="table">
+          <table>
+            <thead><tr><th scope="col">Service</th><th scope="col">What DevFlow does with it</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Drive</th><td>Lets you browse and manage files in DevFlow, and keeps files you attach to a project in your Drive. It sees only the files DevFlow made, unless you open your whole Drive to it.</td></tr>
+              <tr><th scope="row">Docs and Sheets</th><td>Lets you read, write and edit documents and spreadsheets. It can’t open ones it didn’t make, unless you open your whole Drive to it.</td></tr>
+              <tr><th scope="row">Calendar</th><td>Shows your calendars, where you can add, change or delete events, plan time for a task and tie a meeting to a project. If you turn it on, keeps your due dates in a calendar of DevFlow’s own. Your agent can too, once you allow it.</td></tr>
+              <tr><th scope="row">Gmail</th><td>Shows your mail, where you can read, sort, write and send, make a task from a conversation, or file it under a project with a “DevFlow/” label. Your agent can read it, and write drafts once you allow it; before an agent sends, you are always asked.</td></tr>
+              <tr><th scope="row">Photos</th><td>Adds the photos and videos you pick to a project. It sees only what you pick. It can add photos to Google Photos when you ask.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>The <a href="privacy.html">privacy policy</a> says what is read, where it is kept and how to remove it.</p>
+      </section>
+    </div>
+  </div>
+</main>
+
+<footer class="wrap foot">
+  <span>DevFlow</span>
+  <a href="privacy.html">Privacy policy</a>
+  <a href="https://github.com/rokyh459/DevFlow">GitHub</a>
+</footer>
+</body>
+</html>
