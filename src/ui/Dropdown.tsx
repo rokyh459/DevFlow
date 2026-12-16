@@ -1,7 +1,7 @@
 import React, { forwardRef, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { autoUpdate, flip, offset, shift, size as sizeMw, useFloating } from '@floating-ui/react-dom'
 import { Check, ChevronDown, Search } from 'lucide-react'
-import { Portal, cx, useMergedRefs, useOutsidePress, usePresence, useStableId } from './core'
+import { Portal, cx, useMergedRefs, useOutsidePress, usePlaceAgain, usePresence, useStableId } from './core'
 import { ScrollArea } from './ScrollArea'
 
 export interface DropdownOption<T extends string = string> {
@@ -104,7 +104,7 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
   const typeahead = useRef({ text: '', at: 0 })
   const ref = useMergedRefs(triggerRef, forwarded)
 
-  const { refs, floatingStyles, placement, isPositioned } = useFloating({
+  const { refs, floatingStyles, placement, isPositioned, update } = useFloating({
     placement: 'bottom-start',
     open,
     strategy: 'fixed', transform: false,  // left/top, so the open animation's scale can't move it
@@ -114,7 +114,8 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
         padding: 8,
         apply({ rects, availableHeight, elements }) {
           elements.floating.style.minWidth = `${Math.max(rects.reference.width, 180)}px`
-          elements.floating.style.setProperty('--dropdown-max-h', `${Math.min(320, Math.max(140, availableHeight))}px`)
+          // The whole popup (search and foot too) fits the room on its side; the list scrolls inside it.
+          elements.floating.style.setProperty('--dropdown-room', `${Math.max(160, availableHeight)}px`)
         },
       }),
     ],
@@ -122,6 +123,7 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
   })
   const setTrigger = useMergedRefs(ref, refs.setReference)
   const { mounted, state } = usePresence(open, 140)
+  usePlaceAgain(open, isPositioned, update)
 
   const filtered = useMemo(() => {
     const q = fold(query.trim())

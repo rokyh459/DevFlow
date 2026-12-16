@@ -140,10 +140,10 @@
 }
 
 :root[data-theme='dark'] {
-  --frame: oklch(0.255 0.009 var(--hue));
+  --frame: oklch(0.225 0.009 var(--hue));
   --bg-page: oklch(0.155 0.006 var(--hue));
   --bg: oklch(0.198 0.007 var(--hue));
-  --bg-raised: oklch(0.245 0.008 var(--hue));
+  --bg-raised: oklch(0.222 0.008 var(--hue));
   --bg-float: oklch(0.275 0.009 var(--hue));
   --bg-sunk: oklch(0.172 0.006 var(--hue));
   --field-bg: oklch(0.185 0.006 var(--hue));

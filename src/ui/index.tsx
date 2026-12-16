@@ -18,10 +18,12 @@ export { Calendar, DateField, RangeCalendar } from './Calendar'
 export { ColorPicker } from './ColorPicker'
 export { TabNav, type TabItem } from './TabNav'
 export { Popover } from './Popover'
+export { Fold, FoldToggle, useFolded } from './Fold'
 export { Paged, Pager, DataTable, type DataTableProps, type CardTone, type TableCustomView, type TableColumn, type TableFilter, type BulkAction } from './DataTable'
 export * from './table-model'
 export { Card, CardHeader, CardBody, CardFooter, StatCard, type CardVariant } from './Card'
 export { ScrollArea, useScrollShadows } from './ScrollArea'
+export { SideScroll, type SideView } from './SideScroll'
 export {
   Field, Input, TextField, PasswordField, SearchField, NumberField, TextArea,
   Checkbox, CheckboxGroup, RadioGroup, Switch, Slider, FileField, TagInput, ColorField, Segmented, type ChoiceOption,

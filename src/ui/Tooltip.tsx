@@ -1,6 +1,6 @@
 import React, { cloneElement, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { autoUpdate, flip, offset, shift, useFloating, type Placement } from '@floating-ui/react-dom'
-import { Portal, cx, useMergedRefs, usePresence, useStableId } from './core'
+import { Portal, cx, useMergedRefs, usePlaceAgain, usePresence, useStableId } from './core'
 
 export type TooltipSide = 'top' | 'bottom' | 'left' | 'right'
 
@@ -33,7 +33,7 @@ export function Tooltip({ content, side = 'top', children, labelOnly, shortcut, 
   const [open, setOpen] = useState(false)
   const openTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const { refs, floatingStyles, placement, isPositioned } = useFloating({
+  const { refs, floatingStyles, placement, isPositioned, update } = useFloating({
     placement: side as Placement,
     open,
     strategy: 'fixed', transform: false,  // left/top, so the open animation's scale can't move it
@@ -41,6 +41,7 @@ export function Tooltip({ content, side = 'top', children, labelOnly, shortcut, 
     whileElementsMounted: autoUpdate,
   })
   const { mounted, state } = usePresence(open && !disabled, 120)
+  usePlaceAgain(open && !disabled, isPositioned, update)
 
   const clear = () => { clearTimeout(openTimer.current); clearTimeout(closeTimer.current) }
   const show = (now = false) => {

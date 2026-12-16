@@ -82,12 +82,16 @@ export function Modal({ open: wanted, onClose, title, description, children, foo
     const leaving = wanted  // closed by ModalPresence, which is waiting to unmount it
     if (!el?.open) { if (leaving) presence?.onExited(); return }
     el.dataset.state = 'closing'
+    // Done with: a second Enter, or the next thing typed, must not land in a form that was already sent.
+    const panel = el.querySelector<HTMLElement>('.modal-panel')
+    panel?.toggleAttribute('inert', true)
     let done = false
     const finish = () => {
       if (done) return
       done = true
       el.close()
       delete el.dataset.state
+      panel?.removeAttribute('inert')
       anims.forEach(a => a.cancel())
       setMounted(false)
       if (leaving) presence?.onExited()
@@ -101,7 +105,7 @@ export function Modal({ open: wanted, onClose, title, description, children, foo
     ]
     if (anims.length) Promise.all(anims.map(a => a.finished)).then(finish, () => {})
     else finish()
-    return () => { if (!done) { anims.forEach(a => a.cancel()); delete el.dataset.state } }
+    return () => { if (!done) { anims.forEach(a => a.cancel()); delete el.dataset.state; panel?.removeAttribute('inert') } }
   }, [open])
 
   useLayoutEffect(() => {

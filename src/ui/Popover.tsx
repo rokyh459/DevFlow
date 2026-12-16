@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, type ReactNode } from 'react'
 import { autoUpdate, flip, offset, shift, size, useFloating, type Placement } from '@floating-ui/react-dom'
-import { Portal, cx, useOutsidePress, usePresence, useStableId } from './core'
+import { Portal, cx, useOutsidePress, usePlaceAgain, usePresence, useStableId } from './core'
 
 /**
  * A panel anchored to a trigger, for settings that stay open while you change several of them (a table's
@@ -30,7 +30,7 @@ export function Popover({ trigger, children, label, placement = 'bottom-end', cl
   const triggerEl = useRef<HTMLElement | null>(null)
   const panel = useRef<HTMLDivElement>(null)
   const id = useStableId()
-  const { refs, floatingStyles, placement: final, isPositioned } = useFloating({
+  const { refs, floatingStyles, placement: final, isPositioned, update } = useFloating({
     placement, open, strategy: 'fixed', transform: false,
     middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8, crossAxis: whole }),
       // Never taller than the room on its side; content that can shrink (a scrolling list) gives way.
@@ -38,6 +38,7 @@ export function Popover({ trigger, children, label, placement = 'bottom-end', cl
     whileElementsMounted: autoUpdate,
   })
   const { mounted } = usePresence(open, 140)
+  usePlaceAgain(open, isPositioned, update)
   const close = (focus = true) => { setOpen(false); if (focus) triggerEl.current?.focus({ preventScroll: true }) }
   useOutsidePress(open, [triggerEl, panel], () => close(false))
   // Focus moves into the panel once it's placed (hidden until then, and a hidden element can't take focus).

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, type ReactNode } from 'react'
 import { autoUpdate, flip, offset, shift, size, useFloating, type Placement } from '@floating-ui/react-dom'
 import { Check } from 'lucide-react'
-import { Portal, cx, useOutsidePress, usePresence } from './core'
+import { Portal, cx, useOutsidePress, usePlaceAgain, usePresence } from './core'
 
 export type MenuHeading = { heading: string }
 export interface MenuItem<T = string> { value: T; label: ReactNode; icon?: ReactNode; checked?: boolean; danger?: boolean; disabled?: boolean; hint?: ReactNode }
@@ -29,7 +29,7 @@ export function Menu<T>({ trigger, items, onPick, label, placement = 'bottom-sta
   const [byPointer, setByPointer] = useState(false)
   const triggerEl = useRef<HTMLElement | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
-  const { refs, floatingStyles, placement: final, isPositioned } = useFloating({
+  const { refs, floatingStyles, placement: final, isPositioned, update } = useFloating({
     placement, open: !!open, strategy: 'fixed', transform: false,  // left/top, so the open animation's scale can't move it
     middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8 }),
       // Never taller than the room on its side: the list inside scrolls instead of running off the window.
@@ -37,6 +37,7 @@ export function Menu<T>({ trigger, items, onPick, label, placement = 'bottom-sta
     whileElementsMounted: autoUpdate,
   })
   const { mounted, state } = usePresence(!!open, 140)
+  usePlaceAgain(!!open, isPositioned, update)
   const close = (focus = true) => { setOpen(false); if (focus) triggerEl.current?.focus({ preventScroll: true }) }
   useOutsidePress(!!open, [triggerEl, menuRef], () => close(false))
 

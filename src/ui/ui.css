@@ -254,11 +254,12 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
   .dropdown-trigger:not(:disabled):hover { border-color: var(--border-strong); }
   .dropdown-trigger.dropdown-ghost:not(:disabled):hover { background: var(--bg-hover); border-color: transparent; }
 }
-.dropdown-pop { display: flex; flex-direction: column; overflow: hidden; max-width: min(24rem, calc(100vw - 16px)); }
+.dropdown-pop { display: flex; flex-direction: column; overflow: hidden; max-width: min(24rem, calc(100vw - 16px)); max-height: var(--dropdown-room, 420px); }
+.dropdown-pop > :not(.dropdown-scroll) { flex: none; }
 .dropdown-search { display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-3); border-bottom: 1px solid var(--border-muted); color: var(--text-faint); }
 .dropdown-search input { flex: 1; min-width: 0; height: 2.5rem; border: 0; background: none; outline: none; color: var(--text); }
 .dropdown-search input::placeholder { color: var(--text-faint); }
-.dropdown-scroll { max-height: var(--dropdown-max-h, 320px); }
+.dropdown-scroll { flex: 0 1 auto; min-height: 0; max-height: 320px; }
 .dropdown-list { display: grid; gap: 1px; padding: var(--s-1); outline: none; }
 .dropdown-group { padding: var(--s-2) var(--s-2) var(--s-1); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
 .dropdown-option {
@@ -336,7 +337,7 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
 .card a.stretched:focus-visible { outline: none; }
 .card:has(a.stretched:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* Controls in a card sit above its stretched link; overlays (the card's own link, corner buttons) keep their position. */
-.card :is(button, a:not(.stretched), input, [role='combobox']):not(.row-open, .card-corner) { position: relative; z-index: 2; }
+.card :is(button, a:not(.stretched), input, [role='combobox']):not(.row-open, .card-corner, .side-scroll-now) { position: relative; z-index: 2; }
 @media (hover: hover) {
   .card-interactive:hover, .card:has(a.stretched):hover { transform: translateY(-3px); box-shadow: var(--shadow-l); border-color: var(--border); }
 }
@@ -663,7 +664,8 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 @media (hover: hover) { .check:hover { border-color: var(--accent); } }
 
 /* ════════════════════════════ Rows and tabs ════════════════════════════ */
-.rows { display: grid; grid-template-columns: minmax(0, 1fr); }
+/* The gap keeps two highlighted rows (the open one, the one under the pointer) apart; the divider sits in it. */
+.rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-1); }
 /* Page-level lists sit on a card, like everything else on the stage. Nested lists (in cards, the detail pane) don't. */
 .main .rows:not(.card .rows):not(.rows .rows), .main .feed {
   padding: var(--s-2); border-radius: var(--r-card); background: var(--bg); box-shadow: var(--shadow-s);
@@ -677,7 +679,7 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 }
 /* Dividers stop short of the rounded corners and hide next to a highlighted row, so they never curve. */
 .row + .row::before {
-  content: ''; position: absolute; top: 0; left: var(--s-3); right: var(--s-3); height: 1px; background: var(--border-muted);
+  content: ''; position: absolute; top: calc(var(--s-1) / -2); left: var(--s-3); right: var(--s-3); height: 1px; background: var(--border-muted);
   transition: opacity var(--dur-2) var(--ease-out);
 }
 .row[data-selected='true'] { background: var(--bg-selected); }
@@ -786,3 +788,28 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 .gh-main > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gh-main .faint { font: var(--t-meta); color: var(--text-muted); }
 .gh-main .mono { font-size: 0.8125rem; }
+
+/* Fold: content whose height eases open and shut (see Fold.tsx). */
+.fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--dur-3) var(--ease-float), opacity var(--dur-2) var(--ease-out); }
+.fold[data-open] { grid-template-rows: 1fr; opacity: 1; }
+.fold-inner { min-height: 0; overflow: hidden; }
+.fold-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 1.75rem; height: 1.75rem; padding: 0 6px; border: 0; border-radius: var(--r-control); background: none; color: var(--text-faint); font: var(--t-meta); font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out); }
+.fold-chevron { flex: none; transition: rotate var(--dur-3) var(--ease-float); }
+.fold-toggle[aria-expanded='true'] .fold-chevron { rotate: 90deg; }
+@media (hover: hover) { .fold-toggle:hover { background: var(--bg-hover); color: var(--text); } }
+.fold-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .fold, .fold-chevron { transition: none; } }
+
+/* ---- SideScroll: a timeline that starts at today and scrolls back. It fades out on a side that has more. ---- */
+.side-scroll { --fade-from: 0px; position: relative; }
+.side-scroll-view { direction: rtl; overflow: auto hidden; scrollbar-width: none; overscroll-behavior-x: contain; border-radius: var(--r-xs); }
+.side-scroll-view > * { direction: ltr; }
+.side-scroll-view[data-can] { cursor: grab; }
+.side-scroll-view[data-can]:active { cursor: grabbing; user-select: none; }
+.side-scroll::before, .side-scroll::after { content: ''; position: absolute; z-index: 1; inset-block: 0; width: 2.5rem; opacity: 0; pointer-events: none; transition: opacity var(--dur-2) var(--ease-out); }
+.side-scroll::before { left: var(--fade-from); background: linear-gradient(to right, var(--bg), transparent); }
+.side-scroll::after { right: 0; background: linear-gradient(to left, var(--bg), transparent); }
+.side-scroll[data-more]::before, .side-scroll[data-away]::after { opacity: 1; }
+/* It floats over the timeline and takes no room of its own. */
+.side-scroll-now { position: absolute; z-index: 3; right: var(--s-2); top: 50%; translate: 0 -50%; display: inline-flex; align-items: center; gap: var(--s-1); padding: var(--s-1) var(--s-3); border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--bg-float); color: var(--text); font: var(--t-meta); box-shadow: var(--shadow-m); cursor: pointer; }
+@media (hover: hover) { .side-scroll-now:hover { border-color: var(--border-strong); } }
