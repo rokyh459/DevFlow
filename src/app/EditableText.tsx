@@ -21,7 +21,9 @@ export function EditableText({ value, onSave, multiline, className, label, place
     // The web font can arrive after the first measure and is wider than the fallback.
     let live = true
     document.fonts?.ready.then(() => { if (live) size() })
-    return () => { live = false }
+    // A narrower window can need another line.
+    window.addEventListener('resize', size)
+    return () => { live = false; window.removeEventListener('resize', size) }
   }, [draft, fit])
   const commit = () => { if (draft.trim() !== value.trim()) onSave(multiline ? draft : draft.trim()) }
   return (

@@ -399,7 +399,7 @@ function EditNav({ entries }: { entries: NavEntries }) {
                   onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur() } }} />
                 <span className="nav-edit-count" aria-label={`${sec.items.filter(p => entries[p]).length} items`}>{sec.items.filter(p => entries[p]).length}</span>
                 <IconButton small className="nav-edit-btn" label={layout.sections.length < 2 ? 'The last group can’t be removed' : `Remove group${sec.items.length ? ' (what’s in it moves up)' : ''}`}
-                  disabled={layout.sections.length < 2} tooltipSide="right" onClick={() => layout.removeSection(sec.id)}>
+                  disabled={layout.sections.length < 2} tooltipSide="right" onClick={() => layout.removeSection(sec.id, x => !!entries[x])}>
                   <Trash2 size={14} />
                 </IconButton>
                 <Handle label={`Move group ${sec.name || 'without a heading'}`} onGrab={grab({ kind: 'section', key: sec.id })}
@@ -415,7 +415,7 @@ function EditNav({ entries }: { entries: NavEntries }) {
                     <span className="nav-edit-icon">{entry.icon}</span>
                     {entry.project ? <span className="nav-edit-name project">{label}</span> : <NameField value={label} placeholder={entry.label} onChange={v => layout.renameItem(p, v)} />}
                     <IconButton small className="nav-edit-btn" label="Hide" tooltipSide="right" onClick={() => layout.hideItem(p)}><EyeOff size={14} /></IconButton>
-                    <Handle label={`Move ${label}`} onGrab={grab({ kind: 'item', key: p })} onNudge={by => layout.nudgeItem(p, by)} />
+                    <Handle label={`Move ${label}`} onGrab={grab({ kind: 'item', key: p })} onNudge={by => layout.nudgeItem(p, by, x => !!entries[x])} />
                   </div>
                 )
               })}

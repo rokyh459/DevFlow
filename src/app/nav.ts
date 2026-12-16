@@ -1,7 +1,7 @@
 import { CalendarDays, Code2, FileSpreadsheet, FileText, FolderKanban, HardDrive, Home, Image, ListTodo, Mail, Settings, ShieldCheck, StickyNote, type LucideIcon } from 'lucide-react'
 
 export interface NavItem { path: string; label: string; icon: LucideIcon }
-/** What belongs to no project: a group of its own in the sidebar, one page each. */
+/** All tasks, docs and notes, in a project or not: a group of its own in the sidebar, one page each. */
 export const UNSORTED: NavItem[] = [
   { path: 'inbox', label: 'Tasks', icon: ListTodo },
   { path: 'inbox/docs', label: 'Docs', icon: FileText },

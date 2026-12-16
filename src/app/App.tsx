@@ -76,7 +76,7 @@ function Routed() {
             : undefined
 
   useEffect(() => {
-    const label = project?.name ?? (section === 'inbox' ? 'Unsorted' : NAV.find(n => n.path === (section === 'google' ? `google/${route.path[1]}` : section))?.label) ?? section.charAt(0).toUpperCase() + section.slice(1)
+    const label = project?.name ?? NAV.find(n => n.path === (route.path[1] && (section === 'google' || section === 'inbox') ? `${section}/${route.path[1]}` : section))?.label ?? section.charAt(0).toUpperCase() + section.slice(1)
     document.title = `${label} · DevFlow`
   }, [section, route.path[1], project?.name])
 

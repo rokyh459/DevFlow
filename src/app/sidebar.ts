@@ -66,21 +66,21 @@ const PAGES = NAV.map(i => i.path)
 const isProject = (path: string) => path.startsWith('projects/')
 /** New projects land in this group, or in the last one if it was removed. */
 export const PROJECTS_GROUP = 'projects'
-/** Tasks, docs and notes that belong to no project. */
+/** All tasks, docs and notes, in a project or not. (Its id is from when it held only what had no project.) */
 export const UNSORTED_GROUP = 'unsorted'
 const LOOSE = UNSORTED.map(i => i.path)
 /** The connected Google services. */
 export const GOOGLE_GROUP = 'google'
 const SERVICES = GOOGLE.map(i => i.path)
 const googleGroup = (): NavSection => ({ id: GOOGLE_GROUP, name: 'Google', items: [...SERVICES] })
-const unsortedGroup = (name = 'Unsorted'): NavSection => ({ id: UNSORTED_GROUP, name, items: [...LOOSE] })
+const unsortedGroup = (name = 'Everything'): NavSection => ({ id: UNSORTED_GROUP, name, items: [...LOOSE] })
 
 export const defaultLayout = (): NavLayout => ({
-  sections: [{ id: 'top', name: '', items: PAGES.filter(p => !LOOSE.includes(p) && !SERVICES.includes(p)) }, unsortedGroup(), googleGroup(), { id: PROJECTS_GROUP, name: 'Your projects', items: [] }],
+  sections: [{ id: 'top', name: '', items: PAGES.filter(p => !LOOSE.includes(p) && !SERVICES.includes(p)) }, unsortedGroup(), { id: PROJECTS_GROUP, name: 'Your projects', items: [] }, googleGroup()],
   labels: {}, hidden: [], folded: [],
 })
 
-/** Where something that has no place yet goes: pages to the first group, projects and unsorted things to theirs. */
+/** Where something that has no place yet goes: pages to the first group, the rest to their own. */
 const homeOf = (path: string, sections: NavSection[]) => {
   if (LOOSE.includes(path)) return Math.max(0, sections.findIndex(s => s.id === UNSORTED_GROUP))
   if (SERVICES.includes(path)) return Math.max(0, sections.findIndex(s => s.id === GOOGLE_GROUP))
@@ -115,20 +115,29 @@ function withUnsorted(old: NavLayout): NavLayout {
   return { sections, labels, hidden: old.hidden.includes('inbox') ? [...rest, ...LOOSE] : rest, folded: (old.folded ?? []).map(id => (id === 'inbox' ? UNSORTED_GROUP : id)) }
 }
 
-/** Version 5 added the Google services: their group goes above the projects. */
+/** Version 5 added the Google services: their group goes below the projects. */
 function withGoogle(old: NavLayout): NavLayout {
   const sections = [...old.sections]
   const at = sections.findIndex(g => g.id === PROJECTS_GROUP)
-  sections.splice(at < 0 ? sections.length : at, 0, googleGroup())
+  sections.splice(at < 0 ? sections.length : at + 1, 0, googleGroup())
+  return { ...old, sections }
+}
+
+/** Version 6: Google's group is below the projects, and the group that held only unsorted things holds everything. Names people gave stay. */
+function withEverything(old: NavLayout): NavLayout {
+  const sections = old.sections.map(g => (g.id === UNSORTED_GROUP && g.name === 'Unsorted' ? { ...g, name: unsortedGroup().name } : g))
+  const from = sections.findIndex(g => g.id === GOOGLE_GROUP), to = sections.findIndex(g => g.id === PROJECTS_GROUP)
+  if (from >= 0 && from < to) sections.splice(to, 0, ...sections.splice(from, 1))
   return { ...old, sections }
 }
 
 function saved(): NavLayout {
   try {
     const s = JSON.parse(localStorage.getItem(NAV_KEY) ?? 'null')
-    if (s?.version === 5 && Array.isArray(s.sections) && Array.isArray(s.hidden)) return s
-    if (s?.version === 4 && Array.isArray(s.sections) && Array.isArray(s.hidden)) return withGoogle(s)
-    if (s?.version === 3 && Array.isArray(s.sections) && Array.isArray(s.hidden)) return withGoogle(withUnsorted(s))
+    if (s?.version === 6 && Array.isArray(s.sections) && Array.isArray(s.hidden)) return s
+    if (s?.version === 5 && Array.isArray(s.sections) && Array.isArray(s.hidden)) return withEverything(s)
+    if (s?.version === 4 && Array.isArray(s.sections) && Array.isArray(s.hidden)) return withEverything(withGoogle(s))
+    if (s?.version === 3 && Array.isArray(s.sections) && Array.isArray(s.hidden)) return withEverything(withGoogle(withUnsorted(s)))
     // Version 2 arranged pages that are gone. Names given to the ones that stayed carry over.
     if (s?.version === 2) {
       const { inbox, ...labels } = s.labels ?? {}
@@ -147,12 +156,15 @@ interface NavLayoutState extends NavLayout {
   setEditing(on: boolean): void
   /** Moves a page into a group at an index (the index in that group without the page). */
   moveItem(path: string, toSection: string, index: number): void
-  /** Moves a page one step up or down, crossing into the next group at the ends. */
-  nudgeItem(path: string, by: -1 | 1): void
+  /**
+   * Moves a page one step up or down, crossing into the next group at the ends. Pages that aren't shown (a Google
+   * service that isn't connected) and groups of nothing else are stepped over, so every press is one visible step.
+   */
+  nudgeItem(path: string, by: -1 | 1, shown?: (path: string) => boolean): void
   moveSection(id: string, index: number): void
   addSection(name?: string): string
   renameSection(id: string, name: string): void
-  removeSection(id: string): void
+  removeSection(id: string, shown?: (path: string) => boolean): void
   renameItem(path: string, label: string): void
   hideItem(path: string): void
   showItem(path: string): void
@@ -167,7 +179,7 @@ export const useNavLayout = create<NavLayoutState>((set, get) => {
     const { sections, labels, hidden, folded } = { ...get(), ...next }
     const layout = normalize({ sections, labels, hidden, folded }, get().projects)
     set(layout)
-    localStorage.setItem(NAV_KEY, JSON.stringify({ version: 5, ...layout }))
+    localStorage.setItem(NAV_KEY, JSON.stringify({ version: 6, ...layout }))
   }
   const without = (path: string) => get().sections.map(sec => ({ ...sec, items: sec.items.filter(p => p !== path) }))
   return {
@@ -183,14 +195,17 @@ export const useNavLayout = create<NavLayoutState>((set, get) => {
       target.items.splice(Math.max(0, Math.min(index, target.items.length)), 0, path)
       save({ sections, hidden: get().hidden.filter(p => p !== path) })
     },
-    nudgeItem: (path, by) => {
+    nudgeItem: (path, by, shown = () => true) => {
       const { sections } = get()
       const si = sections.findIndex(sec => sec.items.includes(path))
       if (si < 0) return
       const i = sections[si].items.indexOf(path)
-      const j = i + by
+      let j = i + by
+      while (sections[si].items[j] && !shown(sections[si].items[j])) j += by
       if (j >= 0 && j < sections[si].items.length) return get().moveItem(path, sections[si].id, j)
-      const next = sections[si + by]
+      let to = si + by
+      while (sections[to]?.items.length && !sections[to].items.some(shown)) to += by
+      const next = sections[to]
       if (next) get().moveItem(path, next.id, by < 0 ? next.items.length : 0)
     },
     moveSection: (id, index) => {
@@ -207,14 +222,16 @@ export const useNavLayout = create<NavLayoutState>((set, get) => {
       return id
     },
     renameSection: (id, name) => save({ sections: get().sections.map(sec => (sec.id === id ? { ...sec, name } : sec)) }),
-    removeSection: id => {
-      // Its pages move to the group before it (or after it, for the first), never out of the sidebar.
+    removeSection: (id, shown = () => true) => {
+      // Its pages move to the group before it that is shown (or after it, for the first), never out of the sidebar.
       const sections = [...get().sections]
       const i = sections.findIndex(sec => sec.id === id)
       if (i < 0 || sections.length < 2) return
       const [gone] = sections.splice(i, 1)
-      const heir = sections[Math.max(0, i - 1)]
-      sections[sections.indexOf(heir)] = { ...heir, items: i === 0 ? [...gone.items, ...heir.items] : [...heir.items, ...gone.items] }
+      const seen = (sec: NavSection) => !sec.items.length || sec.items.some(shown)
+      const before = sections.slice(0, i).filter(seen).pop()
+      const heir = before ?? sections.slice(i).find(seen) ?? sections[0]
+      sections[sections.indexOf(heir)] = { ...heir, items: !before ? [...gone.items, ...heir.items] : [...heir.items, ...gone.items] }
       save({ sections })
     },
     renameItem: (path, label) => {

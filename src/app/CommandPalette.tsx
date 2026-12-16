@@ -76,7 +76,7 @@ function PaletteBody({ close }: { close: () => void }) {
       { id: 'backup', label: 'Back up now', icon: <Archive size={14} />, group: 'Commands', run: go(() => requestBackup().then(r => useUi.getState().toast(r.ok ? { text: 'Backed up' } : { text: r.error, tone: 'error' }))) },
       { id: 'theme', label: 'Switch light and dark', icon: <Moon size={14} />, group: 'Commands', run: go(() => useUi.getState().setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')) },
       { id: 'edit-sidebar', label: 'Edit sidebar', hint: 'Groups, order, names', icon: <PanelLeft size={14} />, group: 'Commands', run: go(() => editSidebar()) },
-      ...[...NAV.filter(n => !n.path.startsWith('google/') || google?.services.some(x => n.path === `google/${x}`)).map(n => (UNSORTED.includes(n) ? { ...n, label: `Unsorted ${n.label.toLowerCase()}` } : n)), APPROVALS, { path: 'activity', label: 'Activity' }, { path: 'trash', label: 'Trash' }, SETTINGS]
+      ...[...NAV.filter(n => !n.path.startsWith('google/') || google?.services.some(x => n.path === `google/${x}`)).map(n => (UNSORTED.includes(n) ? { ...n, label: `all ${n.label.toLowerCase()}` } : n)), APPROVALS, { path: 'activity', label: 'Activity' }, { path: 'trash', label: 'Trash' }, SETTINGS]
         .map(n => ({ id: `go-${n.path}`, label: `Go to ${n.label}`, icon: <ArrowRight size={14} />, group: 'Go to', run: go(() => navigate(n.path)) })),
     ]
     if (!term) return [...commands.filter(c => c.group !== 'Go to').slice(0, 4), ...commands.filter(c => c.group === 'Go to')]

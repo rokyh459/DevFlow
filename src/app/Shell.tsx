@@ -83,7 +83,7 @@ export const ProjectMark = ({ project, size = 's' }: { project: { key: string; c
 function Sidebar() {
   const route = useRoute()
   const collapsed = useSidebar(s => s.collapsed)
-  const inbox = useRecords('task', t => !t.projectId && !t.parentId && t.status !== 'Done' && t.status !== 'Cancelled')?.length ?? 0
+  const open = useRecords('task', t => !t.parentId && t.status !== 'Done' && t.status !== 'Cancelled')?.length ?? 0
   const editing = useNavLayout(s => s.editing)
   const loaded = useProjects()
   const projects = loaded?.filter(p => p.status !== 'Done') ?? []
@@ -100,7 +100,7 @@ function Sidebar() {
   useLayoutEffect(() => { if (paths !== undefined) setProjects(paths ? paths.split(',') : []) }, [paths])
   const entry = (i: NavItem, count = 0, attention = false) => ({ label: i.label, icon: <i.icon size={18} strokeWidth={1.8} />, count, attention })
   const entries: NavEntries = {
-    ...Object.fromEntries(NAV.filter(i => !i.path.startsWith('google/') || google?.services.some(s => i.path === `google/${s}`)).map(i => [i.path, entry(i, i.path === 'inbox' ? inbox : 0)])),
+    ...Object.fromEntries(NAV.filter(i => !i.path.startsWith('google/') || google?.services.some(s => i.path === `google/${s}`)).map(i => [i.path, entry(i, i.path === 'inbox' ? open : 0)])),
     ...Object.fromEntries(projects.map(p => [projectHref(p), { label: p.name, icon: <ProjectMark project={p} />, project: true }])),
   }
 
