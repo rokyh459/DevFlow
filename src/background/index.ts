@@ -1,8 +1,12 @@
 import { bootstrap } from '../core/bootstrap'
 import { execute } from '../core/actions/registry'
 import { decideApproval, tidyApprovals } from '../core/actions/repoActions'
+import '../core/google/actions' // Google changes go through the same gate as repo changes
 import { BACKED_UP, onChange } from '../core/events'
 import { refreshDue } from '../core/github/automation'
+import { syncDeadlines } from '../core/google/deadlines'
+import { followProjectNames } from '../core/google/links'
+import { getGoogle } from '../core/google/auth'
 import { parseGitHubUrl } from '../core/github/repo'
 import { AUTH_KEY, getAuth } from '../core/session'
 import { isBackingUp, runBackup } from '../core/sync/backup'
@@ -31,6 +35,20 @@ async function backUp() {
   await runBackup().catch(e => console.warn('[DevFlow] backup:', (e as Error).message))
   if (again) { again = false; scheduleBackup() }
 }
+/* ── The DevFlow calendar: shortly after a dated record changes, and every 5 minutes for moves made in Google. ── */
+let deadlineTimer: ReturnType<typeof setTimeout> | null = null
+let deadlinesAt = 0
+function syncDeadlinesSoon(delay = 4_000) {
+  if (deadlineTimer) clearTimeout(deadlineTimer)
+  deadlineTimer = setTimeout(() => { deadlineTimer = null; deadlinesAt = Date.now(); syncDeadlines().catch(e => console.warn('[DevFlow] deadlines:', (e as Error).message)) }, delay)
+}
+
+let namesTimer: ReturnType<typeof setTimeout> | null = null
+function followNamesSoon() {
+  if (namesTimer) clearTimeout(namesTimer)
+  namesTimer = setTimeout(async () => { namesTimer = null; if ((await getGoogle())?.services.includes('gmail')) await followProjectNames().catch(() => {}) }, 5_000)
+}
+
 function scheduleBackup() {
   if (timer) clearTimeout(timer)
   timer = setTimeout(() => { timer = null; chrome.storage.session.remove('backupDue'); backUp() }, BACKUP_DELAY_MS)
@@ -39,6 +57,7 @@ function scheduleBackup() {
 }
 onChange(tables => {
   if (tables.some(t => BACKED_UP.includes(t))) scheduleBackup()
+  if (tables.includes('tasks') || tables.includes('milestones') || tables.includes('projects')) syncDeadlinesSoon()
   if (tables.includes('approvals')) announceApprovals()
 })
 
@@ -53,6 +72,7 @@ async function tick() {
   const stale = !config?.lastSyncAt || Date.now() - Date.parse(config.lastSyncAt) > PULL_EVERY_MIN * 60_000
   if (!timer && (backupDue || stale)) { await chrome.storage.session.remove('backupDue'); await backUp() }
   await refreshDue(5)
+  if (Date.now() - deadlinesAt > 5 * 60_000) syncDeadlinesSoon(0)
 }
 chrome.alarms.onAlarm.addListener(a => { if (a.name === TICK) tick() })
 chrome.alarms.create(TICK, { periodInMinutes: 1 })
@@ -99,10 +119,12 @@ const handlers: Record<string, (m: any) => Promise<unknown>> = {
   'devflow:backup-state': async () => ({ running: isBackingUp() }),
   'devflow:mcp-connect': async () => { await connectBridge() },
   'devflow:decide': async m => ({ approval: await decideApproval(m.id, m.decision) }),
+  'devflow:deadlines-now': async () => { deadlinesAt = Date.now(); await syncDeadlines() },
 }
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return false
-  if (message?.type === 'devflow:changed') { scheduleBackup(); return false }
+  if (message?.type === 'devflow:changed') { if (message.tables?.includes('projects')) followNamesSoon(); scheduleBackup(); if (!message.tables || message.tables.some((t: string) => ['tasks', 'milestones', 'projects'].includes(t))) syncDeadlinesSoon(); return false }
+  if (message?.type === 'devflow:deadlines') { syncDeadlinesSoon(0); return false }
   const handler = handlers[message?.type]
   if (!handler) return false
   ready.then(() => handler(message)).then(r => reply({ ok: true, ...(r as object) }), e => reply({ ok: false, error: (e as Error).message }))

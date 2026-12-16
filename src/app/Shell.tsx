@@ -4,17 +4,19 @@ import { Check, ChevronRight, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, P
 import type { GlassScrollAreaHandle } from 'glass-scroll'
 import { db } from '../database/db'
 import { backupState } from '../core/sync/backup'
-import { Avatar, ButtonLink, IconButton, Kbd, ScrollArea, Tooltip } from '../ui'
+import { Avatar, ButtonLink, IconButton, Kbd, ScrollArea, Sheet, Tooltip } from '../ui'
 import logo from '../image/logo-48.png'
 import { ago, plural, useAuth, useNow } from './format'
 import { projectHref, useApprovals, useMedia, useProjects, useRecords } from './hooks'
 import { APPROVALS, NAV, SETTINGS, type NavItem } from './nav'
-import { href, useRoute } from './router'
+import { detailShown, href, useRoute } from './router'
 import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_SNAP, useNavLayout, useSidebar } from './sidebar'
 import { SidebarNav, editSidebar, type NavEntries } from './SidebarNav'
 import { useUi } from './state'
+import { useGoogle } from './google'
 
-export function Shell({ children, detail }: { children: ReactNode; detail?: ReactNode }) {
+/** `detail` (a SheetContent) opens in a sheet over the page. */
+export function Shell({ children, detail, onCloseDetail }: { children: ReactNode; detail?: ReactNode; onCloseDetail?: () => void }) {
   const navOpen = useUi(s => s.navOpen)
   const setNav = useUi(s => s.setNav)
   const route = useRoute()
@@ -22,7 +24,13 @@ export function Shell({ children, detail }: { children: ReactNode; detail?: Reac
   useEffect(() => setNav(false), [key])
   const main = useRef<GlassScrollAreaHandle>(null)
   // The page the app opened on doesn't animate in (a reload shows it in place); later pages do.
-  const firstPage = useRef(key)
+  // A project's tabs are one page: its header stays and only what's under it changes (ProjectPage).
+  // Docs are one page too: switching docs keeps the docs list still and only the doc fades in (DocPage).
+  const page = route.path[0] === 'projects' && !route.path[3] ? route.path.slice(0, 2).join('/')
+    : route.path[0] === 'google' ? route.path.slice(0, 2).join('/') // a service is one page: a folder or a mail opens inside it
+    : route.path[0] === 'projects' && route.path[2] === 'docs' && route.path[3] && !route.path[4] ? `${route.path.slice(0, 3).join('/')}/doc`
+      : key
+  const firstPage = useRef(page)
   useEffect(() => { main.current?.scrollTo({ top: 0 }) }, [key])
 
   // "[" collapses or expands the sidebar (when not typing).
@@ -38,16 +46,16 @@ export function Shell({ children, detail }: { children: ReactNode; detail?: Reac
   }, [])
 
   return (
-    <div className={['shell', navOpen && 'nav-open', detail && 'detail-open'].filter(Boolean).join(' ')}>
+    <div className={['shell', navOpen && 'nav-open'].filter(Boolean).join(' ')}>
       <Sidebar />
       <div className="stage">
         <ScrollArea ref={main} as="main" className="main" innerClassName="main-inner" id="main" focusable={false}>
           {route.path[0] !== 'approvals' && <ApprovalBanner />}
-          <div className={key === firstPage.current ? undefined : 'page-enter'} key={key}>{children}</div>
+          <div className={page === firstPage.current ? undefined : 'page-enter'} key={page}>{children}</div>
         </ScrollArea>
-        {detail && <ScrollArea className="detail-pane" focusable={false}>{detail}</ScrollArea>}
+        <Sheet name="details" open={!!detail} onClose={() => onCloseDetail?.()} showing={detailShown}>{detail}</Sheet>
       </div>
-      <div className="scrim" onClick={() => { setNav(false); if (detail) history.back() }} />
+      <div className="scrim" onClick={() => setNav(false)} />
     </div>
   )
 }
@@ -75,13 +83,14 @@ export const ProjectMark = ({ project, size = 's' }: { project: { key: string; c
 function Sidebar() {
   const route = useRoute()
   const collapsed = useSidebar(s => s.collapsed)
-  const inbox = useRecords('task', t => !t.projectId && t.status !== 'Done' && t.status !== 'Cancelled')?.length ?? 0
+  const inbox = useRecords('task', t => !t.projectId && !t.parentId && t.status !== 'Done' && t.status !== 'Cancelled')?.length ?? 0
   const editing = useNavLayout(s => s.editing)
   const loaded = useProjects()
   const projects = loaded?.filter(p => p.status !== 'Done') ?? []
   const waiting = useApprovals().length
   const auth = useAuth()
   const section = route.path[0] ?? 'home'
+  const google = useGoogle()
   const openId = section === 'projects' ? route.path[1] : undefined
   // The rail is only for wide screens; in the drawer the sidebar always shows labels.
   const drawer = useMedia('(max-width: 56rem)')
@@ -91,7 +100,7 @@ function Sidebar() {
   useLayoutEffect(() => { if (paths !== undefined) setProjects(paths ? paths.split(',') : []) }, [paths])
   const entry = (i: NavItem, count = 0, attention = false) => ({ label: i.label, icon: <i.icon size={18} strokeWidth={1.8} />, count, attention })
   const entries: NavEntries = {
-    ...Object.fromEntries(NAV.map(i => [i.path, entry(i, i.path === 'inbox' ? inbox : 0)])),
+    ...Object.fromEntries(NAV.filter(i => !i.path.startsWith('google/') || google?.services.some(s => i.path === `google/${s}`)).map(i => [i.path, entry(i, i.path === 'inbox' ? inbox : 0)])),
     ...Object.fromEntries(projects.map(p => [projectHref(p), { label: p.name, icon: <ProjectMark project={p} />, project: true }])),
   }
 
@@ -110,7 +119,7 @@ function Sidebar() {
       </Tooltip>
 
       <ScrollArea className="nav-scroll" focusable={false}>
-        <SidebarNav rail={rail} current={openId ? projectHref(openId) : section} entries={entries} noProjects={!!loaded && !projects.length}
+        <SidebarNav rail={rail} current={openId ? projectHref(openId) : (section === 'inbox' || section === 'google') && route.path[1] ? `${section}/${route.path[1]}` : section} entries={entries} noProjects={!!loaded && !projects.length}
           pinned={waiting ? [APPROVALS.path, entry(APPROVALS, waiting, true)] : undefined} />
       </ScrollArea>
 

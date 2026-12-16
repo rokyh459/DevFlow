@@ -11,10 +11,12 @@ import { act, projectHref, undo, useApprovals, useBusy, useProjects, useRecords,
 import { dueLabel, plural, useAuth } from '../app/format'
 import { useUi } from '../app/state'
 import { parseQuickAdd, toggleDone } from '../features/tasks/TaskRow'
-import { Button, Dropdown, IconButton, Input, Pill, ScrollArea, Skeleton, TaskCheck } from '../ui'
+import { Button, Dropdown, EmptyState, IconButton, Input, Pill, ScrollArea, Skeleton, TaskCheck } from '../ui'
 import logo from '../image/logo-48.png'
 
-/** The toolbar popup: write something down, see what's next, and get to the right page. Everything else is in the app. */
+/** The toolbar popup: write something down, see what's next, and get to the right page. Everything else is in the app. */import { customStatusOf } from '../core/model/status'
+import { useStatuses } from '../features/statuses/status'
+
 const go = async (path: string, params?: Record<string, string>) => { await openPage(`${path}${params ? `?${new URLSearchParams(params)}` : ''}`); window.close() }
 const openTask = (t: Task) => go(t.projectId ? projectHref(t.projectId, 'tasks') : 'inbox', { task: t.id })
 
@@ -139,11 +141,12 @@ function Capture({ projects }: { projects: Project[] }) {
 function Row({ task: t, project, trailing }: { task: Task; project?: Project; trailing?: React.ReactNode }) {
   const due = dueLabel(t.dueDate)
   const claim = activeClaim(t)
+  const custom = customStatusOf(t, useStatuses())
   return (
     <div className="row">
       <button type="button" className="row-open" aria-label={`Open ${t.title}`} onClick={() => openTask(t)} />
-      <TaskCheck status={t.status} title={t.title} onToggle={() => toggleDone(t)} />
-      <div className="gh-main"><span className="row-title">{t.title}</span>{project && <span className="faint">{taskKey(t, project)} · {claim ? `${claim.agent} is on it` : t.status === 'Todo' ? project.name : t.status}</span>}</div>
+      <TaskCheck status={t.status} color={custom?.color} title={t.title} onToggle={() => toggleDone(t)} />
+      <div className="gh-main"><span className="row-title">{t.title}</span>{project && <span className="faint">{taskKey(t, project)} · {claim ? `${claim.agent} is on it` : custom ? custom.title : t.status === 'Todo' ? project.name : t.status}</span>}</div>
       <div className="row-meta">{due?.tone && <Pill tone={due.tone}>{due.text}</Pill>}{trailing}</div>
     </div>
   )
@@ -156,8 +159,8 @@ function HomeTab({ tasks, projects }: { tasks: { list: Task[]; byId: Map<string,
   const doing = mine.filter(t => t.status === 'In Progress' || t.status === 'In Review').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6)
   const parents = new Set(mine.filter(t => !isClosed(t)).map(t => t.parentId))
   const next = rankReady(mine.filter(t => isReady(t, tasks.byId) && !activeClaim(t) && !parents.has(t.id)), milestones, phases).slice(0, 6)
-  if (!projects.length) return <div className="empty"><h3>No projects yet</h3><p>Make one from a GitHub repo, or without.</p><Button small variant="primary" onClick={() => go('projects')}>Open DevFlow</Button></div>
-  if (!doing.length && !next.length) return <div className="empty"><h3>Nothing is waiting for you</h3><p>Every task is finished or waits for something else.</p></div>
+  if (!projects.length) return <EmptyState art="projects" title="No projects yet" actions={<Button small variant="primary" onClick={() => go('projects')}>Open DevFlow</Button>}>Make one from a GitHub repo, or without.</EmptyState>
+  if (!doing.length && !next.length) return <EmptyState art="clear" title="Nothing is waiting for you">Every task is finished or waits for something else.</EmptyState>
   return <>
     {doing.length > 0 && <section className="p-group"><h2>In progress</h2><div className="rows">{doing.map(t => <Row key={t.id} task={t} project={active.get(t.projectId!)} />)}</div></section>}
     {next.length > 0 && <section className="p-group"><h2>Ready to start</h2><div className="rows">{next.map(t => <Row key={t.id} task={t} project={active.get(t.projectId!)} />)}</div></section>}
@@ -165,14 +168,14 @@ function HomeTab({ tasks, projects }: { tasks: { list: Task[]; byId: Map<string,
 }
 
 function InboxTab({ items, projects }: { items: Task[]; projects: Project[] }) {
-  if (!items.length) return <div className="empty"><h3>Nothing to sort</h3><p>What you write above lands here unless you pick a project.</p></div>
+  if (!items.length) return <EmptyState art="tasks" title="Nothing to sort">What you write above lands here unless you pick a project.</EmptyState>
   return <div className="rows">{items.sort((a, b) => b.id.localeCompare(a.id)).map(t => <Row key={t.id} task={t} trailing={projects.length > 0 &&
     <Dropdown variant="ghost" size="s" className="p-dest" label={`Put “${t.title}” in a project`} placeholder="Put in…" value={null} options={projects.map(p => ({ value: p.id, label: p.name }))} onChange={projectId => projectId && act('task.update', { id: t.id, projectId })} />} />)}</div>
 }
 
 function ProjectsTab({ projects, tasks }: { projects: Project[]; tasks: Task[] }) {
   const open = projects.filter(p => p.status !== 'Done')
-  if (!open.length) return <div className="empty"><h3>No projects yet</h3><p>Make one from a GitHub repo, or without.</p><Button small variant="primary" onClick={() => go('projects')}>Open DevFlow</Button></div>
+  if (!open.length) return <EmptyState art="projects" title="No projects yet" actions={<Button small variant="primary" onClick={() => go('projects')}>Open DevFlow</Button>}>Make one from a GitHub repo, or without.</EmptyState>
   return <div className="rows">{open.map(p => {
     const mine = tasks.filter(t => t.projectId === p.id)
     return (

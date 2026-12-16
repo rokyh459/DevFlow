@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Approval } from '../database/db'
 import { ActionError, execute, undoRun } from '../core/actions/registry'
 import { runRepoAction } from '../core/actions/repoActions'
+import { locationPrompt, type Locatable } from '../core/model/locate'
 import { buildPlan } from '../core/model/plan'
 import { ENTITY_META, type EntityType, type Project, type Task, type TypeMap } from '../core/model/schemas'
 import { currentLogin } from '../core/session'
@@ -63,6 +64,19 @@ export async function act<R = any>(name: string, input: unknown, opts: { quiet?:
   } catch (error) { fail(error); return null }
 }
 
+/** Copies a prompt that tells an agent where this is and how to read it. */
+export async function copyLocation(type: Locatable, id: string) {
+  try {
+    const record: any = await db.entityTable(type).get(id)
+    if (!record) throw new ActionError('It isn’t here any more.')
+    const [project, milestone, task] = await Promise.all([record.projectId && db.projects.get(record.projectId), record.milestoneId && db.milestones.get(record.milestoneId), type === 'note' && record.taskId && db.tasks.get(record.taskId)])
+    // A handoff is called “Handoff” like every other one: say what it is about.
+    const about = record.kind === 'handoff' ? `Handoff: ${task?.title ?? 'the whole project'}` : record.title || String(record.body ?? '').trim().split('\n')[0].slice(0, 80)
+    await navigator.clipboard.writeText(locationPrompt(type, { ...record, title: about }, { project, milestone }))
+    useUi.getState().toast({ text: 'Copied. Paste it into your agent.' })
+  } catch (error) { fail(error) }
+}
+
 /** One action over many records, then a single toast whose Undo reverts them all. Stops at the first failure. */
 export async function actMany(name: string, inputs: unknown[], summary: (n: number) => string): Promise<number> {
   const undo: string[] = []
@@ -115,3 +129,6 @@ export function useMedia(query: string) {
 }
 
 export const projectHref = (p: Pick<Project, 'id'> | string, tab = '') => `projects/${typeof p === 'string' ? p : p.id}${tab ? `/${tab}` : ''}`
+/** Where a project's tasks, notes and docs are; without a project they're under Unsorted. */
+export const placeHref = (projectId: string | null, tab: 'tasks' | 'notes' | 'docs' | 'handoff', id = '') =>
+  [projectId ? projectHref(projectId, tab) : tab === 'tasks' ? 'inbox' : `inbox/${tab}`, id].filter(Boolean).join('/')

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { NAV } from './nav'
+import { GOOGLE, NAV, UNSORTED } from './nav'
 
 /**
  * The sidebar's width and collapsed state, kept in localStorage so it looks the same after a reload.
@@ -66,14 +66,24 @@ const PAGES = NAV.map(i => i.path)
 const isProject = (path: string) => path.startsWith('projects/')
 /** New projects land in this group, or in the last one if it was removed. */
 export const PROJECTS_GROUP = 'projects'
+/** Tasks, docs and notes that belong to no project. */
+export const UNSORTED_GROUP = 'unsorted'
+const LOOSE = UNSORTED.map(i => i.path)
+/** The connected Google services. */
+export const GOOGLE_GROUP = 'google'
+const SERVICES = GOOGLE.map(i => i.path)
+const googleGroup = (): NavSection => ({ id: GOOGLE_GROUP, name: 'Google', items: [...SERVICES] })
+const unsortedGroup = (name = 'Unsorted'): NavSection => ({ id: UNSORTED_GROUP, name, items: [...LOOSE] })
 
 export const defaultLayout = (): NavLayout => ({
-  sections: [{ id: 'top', name: '', items: [...PAGES] }, { id: PROJECTS_GROUP, name: 'Your projects', items: [] }],
+  sections: [{ id: 'top', name: '', items: PAGES.filter(p => !LOOSE.includes(p) && !SERVICES.includes(p)) }, unsortedGroup(), googleGroup(), { id: PROJECTS_GROUP, name: 'Your projects', items: [] }],
   labels: {}, hidden: [], folded: [],
 })
 
-/** Where something that has no place yet goes: pages to the first group, projects to theirs. */
+/** Where something that has no place yet goes: pages to the first group, projects and unsorted things to theirs. */
 const homeOf = (path: string, sections: NavSection[]) => {
+  if (LOOSE.includes(path)) return Math.max(0, sections.findIndex(s => s.id === UNSORTED_GROUP))
+  if (SERVICES.includes(path)) return Math.max(0, sections.findIndex(s => s.id === GOOGLE_GROUP))
   if (!isProject(path)) return 0
   const i = sections.findIndex(s => s.id === PROJECTS_GROUP)
   return i < 0 ? sections.length - 1 : i
@@ -95,12 +105,36 @@ export function normalize(layout: NavLayout, projects: string[] | null): NavLayo
   return { sections, labels: layout.labels ?? {}, hidden, folded: (layout.folded ?? []).filter(id => ids.has(id)) }
 }
 
+/** In version 3 Unsorted was one page. It becomes a group above the projects, with the name it had; hidden stays hidden. */
+function withUnsorted(old: NavLayout): NavLayout {
+  const { inbox, ...labels } = old.labels ?? {}
+  const sections = old.sections.map(g => ({ ...g, items: g.items.filter(p => !LOOSE.includes(p)) }))
+  const at = sections.findIndex(g => g.id === PROJECTS_GROUP)
+  sections.splice(at < 0 ? sections.length : at, 0, { ...unsortedGroup(inbox), items: [] })
+  const rest = old.hidden.filter(p => !LOOSE.includes(p))
+  return { sections, labels, hidden: old.hidden.includes('inbox') ? [...rest, ...LOOSE] : rest, folded: (old.folded ?? []).map(id => (id === 'inbox' ? UNSORTED_GROUP : id)) }
+}
+
+/** Version 5 added the Google services: their group goes above the projects. */
+function withGoogle(old: NavLayout): NavLayout {
+  const sections = [...old.sections]
+  const at = sections.findIndex(g => g.id === PROJECTS_GROUP)
+  sections.splice(at < 0 ? sections.length : at, 0, googleGroup())
+  return { ...old, sections }
+}
+
 function saved(): NavLayout {
   try {
     const s = JSON.parse(localStorage.getItem(NAV_KEY) ?? 'null')
-    if (s?.version === 3 && Array.isArray(s.sections) && Array.isArray(s.hidden)) return s
+    if (s?.version === 5 && Array.isArray(s.sections) && Array.isArray(s.hidden)) return s
+    if (s?.version === 4 && Array.isArray(s.sections) && Array.isArray(s.hidden)) return withGoogle(s)
+    if (s?.version === 3 && Array.isArray(s.sections) && Array.isArray(s.hidden)) return withGoogle(withUnsorted(s))
     // Version 2 arranged pages that are gone. Names given to the ones that stayed carry over.
-    if (s?.version === 2) return { ...defaultLayout(), labels: Object.fromEntries(Object.entries<string>(s.labels ?? {}).filter(([p]) => PAGES.includes(p))) }
+    if (s?.version === 2) {
+      const { inbox, ...labels } = s.labels ?? {}
+      const fresh = defaultLayout()
+      return { ...fresh, sections: fresh.sections.map(g => (g.id === UNSORTED_GROUP && inbox ? { ...g, name: inbox } : g)), labels: Object.fromEntries(Object.entries<string>(labels).filter(([p]) => PAGES.includes(p))) }
+    }
   } catch { /* fall through */ }
   return defaultLayout()
 }
@@ -133,7 +167,7 @@ export const useNavLayout = create<NavLayoutState>((set, get) => {
     const { sections, labels, hidden, folded } = { ...get(), ...next }
     const layout = normalize({ sections, labels, hidden, folded }, get().projects)
     set(layout)
-    localStorage.setItem(NAV_KEY, JSON.stringify({ version: 3, ...layout }))
+    localStorage.setItem(NAV_KEY, JSON.stringify({ version: 5, ...layout }))
   }
   const without = (path: string) => get().sections.map(sec => ({ ...sec, items: sec.items.filter(p => p !== path) }))
   return {

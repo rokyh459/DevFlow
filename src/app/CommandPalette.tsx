@@ -1,17 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Archive, ArrowRight, CheckSquare, Code2, CornerDownLeft, FileText, Flag, FolderKanban, Moon, PanelLeft, Plus, Search, StickyNote } from 'lucide-react'
+import { Archive, ArrowRight, ArrowRightLeft, CheckSquare, Code2, CornerDownLeft, FileText, Flag, FolderKanban, Moon, PanelLeft, Plus, Search, StickyNote } from 'lucide-react'
+import { statusName } from '../core/model/status'
 import { db } from '../database/db'
 import { isLive, taskKey } from '../core/model/plan'
 import { requestBackup } from '../core/sync/backup'
 import { Dialog, Kbd, ScrollArea } from '../ui'
-import { APPROVALS, NAV, SETTINGS } from './nav'
-import { act, projectHref } from './hooks'
+import { APPROVALS, NAV, SETTINGS, UNSORTED } from './nav'
+import { act, placeHref, projectHref } from './hooks'
 import { navigate, setParam } from './router'
 import { editSidebar } from './SidebarNav'
 import { useUi } from './state'
+import { useGoogle } from './google'
 import { newProject } from '../features/projects/NewProject'
 import { parseQuickAdd } from '../features/tasks/TaskRow'
+import { useGoogleSearch } from '../features/google/search'
 
 interface Item { id: string; label: string; hint?: string; icon: React.ReactNode; group: string; run: () => void }
 
@@ -43,24 +46,26 @@ function PaletteBody({ close }: { close: () => void }) {
   const [q, setQ] = useState('')
   const [index, setIndex] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
+  const google = useGoogle()
 
   const loaded = useLiveQuery(async () => {
-    const [projects, tasks, milestones, notes, docs, snippets] = await Promise.all([
-      db.projects.toArray(), db.tasks.toArray(), db.milestones.toArray(), db.notes.toArray(), db.docs.toArray(), db.snippets.toArray(),
+    const [projects, tasks, milestones, notes, docs, snippets, statuses] = await Promise.all([
+      db.projects.toArray(), db.tasks.toArray(), db.milestones.toArray(), db.notes.toArray(), db.docs.toArray(), db.snippets.toArray(), db.statuses.toArray(),
     ])
     const byId = new Map(projects.map(p => [p.id, p]))
     const go = (fn: () => void) => () => { close(); fn() }
     const where = (id: string | null) => (id ? byId.get(id)?.name : undefined)
     return [
       ...projects.filter(isLive).map(p => ({ id: p.id, label: p.name, hint: p.repo ?? p.key, icon: <FolderKanban size={14} />, group: 'Projects', run: go(() => navigate(projectHref(p))) })),
-      ...tasks.filter(isLive).map(t => ({ id: t.id, label: t.title, hint: t.number ? `${taskKey(t, byId.get(t.projectId!))} · ${t.status}` : 'Unsorted', icon: <CheckSquare size={14} />, group: 'Tasks', run: go(() => (t.projectId ? navigate(projectHref(t.projectId, 'tasks'), { task: t.id }) : navigate('inbox', { task: t.id }))) })),
+      ...tasks.filter(isLive).map(t => ({ id: t.id, label: t.title, hint: t.number ? `${taskKey(t, byId.get(t.projectId!))} · ${statusName(t, statuses)}` : 'Unsorted', icon: <CheckSquare size={14} />, group: 'Tasks', run: go(() => (t.projectId ? navigate(projectHref(t.projectId, 'tasks'), { task: t.id }) : navigate('inbox', { task: t.id }))) })),
       ...milestones.filter(isLive).map(m => ({ id: m.id, label: m.title, hint: where(m.projectId), icon: <Flag size={14} />, group: 'Milestones', run: go(() => navigate(projectHref(m.projectId, 'roadmap'), { milestone: m.id })) })),
-      ...docs.filter(isLive).map(d => ({ id: d.id, label: d.title, hint: where(d.projectId), icon: <FileText size={14} />, group: 'Docs', run: go(() => navigate(projectHref(d.projectId, `docs/${d.id}`))) })),
-      ...notes.filter(n => isLive(n) && (n.title || n.body)).map(n => ({ id: n.id, label: n.title || n.body.split('\n')[0].slice(0, 90), hint: where(n.projectId), icon: <StickyNote size={14} />, group: 'Notes', run: go(() => (n.taskId ? navigate(projectHref(n.projectId, 'tasks'), { task: n.taskId }) : navigate(projectHref(n.projectId, 'notes')))) })),
+      ...docs.filter(isLive).map(d => ({ id: d.id, label: d.title, hint: where(d.projectId) ?? 'Unsorted', icon: <FileText size={14} />, group: 'Docs', run: go(() => navigate(placeHref(d.projectId, 'docs', d.id))) })),
+      ...notes.filter(n => isLive(n) && (n.title || n.body)).map(n => ({ id: n.id, label: n.kind === 'handoff' ? `Handoff: ${(n.taskId && tasks.find(t => t.id === n.taskId)?.title) || 'the whole project'}` : n.title || n.body.split('\n')[0].slice(0, 90), hint: where(n.projectId) ?? 'Unsorted', icon: n.kind === 'handoff' ? <ArrowRightLeft size={14} /> : <StickyNote size={14} />, group: 'Notes', run: go(() => navigate(placeHref(n.projectId, n.kind === 'handoff' && n.projectId ? 'handoff' : n.taskId ? 'tasks' : 'notes'), { note: n.id })) })),
       ...snippets.filter(isLive).map(s => ({ id: s.id, label: s.title, hint: `Copy ${s.language}`, icon: <Code2 size={14} />, group: 'Snippets', run: go(() => { navigator.clipboard.writeText(s.body).then(() => useUi.getState().toast({ text: `Copied “${s.title}”` })) }) })),
     ] as Item[]
   }, [])
   const records = loaded ?? []
+  const fromGoogle = useGoogleSearch(google, q)
 
   const items = useMemo(() => {
     const go = (fn: () => void) => () => { close(); fn() }
@@ -71,7 +76,7 @@ function PaletteBody({ close }: { close: () => void }) {
       { id: 'backup', label: 'Back up now', icon: <Archive size={14} />, group: 'Commands', run: go(() => requestBackup().then(r => useUi.getState().toast(r.ok ? { text: 'Backed up' } : { text: r.error, tone: 'error' }))) },
       { id: 'theme', label: 'Switch light and dark', icon: <Moon size={14} />, group: 'Commands', run: go(() => useUi.getState().setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')) },
       { id: 'edit-sidebar', label: 'Edit sidebar', hint: 'Groups, order, names', icon: <PanelLeft size={14} />, group: 'Commands', run: go(() => editSidebar()) },
-      ...[...NAV, APPROVALS, { path: 'activity', label: 'Activity' }, { path: 'trash', label: 'Trash' }, SETTINGS]
+      ...[...NAV.filter(n => !n.path.startsWith('google/') || google?.services.some(x => n.path === `google/${x}`)).map(n => (UNSORTED.includes(n) ? { ...n, label: `Unsorted ${n.label.toLowerCase()}` } : n)), APPROVALS, { path: 'activity', label: 'Activity' }, { path: 'trash', label: 'Trash' }, SETTINGS]
         .map(n => ({ id: `go-${n.path}`, label: `Go to ${n.label}`, icon: <ArrowRight size={14} />, group: 'Go to', run: go(() => navigate(n.path)) })),
     ]
     if (!term) return [...commands.filter(c => c.group !== 'Go to').slice(0, 4), ...commands.filter(c => c.group === 'Go to')]
@@ -85,8 +90,9 @@ function PaletteBody({ close }: { close: () => void }) {
     const groupOrder = ['Projects', 'Tasks', 'Milestones', 'Docs', 'Notes', 'Snippets', 'Commands', 'Go to']
     scored.sort((a, b) => (groupBest.get(b.item.group)! - groupBest.get(a.item.group)!)
       || groupOrder.indexOf(a.item.group) - groupOrder.indexOf(b.item.group) || b.s - a.s)
-    return [...scored.slice(0, 30).map(x => x.item), { ...commands[0], group: 'Create' }]
-  }, [q, records])
+    // Google's answers come later, after what DevFlow has itself; they never move what is already under the cursor.
+    return [...scored.slice(0, 30).map(x => x.item), ...fromGoogle.found.map(f => ({ ...f, run: go(f.open) })), { ...commands[0], group: 'Create' }]
+  }, [q, records, google, fromGoogle.found])
 
   useEffect(() => setIndex(0), [q])
   useEffect(() => { listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }) }, [index])
@@ -122,6 +128,7 @@ function PaletteBody({ close }: { close: () => void }) {
             </React.Fragment>
           )
         })}
+        {fromGoogle.searching && <p className="faint palette-note" role="status">Searching Google…</p>}
         {!items.length && <p className="muted" style={{ padding: 'var(--s-4)' }}>Nothing matches “{q}”.</p>}
       </ScrollArea>
     </div>

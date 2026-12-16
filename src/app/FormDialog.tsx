@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { create } from 'zustand'
-import { Button, DateField, Dropdown, Field, Input, Modal, PasswordField, TextArea } from '../ui'
+import { Button, ColorField, DateField, Dropdown, Field, Input, Modal, PasswordField, TextArea, type DropdownOption } from '../ui'
 
 /**
  * One dialog for every small form (new phase, new issue, confirm delete…).
@@ -9,8 +9,10 @@ import { Button, DateField, Dropdown, Field, Input, Modal, PasswordField, TextAr
 export interface FormField {
   key: string
   label: string
-  type?: 'text' | 'textarea' | 'select' | 'date' | 'password'
-  options?: readonly (string | { value: string; label: string })[]
+  type?: 'text' | 'textarea' | 'select' | 'date' | 'password' | 'color'
+  options?: readonly (string | DropdownOption)[]
+  /** The colours to choose from, for type 'color'. */
+  swatches?: string[]
   required?: boolean
   placeholder?: string
   hint?: string
@@ -103,7 +105,8 @@ function FormBody({ spec, open, close }: { spec: FormSpec; open: boolean; close:
                   <Dropdown value={value || null} options={f.options ?? []} allowEmpty={f.required ? undefined : 'None'}
                     onChange={v => set(f.key, v ?? '')} />
                 )
-                  : f.type === 'date' ? <DateField {...common} onChange={e => set(f.key, e.target.value)} />
+                  : f.type === 'date' ? <DateField value={value || null} onChange={v => set(f.key, v ?? '')} />
+                    : f.type === 'color' ? <ColorField label={f.label} value={value} swatches={f.swatches} onChange={v => set(f.key, v)} />
                     : f.type === 'password' ? <PasswordField {...common} onChange={e => set(f.key, e.target.value)} />
                       : <Input {...common} inputMode={f.numeric ? 'numeric' : undefined} pattern={f.numeric ? '[0-9]*' : undefined} onChange={e => set(f.key, e.target.value)} />}
             </Field>

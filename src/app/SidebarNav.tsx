@@ -74,7 +74,7 @@ function NavLink({ path, entry: { label, icon, count = 0, attention, project }, 
  * as coming out of the selected item. It slides between items (measured from the DOM, animated by CSS).
  */
 function useNotch(list: React.RefObject<HTMLElement | null>, deps: unknown[], revealKey: string) {
-  const [box, setBox] = useState<{ top: number; height: number } | null>(null)
+  const [box, setBox] = useState<{ top: number; height: number; follow: boolean } | null>(null)
   // Only links that are laid out count (edit mode has none).
   const activeLink = (root: HTMLElement) => {
     const a = root.querySelector<HTMLElement>('a.nav-link[aria-current="page"]')
@@ -95,18 +95,20 @@ function useNotch(list: React.RefObject<HTMLElement | null>, deps: unknown[], re
   useLayoutEffect(() => {
     const root = list.current
     if (!root) return
-    const measure = () => {
+    // `follow`: the link itself is moving (a group folding), so stay on it instead of sliding after it.
+    const measure = (follow: boolean) => {
       const active = activeLink(root)
       const top = active ? active.getBoundingClientRect().top - root.getBoundingClientRect().top : 0
-      setBox(active ? { top, height: active.offsetHeight } : null)
+      const height = active?.offsetHeight ?? 0
+      setBox(prev => (!active ? null : prev && Math.abs(prev.top - top) < 0.25 && prev.height === height ? prev : { top, height, follow }))
     }
-    measure()
+    measure(false)
     // Re-measure whenever anything above the active link changes size: counts arriving, the web font loading,
     // a group folding. Observing the list alone misses moves that don't change its height.
-    const ro = new ResizeObserver(measure)
+    const ro = new ResizeObserver(() => measure(true))
     ro.observe(root)
     root.querySelectorAll('a, .nav-group, .nav-items').forEach(el => ro.observe(el))
-    document.fonts?.ready.then(measure)
+    document.fonts?.ready.then(() => measure(true))
     return () => ro.disconnect()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps)
@@ -135,7 +137,7 @@ export function SidebarNav({ rail, current, entries, pinned, noProjects }: {
 
   return (
     <nav ref={list} className="nav" aria-label="Main" data-editing={editing || undefined}>
-      <span className="notch" aria-hidden="true" data-on={(!!notch && !editing) || undefined} data-animate={notchMoves || undefined}
+      <span className="notch" aria-hidden="true" data-on={(!!notch && !editing) || undefined} data-animate={(notchMoves && !notch?.follow) || undefined}
         style={notch ? { transform: `translateY(${notch.top}px)`, height: notch.height } : undefined} />
       {editing ? <EditNav entries={entries} /> : <>
         {pinned && <div className="nav-group"><div className="nav-items"><NavLink path={pinned[0]} entry={pinned[1]} current={current === pinned[0]} rail={rail} editable={false} /></div></div>}
@@ -146,7 +148,7 @@ export function SidebarNav({ rail, current, entries, pinned, noProjects }: {
           if (!items.length && !(first && !rail)) return null
           const named = !!sec.name.trim()
           const folded = named && !rail && layout.folded.includes(sec.id)
-          const shown = folded ? items.filter(p => p === current) : items
+          const waiting = items.reduce((n, p) => n + (p === current ? 0 : entries[p].count ?? 0), 0)
           return (
             <div className="nav-group" key={sec.id} data-section={sec.id} data-folded={folded || undefined}>
               {named && (
@@ -156,11 +158,16 @@ export function SidebarNav({ rail, current, entries, pinned, noProjects }: {
                     onContextMenu={e => { e.preventDefault(); editSidebar({ section: sec.id }) }}>
                     <span>{sec.name}</span><ChevronDown size={12} className="nav-fold" />
                   </button>
+                  {folded && waiting > 0 && <span className="nav-folded-count" aria-label={`${waiting} inside`}>{waiting > 99 ? '99+' : waiting}</span>}
                   {sec.id === PROJECTS_GROUP && !rail && !first && <IconButton small label="New project" tooltipSide="right" onClick={newProject}><Plus size={15} /></IconButton>}
                 </div>
               )}
               <div className="nav-items">
-                {shown.map(p => <NavLink key={p} path={p} entry={withName(p, entries, layout.labels)} current={current === p} rail={rail} />)}
+                {items.map(p => (
+                  <div key={p} className="nav-item-fold" data-folded={(folded && p !== current) || undefined}>
+                    <div><NavLink path={p} entry={withName(p, entries, layout.labels)} current={current === p} rail={rail} /></div>
+                  </div>
+                ))}
                 {first && !rail && !folded && <button type="button" className="nav-empty" onClick={newProject}><Plus size={18} /><span className="nav-text">New project</span></button>}
               </div>
             </div>
@@ -381,6 +388,8 @@ function EditNav({ entries }: { entries: NavEntries }) {
       <div ref={box} className="nav-edit" data-dragging={drag ? drag.kind : undefined}>
         {shown.map(sec => {
           const si = sectionIndex(sec.id)
+          // A group whose pages aren't there yet (no Google service connected) has nothing to arrange.
+          if (sec.items.length && !sec.items.some(p => entries[p])) return null
           return (
             <div key={sec.id} className="nav-edit-group" data-section={sec.id} data-flip={`s:${sec.id}`}
               data-lifted={(drag?.kind === 'section' && drag.key === sec.id) || undefined}>
@@ -388,7 +397,7 @@ function EditNav({ entries }: { entries: NavEntries }) {
                 <input className="nav-edit-input group" value={sec.name} placeholder="No heading" aria-label="Group name" maxLength={40}
                   onChange={e => { layout.renameSection(sec.id, e.target.value); const el = e.currentTarget; if (el.scrollWidth <= el.clientWidth) el.scrollLeft = 0 }}
                   onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur() } }} />
-                <span className="nav-edit-count" aria-label={`${sec.items.length} items`}>{sec.items.length}</span>
+                <span className="nav-edit-count" aria-label={`${sec.items.filter(p => entries[p]).length} items`}>{sec.items.filter(p => entries[p]).length}</span>
                 <IconButton small className="nav-edit-btn" label={layout.sections.length < 2 ? 'The last group can’t be removed' : `Remove group${sec.items.length ? ' (what’s in it moves up)' : ''}`}
                   disabled={layout.sections.length < 2} tooltipSide="right" onClick={() => layout.removeSection(sec.id)}>
                   <Trash2 size={14} />

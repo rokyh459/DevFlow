@@ -35,11 +35,15 @@ export const navigate = (path: string, params?: Record<string, string | null | u
   location.hash = href(path, params)
 }
 
+/** The params that open something in the sheet over the page. */
+export const DETAILS = ['task', 'milestone', 'pr', 'issue', 'event', 'mail'] as const
+/** What the sheet shows, read from the address: empty when it's closed. */
+export const detailShown = () => { const { params } = parse(); return DETAILS.map(k => params.get(k) ?? '').join(' ').trim() }
+
 /** Change one query param, keeping the current page. */
-export const setParam = (key: string, value: string | null) => {
+export const setParam = (key: string, value: string | null) => setParams({ [key]: value })
+/** Change several at once, as one step back in history. */
+export const setParams = (values: Record<string, string | null>) => {
   const { path, params } = parse()
-  const next = Object.fromEntries(params)
-  if (value) next[key] = value
-  else delete next[key]
-  navigate(path.join('/'), next)
+  navigate(path.join('/'), { ...Object.fromEntries(params), ...values })
 }

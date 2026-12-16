@@ -73,6 +73,7 @@
 .popup .row .row-meta > span:not(.pill) { padding: 0 2px; }
 /* Empty: the shared EmptyState, without its dashed box (it sits on the stage) */
 .popup .empty { border: 0; padding: var(--s-6) var(--s-4); }
+.popup .empty .art { width: 9rem; }
 .popup .empty h3 { font: var(--t-strong); }
 .popup .empty p { font: var(--t-meta); max-width: 18rem; }
 
@@ -102,7 +103,7 @@
 .p-badge.attention, .p-tab[data-active] .p-badge.attention { background: var(--accent); color: var(--on-accent); }
 
 /* Toasts sit just above the tab bar */
-.p-toasts { bottom: 4.5rem; width: calc(100% - 1.5rem); }
+.p-toasts { position: fixed; z-index: 95; right: 0.75rem; bottom: 4.5rem; max-width: calc(100% - 1.5rem); }
 .p-toasts .toast { max-width: 100%; padding-left: var(--s-3); font: var(--t-meta); }
 .p-toast-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
