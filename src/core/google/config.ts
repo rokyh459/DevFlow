@@ -16,27 +16,27 @@ const G = 'https://www.googleapis.com/auth/'
 export const SERVICES: Record<GoogleService, { label: string; scopes: string[]; about: string; agents: { read: string; write: string } }> = {
   drive: {
     label: 'Google Drive', scopes: [`${G}drive.file`],
-    about: 'Browse, open and organise your files, and keep attached files there. DevFlow sees only the files it made until you show it your whole Drive.',
+    about: 'Browse and organise your files, and keep attachments there. DevFlow sees only its own files until you let it see your whole Drive.',
     agents: { read: 'list and read the files DevFlow can see', write: 'add, rename, move or delete files' },
   },
   docs: {
     label: 'Google Docs and Sheets', scopes: [`${G}drive.file`],
-    about: 'Read, write and edit Docs and Sheets here. The ones DevFlow made, or all of them once it may see your whole Drive.',
+    about: 'Read and edit Docs and Sheets here. DevFlow sees only its own until you let it see your whole Drive.',
     agents: { read: 'read the Docs and Sheets DevFlow can see', write: 'create and edit them' },
   },
   calendar: {
     label: 'Google Calendar', scopes: [`${G}calendar.events`, `${G}calendar.calendarlist.readonly`],
-    about: 'Your calendars by month, week or day. Add, change and answer events here.',
+    about: 'See your calendars by month, week or day, and add, change or answer events.',
     agents: { read: 'see calendars and events', write: 'add, change and delete events' },
   },
   gmail: {
     label: 'Gmail', scopes: [`${G}gmail.modify`],
-    about: 'Read, search, answer and tidy your mail here. DevFlow can never delete mail for good, only move it to Gmail’s trash.',
+    about: 'Read, search, answer and sort your mail. DevFlow never deletes mail for good; it only moves it to the trash.',
     agents: { read: 'search and read mail', write: 'write drafts, send, archive or bin mail' },
   },
   photos: {
     label: 'Google Photos', scopes: [`${G}photospicker.mediaitems.readonly`],
-    about: 'Add photos and videos you pick in Google Photos to a project’s files. DevFlow sees only what you pick. It can also add photos from here to Google Photos, once you allow that.',
+    about: 'Add photos and videos you pick in Google Photos to a project. DevFlow sees only what you pick.',
     agents: { read: 'nothing: only you pick photos', write: 'nothing' },
   },
 }

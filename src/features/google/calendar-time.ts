@@ -1,7 +1,9 @@
 import type { Cal, CalEvent } from '../../core/google/api'
 
 /** An event as the calendar draws it, in this computer's time. */
-export interface Entry { key: string; id: string; calendarId: string; color: string; title: string; allDay: boolean; start: Date; end: Date; /** First and last day it is on. */ from: string; to: string; declined: boolean; place?: string }
+export interface Entry { key: string; id: string; calendarId: string; color: string; title: string; allDay: boolean; start: Date; end: Date; /** First and last day it is on. */ from: string; to: string; declined: boolean; place?: string
+  /** A DevFlow task's due date or milestone's target, not a Google event. */
+  devflow?: { kind: 'task' | 'milestone'; key?: string; project?: string; late?: boolean } }
 
 const pad = (n: number) => String(n).padStart(2, '0')
 export const isoDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`

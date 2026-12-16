@@ -1,14 +1,12 @@
 import React, { useRef, useState } from 'react'
 import { Send } from 'lucide-react'
 import { googleAct } from '../../app/google'
+import { badAddress } from '../../core/google/api'
 import { useUi } from '../../app/state'
 import { Button, Field, Input, Modal, TextArea } from '../../ui'
 
 /** What a message starts from: nothing, an answer (`replyTo`, with the earlier text as `quote`), or a saved draft. */
 export interface ComposeStart { to?: string; cc?: string; subject?: string; text?: string; quote?: string; replyTo?: string; draftId?: string; note?: string }
-
-/** Who a list of addresses names that can't be one: "Ana <ana@example.com>, bo@example.com" is fine. */
-export const badAddress = (list: string) => list.replace(/"[^"]*"/g, '').split(',').map(s => s.trim()).filter(Boolean).find(s => !/^[^<>]*<[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+>$|^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(s))
 
 /** Write a message. Closing it keeps what was written as a Gmail draft, like Gmail does. */
 export function Compose({ start, onClose }: { start: ComposeStart; onClose: () => void }) {

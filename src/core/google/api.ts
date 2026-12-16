@@ -1,6 +1,6 @@
-import { getKV, setKV } from '../../database/db'
 import { bytesToBase64 } from '../github/client'
-import { dropToken, forgetPhotosAdd, googleToken, GoogleError } from './auth'
+import { dropToken, forgetPhotosAdd, getGoogle, googleToken, GoogleError, seesWholeDrive } from './auth'
+import { adoptOldIds, googleIds, rememberGoogleId, shortHash } from './ids'
 import type { GoogleService } from './config'
 
 /* Google's REST APIs, only the parts DevFlow uses. Every call renews the token once if Google refuses it. */
@@ -69,18 +69,43 @@ export const DRIVE_TYPE = {
   sheet: 'application/vnd.google-apps.spreadsheet', slides: 'application/vnd.google-apps.presentation',
 }
 
-/** DevFlow's folder in the person's Drive, or a project's folder inside it, made the first time. */
-export async function driveFolder(name?: string): Promise<string> {
-  const key = `google:folder:${name ?? ''}`
-  const known = await getKV<string | null>(key, null)
+const FOLDER_MARK = 'devflowFolder'
+const findingFolder = new Map<string, Promise<string>>()
+/**
+ * DevFlow's folder in the person's Drive, or a project's folder inside it: the one known from this or another
+ * computer, one found in Drive, or a new one. Several files at once wait for the same answer.
+ */
+export function driveFolder(name = ''): Promise<string> {
+  const going = findingFolder.get(name)
+  if (going) return going
+  const p = findOrMakeFolder(name).finally(() => findingFolder.delete(name))
+  findingFolder.set(name, p)
+  return p
+}
+async function findOrMakeFolder(name: string): Promise<string> {
+  const marks = { [FOLDER_MARK]: name ? await shortHash(name) : 'root' }
+  await adoptOldIds()
+  const known = (await googleIds()).folders?.[name]
   if (known) {
-    const f = await call<DriveFile>('drive', `${DRIVE}/files/${known}?fields=id,trashed`).catch(() => null) as (DriveFile & { trashed?: boolean }) | null
-    if (f && !f.trashed) return known
+    // Only "it isn't there" means it is gone. Any other failure must not lead to a second folder.
+    const f = await call<DriveFile & { appProperties?: Record<string, string> }>('drive', `${DRIVE}/files/${known}?fields=id,trashed,appProperties`)
+      .catch(e => { if ((e as GoogleError).status === 404) return null; throw e })
+    if (f && !f.trashed) {
+      if (f.appProperties?.[FOLDER_MARK] !== marks[FOLDER_MARK]) await driveMark('drive', known, marks).catch(() => {})
+      return known
+    }
   }
   const parent = name ? await driveFolder() : undefined
-  const made = await call<DriveFile>('drive', `${DRIVE}/files?fields=id`, { method: 'POST', json: { name: name ?? 'DevFlow', mimeType: 'application/vnd.google-apps.folder', ...(parent ? { parents: [parent] } : {}) } })
-  await setKV(key, made.id)
-  return made.id
+  let [found] = (await driveFindMarked('drive', FOLDER_MARK, marks[FOLDER_MARK])).filter(f => !parent || f.parents?.includes(parent)).sort((a, b) => a.id.localeCompare(b.id))
+  // A folder from before they were marked goes by its name, but only while DevFlow sees nothing but its own files.
+  if (!found && !seesWholeDrive(await getGoogle())) {
+    const r = await call<{ files: DriveFile[] }>('drive', `${DRIVE}/files?${q({ q: `name=${quoted(name || 'DevFlow')} and mimeType='${DRIVE_TYPE.folder}' and ${quoted(parent ?? 'root')} in parents and trashed=false`, fields: `files(${FIELDS})`, pageSize: 5 })}`)
+    found = r.files.sort((a, b) => a.id.localeCompare(b.id))[0]
+    if (found) await driveMark('drive', found.id, marks).catch(() => {})
+  }
+  const id = found?.id ?? (await call<DriveFile>('drive', `${DRIVE}/files?fields=id`, { method: 'POST', json: { name: name || 'DevFlow', mimeType: DRIVE_TYPE.folder, appProperties: marks, ...(parent ? { parents: [parent] } : {}) } })).id
+  await rememberGoogleId({ folder: name, id })
+  return id
 }
 
 /** Upload a file (resumable, so 20 MB videos go through). */
@@ -234,7 +259,7 @@ export const sheetAppend = (id: string, range: string, rows: unknown[][]) =>
 
 const CAL = 'https://www.googleapis.com/calendar/v3'
 export interface CalEvent { id: string; updated?: string; extendedProperties?: { private?: Record<string, string> }; summary?: string; description?: string; location?: string; start: { date?: string; dateTime?: string; timeZone?: string }; end: { date?: string; dateTime?: string; timeZone?: string }; htmlLink?: string; attendees?: { email: string; displayName?: string; self?: boolean; organizer?: boolean; responseStatus?: string }[]; status?: string; hangoutLink?: string; recurringEventId?: string; organizer?: { email?: string; displayName?: string; self?: boolean }; guestsCanModify?: boolean }
-export interface Cal { id: string; summary: string; summaryOverride?: string; primary?: boolean; selected?: boolean; accessRole: string; timeZone?: string; backgroundColor?: string }
+export interface Cal { id: string; summary: string; description?: string; summaryOverride?: string; primary?: boolean; selected?: boolean; accessRole: string; timeZone?: string; backgroundColor?: string }
 export const calendars = () =>
   call<{ items: Cal[] }>('calendar', `${CAL}/users/me/calendarList?minAccessRole=reader`).then(r => r.items)
 /** Every event in a span, however many pages that takes. */
@@ -280,6 +305,9 @@ export const eventUpdate = (calendarId: string, id: string, body: Partial<CalEve
 export const eventDelete = (calendarId: string, id: string) => call('calendar', `${CAL}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(id)}?sendUpdates=all`, { method: 'DELETE' })
 
 /* ── Gmail ── */
+
+/** Who a list of addresses names that can't be one: "Ana <ana@example.com>, bo@example.com" is fine. */
+export const badAddress = (list: string) => list.replace(/"[^"]*"/g, '').split(',').map(s => s.trim()).filter(Boolean).find(s => !/^[^<>]*<[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+>$|^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(s))
 
 const GM = 'https://gmail.googleapis.com/gmail/v1/users/me'
 export interface Mail { id: string; threadId: string; from: string; to: string; cc?: string; subject: string; date: string; snippet: string; text?: string; labels: string[]

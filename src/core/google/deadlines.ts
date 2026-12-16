@@ -1,10 +1,11 @@
-import { db, getKV, setKV } from '../../database/db'
+import { db, setKV } from '../../database/db'
 import { execute } from '../actions/registry'
 import { isClosed, isLive, taskKey } from '../model/plan'
 import { getLocal, setLocal } from '../session'
-import { calendarCreate, calendarExists, eventPut, eventRemove, eventsMarked, type CalEvent } from './api'
+import { calendarCreate, calendarExists, calendars, eventPut, eventRemove, eventsMarked, type CalEvent } from './api'
 import { getGoogle, grantedScopes } from './auth'
 import { DEADLINE_SCOPE } from './config'
+import { adoptOldIds, googleIds, rememberGoogleId } from './ids'
 
 /*
  * Task due dates and milestone target dates as all-day events in a calendar of DevFlow's own, so Google's
@@ -14,16 +15,20 @@ import { DEADLINE_SCOPE } from './config'
  */
 
 const ON_KEY = 'devflow_deadline_calendar'
-const CAL_KEY = 'google:deadlineCalendar'
+const ABOUT = 'Due dates of tasks and target dates of milestones, from DevFlow. Move one here and it moves in DevFlow too.'
 export const deadlinesOn = () => getLocal<boolean>(ON_KEY, false)
 
 /** A dated thing as the calendar shows it. `changedAt`: when the record last changed. */
-export interface DeadlineItem { key: string; title: string; date: string; description: string; changedAt: string }
-export interface DeadlineEvent { id: string; key: string; date: string; synced: string | null; title: string; updated: string }
-export interface DeadlinePlan { create: DeadlineItem[]; update: { eventId: string; item: DeadlineItem }[]; remove: string[]; pull: { key: string; date: string }[] }
+/** `date` is the day it is due (a milestone's target); `from`, when given, the first day of a stretch that ends on it. */
+export interface DeadlineItem { key: string; title: string; date: string; from?: string | null; description: string; changedAt: string }
+export interface DeadlineEvent { id: string; key: string; date: string; from?: string | null; synced: string | null; title: string; updated: string }
+export interface DeadlinePlan { create: DeadlineItem[]; update: { eventId: string; item: DeadlineItem }[]; remove: string[]; pull: { key: string; date: string; from?: string | null }[] }
 
-/** What a sync does, given DevFlow's dated records and the events already in the calendar. */
-export function planDeadlines(items: DeadlineItem[], events: DeadlineEvent[]): DeadlinePlan {
+/**
+ * What a sync does, given DevFlow's dated records and the events already in the calendar. Computers share the
+ * calendar, so an event for something this one has never heard of (`known`) is another's, and stays.
+ */
+export function planDeadlines(items: DeadlineItem[], events: DeadlineEvent[], known: (key: string) => boolean = () => true): DeadlinePlan {
   const plan: DeadlinePlan = { create: [], update: [], remove: [], pull: [] }
   const byKey = new Map<string, DeadlineEvent>()
   for (const e of events) {
@@ -37,11 +42,13 @@ export function planDeadlines(items: DeadlineItem[], events: DeadlineEvent[]): D
     const movedThere = e.synced !== null && e.date !== e.synced
     const movedHere = e.synced === null ? item.date !== e.date : item.date !== e.synced
     if (movedThere && (!movedHere || Date.parse(e.updated) > Date.parse(item.changedAt))) {
-      plan.pull.push({ key: item.key, date: e.date })
-      plan.update.push({ eventId: e.id, item: { ...item, date: e.date } }) // remember the new date as agreed
-    } else if (item.date !== e.date || item.title !== e.title || e.synced !== item.date) plan.update.push({ eventId: e.id, item })
+      // A stretch moved whole moves its start too.
+      const from = item.from && e.from && e.from !== item.from ? e.from : undefined
+      plan.pull.push({ key: item.key, date: e.date, ...(from ? { from } : {}) })
+      plan.update.push({ eventId: e.id, item: { ...item, date: e.date, ...(from ? { from } : {}) } }) // remember the new date as agreed
+    } else if (item.date !== e.date || item.title !== e.title || e.synced !== item.date || (item.from ?? null) !== (e.from ?? null)) plan.update.push({ eventId: e.id, item })
   }
-  plan.remove.push(...[...byKey.values()].map(e => e.id))
+  plan.remove.push(...[...byKey.values()].filter(e => known(e.key)).map(e => e.id))
   return plan
 }
 
@@ -56,23 +63,26 @@ async function datedItems(): Promise<DeadlineItem[]> {
       const key = p ? taskKey(t, p) : null
       return { key: `task:${t.id}`, date: t.dueDate!, changedAt: t.updatedAt, title: `✓ ${key ? `${key} ` : ''}${t.title}`, description: `Due in DevFlow${p ? `, ${p.name}` : ''}.\n${pageUrl(`${p ? `projects/${p.id}/tasks` : 'inbox'}?task=${t.id}`)}` }
     }),
-    ...milestones.map(m => ({ key: `milestone:${m.id}`, date: m.targetDate!, changedAt: m.updatedAt, title: `◆ ${m.title}`, description: `Milestone in DevFlow, ${projects.get(m.projectId)!.name}.${m.finishLine ? `\nFinished when: ${m.finishLine}` : ''}\n${pageUrl(`projects/${m.projectId}/roadmap?milestone=${m.id}`)}` })),
+    ...milestones.map(m => ({ key: `milestone:${m.id}`, date: m.targetDate!, from: m.startDate && m.startDate < m.targetDate! ? m.startDate : null, changedAt: m.updatedAt, title: `◆ ${m.title}`, description: `Milestone in DevFlow, ${projects.get(m.projectId)!.name}.${m.finishLine ? `\nFinished when: ${m.finishLine}` : ''}\n${pageUrl(`projects/${m.projectId}/roadmap?milestone=${m.id}`)}` })),
   ]
 }
-const nextDay = (day: string) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10) }
+const shift = (day: string, n: number) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+const nextDay = (day: string) => shift(day, 1)
 const body = (item: DeadlineItem): Partial<CalEvent> => ({
-  summary: item.title, description: item.description, start: { date: item.date }, end: { date: nextDay(item.date) }, transparency: 'transparent',
+  summary: item.title, description: item.description, start: { date: item.from ?? item.date }, end: { date: nextDay(item.date) }, transparency: 'transparent',
   extendedProperties: { private: { devflowItem: item.key, devflowDate: item.date } },
 } as Partial<CalEvent>)
 
-/** The DevFlow calendar's id, made the first time (and again if the person deleted it). */
+/** The DevFlow calendar's id: the one known from this or another computer, one found in Google, or a new one. */
 export async function deadlineCalendar(make = true): Promise<string | null> {
-  const known = await getKV<string | null>(CAL_KEY, null)
+  await adoptOldIds()
+  const known = (await googleIds()).calendar
   if (known && await calendarExists(known)) return known
   if (!make) return null
-  const made = await calendarCreate('DevFlow', 'Due dates of tasks and target dates of milestones, from DevFlow. Move one here and it moves in DevFlow too.')
-  await setKV(CAL_KEY, made.id)
-  return made.id
+  const found = (await calendars()).filter(c => c.accessRole === 'owner' && c.description === ABOUT).sort((a, b) => a.id.localeCompare(b.id))[0]
+  const { id } = found ?? await calendarCreate('DevFlow', ABOUT)
+  await rememberGoogleId({ calendar: id })
+  return id
 }
 export const canSyncDeadlines = async () => {
   const a = await getGoogle()
@@ -98,12 +108,17 @@ export function syncDeadlines(): Promise<DeadlinePlan | null> {
       const cal = (await deadlineCalendar())!
       const events = (await eventsMarked(cal, 'devflowItem', null)).flatMap((e): DeadlineEvent[] => {
         const p = e.extendedProperties?.private ?? {}
-        return p.devflowItem && e.start.date ? [{ id: e.id, key: p.devflowItem, date: e.start.date, synced: p.devflowDate ?? null, title: e.summary ?? '', updated: e.updated ?? '1970-01-01' }] : []
+        if (!p.devflowItem || !e.start.date) return []
+        // Its last day is the due date; a longer event is a stretch that starts earlier.
+        const last = e.end?.date ? shift(e.end.date, -1) : e.start.date
+        const date = last > e.start.date ? last : e.start.date
+        return [{ id: e.id, key: p.devflowItem, date, from: date > e.start.date ? e.start.date : null, synced: p.devflowDate ?? null, title: e.summary ?? '', updated: e.updated ?? '1970-01-01' }]
       })
-      const plan = planDeadlines(await datedItems(), events)
-      for (const { key, date } of plan.pull) {
+      const ids = new Set([...(await db.tasks.toCollection().primaryKeys()).map(id => `task:${id}`), ...(await db.milestones.toCollection().primaryKeys()).map(id => `milestone:${id}`)])
+      const plan = planDeadlines(await datedItems(), events, key => ids.has(key))
+      for (const { key, date, from } of plan.pull) {
         const [type, id] = key.split(':')
-        await execute(type === 'task' ? 'task.update' : 'milestone.update', { id, [type === 'task' ? 'dueDate' : 'targetDate']: date }, { via: 'system', actor: 'Google Calendar' }).catch(() => {})
+        await execute(type === 'task' ? 'task.update' : 'milestone.update', { id, [type === 'task' ? 'dueDate' : 'targetDate']: date, ...(type === 'milestone' && from ? { startDate: from } : {}) }, { via: 'system', actor: 'Google Calendar' }).catch(() => {})
       }
       for (const item of plan.create) await eventPut(cal, body(item))
       for (const u of plan.update) await eventPut(cal, body(u.item), u.eventId)
