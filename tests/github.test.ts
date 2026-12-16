@@ -3,7 +3,8 @@ import { undoRun } from '../src/core/actions/registry'
 import { decideApproval, listGrants, requestRepoActions, runRepoAction, setGrants, waitForApproval } from '../src/core/actions/repoActions'
 import { mentions, refreshRepo } from '../src/core/github/automation'
 import { freshAuth, parseRepo, renewal } from '../src/core/github/client'
-import { parseGitHubUrl } from '../src/core/github/repo'
+import { cachedSnapshot, parseGitHubUrl } from '../src/core/github/repo'
+import { refreshDetails, weekRanges } from '../src/core/github/details'
 import { ctx, db, execute, getTask, project, task } from './helpers'
 import { signIn, waitForToken } from '../src/core/github/auth'
 import { getAuth, setAuth } from '../src/core/session'
@@ -29,6 +30,42 @@ it('reads addresses', () => {
   expect(parseGitHubUrl('https://github.com/settings/tokens')).toBeNull()
   expect(mentions('df-1-login', ['DF-1'])).toBe(true)
   expect(mentions('PDF-1 and DF-12', ['DF-1'])).toBe(false)
+})
+
+it('reads the details of a repo, and keeps them through the next refresh', async () => {
+  const { refresh } = await setup()
+  const real = ctx.gh.now
+  ctx.gh.now = () => new Date(Date.now() - 8 * 86_400_000).toISOString()
+  ctx.gh.push(REPO, { 'a.txt': '1' }, 'last week')
+  ctx.gh.now = real
+  ctx.gh.push(REPO, { 'b.txt': '1' }, 'on a branch', 'feature')
+  ctx.gh.push(REPO, { 'a.txt': '2' }, 'on main')
+  const run = (name: string, conclusion: string | null) => ({ __typename: 'CheckRun', name, status: conclusion ? 'COMPLETED' : 'IN_PROGRESS', conclusion })
+  ctx.gh.repo(REPO).checks = [run('skipped', 'SKIPPED'), run('test', 'SUCCESS'), run('deploy', null), run('lint', 'FAILURE'), { __typename: 'StatusContext', context: 'ci/old', state: 'SUCCESS' }]
+  await refresh()
+  await refreshDetails((await cachedSnapshot(REPO))!)
+  const { details } = (await cachedSnapshot(REPO))!
+  expect(details!.weeks.map(w => w.commits).slice(-2)).toEqual([1, 2]) // the first commit and "on main" are today's
+  expect(details!.branches.feature).toMatchObject({ ahead: 1, behind: 1 })
+  expect(details!.checksState).toBe('failing')
+  expect(details!.checks.map(c => [c.name, c.state])).toEqual([['lint', 'failing'], ['deploy', 'running'], ['test', 'passing'], ['ci/old', 'passing'], ['skipped', 'skipped']])
+  expect(details!.contributors).toMatchObject([{ login: 'octo' }])
+  await refresh()
+  expect((await cachedSnapshot(REPO))!.details).toEqual(details)
+})
+
+it('reads the details of an empty repo', async () => {
+  ctx.gh.addRepo(REPO)
+  await refreshRepo(await project({ repo: REPO }))
+  await refreshDetails((await cachedSnapshot(REPO))!)
+  expect((await cachedSnapshot(REPO))!.details).toMatchObject({ weeks: [], checks: [], checksState: null, contributors: [], totalCommits: 0 })
+})
+
+it('counts weeks back from tonight without gaps', () => {
+  const weeks = weekRanges(new Date(2026, 11, 16, 15))
+  expect(weeks).toHaveLength(12)
+  expect(weeks[11]).toEqual({ from: new Date(2026, 11, 10), to: new Date(2026, 11, 16, 23, 59, 59) })
+  weeks.slice(1).forEach((w, i) => expect(w.from.getTime() - weeks[i].to.getTime()).toBe(1000))
 })
 
 it('signs in with a code', async () => {

@@ -1,11 +1,16 @@
 import { db } from '../../database/db'
 import type { TaskLink } from '../model/schemas'
 import { github, splitRepo, type GitHub } from './client'
+import type { RepoDetails } from './details'
 
 /** What DevFlow knows about a connected repo: one GraphQL answer, kept on this device only. */
 
 export type Checks = 'passing' | 'failing' | 'running' | null
-export interface Commit { sha: string; message: string; url: string; author: string | null; date: string }
+export interface Commit {
+  sha: string; message: string; url: string; author: string | null; date: string
+  /** The author's GitHub account; null when the commit's email belongs to none. Missing in older snapshots. */
+  login?: string | null
+}
 export interface Branch { name: string; sha: string; date: string; message: string }
 export interface Issue {
   number: number; title: string; body: string; url: string; state: 'open' | 'closed'; reason: 'completed' | 'not_planned' | null
@@ -17,6 +22,8 @@ export interface Pull {
   author: string | null; head: string; headSha: string; base: string; additions: number; deletions: number; files: number
   review: 'approved' | 'changes' | 'required' | null; mergeable: boolean | null; checks: Checks; reviewers: string[]
   createdAt: string; updatedAt: string; mergedAt: string | null; closedAt: string | null
+  /** Missing in older snapshots. */
+  labels?: { name: string; color: string }[]; comments?: number
 }
 export interface RepoSnapshot {
   repo: string
@@ -40,6 +47,8 @@ export interface RepoSnapshot {
   issues: Issue[]
   pulls: Pull[]
   error?: string | null
+  /** Read when the GitHub tab is opened (details.ts). */
+  details?: RepoDetails | null
 }
 
 const QUERY = `query($owner:String!,$name:String!){
@@ -52,12 +61,12 @@ const QUERY = `query($owner:String!,$name:String!){
     openIssues:issues(states:OPEN){totalCount}
     openPulls:pullRequests(states:OPEN){totalCount}
     issues(first:60,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title body url state stateReason createdAt updatedAt closedAt author{login} assignees(first:10){nodes{login}} labels(first:10){nodes{name color}} comments{totalCount}}}
-    pullRequests(first:40,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title body url state isDraft createdAt updatedAt mergedAt closedAt author{login} headRefName headRefOid baseRefName additions deletions changedFiles reviewDecision mergeable reviewRequests(first:10){nodes{requestedReviewer{... on User{login}}}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}
+    pullRequests(first:40,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title body url state isDraft createdAt updatedAt mergedAt closedAt author{login} headRefName headRefOid baseRefName additions deletions changedFiles reviewDecision mergeable reviewRequests(first:10){nodes{requestedReviewer{... on User{login}}}} labels(first:10){nodes{name color}} comments{totalCount} commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}
     readme:object(expression:"HEAD:README.md"){... on Blob{text}}
   }
 }`
 
-const checksOf = (state?: string): Checks => {
+export const checksOf = (state?: string | null): Checks => {
   if (!state) return null
   if (state === 'SUCCESS') return 'passing'
   return state === 'FAILURE' || state === 'ERROR' ? 'failing' : 'running'
@@ -74,7 +83,7 @@ export async function fetchSnapshot(repo: string, client?: GitHub): Promise<Repo
     description: r.description, url: r.url, private: r.isPrivate, archived: r.isArchived, stars: r.stargazerCount, pushedAt: r.pushedAt,
     language: r.primaryLanguage, license: r.licenseInfo?.spdxId ?? null, defaultBranch: r.defaultBranchRef?.name ?? null, readme: r.readme?.text ?? null,
     openIssues: r.openIssues.totalCount, openPulls: r.openPulls.totalCount,
-    commits: nodes(r.defaultBranchRef?.target?.history).map(c => ({ sha: c.oid, message: c.message, url: c.url, date: c.committedDate, author: c.author?.user?.login ?? c.author?.name ?? null })),
+    commits: nodes(r.defaultBranchRef?.target?.history).map(c => ({ sha: c.oid, message: c.message, url: c.url, date: c.committedDate, author: c.author?.user?.login ?? c.author?.name ?? null, login: c.author?.user?.login ?? null })),
     branches: nodes(r.refs).map(b => ({ name: b.name, sha: b.target.oid, date: b.target.committedDate ?? '', message: b.target.messageHeadline ?? '' })),
     issues: nodes(r.issues).map(i => ({
       number: i.number, title: i.title, body: i.body ?? '', url: i.url, state: i.state === 'OPEN' ? 'open' : 'closed',
@@ -89,7 +98,7 @@ export async function fetchSnapshot(repo: string, client?: GitHub): Promise<Repo
       mergeable: p.mergeable === 'MERGEABLE' ? true : p.mergeable === 'CONFLICTING' ? false : null,
       checks: checksOf(nodes(p.commits)[0]?.commit?.statusCheckRollup?.state),
       reviewers: nodes(p.reviewRequests).map(x => x.requestedReviewer?.login).filter(Boolean),
-      createdAt: p.createdAt, updatedAt: p.updatedAt, mergedAt: p.mergedAt, closedAt: p.closedAt,
+      labels: nodes(p.labels), comments: p.comments?.totalCount ?? 0, createdAt: p.createdAt, updatedAt: p.updatedAt, mergedAt: p.mergedAt, closedAt: p.closedAt,
     })),
     error: null,
   }

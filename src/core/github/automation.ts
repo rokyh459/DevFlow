@@ -117,7 +117,11 @@ export function refreshRepo(project: Project, client?: GitHub): Promise<RepoSnap
       if (previous) await db.repoCache.update(previous.repo, { error: (error as Error).message })
       throw error
     }
-    await db.repoCache.put(snap)
+    // The details are read separately (details.ts): the ones already here stay until newer ones arrive.
+    await db.transaction('rw', db.repoCache, async () => {
+      const kept = await db.repoCache.get(snap.repo)
+      await db.repoCache.put({ ...snap, details: kept?.details ?? null })
+    })
     const tasks = await db.tasks.where('projectId').equals(project.id).toArray()
     for (const move of planMoves(project, tasks, snap, previous)) {
       const { taskId, ...rest } = move

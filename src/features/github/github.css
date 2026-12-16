@@ -1,0 +1,74 @@
+/* The GitHub tab. Rows and icons shared with Home and the sheet are in features.css. */
+
+/* Seven views don't fit a phone or the side panel: they scroll sideways instead of squeezing. */
+.gh-views { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; border-radius: var(--r-control); }
+.gh-views .segmented { max-width: none; }
+.gh-views .segmented button { flex: none; white-space: nowrap; }
+/* Nothing to search: the link out stays beside the views. */
+.toolbar.gh-oneline { flex-wrap: nowrap; }
+.gh-oneline > .btn { flex: none; }
+.gh-summary .side-head > .pill { margin-right: var(--s-2); }
+
+/* Sized by the room the tab has, which the sidebar and an open sheet change; the window's width doesn't say. */
+.gh-summary { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); }
+.gh-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-4); }
+.gh-stats .stat-card { padding: var(--s-4) var(--s-5); }
+.gh-stats .stat-value { align-items: center; gap: var(--s-2); }
+.gh-stats .stat-foot { margin-top: 0; }
+.gh-stats .stat-hint { color: var(--text-muted); overflow-wrap: anywhere; }
+.gh-columns { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: var(--s-6); align-items: start; }
+.gh-columns > * { min-width: 0; }
+.gh-columns > aside { gap: var(--s-4); }
+@container (max-width: 56rem) {
+  .gh-columns { grid-template-columns: minmax(0, 1fr); }
+  .gh-columns > aside { grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); align-items: start; }
+}
+@container (max-width: 44rem) { .gh-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); } .gh-stats .stat-card { padding: var(--s-3) var(--s-4); } }
+
+/* Where the facts drop under the title, they line up with it: an avatar is wider than an icon. */
+@media (max-width: 56rem) { .gh-row > .avatar ~ .row-meta { padding-left: calc(1.375rem + var(--s-3)); } }
+.gh-diff { font: var(--t-mono); font-variant-numeric: tabular-nums; }
+
+/* Commits a week: thin bars on the baseline, quiet lines, the exact number on hover. */
+.gh-activity { display: grid; gap: var(--s-2); padding: var(--s-4) var(--s-5); }
+.gh-activity > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-2); }
+.gh-activity h2 { font: var(--t-title); }
+.gh-activity header p { font: var(--t-meta); color: var(--text-muted); }
+.gh-chart { position: relative; height: 8rem; margin-top: var(--s-3); }
+.gh-chart-line { position: absolute; left: 0; right: 0; height: 1px; background: var(--border-muted); }
+.gh-chart-line:nth-child(3) { background: var(--border); }
+.gh-chart-line span { position: absolute; left: 0; top: -0.5625rem; padding-right: var(--s-2); font: var(--t-meta); color: var(--text-muted); background: var(--bg); font-variant-numeric: tabular-nums; }
+.gh-chart-bars, .gh-chart-dates { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); margin-left: 2.5rem; }
+.gh-chart-bars { position: absolute; inset: 0; }
+.gh-chart-bars > div { display: flex; align-items: flex-end; justify-content: center; border-radius: 4px 4px 0 0; transition: background-color var(--dur-2); }
+.gh-chart-bars i { width: min(60%, 1.5rem); border-radius: 4px 4px 0 0; background: var(--chart); }
+.gh-chart-dates span { justify-self: center; font: var(--t-meta); color: var(--text-muted); white-space: nowrap; }
+.gh-chart-tip { display: grid; }
+.gh-chart-tip span { opacity: 0.75; }
+@media (hover: hover) { .gh-chart-bars > div:hover { background: var(--bg-hover); } }
+
+.gh-description { font: var(--t-body); text-wrap: pretty; overflow-wrap: anywhere; }
+.gh-home { display: flex; align-items: center; gap: 6px; min-width: 0; font: var(--t-meta); color: var(--accent-text); }
+.gh-home svg { flex: none; }
+.gh-home span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-facts { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-1) var(--s-3); margin: 0; padding: 0; font: var(--t-meta); color: var(--text-muted); }
+.gh-facts li { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.gh-facts svg { flex: none; }
+.gh-languages { display: grid; gap: var(--s-2); padding-top: var(--s-3); border-top: 1px solid var(--border-muted); }
+.gh-language-bar { display: flex; gap: 2px; height: 8px; border-radius: var(--r-pill); overflow: hidden; }
+.gh-language-bar i { min-width: 2px; flex-basis: 0; }
+.gh-languages ul { list-style: none; display: flex; flex-wrap: wrap; gap: 2px var(--s-3); margin: 0; padding: 0; font: var(--t-meta); }
+.gh-languages li { display: inline-flex; align-items: center; gap: 6px; }
+.gh-languages li i { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1px oklch(0.5 0 0 / 0.25); }
+.gh-languages li span { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+/* Short lists in the side cards: an icon, a name, a value. */
+.gh-list { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 calc(-1 * var(--s-2)); padding: 0; }
+.gh-list :is(a, li > span) { display: flex; align-items: center; gap: var(--s-2); min-height: 2rem; padding: 0 var(--s-2); border-radius: 8px; color: var(--text); font: var(--t-meta); text-decoration: none; transition: background-color var(--dur-2); }
+.gh-list-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-list-value { flex: none; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.gh-release { display: grid; gap: 2px; color: var(--text); text-decoration: none; }
+.gh-release strong { font: var(--t-strong); font-weight: 600; overflow-wrap: anywhere; }
+.gh-release span { font: var(--t-meta); color: var(--text-muted); }
+.gh-more { justify-self: start; font: var(--t-meta); color: var(--text-muted); text-decoration: none; }
+@media (hover: hover) { .gh-list a:hover { background: var(--bg-hover); } .gh-release:hover strong, .gh-more:hover { text-decoration: underline; text-underline-offset: 2px; } }

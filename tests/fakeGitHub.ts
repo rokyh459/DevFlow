@@ -10,7 +10,9 @@ interface FakeRepo {
   name: string; private: boolean; branch: string; canPush: boolean
   refs: Map<string, string>
   commits: Map<string, { files: Map<string, string>; message: string; date: string; parent: string | null }>
-  issues: any[]; pulls: any[]; comments: { number: number; body: string }[]
+  issues: any[]; pulls: any[]; comments: { number: number; body: string }[]; releases: any[]
+  /** Check runs on the default branch, in GraphQL's shape. */
+  checks: any[]
 }
 
 export class FakeGitHub {
@@ -28,7 +30,7 @@ export class FakeGitHub {
   private loose = new Map<string, { tree: string; message: string; parent: string | null }>()
 
   addRepo(name: string, opts: Partial<Pick<FakeRepo, 'private' | 'canPush'>> & { files?: Record<string, string> } = {}) {
-    const repo: FakeRepo = { name, private: opts.private ?? true, canPush: opts.canPush ?? true, branch: 'main', refs: new Map(), commits: new Map(), issues: [], pulls: [], comments: [] }
+    const repo: FakeRepo = { name, private: opts.private ?? true, canPush: opts.canPush ?? true, branch: 'main', refs: new Map(), commits: new Map(), issues: [], pulls: [], comments: [], releases: [], checks: [] }
     this.repos.set(name.toLowerCase(), repo)
     if (opts.files) this.push(name, opts.files)
     return repo
@@ -87,15 +89,16 @@ export class FakeGitHub {
   fetch: typeof fetch = async (url, init) => {
     const u = new URL(String(url))
     const r = await this.handle(init?.method ?? 'GET', u.pathname + u.search, init?.body ? JSON.parse(String(init.body)) : undefined)
+    if (r.text !== undefined) return new Response(r.text, { status: r.status, headers: { 'Content-Type': 'text/html' } })
     return new Response(r.status === 204 ? null : JSON.stringify(r.body ?? {}), { status: r.status, headers: { 'Content-Type': 'application/json' } })
   }
 
-  async handle(method: string, url: string, body?: any): Promise<{ status: number; body?: any }> {
+  async handle(method: string, url: string, body?: any): Promise<{ status: number; body?: any; text?: string }> {
     const [pathname, query = ''] = url.split('?')
     const q = new URLSearchParams(query)
     this.calls.push(`${method} ${pathname}`)
-    const ok = (b: any, status = 200) => ({ status, body: b })
-    const no = (status: number, message = 'Not Found') => ({ status, body: { message } })
+    const ok = (b: any, status = 200): { status: number; body?: any; text?: string } => ({ status, body: b })
+    const no = (status: number, message = 'Not Found'): { status: number; body?: any; text?: string } => ({ status, body: { message } })
     const info = (r: FakeRepo) => ({ full_name: r.name, default_branch: r.branch, private: r.private, permissions: { push: r.canPush }, description: null, pushed_at: this.now() })
 
     if (pathname === '/login/device/code') return ok({ device_code: 'dev', user_code: 'ABCD-1234', verification_uri: 'https://github.com/login/device', expires_in: 900, interval: 0.05 })
@@ -115,6 +118,10 @@ export class FakeGitHub {
     if (!repo) return no(404)
     const rest = decodeURIComponent(m![2] ?? '')
     if (!rest) return ok(info(repo))
+    if (rest === '/readme') {
+      const md = repo.refs.size ? this.files(repo.name)['README.md'] : undefined
+      return md ? { status: 200, text: `<article class="markdown-body">${md.split(/\n{2,}/).map(b => b.startsWith('# ') ? `<h1>${b.slice(2)}</h1>` : `<p>${b}</p>`).join('')}</article>` } : no(404)
+    }
     if (method !== 'GET' && !repo.canPush) return no(403, 'Resource not accessible')
     let x: RegExpExecArray | null
     if ((x = /^\/git\/ref\/heads\/(.+)$/.exec(rest))) {
@@ -160,6 +167,7 @@ export class FakeGitHub {
       const sha = repo.commits.get(repo.refs.get(at) ?? at)?.files.get(x[1])
       return sha ? ok({ type: 'file', sha, encoding: 'base64', content: this.blobs.get(sha)!.toString('base64') }) : no(404)
     }
+    if (rest === '/contributors') return repo.commits.size ? ok([{ login: this.login, avatar_url: null, html_url: `https://github.com/${this.login}`, contributions: repo.commits.size }]) : { status: 204 }
     if (rest === '/commits') {
       const out = []
       for (let s = repo.refs.get('main') ?? null; s; s = repo.commits.get(s)!.parent) {
@@ -194,20 +202,31 @@ export class FakeGitHub {
     return no(404, `fake: ${method} ${rest}`)
   }
 
-  private graphql({ variables }: any) {
+  private graphql({ query, variables }: any) {
     const repo = this.repos.get(`${variables.owner}/${variables.name}`.toLowerCase())
     if (!repo) return { status: 200, body: { data: { repository: null }, errors: [{ type: 'NOT_FOUND', message: 'nope' }] } }
-    const commits = []
+    const commits: any[] = []
     for (let s = repo.refs.get('main') ?? null; s; s = repo.commits.get(s)!.parent) {
       const c = repo.commits.get(s)!
       commits.push({ oid: s, message: c.message, url: `https://github.com/${repo.name}/commit/${s}`, committedDate: c.date, author: { name: 'Octo', user: { login: this.login } } })
     }
     const readme = repo.refs.size ? this.files(repo.name)['README.md'] : undefined
+    // The GitHub tab's details: the same repo, asked about its history (w0…w11 are weeks).
+    const weeks = Object.fromEntries([...String(query).matchAll(/(w\d+):history\(since:"([^"]+)",until:"([^"]+)"\)/g)]
+      .map(([, key, since, until]) => [key, { totalCount: commits.filter(c => Date.parse(c.committedDate) >= Date.parse(since) && Date.parse(c.committedDate) <= Date.parse(until)).length }]))
+    const ancestors = (sha: string | null | undefined) => { const out = new Set<string>(); for (let s = sha ?? null; s; s = repo.commits.get(s)?.parent ?? null) out.add(s); return out }
+    const main = ancestors(repo.refs.get('main'))
+    const compare = (sha: string) => { const own = ancestors(sha); return { aheadBy: [...main].filter(s => !own.has(s)).length, behindBy: [...own].filter(s => !main.has(s)).length } }
+    const state = !repo.checks.length ? null : repo.checks.some(c => c.conclusion === 'FAILURE') ? 'FAILURE' : 'SUCCESS'
     return { status: 200, body: { data: { viewer: { login: this.login }, repository: {
       nameWithOwner: repo.name, description: 'A repo', url: `https://github.com/${repo.name}`, isPrivate: repo.private, isArchived: false, viewerPermission: repo.canPush ? 'ADMIN' : 'READ', stargazerCount: 12, pushedAt: this.now(),
       primaryLanguage: { name: 'TypeScript', color: '#3178c6' }, licenseInfo: { spdxId: 'MIT' },
-      defaultBranchRef: repo.refs.size ? { name: 'main', target: { history: { nodes: commits } } } : null,
-      refs: { nodes: [...repo.refs].map(([name, oid]) => ({ name, target: { oid, committedDate: repo.commits.get(oid)?.date, messageHeadline: repo.commits.get(oid)?.message } })) },
+      defaultBranchRef: repo.refs.size ? { name: 'main', target: { history: { nodes: commits }, all: { totalCount: commits.length }, ...weeks,
+        recent: { nodes: commits.slice(0, 40).map(c => ({ oid: c.oid, additions: 12, deletions: 3, changedFilesIfAvailable: 2, statusCheckRollup: state && { state } })) },
+        statusCheckRollup: state && { state, contexts: { totalCount: repo.checks.length, nodes: repo.checks } } } } : null,
+      homepageUrl: null, forkCount: 3, watchers: { totalCount: 2 }, repositoryTopics: { nodes: [] }, languages: { totalSize: 1000, edges: [{ size: 900, node: { name: 'TypeScript', color: '#3178c6' } }, { size: 100, node: { name: 'CSS', color: '#663399' } }] },
+      closedIssues: { totalCount: repo.issues.filter(i => i.state !== 'OPEN').length }, mergedPulls: { totalCount: repo.pulls.filter(p => p.state === 'MERGED').length }, releases: { totalCount: repo.releases.length, nodes: repo.releases },
+      refs: { totalCount: repo.refs.size, nodes: [...repo.refs].map(([name, oid]) => ({ name, compare: compare(oid), target: { oid, committedDate: repo.commits.get(oid)?.date, messageHeadline: repo.commits.get(oid)?.message } })) },
       openIssues: { totalCount: repo.issues.filter(i => i.state === 'OPEN').length }, openPulls: { totalCount: repo.pulls.filter(p => p.state === 'OPEN').length },
       issues: { nodes: repo.issues }, pullRequests: { nodes: repo.pulls }, readme: readme ? { text: readme } : null,
     } } } }

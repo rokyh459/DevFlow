@@ -77,6 +77,27 @@ export class GitHub {
     return new GitHubError(message, res.status)
   }
 
+  /** A path in the media type asked for (GitHub's rendered HTML, a raw file). Null when it isn't there. */
+  async fetchAs(path: string, accept: string): Promise<Response | null> {
+    let res: Response
+    try {
+      res = await this.fetchImpl(`${GITHUB_API}${path}`, { headers: { Accept: accept, Authorization: `Bearer ${this.token}`, 'X-GitHub-Api-Version': '2022-11-28' }, cache: 'no-store' })
+    } catch { throw new GitHubError('Can’t reach GitHub. Check your connection.', 0) }
+    if (res.status === 404) return null
+    if (!res.ok) throw await this.explain(res, path)
+    return res
+  }
+
+  /** The README rendered by GitHub itself, exactly as github.com shows it. */
+  async readmeHtml({ owner, repo }: RepoRef): Promise<string | null> {
+    return (await this.fetchAs(`/repos/${owner}/${repo}/readme`, 'application/vnd.github.html+json'))?.text() ?? null
+  }
+
+  /** A file's bytes, for images in a private repo's README. */
+  async rawFile({ owner, repo }: RepoRef, path: string, ref?: string): Promise<Blob | null> {
+    return (await this.fetchAs(`/repos/${owner}/${repo}/contents/${enc(path)}${ref ? `?ref=${encodeURIComponent(ref)}` : ''}`, 'application/vnd.github.raw'))?.blob() ?? null
+  }
+
   async graphql<T = any>(query: string, variables: Record<string, unknown>): Promise<T> {
     const r = await this.call<any>('POST', '/graphql', { query, variables })
     if (r.errors?.length && !r.data?.repository) {
