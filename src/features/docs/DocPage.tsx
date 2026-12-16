@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, BookOpen, ChevronDown, Download, FileText, GitPullRequest, History, MapPin, MoreHorizontal, Pencil, Printer, RotateCcw, Trash2, TriangleAlert } from 'lucide-react'
 import { base64ToBytes, github } from '../../core/github/client'
 import { exportMarkdownDoc } from '../../core/docs/load'
@@ -14,7 +14,7 @@ import { act, copyLocation, placeHref, projectHref, repoAct, useBusy, useRecord,
 import { PutInProject } from '../projects/PutInProject'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { href, navigate, setParam, useRoute } from '../../app/router'
-import { Button, EmptyState, IconButton, Menu, Modal, ModalPresence, Skeleton } from '../../ui'
+import { Button, EmptyState, IconButton, Menu, Modal, ModalPresence, ScrollArea, Skeleton } from '../../ui'
 import { DocView, FileView } from './DocView'
 import { PageFrame, type PageFrameHandle } from './PageFrame'
 import { withKit } from '../../core/docs/pageKit'
@@ -29,7 +29,7 @@ export function DocPage({ project, id }: { project: Project | null; id: string }
   const editing = useRoute().params.get('edit') === '1'
   const [history, setHistory] = useState(false)
   const google = useGoogle()
-  const crumbs = [project ? { label: project.name, href: href(projectHref(project)) } : { label: 'Unsorted', href: href('inbox') }, { label: 'Docs', href: href(placeHref(project?.id ?? null, 'docs')) }]
+  const crumbs = [...(project ? [{ label: project.name, href: href(projectHref(project)) }] : []), { label: 'Docs', href: href(placeHref(project?.id ?? null, 'docs')) }]
   if (doc === undefined) return null
   if (!doc || doc.deletedAt) return <Page title="Doc" crumbs={crumbs}><EmptyState art={doc ? 'trash' : 'missing'} title={doc ? `“${doc.title}” is in Trash` : 'This doc doesn’t exist'} actions={doc && <Button icon={<RotateCcw size={14} />} onClick={() => act('doc.restore', { id })}>Restore it</Button>} /></Page>
   if (editing && doc.format !== 'file') return <Editor doc={doc} crumbs={crumbs} />
@@ -39,7 +39,7 @@ export function DocPage({ project, id }: { project: Project | null; id: string }
   const at = siblings?.findIndex(d => d.id === id) ?? -1
   const link = (d: Doc | undefined) => d && { title: d.title, href: href(placeHref(project?.id ?? null, 'docs', d.id)) }
   const pager = at >= 0 ? { prev: link(siblings![at - 1]), next: link(siblings![at + 1]) } : undefined
-  const nav = siblings && { title: project?.name ?? 'Unsorted', heading: 'Docs', items: siblings.map(d => ({ ...link(d)!, current: d.id === id, icon: docIcon(d) })) }
+  const nav = siblings && { title: project?.name ?? 'No project', heading: 'Docs', items: siblings.map(d => ({ ...link(d)!, current: d.id === id, icon: docIcon(d) })) }
   const meta = `${doc.updatedBy ?? 'You'} · ${ago(doc.updatedAt)}`
   const saveFile = async () => {
     if (doc.format === 'file') { const row = await db.files.get(doc.id); if (row) download(doc.file!.name, base64ToBytes(row.data) as BlobPart, doc.file!.mime) }
@@ -128,14 +128,22 @@ function docIcon(d: Doc): DocIcon {
   return 'file'
 }
 
-/** The project's docs beside a page or a file, the same list Markdown docs have in the reader. */
+/** The project's docs beside the open one. A long list scrolls by itself, so it stays in reach however long the doc is. */
 function DocNav({ nav }: { nav: NonNullable<React.ComponentProps<typeof DocView>['nav']> }) {
   const list = <ul>{nav.items.map(i => <li key={i.href}><a href={i.href} aria-current={i.current ? 'page' : undefined}><span className="doc-side-icon" dangerouslySetInnerHTML={{ __html: DOC_ICONS[i.icon ?? 'md'] }} /><span>{i.title}</span></a></li>)}</ul>
   const current = nav.items.find(i => i.current)
+  const scroller = useRef<HTMLElement>(null)
+  // The open doc is in sight, also when it was opened from somewhere else. Only the list moves, never the page.
+  useLayoutEffect(() => {
+    const box = scroller.current, row = box?.querySelector('[aria-current]')
+    if (!box || !row) return
+    const b = box.getBoundingClientRect(), r = row.getBoundingClientRect()
+    if (r.top < b.top || r.bottom > b.bottom) box.scrollTop += r.top - b.top - (b.height - r.height) / 2
+  }, [current?.href])
   return <>
     <nav className="doc-side" aria-label={nav.heading}>
       <p className="doc-side-title"><BookOpen size={14} aria-hidden="true" />{nav.title}</p>
-      {list}
+      <ScrollArea className="doc-side-list" scrollerRef={scroller} focusable={false}>{list}</ScrollArea>
     </nav>
     {/* On a narrow screen the list opens from a bar above the doc instead. */}
     <details className="doc-side-pop" onClick={e => { if ((e.target as HTMLElement).closest('a')) (e.currentTarget as HTMLDetailsElement).open = false }}>

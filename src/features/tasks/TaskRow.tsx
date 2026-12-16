@@ -1,8 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react'
-import { Ban, Bot, CornerDownLeft, GitBranch, GitPullRequest, CircleDot } from 'lucide-react'
+import { Ban, Bot, CornerDownLeft, GitBranch, Milestone as MilestoneIcon, GitPullRequest, CircleDot } from 'lucide-react'
 import { activeClaim, isClosed, openBlockers, taskKey } from '../../core/model/plan'
-import type { Project, Task, TaskLink } from '../../core/model/schemas'
-import { Button, Pill, TaskCheck, type Tone } from '../../ui'
+import type { Milestone, Project, Task, TaskLink } from '../../core/model/schemas'
+import { Button, Fold, FoldToggle, Pill, TaskCheck, useFolded, type Tone } from '../../ui'
 import { act } from '../../app/hooks'
 import { addDays, dueLabel, todayIso } from '../../app/format'
 import { setParam, useRoute } from '../../app/router'
@@ -26,8 +26,12 @@ export function LinkMark({ task }: { task: Task }) {
   return <span className="link-mark" title={l.kind === 'branch' ? `Branch ${l.ref}` : `${l.kind === 'pr' ? 'Pull request' : 'Issue'} #${l.ref}`}><Icon size={13} />{l.kind === 'branch' ? null : l.ref}</span>
 }
 
-export function TaskRow({ task, project, byId, showProject, showStatus = true, facts = true, trailing }: {
+export function TaskRow({ task, project, byId, showProject, showStatus = true, facts = true, trailing, milestone, subtasks }: {
   task: Task; project?: Project | null; byId: Map<string, Task>; showProject?: boolean; showStatus?: boolean
+  /** The roadmap milestone it is in, shown as a link to it. */
+  milestone?: Pick<Milestone, 'id' | 'title'> | null
+  /** Its subtasks fold open under it, each drawn by this. */
+  subtasks?: (t: Task) => React.ReactNode
   /** false: no priority, size and due date, because `trailing` has them as controls. */
   facts?: boolean; trailing?: React.ReactNode
 }) {
@@ -38,7 +42,10 @@ export function TaskRow({ task, project, byId, showProject, showStatus = true, f
   const waits = closed ? [] : openBlockers(task, byId)
   const claim = activeClaim(task)
   const custom = customStatusOf(task, useStatuses())
-  return (
+  const kids = useMemo(() => (subtasks ? [...byId.values()].filter(t => t.parentId === task.id && !t.deletedAt && t.status !== 'Cancelled').sort((a, b) => a.order - b.order) : []), [subtasks, byId, task.id])
+  const [unfolded, toggle] = useFolded(`subtasks:${task.id}`, false)
+  const body = `subtasks-${task.id}`
+  const row = (
     <div className="row" data-selected={selected} data-testid="task-row">
       <button className="row-open" aria-label={`Open ${task.title}`} onClick={() => setParam('task', task.id)} />
       <TaskCheck status={task.status} color={custom?.color} title={task.title} onToggle={() => toggleDone(task)} />
@@ -48,15 +55,20 @@ export function TaskRow({ task, project, byId, showProject, showStatus = true, f
         {claim && <span className="claim" title={`${claim.agent} is working on this`}><Bot size={13} /><span className="hide-narrow">{claim.agent}</span></span>}
         {waits.length > 0 && <span className="waits" title={`Waits for ${waits.map(w => w.title).join(', ')}`}><Ban size={12} />Waits for {waits.length === 1 ? taskKey(waits[0], project) : waits.length}</span>}
         <LinkMark task={task} />
+        {milestone && <button type="button" className="row-milestone hide-narrow" title={`In the milestone “${milestone.title}”`} onClick={() => setParam('milestone', milestone.id)}><MilestoneIcon size={12} aria-hidden="true" /><span>{milestone.title}</span></button>}
         {showStatus && (custom || (task.status !== 'Todo' && task.status !== 'Done')) && <StatusLabel record={task} className="hide-narrow" />}
         {facts && tone && <Pill tone={tone}>{task.priority}</Pill>}
         {facts && task.size && !closed && <span className="size" title={`Size ${task.size}`}>{task.size}</span>}
         {facts && due && (due.tone ? <Pill tone={due.tone}>{due.text}</Pill> : <span>{due.text}</span>)}
-        {showProject && project && <span className="hide-narrow">{project.name}</span>}
+        {showProject && project && <span className="row-project hide-narrow" title={project.name}>{project.name}</span>}
+        {kids.length > 0 && <FoldToggle className="row-subtasks" open={unfolded} onToggle={toggle} controls={body} label={`${unfolded ? 'Hide' : 'Show'} the subtasks of ${task.title}`}>
+          <span>{kids.filter(isClosed).length}/{kids.length}</span></FoldToggle>}
         {trailing}
       </div>
     </div>
   )
+  if (!kids.length || !subtasks) return row
+  return <div className="row-family" data-open={unfolded || undefined}>{row}<Fold open={unfolded} id={body} className="row-children"><div className="rows">{kids.map(subtasks)}</div></Fold></div>
 }
 
 /** The add-a-task line. `!high` sets priority, `~s` the size, `due:fri`, `due:3d` or `due:2026-12-20` the date. */
@@ -83,7 +95,7 @@ export function QuickAdd({ defaults = {}, placeholder = 'Add a task…', autoFoc
 }
 
 /** The same add line for a page, with its options as controls under it: project (unless it's given), priority, size, due date. */
-export function AddTask({ defaults = {}, placeholder = 'Add a task…', autoFocus, projects }: { defaults?: Record<string, unknown>; placeholder?: string; autoFocus?: boolean; projects?: Project[] }) {
+export function AddTask({ defaults = {}, placeholder = 'Add a task…', autoFocus, projects, listed = id => !id }: { /** Whether the list shows what goes to that project (or none). */ listed?: (projectId: string | null) => boolean; defaults?: Record<string, unknown>; placeholder?: string; autoFocus?: boolean; projects?: Project[] }) {
   const [value, setValue] = useState('')
   const [picked, setPicked] = useState<Record<string, string | null>>({})
   const input = useRef<HTMLInputElement>(null)
@@ -98,8 +110,8 @@ export function AddTask({ defaults = {}, placeholder = 'Add a task…', autoFocu
     e.preventDefault()
     if (!parsed.title) return input.current?.focus()
     const set = Object.fromEntries(Object.entries(fields).filter(([, v]) => v))
-    // One that goes straight to a project doesn't show up in this list, so say where it went.
-    if (await act('task.create', { ...defaults, ...set, title: parsed.title }, { quiet: !picked.projectId })) { setValue(''); setPicked({}); input.current?.focus() }
+    // One that doesn't show up in this list: say where it went.
+    if (await act('task.create', { ...defaults, ...set, title: parsed.title }, { quiet: !!defaults.projectId || listed(picked.projectId ?? null) })) { setValue(''); setPicked({}); input.current?.focus() }
   }
   return (
     <form className="quick-add add-task" onSubmit={submit}>

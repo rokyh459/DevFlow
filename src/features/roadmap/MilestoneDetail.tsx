@@ -1,11 +1,12 @@
 import React from 'react'
-import { ArrowDown, ArrowUp, CalendarDays, Check, Flag, Layers, MapPin, MoreHorizontal, RotateCcw, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, CalendarCheck, CalendarDays, CalendarPlus, Check, Flag, Layers, MapPin, MoreHorizontal, RotateCcw, Trash2 } from 'lucide-react'
 import { isClosed, milestoneState, progressOf } from '../../core/model/plan'
 import type { Milestone } from '../../core/model/schemas'
-import { Button, IconButton, Menu, Pill, Select, SheetContent } from '../../ui'
+import { Button, ButtonLink, IconButton, Menu, Pill, Select, SheetContent } from '../../ui'
 import { act, copyLocation, usePlan, useRecord } from '../../app/hooks'
 import { plural, todayIso } from '../../app/format'
-import { setParam } from '../../app/router'
+import { href, setParam } from '../../app/router'
+import { useDeadlines } from '../google/links-ui'
 import { EditableText } from '../../app/EditableText'
 import { confirmAction } from '../../app/FormDialog'
 import { QuickAdd, TaskRow } from '../tasks/TaskRow'
@@ -58,6 +59,7 @@ function Body({ milestone: m }: { milestone: Milestone }) {
         <dt><CalendarDays size={14} />Start</dt><dd><DayPicker label="Start date" value={m.startDate} onChange={startDate => update({ startDate })} /></dd>
         <dt><CalendarDays size={14} />Target</dt><dd><DayPicker label="Target date" value={m.targetDate} onChange={targetDate => update({ targetDate })} /></dd>
       </dl>
+      <InCalendar milestone={m} />
       <div className="goal-progress"><progress max={100} value={progress.percent} aria-label="Milestone progress" /><p><strong>{progress.percent}%</strong> done</p></div>
       <div className="button-row">{m.completedAt ? <Button small icon={<RotateCcw size={13} />} onClick={() => complete(false)}>Reopen</Button>
         : <Button small variant={open.length || !top.length ? undefined : 'primary'} icon={<Check size={13} />} onClick={() => (open.length
@@ -72,5 +74,25 @@ function Body({ milestone: m }: { milestone: Milestone }) {
       </div>
       </div>
     </SheetContent>
+  )
+}
+
+/** The roadmap in Google Calendar: each milestone as its days, start to target, in the DevFlow calendar. */
+function InCalendar({ milestone: m }: { milestone: Milestone }) {
+  const { connected, on, busy, status, toggle } = useDeadlines()
+  if (!connected || on === null || m.completedAt) return null
+  const days = m.startDate && m.targetDate && m.startDate < m.targetDate ? 'from its start to its target' : 'on its target date'
+  return (
+    <div className="ms-calendar" data-on={on || undefined}>
+      <span className="ms-calendar-icon" aria-hidden="true">{on ? <CalendarCheck size={15} /> : <CalendarPlus size={15} />}</span>
+      <div className="ms-calendar-text">
+        <strong>{on ? 'In Google Calendar' : 'Google Calendar'}</strong>
+        <p>{!m.targetDate ? 'Give it a target date and it can go in your calendar.'
+          : on ? (status && !status.ok ? status.error : `In the DevFlow calendar, ${days}. Move it there and it moves here too.`)
+          : 'Put the roadmap in a calendar called “DevFlow”: each milestone and task due date, kept in step both ways.'}</p>
+      </div>
+      {on ? <ButtonLink size="s" variant="ghost" href={href('google/calendar')}>Open</ButtonLink>
+        : <Button size="s" disabled={busy || !m.targetDate} onClick={() => void toggle(true)}>{busy ? 'Adding…' : 'Add to Calendar'}</Button>}
+    </div>
   )
 }

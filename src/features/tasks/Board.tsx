@@ -50,7 +50,7 @@ export function TaskCard({ task: t, project, byId, draggable, showStatus }: { ta
 }
 
 /** Kanban by status, the person's own ones too. Drag a card to another column, or use its menu (keyboard, touch). Each column keeps the order it is given. */
-export function Board({ tasks, project, byId }: { tasks: Task[]; project?: Project; byId: Map<string, Task> }) {
+export function Board({ tasks, projectOf, byId }: { tasks: Task[]; projectOf: (t: Task) => Project | undefined; byId: Map<string, Task> }) {
   const [over, setOver] = useState<string | null>(null)
   const mine = useStatuses()
   const choices = useStatusChoices('task')
@@ -72,7 +72,7 @@ export function Board({ tasks, project, byId }: { tasks: Task[]; project?: Proje
             onDragOver={e => { e.preventDefault(); setOver(value) }} onDragLeave={() => setOver(o => (o === value ? null : o))} onDrop={drop(choice)}>
             <header className="board-col-head"><span className="status-label">{choice.icon}{label}</span><span className="key">{all.length}</span></header>
             <div className="board-cards">
-              {items.map(t => <TaskCard key={t.id} task={t} project={project} byId={byId} draggable />)}
+              {items.map(t => <TaskCard key={t.id} task={t} project={projectOf(t)} byId={byId} draggable />)}
               {all.length > items.length && <p className="faint board-more">and {all.length - items.length} earlier</p>}
             </div>
           </section>

@@ -1,13 +1,17 @@
-import React from 'react'
-import { Activity, CircleCheck, CircleMinus, CircleX, ExternalLink, Eye, GitFork, Link2, LoaderCircle, Lock, Scale, Star, Tag, Users, BookMarked } from 'lucide-react'
-import type { Check, RepoDetails, Week } from '../../core/github/details'
+import React, { useEffect, useMemo, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { Activity, CircleCheck, CircleMinus, CircleX, ExternalLink, Eye, GitFork, GitCommitHorizontal, GitMerge, Link2, LoaderCircle, Lock, Scale, Star, Tag, Users, BookMarked } from 'lucide-react'
+import type { ContributionDay } from '../../core/github/contributions'
+import type { Check, RepoDetails } from '../../core/github/details'
+import { cachedOlder, olderDays, readOlder } from '../../core/github/history'
 import type { RepoSnapshot } from '../../core/github/repo'
 import type { Project, Task } from '../../core/model/schemas'
 import { Section } from '../../app/Shell'
-import { ago, plural } from '../../app/format'
+import { ago, day, plural } from '../../app/format'
 import { projectHref } from '../../app/hooks'
 import { href } from '../../app/router'
-import { Avatar, ButtonLink, Card, Pill, Skeleton, StatCard, Tooltip } from '../../ui'
+import { Avatar, Button, ButtonLink, Card, CardHeader, Pill, Skeleton, StatCard } from '../../ui'
+import { Heatmap, HeatStats } from './Heatmap'
 import { CommitRow, IssueRow, PullRow, ReleasePill } from './rows'
 
 const SHOWN = 5
@@ -42,7 +46,7 @@ export function Summary({ project, tasks, snap, failed }: { project: Project; ta
 
       <div className="gh-columns">
         <div className="stack">
-          {d ? d.weeks.length > 0 && <Commits weeks={d.weeks} branch={branch} last={snap.commits[0]?.date} /> : !failed && <Card className="gh-activity"><Skeleton rows={5} /></Card>}
+          {d && d.days !== undefined ? d.days && <Commits key={snap.repo} snap={snap} details={d} days={d.days} /> : !failed && <Card className="gh-activity"><Skeleton rows={5} /></Card>}
           {pulls.length > 0 && <Section title={open.length ? 'Open pull requests' : 'Latest pull requests'} actions={all('pulls', 'All pull requests')}><div className="rows">{pulls.map(p => <PullRow key={p.number} pull={p} project={project} tasks={tasks} />)}</div></Section>}
           {issues.length > 0 && <Section title="Open issues" actions={all('issues', 'All issues')}><div className="rows">{issues.map(i => <IssueRow key={i.number} issue={i} project={project} tasks={tasks} />)}</div></Section>}
           {snap.commits.length > 0 && <Section title="Latest commits" actions={all('commits', 'All commits')}><div className="rows">{snap.commits.slice(0, SHOWN).map(c => <CommitRow key={c.sha} commit={c} details={d} />)}</div></Section>}
@@ -137,31 +141,32 @@ function LatestRelease({ details: d, all }: { details: RepoDetails; all: string 
   )
 }
 
-/** The top of the scale: a round number whose half is whole too. */
-function scaleTop(max: number) {
-  for (let ten = 1; ; ten *= 10) for (const n of [4, 6, 8, 10, 12, 16, 20, 30]) if (n * ten >= max) return n * ten
-}
-const short = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+/** Up to this many commits, all of the history is read right away; a longer one is read as someone scrolls back. */
+const READ_ALL = 2000
 
-/** Commits a week. One series, so the title names it and there is no legend; screen readers get a table. */
-function Commits({ weeks, branch, last }: { weeks: Week[]; branch: string; last?: string }) {
-  const total = weeks.reduce((sum, w) => sum + w.commits, 0)
-  const top = scaleTop(Math.max(...weeks.map(w => w.commits)))
+/** The repo's own commits, a square a day, laid out like the person's on Home. */
+function Commits({ snap, details, days }: { snap: RepoSnapshot; details: RepoDetails; days: ContributionDay[] }) {
+  const older = useLiveQuery(() => cachedOlder(snap.repo), [snap.repo])
+  const [problem, setProblem] = useState<string | null>(null)
+  const past = useMemo(() => olderDays(older?.branch === snap.defaultBranch ? older : null, days[0].date), [older, days, snap.defaultBranch])
+  const all = useMemo(() => [...past.days, ...days], [past, days])
+  const total = details.totalCommits, inYear = days.reduce((sum, d) => sum + d.count, 0)
+  const whole = past.done || total <= inYear, first = all.find(d => d.count)
+  const earlier = () => { if (older !== undefined && !whole && !problem) readOlder(snap.repo, snap.defaultBranch).catch(e => setProblem((e as Error).message)) }
+  useEffect(() => { if (total <= READ_ALL) earlier() }, [older, whole, problem, total])
+  const year = `${inYear.toLocaleString()} in the last year`
   return (
     <Card className="gh-activity">
-      <header><h2>{plural(total, 'commit')}</h2><p>on {branch} in the last {weeks.length} weeks{!total && last ? `. The last one was ${ago(last)}.` : ''}</p></header>
-      {total > 0 && <>
-        <div className="gh-chart" aria-hidden="true">
-          {[top, top / 2, 0].map(n => <div key={n} className="gh-chart-line" style={{ bottom: `${(n / top) * 100}%` }}><span>{n.toLocaleString()}</span></div>)}
-          <div className="gh-chart-bars">{weeks.map(w => (
-            <Tooltip key={w.from} delay={80} content={<span className="gh-chart-tip"><strong>{plural(w.commits, 'commit')}</strong><span>{short(w.from)} – {short(w.to)}</span></span>}>
-              <div><i style={{ height: `${(w.commits / top) * 100}%` }} /></div>
-            </Tooltip>))}</div>
-        </div>
-        <div className="gh-chart-dates" aria-hidden="true">{weeks.map((w, i) => <span key={w.from}>{i % 3 === 0 && short(w.from)}</span>)}</div>
-        <table className="visually-hidden"><caption>Commits each week</caption><thead><tr><th>Week</th><th>Commits</th></tr></thead>
-          <tbody>{weeks.map(w => <tr key={w.from}><td>{short(w.from)} – {short(w.to)}</td><td>{w.commits}</td></tr>)}</tbody></table>
-      </>}
+      <CardHeader title={`Commits on ${snap.defaultBranch ?? 'the default branch'}`}
+        description={[`${total.toLocaleString()} ${whole && first ? `since ${day(first.date)}` : 'in all'}`, inYear < total && year, `read ${ago(details.at)}`].filter(Boolean).join(' · ')}
+        actions={<ButtonLink size="s" variant="quiet" href={`${snap.url}/graphs/commit-activity`} target="_blank" rel="noreferrer">Open on GitHub</ButtonLink>} />
+      <Heatmap days={all} noun="commit" onEarlier={earlier} />
+      <HeatStats days={all} whole={whole} more={[
+        { icon: GitCommitHorizontal, label: 'Commits', value: total.toLocaleString(), hint: total && inYear >= total ? 'All in the last year' : year },
+        ...(details.mergedPulls ? [{ icon: GitMerge, label: 'Merged', value: details.mergedPulls.toLocaleString(), hint: `${plural(snap.openPulls, 'pull request')} open` }] : []),
+        ...(details.closedIssues ? [{ icon: CircleCheck, label: 'Issues closed', value: details.closedIssues.toLocaleString(), hint: `${snap.openIssues.toLocaleString()} open` }] : []),
+      ]} />
+      {problem && <p className="notice amber"><span style={{ flex: 1 }}>Earlier commits couldn’t be read. {problem}</span><Button small onClick={() => setProblem(null)}>Try again</Button></p>}
     </Card>
   )
 }

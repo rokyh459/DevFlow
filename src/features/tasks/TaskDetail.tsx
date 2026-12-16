@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { TaskGoogle } from '../google/TaskGoogle'
 import {
-  Ban, Bot, CalendarDays, CircleDot, Copy, Flag, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Link2, Milestone as MilestoneIcon,
+  ArrowUpRight, Ban, Bot, CalendarDays, CircleDot, Copy, Flag, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Link2, Milestone as MilestoneIcon,
   MoreHorizontal, Plus, RotateCcw, Ruler, Tag, Trash2, X, MapPin,
 } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -15,9 +15,9 @@ import { StatusSelect, useStatuses } from '../statuses/status'
 import { PRIORITY, SIZE, type Project, type Task, type TaskLink } from '../../core/model/schemas'
 import { Button, Checkbox, Dropdown, IconButton, Menu, Modal, Select, SheetContent, TagInput, TaskCheck } from '../../ui'
 import { Markdown } from '../../ui/Markdown'
-import { act, copyLocation, repoAct, useBusy, useProjects, useRecord, useRecords, useSnapshot, useTasks } from '../../app/hooks'
+import { act, copyLocation, projectHref, repoAct, useBusy, useProjects, useRecord, useRecords, useSnapshot, useTasks } from '../../app/hooks'
 import { ago } from '../../app/format'
-import { setParam } from '../../app/router'
+import { href, setParam } from '../../app/router'
 import { EditableText } from '../../app/EditableText'
 import { useUi } from '../../app/state'
 import { NoteItem, NoteComposer } from '../notes/NoteItem'
@@ -40,6 +40,8 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
   const statuses = useStatuses()
   const projects = useProjects() ?? []
   const milestones = useRecords('milestone', m => m.projectId === task.projectId, [task.projectId]) ?? []
+  const parentTask = task.parentId ? all?.byId.get(task.parentId) : undefined
+  const inherited = parentTask?.milestoneId ? milestones.find(m => m.id === parentTask.milestoneId) : undefined
   const notes = useLiveQuery(() => db.notes.where('taskId').equals(task.id).toArray(), [task.id])?.filter(n => !n.deletedAt).sort((a, b) => b.id.localeCompare(a.id)) ?? []
   const handoffs = notes.filter(n => n.kind === 'handoff'), written = notes.filter(n => n.kind !== 'handoff')
   const [publishing, setPublishing] = useState(false)
@@ -110,14 +112,21 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
         <dt><CalendarDays size={14} />Due</dt>
         <dd><DayPicker label="Due date" value={task.dueDate} onChange={dueDate => update({ dueDate })} /></dd>
         {project && place}
-        {milestones.length > 0 && !task.parentId && <>
+        {project && <>
           <dt><MilestoneIcon size={14} />Milestone</dt>
-          <dd><Select label="Milestone" value={task.milestoneId} allowEmpty="None" options={milestones.sort((a, b) => a.order - b.order).map(m => ({ value: m.id, label: m.title }))} onChange={v => update({ milestoneId: v })} /></dd>
+          <dd className="prop-milestone">{task.parentId ? (inherited
+              ? <><button type="button" className="link-btn" onClick={() => setParam('milestone', inherited.id)}>{inherited.title}</button><span className="faint">through its parent task</span></>
+              : <span className="faint">Set on its parent task</span>)
+            : milestones.length ? <>
+              <Select label="Milestone" value={task.milestoneId} allowEmpty="None" options={milestones.sort((a, b) => a.order - b.order).map(m => ({ value: m.id, label: m.title }))} onChange={v => update({ milestoneId: v })} />
+              {task.milestoneId && milestones.some(m => m.id === task.milestoneId) && <IconButton size="s" variant="ghost" label="Open the milestone" icon={<ArrowUpRight size={14} />} onClick={() => setParam('milestone', task.milestoneId!)} />}
+            </> : <a className="link-btn" href={href(projectHref(project, 'roadmap'))}>Not on the roadmap yet</a>}</dd>
         </>}
         {project && <>
           <dt><Ban size={14} />Waits for</dt>
           <dd><Dropdown multiple variant="ghost" size="s" label="Tasks that have to be finished first" placeholder="Nothing" value={task.blockedBy.filter(b => { const t = all.byId.get(b); return t && !t.deletedAt })} searchable
-            options={all.list.filter(t => t.projectId === project.id && t.id !== task.id && (!isClosed(t) || task.blockedBy.includes(t.id))).map(t => ({ value: t.id, label: `${taskKey(t, project)} ${t.title}` }))}
+            searchPlaceholder="Find a task by name or key…" emptyText="No task like that in this project"
+            options={waitChoices(all.list.filter(t => t.projectId === project.id && t.id !== task.id && t.parentId !== task.id && (!isClosed(t) || task.blockedBy.includes(t.id))), project, statuses)}
             onChange={blockedBy => update({ blockedBy })} /></dd>
         </>}
         <dt><Tag size={14} />Labels</dt>
@@ -258,4 +267,12 @@ function PublishModal({ open, task, project, onClose }: { open: boolean; task: T
       <div className="issue-preview"><h3>{task.title}</h3><Markdown source={[task.description, list && `### Done when\n\n${list}`, `_${taskKey(task, project)}_`].filter(Boolean).join('\n\n')} /></div>
     </Modal>
   )
+}
+
+/** Tasks to wait for: the title first, then its key and status, grouped from what is being worked on to what is finished. */
+const WAIT_ORDER = ['In Progress', 'In Review', 'Todo', 'Backlog', 'Done', 'Cancelled'] as const
+const WAIT_GROUP: Record<string, string> = { 'In Progress': 'Being worked on', 'In Review': 'Being worked on', Todo: 'To do', Backlog: 'Backlog', Done: 'Finished', Cancelled: 'Finished' }
+function waitChoices(tasks: Task[], project: Project, statuses: ReturnType<typeof useStatuses>) {
+  return [...tasks].sort((a, b) => WAIT_ORDER.indexOf(a.status as typeof WAIT_ORDER[number]) - WAIT_ORDER.indexOf(b.status as typeof WAIT_ORDER[number]) || (a.number ?? 0) - (b.number ?? 0))
+    .map(t => ({ value: t.id, label: t.title, description: `${taskKey(t, project)} · ${customStatusOf(t, statuses)?.title ?? t.status}`, keywords: taskKey(t, project), group: WAIT_GROUP[t.status] ?? 'To do' }))
 }

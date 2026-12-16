@@ -6,7 +6,7 @@ import { act, useBusy, usePlan, useProjects, useTasks } from '../../app/hooks'
 import { day, dueLabel, plural, todayIso } from '../../app/format'
 import { openForm } from '../../app/FormDialog'
 import { setParam, useRoute } from '../../app/router'
-import { Button, DataTable, EmptyState, IconButton, Menu, Paged, Pill, ScrollArea, Skeleton, type TableColumn, type TableFilter } from '../../ui'
+import { Button, DataTable, EmptyState, IconButton, Menu, Paged, Pill, ScrollArea, Skeleton, type TableColumn, type TableFilter, Fold, FoldToggle, useFolded } from '../../ui'
 import { Section } from '../../app/Shell'
 import { Progress } from '../projects/Projects'
 import { TaskActions } from '../tasks/TaskActions'
@@ -125,14 +125,19 @@ function Phases({ plan, project, byId, found }: { plan: PlanPhase[]; project: Pr
   })}</>
 }
 
-const TASKS_SHOWN = 4
+const TASKS_SHOWN = 6
 
 function MilestoneItem({ item: { milestone: m, tasks, progress, state }, current, project, byId }: { item: PlanMilestone; current: boolean; project: Project; byId: Map<string, Task> }) {
   const selected = useRoute().params.get('milestone') === m.id
+  const [expanded, toggle] = useFolded(`milestone:${m.id}`, current)
   const open = () => setParam('milestone', m.id)
-  const left = tasks.filter(t => !t.parentId && !isClosed(t)).sort((a, b) => Number(b.status === 'In Progress') - Number(a.status === 'In Progress'))
+  const top = tasks.filter(t => !t.parentId)
+  const left = top.filter(t => !isClosed(t)).sort((a, b) => Number(b.status === 'In Progress') - Number(a.status === 'In Progress'))
+  // A reached milestone shows what was done in it; otherwise what is left.
+  const shown = left.length ? left : top.filter(isClosed)
+  const body = `milestone-tasks-${m.id}`
   return (
-    <li className="rm-item" data-state={state} data-current={current || undefined}>
+    <li className="rm-item" data-state={state} data-current={current || undefined} data-expanded={expanded || undefined}>
       <div className="rm-row" data-selected={selected || undefined}>
         <button type="button" className="row-open" aria-label={`Open milestone ${m.title}`} onClick={open} />
         <Ring percent={state === 'done' ? 100 : progress.percent} done={state === 'done'} />
@@ -143,15 +148,17 @@ function MilestoneItem({ item: { milestone: m, tasks, progress, state }, current
         <div className="rm-meta">
           {progress.total > 0 && state !== 'done' && <span>{progress.done} of {plural(progress.total, 'task')}</span>}
           {state === 'late' ? <Pill tone="red">{dueLabel(m.targetDate)!.text}</Pill> : state === 'done' ? <span>{day(m.completedAt!.slice(0, 10))}</span> : m.targetDate && <span>by {day(m.targetDate)}</span>}
+          <FoldToggle className="rm-fold" open={expanded} onToggle={toggle} controls={body} label={expanded ? `Hide the tasks of ${m.title}` : `Show the tasks of ${m.title}`} />
         </div>
       </div>
-      {current && (
+      <Fold open={expanded} id={body}>
         <div className="rm-now">
-          {left.slice(0, TASKS_SHOWN).map(t => <TaskRow key={t.id} task={t} project={project} byId={byId} />)}
-          {left.length > TASKS_SHOWN && <button type="button" className="rm-more" onClick={open}>{plural(left.length - TASKS_SHOWN, 'more task')}</button>}
-          <QuickAdd defaults={{ projectId: project.id, milestoneId: m.id }} placeholder={tasks.length ? 'Add a task…' : 'What has to be done for it? Add a task…'} />
+          {shown.slice(0, TASKS_SHOWN).map(t => <TaskRow key={t.id} task={t} project={project} byId={byId} subtasks={k => <TaskRow key={k.id} task={k} project={project} byId={byId} />} />)}
+          {shown.length > TASKS_SHOWN && <button type="button" className="rm-more" onClick={open}>{plural(shown.length - TASKS_SHOWN, 'more task')}</button>}
+          {state !== 'done' && <QuickAdd defaults={{ projectId: project.id, milestoneId: m.id }} placeholder={tasks.length ? 'Add a task…' : 'What has to be done for it? Add a task…'} />}
+          {state === 'done' && !shown.length && <p className="rm-none">No tasks in it.</p>}
         </div>
-      )}
+      </Fold>
     </li>
   )
 }

@@ -3,7 +3,8 @@ import { CheckCircle2, CircleDashed, Copy, PlugZap, RefreshCw, TriangleAlert } f
 import type { BridgeStatus } from '../../background/mcpBridge'
 import { ago, plural } from '../../app/format'
 import { useUi } from '../../app/state'
-import { Button, Pill } from '../../ui'
+import { Button } from '../../ui'
+import { SetGroup, SetRow } from '../settings/parts'
 
 const STATUS_KEY = 'devflow_mcp'
 
@@ -36,24 +37,27 @@ export function AgentConnect() {
   }
   const ready = status?.state === 'ready'
   const agents = status?.agents ?? 0
+  const state = !status ? { icon: <CircleDashed size={16} />, tone: '', title: 'Checking…', hint: '' }
+    : ready && agents ? { icon: <CheckCircle2 size={16} />, tone: 'green', title: `${plural(agents, 'agent')} connected`, hint: status.lastTool && status.lastCallAt ? <>Last used <code>{status.lastTool}</code> {ago(status.lastCallAt)}.</> : 'Waiting for its first request.' }
+      : ready ? { icon: <CircleDashed size={16} />, tone: 'green', title: 'Ready', hint: 'The helper runs. Start your agent and ask it to “plan this project in DevFlow”.' }
+        : status.state === 'not-installed' ? { icon: <PlugZap size={16} />, tone: 'amber', title: 'Not set up', hint: 'Connect your agents once on each computer, in three steps.' }
+          : { icon: <TriangleAlert size={16} />, tone: 'amber', title: 'The helper stopped', hint: status.error ? `Chrome said: ${status.error}` : 'Run the installer again, then press Check again.' }
   return (
-    <div className="agent-connect">
-      <p className="agent-state">
-        {!status ? <Pill>Checking…</Pill> : ready && agents ? <Pill tone="green"><CheckCircle2 size={12} />{plural(agents, 'agent')} connected</Pill>
-          : ready ? <Pill tone="green"><CircleDashed size={12} />Ready</Pill> : status.state === 'not-installed' ? <Pill tone="amber"><PlugZap size={12} />Not set up</Pill>
-            : <Pill tone="amber"><TriangleAlert size={12} />Helper stopped</Pill>}
-        {ready && <span className="muted">{agents ? status?.lastTool && status.lastCallAt ? <>Last used <code>{status.lastTool}</code> {ago(status.lastCallAt)}.</> : 'Waiting for its first request.' : 'Start your agent and ask it to “plan this project in DevFlow”.'}</span>}
-      </p>
-      {!ready && (
-        <ol className="agent-steps">
-          <li><span>Run this once in a terminal (it needs Node.js):</span>
-            <span className="command"><code>{command}</code><Button small variant="quiet" icon={<Copy size={12} />} onClick={() => copy(command)}>Copy</Button></span>
-            <span className="muted">It connects Chrome to your agents and adds DevFlow’s tools and skill to Claude Code. For Codex, Cursor and others it prints the line to add.</span></li>
-          <li><span>Come back and check:</span><span><Button small icon={<RefreshCw size={12} className={checking ? 'spin' : ''} />} onClick={recheck} disabled={checking}>Check again</Button></span></li>
-          <li><span>Restart your agent.</span></li>
-        </ol>
-      )}
-      {status?.error && !ready && status.state !== 'not-installed' && <p className="muted">Chrome said: {status.error}</p>}
-    </div>
+    <SetGroup>
+      <SetRow icon={state.icon} className={`agent-row ${state.tone}`} title={state.title} hint={state.hint}
+        below={!ready && status && (
+          <ol className="agent-steps">
+            <li><strong>Run the installer in a terminal</strong>
+              <p className="set-hint">It needs Node.js. It links Chrome to your agents and adds DevFlow’s tools to Claude Code; for Codex, Cursor and others it prints the line to add.</p>
+              <div className="command"><code>{command}</code><Button size="s" variant="ghost" icon={<Copy size={13} />} onClick={() => copy(command)}>Copy</Button></div></li>
+            <li><strong>Check the connection</strong>
+              <p className="set-hint">Come back here and press Check again.</p></li>
+            <li><strong>Restart your agent</strong>
+              <p className="set-hint">Then ask it to “plan this project in DevFlow”.</p></li>
+          </ol>
+        )}>
+        <Button size="s" icon={<RefreshCw size={13} className={checking ? 'spin' : ''} />} onClick={recheck} disabled={checking}>Check again</Button>
+      </SetRow>
+    </SetGroup>
   )
 }

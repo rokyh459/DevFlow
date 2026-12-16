@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react'
 import { CalendarDays, CheckSquare, CircleCheck, Copy, FolderKanban, History, MapPin, Pencil, Pin, Shapes, Trash2, UserRound, WholeWord, X } from 'lucide-react'
+import { readHandoff } from '../../core/model/handoff'
 import { taskKey } from '../../core/model/plan'
 import type { Note } from '../../core/model/schemas'
 import { ago } from '../../app/format'
@@ -9,6 +10,7 @@ import { useUi } from '../../app/state'
 import { Button, IconButton, Modal, ScrollArea, Select, Switch } from '../../ui'
 import { Markdown } from '../../ui/Markdown'
 import { PutInProject } from '../projects/PutInProject'
+import { HandoffBrief } from '../handoffs/HandoffBrief'
 import { KIND, NOTE_KINDS } from './NoteItem'
 import './notes.css'
 
@@ -32,6 +34,7 @@ function NoteWindow({ note }: { note: Note }) {
   const project = useRecord('project', note.projectId)
   const handoff = note.kind === 'handoff'
   const title = handoff ? task?.title ?? 'The whole project' : note.title
+  const brief = handoff ? readHandoff(note.body) : null
   const Kind = KIND[note.kind]
   const update = (patch: Partial<Note>) => act('note.update', { id: note.id, ...patch }, { quiet: true })
   const words = note.body.trim() ? note.body.trim().split(/\s+/).length : 0
@@ -45,7 +48,7 @@ function NoteWindow({ note }: { note: Note }) {
         {editing ? <NoteEditor key={note.id} note={note} titled={!handoff} /> : (
           <ScrollArea className="note-page" innerClassName="note-page-inner">
             {title && <h2>{title}</h2>}
-            {note.body ? <Markdown source={note.body} onDoubleClick={() => setParams({ noteEdit: '1' })} /> : <p className="faint">Only a title so far.</p>}
+            {brief?.next ? <HandoffBrief parts={brief} /> : note.body ? <Markdown source={note.body} onDoubleClick={() => setParams({ noteEdit: '1' })} /> : <p className="faint">Only a title so far.</p>}
           </ScrollArea>
         )}
         <aside className="note-side" aria-label="Details">

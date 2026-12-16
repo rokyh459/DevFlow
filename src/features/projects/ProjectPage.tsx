@@ -1,5 +1,5 @@
 import React, { useRef } from 'react'
-import { MoreHorizontal, RefreshCw, RotateCcw, Sheet, Trash2 } from 'lucide-react'
+import { MoreHorizontal, Pencil, RefreshCw, RotateCcw, Sheet, Trash2 } from 'lucide-react'
 import { googleAct, useGoogle } from '../../app/google'
 import { ProjectGoogleTab } from '../google/ProjectGoogle'
 import { useUi } from '../../app/state'
@@ -11,7 +11,7 @@ import type { Project } from '../../core/model/schemas'
 import { Page, ProjectMark } from '../../app/Shell'
 import { EditableText } from '../../app/EditableText'
 import { act, projectHref, useBusy, useRecord, useRecords, useSnapshot } from '../../app/hooks'
-import { confirmAction } from '../../app/FormDialog'
+import { confirmAction, openForm } from '../../app/FormDialog'
 import { href, navigate, useRoute } from '../../app/router'
 import { Button, EmptyState, IconButton, Menu, TabNav } from '../../ui'
 import { ProjectTasks } from '../tasks/Tasks'
@@ -22,7 +22,7 @@ import { ProjectDocs } from '../docs/Docs'
 import { DocPage } from '../docs/DocPage'
 import { GitHubTab } from '../github/GitHubTab'
 import { ActivityFeed } from '../activity/Activity'
-import { Overview } from './Overview'
+import { COLORS, Overview } from './Overview'
 
 const TABS = [['', 'Overview'], ['roadmap', 'Roadmap'], ['tasks', 'Tasks'], ['handoff', 'Handoff'], ['notes', 'Notes'], ['docs', 'Docs'], ['github', 'GitHub'], ['google', 'Google'], ['activity', 'Activity']] as const
 
@@ -33,7 +33,7 @@ export function ProjectPage({ id }: { id: string }) {
   const firstTab = useRef(tab) // it comes in with the page; the ones after it fade in on their own
   if (firstTab.current !== tab) firstTab.current = '-'
   const open = useRecords('task', t => t.projectId === id && !t.parentId && t.status !== 'Done' && t.status !== 'Cancelled', [id])?.length
-  const notes = useRecords('note', n => n.projectId === id && !n.taskId && n.kind !== 'handoff', [id])?.length
+  const notes = useRecords('note', n => n.projectId === id && n.kind !== 'handoff', [id])?.length
   const handoffs = useLiveQuery(async () => {
     const list = await db.notes.where('projectId').equals(id).filter(n => n.kind === 'handoff').toArray()
     return currentHandoffs(list, new Map((await db.tasks.where('projectId').equals(id).toArray()).map(t => [t.id, t]))).length
@@ -75,6 +75,16 @@ async function exportSheet(project: Project) {
   if (r) navigate(`google/docs/file/${r.spreadsheetId}`)
 }
 
+const editProject = (project: Project) => openForm({
+  title: 'Edit project', submitLabel: 'Save', fields: [
+    { key: 'name', label: 'Name', required: true, initial: project.name },
+    { key: 'goal', label: 'Goal', initial: project.goal, placeholder: 'What is this for, and when is it done?' },
+    { key: 'description', label: 'About', type: 'textarea', initial: project.description, placeholder: 'Background, links, how to run it…', hint: 'Shown on the overview. Markdown works.' },
+    { key: 'color', label: 'Colour', type: 'color', initial: project.color ?? COLORS[0], swatches: COLORS },
+  ],
+  onSubmit: async values => { await act('project.update', { id: project.id, ...values }, { quiet: true }) },
+})
+
 function ProjectActions({ project }: { project: Project }) {
   const snap = useSnapshot(project.repo)
   const [busy, run] = useBusy()
@@ -83,9 +93,11 @@ function ProjectActions({ project }: { project: Project }) {
     <>
       {project.repo && <IconButton small label={snap ? 'Check GitHub now' : 'Read the repo'} disabled={busy} onClick={() => run(() => refreshRepo(project))}><RefreshCw size={14} className={busy ? 'spin' : ''} /></IconButton>}
       <Menu label="Project actions" placement="bottom-end" items={[
-        ...(google?.services.includes('docs') ? [{ value: 'sheets', label: 'Export to Google Sheets', icon: <Sheet size={14} /> }, 'divider' as const] : []),
+        { value: 'edit', label: 'Edit project…', icon: <Pencil size={14} /> },
+        ...(google?.services.includes('docs') ? [{ value: 'sheets', label: 'Export to Google Sheets', icon: <Sheet size={14} /> }] : []),
+        'divider',
         { value: 'trash', label: 'Move project to Trash…', icon: <Trash2 size={14} />, danger: true }]}
-        onPick={v => v === 'sheets' ? void exportSheet(project) : confirmAction(`Move ${project.name} to Trash?`, 'Its roadmap, tasks, notes and docs go with it, and come back if you restore it. Nothing changes on GitHub.', 'Move to Trash',
+        onPick={v => v === 'edit' ? editProject(project) : v === 'sheets' ? void exportSheet(project) : confirmAction(`Move ${project.name} to Trash?`, 'Its roadmap, tasks, notes and docs go with it, and come back if you restore it. Nothing changes on GitHub.', 'Move to Trash',
           async () => { if (await act('project.delete', { id: project.id })) navigate('projects') })}
         trigger={p => <IconButton small label="Project actions" {...p}><MoreHorizontal size={16} /></IconButton>} />
     </>

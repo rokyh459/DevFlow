@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Download, Maximize, Minimize, Pause, PictureInPicture2, Play, RotateCcw, RotateCw, Volume1, Volume2, VolumeX } from 'lucide-react'
 import { base64ToBytes } from '../../core/github/client'
 import { IconButton, Menu, cx } from '../../ui'
@@ -156,17 +156,24 @@ export function VideoPlayer({ src, title, onDownload }: { src: string; title: st
   )
 }
 
-/** Peaks of the sound, one per bar, from 0 to 1: drawn once, on this device. */
-function useWaveform(data: string, bars: number) {
-  const [peaks, setPeaks] = useState<number[] | null>(null)
+/** Bars read from the sound: more than the widest screen shows, so another width only groups them again. */
+const FINEST = 600
+/** One bar and the gap after it, in pixels. */
+const BAR = 6
+
+/** Peaks of the sound, from 0 to 1, as many as fit in `width`: read once, on this device. */
+function useWaveform(data: string, width: number) {
+  const [fine, setPeaks] = useState<number[] | null>(null)
+  const bars = Math.min(FINEST, Math.max(24, Math.floor(width / BAR)))
+  const peaks = useMemo(() => fine?.length ? Array.from({ length: bars }, (_, i) => Math.max(...fine.slice(Math.floor(i * FINEST / bars), Math.floor((i + 1) * FINEST / bars)))) : fine, [fine, bars])
   useEffect(() => {
     let live = true
     const ctx = new OfflineAudioContext(1, 1, 44100)
     ctx.decodeAudioData(base64ToBytes(data).buffer.slice(0) as ArrayBuffer).then(buf => {
       const ch = buf.getChannelData(0)
-      const size = Math.max(1, Math.floor(ch.length / bars))
+      const size = Math.max(1, Math.floor(ch.length / FINEST))
       const out: number[] = []
-      for (let i = 0; i < bars; i++) {
+      for (let i = 0; i < FINEST; i++) {
         let max = 0
         for (let j = i * size, end = Math.min(ch.length, j + size); j < end; j += 4) { const v = Math.abs(ch[j]); if (v > max) max = v }
         out.push(max)
@@ -175,14 +182,21 @@ function useWaveform(data: string, bars: number) {
       if (live) setPeaks(out.map(v => Math.max(0.06, Math.pow(v / top, 0.8))))
     }, () => { if (live) setPeaks([]) })
     return () => { live = false }
-  }, [data, bars])
+  }, [data])
   return peaks
 }
 
 export function AudioPlayer({ src, data, title, onDownload }: { src: string; data: string; title: string; onDownload: () => void }) {
   const audio = useRef<HTMLAudioElement>(null)
   const s = useMedia(audio)
-  const peaks = useWaveform(data, 96)
+  const main = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const seen = new ResizeObserver(([e]) => setWidth(e.contentRect.width))
+    seen.observe(main.current!)
+    return () => seen.disconnect()
+  }, [])
+  const peaks = useWaveform(data, width)
   const toggle = () => { const a = audio.current!; void (a.paused ? a.play() : a.pause()) }
   const skip = (d: number) => { const a = audio.current!; a.currentTime = Math.min(Math.max(0, a.currentTime + d), a.duration || 0) }
   const pct = s.duration ? s.time / s.duration : 0
@@ -192,7 +206,7 @@ export function AudioPlayer({ src, data, title, onDownload }: { src: string; dat
       <button type="button" className="mp-play" aria-label={s.playing ? 'Pause' : 'Play'} onClick={toggle}>
         {s.playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
       </button>
-      <div className="mp-audio-main">
+      <div ref={main} className="mp-audio-main">
         <div className="mp-audio-head">
           <strong>{title}</strong>
           <span className="mp-time">{clock(s.time)} <span>/ {clock(s.duration)}</span></span>

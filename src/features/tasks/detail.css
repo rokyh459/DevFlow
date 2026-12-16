@@ -38,6 +38,7 @@
 .sheet-body .section > .placeholder-btn { gap: var(--s-3); min-height: calc(var(--row) + 8px); padding-inline: calc(var(--s-3) + 3px); border-style: solid; }
 .sheet-body .section > .placeholder-btn::before { content: '+'; }
 .sheet-body .quick-add:focus-within { background: var(--bg-hover); box-shadow: none; }
+.sheet-body .rows > .row + .quick-add { margin-top: var(--s-2); }
 @media (hover: hover) { .sheet-body .section > .placeholder-btn:hover { background: var(--bg-hover); border-color: var(--border-muted); color: var(--text-muted); } }
 .sheet-body .history { gap: 0; }
 .sheet-body .history li { gap: var(--s-3); }
@@ -108,3 +109,34 @@
 }
 /* On a phone the choices and the menu fit on one line without the arrows. */
 @media (max-width: 30rem) { .row .task-options .dropdown-chevron { display: none; } }
+/* The milestone a task is in, on its row: a quiet link to it. */
+.row-milestone { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 5px; max-width: 12rem; height: 1.5rem; padding: 0 var(--s-2); border: 1px solid var(--border-muted); border-radius: 999px; background: none; color: var(--text-muted); font: var(--t-meta); cursor: pointer; }
+.row-milestone span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.row-milestone svg { flex: none; color: var(--text-faint); }
+@media (hover: hover) { .row-milestone:hover { border-color: var(--border); color: var(--text); background: var(--bg-hover); } }
+.row-milestone:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.prop-milestone { display: flex; align-items: center; gap: var(--s-1); min-width: 0; }
+.prop-milestone > :first-child { flex: 0 1 auto; width: auto; min-width: 0; }
+.prop-milestone > .faint { font: var(--t-meta); }
+.sheet-body .props .prop-milestone .dropdown-trigger { width: auto; flex: 0 1 auto; min-width: 0; }
+/* A task and its subtasks, which fold open under it, set in by a line. */
+.row-family { display: grid; grid-template-columns: minmax(0, 1fr); }
+.row-children > .fold-inner > .rows { margin-left: calc(var(--s-3) + 0.5625rem); padding-top: var(--s-1); padding-left: var(--s-3); border-left: 1.5px solid var(--border-muted); }
+.row-subtasks { position: relative; z-index: 1; }
+:is(.row-family + .row, .row + .row-family > .row:first-child, .row-family + .row-family > .row:first-child)::before {
+  content: ''; position: absolute; top: calc(var(--s-1) / -2); left: var(--s-3); right: var(--s-3); height: 1px; background: var(--border-muted); transition: opacity var(--dur-2) var(--ease-out);
+}
+.row-family > .row[data-selected='true']:first-child::before, .row-family:not([data-open]):has(> .row[data-selected='true']) + .row::before { opacity: 0; }
+@media (hover: hover) { .row-family > .row:first-child:hover::before, .row-family:not([data-open]):has(> .row:hover) + .row::before { opacity: 0; } }
+/* A milestone in Google Calendar: one line under its dates. */
+.ms-calendar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--s-3); padding: var(--s-3); border: 1px solid var(--border-muted); border-radius: var(--r-card); background: var(--bg-raised, var(--bg)); }
+.ms-calendar-icon { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: var(--r-control); background: var(--bg-sunk); color: var(--text-muted); }
+.ms-calendar[data-on] .ms-calendar-icon { background: var(--accent-soft); color: var(--accent); }
+.ms-calendar-text { display: grid; gap: 2px; min-width: 0; }
+.ms-calendar-text strong { font: var(--t-strong); }
+.ms-calendar-text p { font: var(--t-meta); color: var(--text-muted); }
+.ms-calendar > :last-child { align-self: center; }
+/* Which project a task is in, where the list has several. */
+.row-project { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; color: var(--text-faint); }
+.prop-milestone > a.link-btn { padding-left: var(--s-2); color: var(--text-faint); text-decoration: none; font: var(--t-body); }
+.prop-milestone > a.link-btn:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }

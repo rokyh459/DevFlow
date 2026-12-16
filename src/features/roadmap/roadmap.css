@@ -71,3 +71,6 @@
 .gantt-bar[data-state='active'] { --c: var(--accent); }
 .gantt-bar[data-state='done'] { --c: var(--green); }
 .gantt-bar[data-state='late'] { --c: var(--red); }
+/* Each milestone folds open to its tasks; the chevron sits at the end of its line. */
+.rm-meta .rm-fold { pointer-events: auto; margin: -2px calc(-1 * var(--s-2)) -2px 0; }
+.rm-none { padding: var(--s-2) var(--s-3); font: var(--t-meta); color: var(--text-faint); }

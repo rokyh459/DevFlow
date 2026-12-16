@@ -1,0 +1,109 @@
+import React, { type ReactNode } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { CalendarDays, CheckSquare, CircleDot, Code2, FileText, Flag, FolderKanban, Github, GitPullRequest, History, Mail, StickyNote, Video, type LucideIcon } from 'lucide-react'
+import { db } from '../../database/db'
+import { startOf } from '../../core/google/links'
+import { isClosed, progressOf } from '../../core/model/plan'
+import type { RepoSnapshot } from '../../core/github/repo'
+import type { Activity, Project, Task } from '../../core/model/schemas'
+import { ProjectMark } from '../../app/Shell'
+import { ago, plural } from '../../app/format'
+import { projectHref } from '../../app/hooks'
+import { href, setParams } from '../../app/router'
+import { ButtonLink, Card, CardHeader, Pill } from '../../ui'
+import { time } from '../google/calendar-time'
+import type { Today } from '../google/Today'
+import { activityLines, whatOf } from './activity'
+
+/** A list on Home, in the same card as the charts: the title inside, the rows lined up with it. */
+export function ListCard({ title, count, all, children }: { title: string; count?: number; all?: { label: string; href: string }; children: ReactNode }) {
+  return (
+    <Card className="home-list">
+      <CardHeader title={<>{title}{count !== undefined && <span className="home-count">{count}</span>}</>} actions={all && <ButtonLink size="s" variant="quiet" href={all.href}>{all.label}</ButtonLink>} />
+      <div className="rows">{children}</div>
+    </Card>
+  )
+}
+
+/** One thing in such a list: a sign, what it is with a line under it, and one fact on the right. */
+export function ListItem({ sign, tone, color, title, sub, end, label, to, onOpen }: {
+  sign: ReactNode; tone?: 'red' | 'amber' | 'accent'; color?: string; title: ReactNode; sub?: ReactNode; end?: ReactNode; label?: string; to?: string; onOpen?: () => void
+}) {
+  return (
+    <div className="row home-item">
+      {to ? <a className="row-open" href={to} aria-label={label} /> : onOpen && <button type="button" className="row-open" aria-label={label} onClick={onOpen} />}
+      <span className="home-sign" data-tone={tone} style={color ? { '--sign': color } as React.CSSProperties : undefined} aria-hidden="true">{sign}</span>
+      <div className="home-what"><span>{title}</span>{sub && <span>{sub}</span>}</div>
+      {end && <div className="home-end">{end}</div>}
+    </div>
+  )
+}
+
+const WEB = /^https?:\/\/\S+$/i
+const hostOf = (url: string) => { try { return new URL(url).host } catch { return url } }
+
+export interface Due { task: Task; label: string; late: boolean; open: string }
+/** The day: meetings, what is due, unread mail. */
+export function TodayCard({ today, due }: { today: Today | null; due: Due[] }) {
+  const events = today?.events ?? []
+  if (!events.length && !due.length && !today?.unread) return null
+  return (
+    <ListCard title={today?.tomorrow && !due.length && !today.unread ? 'Tomorrow' : 'Today'} all={events.length > 6 ? { label: `${events.length - 6} more`, href: href('google/calendar', { view: 'list' }) } : undefined}>
+      {events.slice(0, 6).map(e => {
+        const start = new Date(startOf(e)), title = e.summary || '(no title)', place = e.location?.trim()
+        const join = e.hangoutLink ?? (place && WEB.test(place) ? place : undefined)
+        const when = !e.start.dateTime ? 'All day' : Date.now() >= start.getTime() ? <b>Now</b> : time(start)
+        return <ListItem key={`${e.calendarId}${e.id}`} sign={<CalendarDays size={16} />} color={e.color} title={title} sub={place ? (WEB.test(place) ? hostOf(place) : place) : e.end.dateTime && `Until ${time(new Date(e.end.dateTime))}`}
+          label={`Open ${title}`} onOpen={() => setParams({ event: e.id, cal: e.calendarId })}
+          end={<>{join && <ButtonLink size="s" href={join} target="_blank" rel="noreferrer" icon={<Video size={13} />} aria-label={`Join ${title}`}>Join</ButtonLink>}<span>{today?.tomorrow && 'Tomorrow '}{when}</span></>} />
+      })}
+      {due.map(({ task, label, late, open }) => <ListItem key={task.id} sign={<CheckSquare size={16} />} tone={late ? 'red' : 'amber'} title={task.title} sub={label} label={`Open ${task.title}`} to={open}
+        end={<Pill tone={late ? 'red' : 'amber'}>{late ? 'Late' : 'Due today'}</Pill>} />)}
+      {!!today?.unread && <ListItem sign={<Mail size={16} />} title={plural(today.unread, 'unread email')} sub={today.mail.map(m => m.subject || '(no subject)').join(' · ')} label="Open the inbox" to={href('google/gmail/inbox')} />}
+    </ListCard>
+  )
+}
+
+/** Every active project with how far along it is. */
+export function ProjectsCard({ projects, tasks, repos }: { projects: Project[]; tasks: Task[]; repos: RepoSnapshot[] }) {
+  return (
+    <ListCard title="Projects" all={{ label: 'All projects', href: href('projects') }}>
+      {projects.slice(0, 6).map(p => {
+        const own = tasks.filter(t => t.projectId === p.id), { percent } = progressOf(own), repo = p.repo && repos.find(r => r.repo.toLowerCase() === p.repo!.toLowerCase())
+        const open = own.filter(t => !isClosed(t)), doing = open.filter(t => t.status === 'In Progress' || t.status === 'In Review').length
+        return (
+          <div key={p.id} className="row home-project">
+            <a className="row-open" href={href(projectHref(p))} aria-label={`Open ${p.name}${own.length ? `, ${percent}% done` : ''}`} />
+            <ProjectMark project={p} size="m" />
+            <div className="home-what"><span>{p.name}</span><span>{!own.length ? 'No tasks yet' : open.length ? [`${open.length} open`, doing > 0 && `${doing} in progress`].filter(Boolean).join(' · ') : 'All done'}</span></div>
+            {repo && <span className="home-end" title={`${plural(repo.openPulls, 'open pull request')}, ${plural(repo.openIssues, 'open issue')}`}>
+              <span className="link-mark"><GitPullRequest size={13} aria-hidden="true" />{repo.openPulls}<span className="visually-hidden"> open pull requests</span></span>
+              <span className="link-mark"><CircleDot size={13} aria-hidden="true" />{repo.openIssues}<span className="visually-hidden"> open issues</span></span></span>}
+            {own.length > 0 && <><b>{percent}%</b><span className="home-bar" aria-hidden="true"><span style={{ width: `${percent}%` }} /></span></>}
+          </div>
+        )
+      })}
+    </ListCard>
+  )
+}
+
+const SIGN: Record<string, LucideIcon> = { task: CheckSquare, milestone: Flag, phase: Flag, note: StickyNote, doc: FileText, snippet: Code2, project: FolderKanban }
+const signOf = (a: Activity) => (a.via === 'github' || a.action.startsWith('repo:') ? Github : SIGN[a.action.split('.')[0]] ?? SIGN[a.targets[0]?.type] ?? History)
+
+/** What changed last. Reads more than it shows, because the same change many times over is one line. */
+export function ActivityCard({ projects }: { projects: Project[] }) {
+  const recent = useLiveQuery(() => db.activity.orderBy('at').reverse().limit(60).toArray(), [])
+  if (!recent?.length) return null
+  return (
+    <ListCard title="Recent activity" all={{ label: 'All activity', href: href('activity') }}>
+      {activityLines(recent, 5).map(line => {
+        const { entry: a, titles } = line
+        const by = a.via === 'agent' ? a.actor ?? 'Agent' : a.via === 'github' ? 'GitHub' : a.via === 'repo' || a.via === 'system' ? 'Backup' : null
+        const where = projects.find(p => p.id === a.projectId)?.name
+        const what = whatOf(line)
+        return <ListItem key={a.id} sign={React.createElement(signOf(a), { size: 16 })} title={titles.length ? titles.join(', ') : what} sub={[titles.length > 0 && what, where !== titles[0] && where, by && `by ${by}`].filter(Boolean).join(' · ')}
+          end={<time dateTime={a.at} title={new Date(a.at).toLocaleString()}>{ago(a.at)}</time>} />
+      })}
+    </ListCard>
+  )
+}

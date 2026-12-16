@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react'
-import { Bot, Check, Copy, FolderKanban, GitBranch, Maximize2, MoreHorizontal, Pencil, Plus, RotateCcw, Trash2, TriangleAlert } from 'lucide-react'
+import { Bot, Check, Copy, FolderKanban, Maximize2, MoreHorizontal, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { currentHandoffs, handoffBody, handoffPrompt, readHandoff, type HandoffParts } from '../../core/model/handoff'
 import { activeClaim, isClosed, taskKey } from '../../core/model/plan'
 import type { Note, Project, Task } from '../../core/model/schemas'
@@ -7,14 +7,12 @@ import { openForm } from '../../app/FormDialog'
 import { ago } from '../../app/format'
 import { act, useRecords, useTasks } from '../../app/hooks'
 import { setParam, setParams } from '../../app/router'
-import { useUi } from '../../app/state'
 import { Button, DataTable, EmptyState, IconButton, Menu, Pill, Skeleton, type TableColumn, type TableFilter } from '../../ui'
 import { Markdown } from '../../ui/Markdown'
 import { previewOf } from '../notes/NoteItem'
 import { StatusLabel } from '../statuses/status'
+import { copyText, HandoffBrief } from './HandoffBrief'
 import './handoffs.css'
-
-const copy = (text: string, said: string) => navigator.clipboard.writeText(text).then(() => useUi.getState().toast({ text: said }), () => useUi.getState().toast({ text: 'Can’t copy here', tone: 'error' }))
 
 /** Where to pick up: what the last session on each unfinished task, and on the project, left for the next one. */
 export function Handoffs({ project }: { project: Project }) {
@@ -98,29 +96,25 @@ function HandoffMenu({ item: { note, waiting } }: { item: Handoff }) {
 /** One handoff to pick up. The next step is its headline: that is what the reader came for, and what tells two apart. */
 function HandoffCard({ item, project }: { item: Handoff; project: Project }) {
   const { note, task, waiting, why } = item
-  const { next, done, watchOut, branch } = readHandoff(note.body)
+  const parts = useMemo(() => readHandoff(note.body), [note.body])
   const claim = task && activeClaim(task)
   return (
     <article className="card handoff" data-past={!waiting || undefined}>
-      <header>
-        {task ? <button type="button" className="handoff-about" onClick={() => setParam('task', task.id)}><span className="key">{taskKey(task, project)}</span><span>{task.title}</span></button>
-          : <span className="handoff-about"><FolderKanban size={14} aria-hidden="true" /><span>The whole project</span></span>}
-        {!waiting ? <Pill outline>{why}</Pill> : claim ? <Pill tone="accent"><Bot size={13} aria-hidden="true" />{claim.agent} is on it</Pill> : task?.status === 'In Review' && <Pill outline><StatusLabel record={task} /></Pill>}
-        <span className="page-spacer" />
-        <span className="handoff-by">{note.createdBy ?? 'You'} · <time dateTime={note.createdAt} title={new Date(note.createdAt).toLocaleString()}>{ago(note.createdAt)}</time></span>
-        <HandoffMenu item={item} />
-      </header>
-      <section className="handoff-next"><h3>Next</h3><Markdown source={next ?? note.body} /></section>
-      {(done || watchOut) && <div className="handoff-rest">
-        {done && <section><h3><Check size={14} aria-hidden="true" />Already done</h3><Markdown source={done} /></section>}
-        {watchOut && <section className="handoff-watch"><h3><TriangleAlert size={14} aria-hidden="true" />Watch out</h3><Markdown source={watchOut} /></section>}
-      </div>}
-      <footer>
-        <Button small variant="primary" icon={<Copy size={13} />} onClick={() => copy(handoffPrompt(note, project, task), 'Copied. Paste it into your agent.')}>Copy prompt for an agent</Button>
-        {waiting ? <Button small icon={<Check size={14} />} onClick={() => act('handoff.done', { id: note.id })}>Mark as done</Button>
-          : note.doneAt && <Button small icon={<RotateCcw size={14} />} onClick={() => act('handoff.done', { id: note.id, done: false })}>Open it again</Button>}
-        {branch && <button type="button" className="handoff-branch" title="Copy branch name" onClick={() => copy(branch, `Copied ${branch}`)}><GitBranch size={13} aria-hidden="true" /><span>{branch}</span></button>}
-      </footer>
+      <div className="handoff-in">
+        <header className="handoff-meta">
+          {task ? <button type="button" className="handoff-about" onClick={() => setParam('task', task.id)}><span className="key">{taskKey(task, project)}</span><span>{task.title}</span></button>
+            : <span className="handoff-about"><FolderKanban size={14} aria-hidden="true" /><span>The whole project</span></span>}
+          <span>{note.createdBy ?? 'You'}, <time dateTime={note.createdAt} title={new Date(note.createdAt).toLocaleString()}>{ago(note.createdAt)}</time></span>
+          {!waiting ? <Pill outline>{why}</Pill> : claim ? <Pill tone="accent"><Bot size={13} aria-hidden="true" />{claim.agent} is on it</Pill> : task?.status === 'In Review' && <Pill outline><StatusLabel record={task} /></Pill>}
+        </header>
+        {parts.next ? <HandoffBrief parts={parts} clamp /> : <Markdown source={note.body} />}
+        <div className="handoff-actions">
+          {waiting ? <Button small icon={<Check size={14} />} onClick={() => act('handoff.done', { id: note.id })}>Mark as done</Button>
+            : note.doneAt && <Button small icon={<RotateCcw size={14} />} onClick={() => act('handoff.done', { id: note.id, done: false })}>Open it again</Button>}
+          <Button small icon={<Copy size={13} />} onClick={() => copyText(handoffPrompt(note, project, task), 'Copied. Paste it into your agent.')}>Copy for an agent</Button>
+          <HandoffMenu item={item} />
+        </div>
+      </div>
     </article>
   )
 }

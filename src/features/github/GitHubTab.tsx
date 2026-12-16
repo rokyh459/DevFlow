@@ -23,7 +23,7 @@ const VIEWS: View[] = ['summary', 'pulls', 'issues', 'commits', 'branches', 'rel
 function useDetails(snap: RepoSnapshot | null | undefined) {
   const [problem, setProblem] = useState<string | null>(null)
   useEffect(() => {
-    if (!snap || (snap.details && snap.details.at >= snap.at)) return
+    if (!snap || (snap.details && snap.details.days !== undefined && snap.details.at >= snap.at)) return
     let live = true
     setProblem(null)
     refreshDetails(snap).catch(e => { if (live) setProblem((e as Error).message) })

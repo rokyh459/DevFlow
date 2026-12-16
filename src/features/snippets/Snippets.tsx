@@ -42,7 +42,7 @@ export function Snippets() {
   )
 }
 
-function SnippetForm({ snippet, onClose }: { snippet: Partial<Snippet>; onClose: () => void }) {
+export function SnippetForm({ snippet, onClose }: { snippet: Partial<Snippet>; onClose: () => void }) {
   const projects = useProjects() ?? []
   const [v, setV] = useState({ title: snippet.title ?? '', body: snippet.body ?? '', language: snippet.language ?? 'text', tags: snippet.tags ?? [], projectId: snippet.projectId ?? null })
   const set = (p: Partial<typeof v>) => setV(x => ({ ...x, ...p }))

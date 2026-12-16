@@ -12,7 +12,7 @@ import { connectServices, useGoogle } from '../../app/google'
 import { openForm } from '../../app/FormDialog'
 import { addsPhotos, getGoogle, type GoogleAccount, type GoogleError } from '../../core/google/auth'
 import { DOC_TEMPLATE, type Doc, type Project } from '../../core/model/schemas'
-import { act, copyLocation, placeHref, useBusy, useProjects, useRecords } from '../../app/hooks'
+import { act, copyLocation, inScope, placeHref, type Scope, useBusy, useProjects, useRecords } from '../../app/hooks'
 import { ago, fileSize } from '../../app/format'
 import { href, navigate } from '../../app/router'
 import { PutInProject } from '../projects/PutInProject'
@@ -83,10 +83,17 @@ function originOf(d: Doc) {
   return m === 'application/vnd.google-apps.document' ? 'docs' : m === 'application/vnd.google-apps.spreadsheet' ? 'sheets' : m === 'application/vnd.google-apps.presentation' ? 'slides' : 'drive'
 }
 
-/** A project's docs, or with null the ones outside any project. */
-export function ProjectDocs({ project }: { project: Project | null }) {
+/** A project's docs, or with null those of every project and of none, as `scope` says. */
+export function ProjectDocs({ project, scope = 'all' }: { project: Project | null; scope?: Scope }) {
   const projectId = project?.id ?? null
-  const docs = useRecords('doc', d => d.projectId === projectId, [projectId])
+  const docs = useRecords('doc', d => (projectId ? d.projectId === projectId : inScope(scope, d.projectId)), [projectId, scope])
+  const projects = useProjects()
+  const columns = useMemo<TableColumn<Doc>[]>(() => {
+    if (project || scope === 'none') return COLUMNS
+    const name = (d: Doc) => projects?.find(p => p.id === d.projectId)?.name
+    const [title, type, ...rest] = COLUMNS
+    return [title, type, { id: 'project', header: 'Project', width: '10rem', card: 'meta', sortValue: name, searchValue: d => name(d) ?? '', cardCell: name, cell: d => name(d) ?? <span className="faint">None</span> }, ...rest]
+  }, [project, projects, scope])
   // What was written first, then the files, each in its own order.
   const rows = useMemo(() => [...(docs ?? [])].sort((a, b) => Number(a.format === 'file') - Number(b.format === 'file') || a.order - b.order), [docs])
   // Listed even before there are any, so it's clear photos are told apart.
@@ -106,9 +113,9 @@ export function ProjectDocs({ project }: { project: Project | null }) {
       onDrop={e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setOver(false); attachFiles(projectId, [...e.dataTransfer.files]) }}>
       {!docs ? <Skeleton /> : !docs.length ? <>
         {add}
-        <EmptyState art="docs" title="No docs yet">{project ? 'Plans, specs and decisions, all in one format. Name one above, drop a file here, or ask your agent for one.' : 'Name one above or drop a file here. It belongs to no project until you put it in one.'}</EmptyState>
+        <EmptyState art="docs" title="No docs yet">{project ? 'Plans, specs and decisions, all in one format. Name one above, drop a file here, or ask your agent for one.' : scope === 'project' ? 'The docs in your projects show up here.' : 'Name one above or drop a file here. It belongs to no project until you put it in one.'}</EmptyState>
       </> : (
-        <DataTable label="Docs" noun={['doc', 'docs']} data={rows} columns={COLUMNS} filters={filters} getRowId={d => d.id} searchPlaceholder="Find a doc…" persistKey="docs"
+        <DataTable label="Docs" noun={['doc', 'docs']} data={rows} columns={columns} filters={filters} getRowId={d => d.id} searchPlaceholder="Find a doc…" persistKey="docs" pageKey={scope}
           selectable={false} cardIcon={iconOf} defaultState={{ pageSize: 25 }} top={add} onRowOpen={d => navigate(placeHref(d.projectId, 'docs', d.id))} rowActions={d => <DocActions doc={d} />} />
       )}
     </div>

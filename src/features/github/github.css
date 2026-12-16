@@ -29,23 +29,6 @@
 @media (max-width: 56rem) { .gh-row > .avatar ~ .row-meta { padding-left: calc(1.375rem + var(--s-3)); } }
 .gh-diff { font: var(--t-mono); font-variant-numeric: tabular-nums; }
 
-/* Commits a week: thin bars on the baseline, quiet lines, the exact number on hover. */
-.gh-activity { display: grid; gap: var(--s-2); padding: var(--s-4) var(--s-5); }
-.gh-activity > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-2); }
-.gh-activity h2 { font: var(--t-title); }
-.gh-activity header p { font: var(--t-meta); color: var(--text-muted); }
-.gh-chart { position: relative; height: 8rem; margin-top: var(--s-3); }
-.gh-chart-line { position: absolute; left: 0; right: 0; height: 1px; background: var(--border-muted); }
-.gh-chart-line:nth-child(3) { background: var(--border); }
-.gh-chart-line span { position: absolute; left: 0; top: -0.5625rem; padding-right: var(--s-2); font: var(--t-meta); color: var(--text-muted); background: var(--bg); font-variant-numeric: tabular-nums; }
-.gh-chart-bars, .gh-chart-dates { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); margin-left: 2.5rem; }
-.gh-chart-bars { position: absolute; inset: 0; }
-.gh-chart-bars > div { display: flex; align-items: flex-end; justify-content: center; border-radius: 4px 4px 0 0; transition: background-color var(--dur-2); }
-.gh-chart-bars i { width: min(60%, 1.5rem); border-radius: 4px 4px 0 0; background: var(--chart); }
-.gh-chart-dates span { justify-self: center; font: var(--t-meta); color: var(--text-muted); white-space: nowrap; }
-.gh-chart-tip { display: grid; }
-.gh-chart-tip span { opacity: 0.75; }
-@media (hover: hover) { .gh-chart-bars > div:hover { background: var(--bg-hover); } }
 
 .gh-description { font: var(--t-body); text-wrap: pretty; overflow-wrap: anywhere; }
 .gh-home { display: flex; align-items: center; gap: 6px; min-width: 0; font: var(--t-meta); color: var(--accent-text); }

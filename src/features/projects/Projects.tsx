@@ -1,11 +1,11 @@
 import React, { useState } from 'react'
-import { Bot, FolderKanban, GitBranch, Plus } from 'lucide-react'
+import { Bot, Flag, FolderKanban, Github, Plus } from 'lucide-react'
 import { activeClaim, isClosed, progressOf } from '../../core/model/plan'
 import { StatusLabel } from '../statuses/status'
 import { PROJECT_STATUS } from '../../core/model/schemas'
 import { Page, ProjectMark } from '../../app/Shell'
-import { day, plural, todayIso } from '../../app/format'
-import { projectHref, useProjects, useTasks } from '../../app/hooks'
+import { day, todayIso } from '../../app/format'
+import { projectHref, useProjects, useRecords, useTasks } from '../../app/hooks'
 import { href } from '../../app/router'
 import { cx, Button, EmptyState, Pill, Segmented, Skeleton } from '../../ui'
 import { newProject } from './NewProject'
@@ -17,6 +17,7 @@ export const Progress = ({ percent, label }: { percent: number; label?: string }
 export function Projects() {
   const projects = useProjects()
   const tasks = useTasks()
+  const milestones = useRecords('milestone')
   const [show, setShow] = useState<'open' | 'all'>('open')
   const list = projects?.filter(p => show === 'all' || p.status !== 'Done').sort((a, b) => PROJECT_STATUS.indexOf(a.status === 'Idea' ? 'Paused' : a.status) - PROJECT_STATUS.indexOf(b.status === 'Idea' ? 'Paused' : b.status) || a.order - b.order)
   const finished = projects?.filter(p => p.status === 'Done').length ?? 0
@@ -26,23 +27,38 @@ export function Projects() {
       {!list || !tasks ? <Skeleton /> : list.length ? (
         <div className="project-grid">
           {list.map(p => {
-            const mine = tasks.list.filter(t => t.projectId === p.id)
+            const mine = tasks.list.filter(t => t.projectId === p.id && t.status !== 'Cancelled')
             const progress = progressOf(mine)
+            const done = mine.filter(t => t.status === 'Done').length
             const doing = mine.filter(t => t.status === 'In Progress' || t.status === 'In Review').length
+            const todo = mine.length - done - doing
             const agents = [...new Set(mine.map(t => activeClaim(t)?.agent).filter(Boolean))]
+            const next = (milestones ?? []).filter(m => m.projectId === p.id && !m.completedAt).sort((a, b) => (a.targetDate ?? '9999').localeCompare(b.targetDate ?? '9999') || a.order - b.order)[0]
+            const late = (d: string | null) => !!d && d < todayIso() && p.status !== 'Done'
+            const share = (n: number) => `${(n / mine.length) * 100}%`
             return (
               <article key={p.id} className="item-card project-card">
-                <header><ProjectMark project={p} size="m" /><div><h2><a className="stretched" href={href(projectHref(p))}>{p.name}</a></h2>
-                  <p className="faint mono">{p.repo ? <><GitBranch size={12} />{p.repo}</> : 'No repo yet'}</p></div>
+                <header><ProjectMark project={p} size="m" />
+                  <div><h2><a className="stretched" href={href(projectHref(p))}>{p.name}</a></h2>
+                    <p className="project-repo">{p.repo ? <><Github size={12} aria-hidden="true" />{p.repo}</> : 'No GitHub repo yet'}</p></div>
                   {(p.status !== 'Active' || p.customStatus) && <Pill outline><StatusLabel record={p} /></Pill>}</header>
                 {p.goal && <p className="project-goal">{p.goal}</p>}
+                {mine.length ? (
+                  <div className="project-progress">
+                    <div className="project-progress-head"><span>{mine.length} {mine.length === 1 ? 'task' : 'tasks'}</span><strong className="num">{progress.percent}%</strong></div>
+                    <div className="project-bar" role="img" aria-label={`${done} done, ${doing} in progress, ${todo} to do`}>
+                      {done > 0 && <span data-part="done" style={{ width: share(done) }} />}{doing > 0 && <span data-part="doing" style={{ width: share(doing) }} />}
+                    </div>
+                    <ul className="project-legend">
+                      {done > 0 && <li data-part="done">{done} done</li>}{doing > 0 && <li data-part="doing">{doing} in progress</li>}{todo > 0 && <li data-part="todo">{todo} to do</li>}
+                    </ul>
+                  </div>
+                ) : <p className="project-empty">No tasks yet. Open the project to plan its roadmap.</p>}
                 <footer>
-                  <Progress percent={progress.percent} label={`${p.name}: progress`} />
-                  <p className="muted">
-                    {plural(mine.filter(t => !isClosed(t)).length, 'open task')}{doing > 0 && `, ${doing} in progress`}
-                    {agents.length > 0 && <span className="claim"><Bot size={13} />{agents.join(', ')}</span>}
-                    {p.targetDate && <span className={cx('project-due', p.targetDate < todayIso() && p.status !== 'Done' && 'late')}>by {day(p.targetDate)}</span>}
-                  </p>
+                  {next ? <span className={cx('project-next', late(next.targetDate) && 'late')}><Flag size={13} aria-hidden="true" />{next.title}{next.targetDate && <span className="faint"> · {day(next.targetDate)}</span>}</span>
+                    : <span className="faint">No milestone ahead</span>}
+                  {agents.length > 0 && <span className="claim"><Bot size={13} aria-hidden="true" />{agents.join(', ')}</span>}
+                  {p.targetDate && <span className={cx('project-due', late(p.targetDate) && 'late')}>Due {day(p.targetDate)}</span>}
                 </footer>
               </article>
             )

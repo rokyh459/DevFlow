@@ -4,30 +4,43 @@ import { NOTE_KIND, type Note, type Project, type Task } from '../../core/model/
 import { readHandoff } from '../../core/model/handoff'
 import { taskKey } from '../../core/model/plan'
 import { act, copyLocation, useProjects } from '../../app/hooks'
-import { ago } from '../../app/format'
+import { ago, useAuth } from '../../app/format'
 import { setParam, setParams } from '../../app/router'
+import { ProjectMark } from '../../app/Shell'
 import { Button, IconButton, Menu, Segmented, Select } from '../../ui'
 import { PutInProject } from '../projects/PutInProject'
 import { renderMarkdown } from '../../ui/Markdown'
 
 export const KIND = {
-  note: { label: 'Note', plural: 'Notes', icon: StickyNote }, decision: { label: 'Decision', plural: 'Decisions', icon: Gavel },
-  progress: { label: 'Progress', plural: 'Progress', icon: TrendingUp }, handoff: { label: 'Handoff', plural: 'Handoffs', icon: ArrowRightLeft },
+  note: { label: 'Note', plural: 'Notes', icon: StickyNote, tone: '' }, decision: { label: 'Decision', plural: 'Decisions', icon: Gavel, tone: 'green' },
+  progress: { label: 'Progress', plural: 'Progress', icon: TrendingUp, tone: 'blue' }, handoff: { label: 'Handoff', plural: 'Handoffs', icon: ArrowRightLeft, tone: 'accent' },
 } as const
 
 /** What people file under Notes. Handoffs have a tab of their own (features/handoffs). */
 export const NOTE_KINDS = NOTE_KIND.filter(k => k !== 'handoff')
 
-/** Markdown as plain words, for a preview. */
+/**
+ * Text copied from mail and social posts, made readable in a small space: without the invisible characters used as
+ * padding, and with "bold" made of mathematical letters as ordinary ones, which the app's font has.
+ */
+const tidy = (text: string) => text
+  .replace(/[\u{1D400}-\u{1D7FF}]/gu, c => c.normalize('NFKC'))
+  .replace(/[\u00AD\u034F\u200B\u2060\uFEFF]/g, '').replace(/[\u2800\u3164]/g, ' ')
+  .replace(/\s+/g, ' ').trim()
+
+/** Markdown as plain words, for a preview. Its headings are left out, unless there is nothing else: without their layout they run into the text. */
 function plain(source: string) {
   const html = renderMarkdown(source.slice(0, 1200)).replace(/<\/(p|li|h\d|blockquote|pre|tr|td|th)>|<br\s*\/?>/g, ' $&')
-  return (new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '').replace(/\s+/g, ' ').trim()
+  const { body } = new DOMParser().parseFromString(html, 'text/html')
+  const all = tidy(body.textContent ?? '')
+  body.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach(h => h.remove())
+  return tidy(body.textContent ?? '') || all
 }
 
 /** A heading and a few words of a note. Without a title, its first line is the heading, when more follows. */
 export function previewOf(note: Note): { heading: string | null; text: string } {
   if (note.kind === 'handoff') return { heading: null, text: plain(readHandoff(note.body).next ?? note.body) }
-  if (note.title) return { heading: note.title, text: plain(note.body) }
+  if (note.title) return { heading: tidy(note.title), text: plain(note.body) }
   const [first, ...rest] = note.body.trim().split('\n')
   return rest.join('').trim() ? { heading: plain(first) || null, text: plain(rest.join('\n')) } : { heading: null, text: plain(first) }
 }
@@ -55,30 +68,39 @@ export function NoteMenu({ note }: { note: Note }) {
   )
 }
 
-/** A note in a list: what it is about, in a few lines. A click opens all of it (NoteDialog). */
-export function NoteItem({ note, task, project }: { note: Note; task?: Task | null; project?: Project }) {
+/** A note in a list, read from the top: what it is about, what kind and how old, a few lines, then where it belongs. A click opens all of it (NoteDialog). */
+export function NoteItem({ note, task, project, showProject }: { note: Note; task?: Task | null; project?: Project; /** Say which project it is in: the list has several. */ showProject?: boolean }) {
   const Kind = KIND[note.kind]
   const { heading, text } = useMemo(() => previewOf(note), [note])
+  const me = useAuth()
+  // Your own name on every card says nothing; an agent's or a teammate's does.
+  const by = me !== undefined && note.createdBy && note.createdBy !== me?.login ? note.createdBy : null
+  // Without a title the kind stands in for it, so it isn't said twice.
+  const what = [heading && Kind.label, note.doneAt && 'Done', by && `by ${by}`].filter(Boolean).join(' ')
+  const loose = !note.projectId && !note.taskId
   return (
     <article className="item-card note" data-kind={note.kind}>
       <button type="button" className="note-open" aria-label={`Open ${heading ?? (text.slice(0, 60) || 'this note')}`} onClick={() => setParam('note', note.id)} />
       <header>
-        <span className="note-kind"><Kind.icon size={13} />{Kind.label}{note.doneAt ? ', done' : ''}</span>
-        {note.pinned && <Pin size={12} className="note-pin" aria-label="Pinned" />}
-        <span className="page-spacer" />
-        {!note.projectId && !note.taskId && <PutInProject type="note" id={note.id} title={note.title || 'this note'} />}
+        <span className={`dt-card-tile ${Kind.tone}`} aria-hidden="true"><Kind.icon size={16} /></span>
+        <div className="note-titles">
+          <h3>{heading ?? Kind.label}</h3>
+          <p className="note-meta">{what && <><span>{what}</span> · </>}<time dateTime={note.createdAt} title={new Date(note.createdAt).toLocaleString()}>{ago(note.createdAt)}</time></p>
+        </div>
+        {note.pinned && <Pin size={14} className="note-pin" aria-label="Pinned" />}
         <NoteMenu note={note} />
       </header>
-      {heading && <h3>{heading}</h3>}
-      {text && <p className="note-text">{text}</p>}
-      <footer>{note.createdBy ?? 'You'} · <time dateTime={note.createdAt} title={new Date(note.createdAt).toLocaleString()}>{ago(note.createdAt)}</time>
-        {task && <button type="button" className="key link-btn" onClick={() => setParam('task', task.id)}>{taskKey(task, project)}</button>}</footer>
+      {text && <p className="note-text" data-all={!heading || undefined}>{text}</p>}
+      {(loose || task || (showProject && project)) && <footer>
+        {loose ? <PutInProject type="note" id={note.id} title={note.title || 'this note'} /> : showProject && project && <span className="note-project"><ProjectMark project={project} /><span>{project.name}</span></span>}
+        {task && <button type="button" className="key link-btn" title={task.title} onClick={() => setParam('task', task.id)}>{taskKey(task, project)}</button>}
+      </footer>}
     </article>
   )
 }
 
 /** The add line of a notes page, like the one for tasks: write, with the options under it. ⌘↵ adds. */
-export function AddNote({ projectId, kind: startKind = 'note', autoFocus }: { projectId: string | null; kind?: Note['kind']; autoFocus?: boolean }) {
+export function AddNote({ projectId, kind: startKind = 'note', autoFocus, listed = id => !id }: { /** Whether the list shows what goes to that project (or none). */ listed?: (projectId: string | null) => boolean; projectId: string | null; kind?: Note['kind']; autoFocus?: boolean }) {
   const projects = useProjects()
   const [body, setBody] = useState('')
   const [title, setTitle] = useState<string | null>(null) // null: no title field
@@ -89,8 +111,8 @@ export function AddNote({ projectId, kind: startKind = 'note', autoFocus }: { pr
   const ready = !!(body.trim() || title?.trim())
   const save = async () => {
     if (!ready) return box.current?.focus()
-    // One that goes straight to a project doesn't show up in this list, so say where it went.
-    if (!(await act('note.create', { projectId: projectId ?? into, title: title?.trim() ?? '', body: body.trim(), kind, pinned }, { quiet: !into }))) return
+    // One that doesn't show up in this list: say where it went.
+    if (!(await act('note.create', { projectId: projectId ?? into, title: title?.trim() ?? '', body: body.trim(), kind, pinned }, { quiet: !!projectId || listed(into) }))) return
     setBody(''); setTitle(null); setPinned(false); setInto(null); setKind(startKind); box.current?.focus()
   }
   return (

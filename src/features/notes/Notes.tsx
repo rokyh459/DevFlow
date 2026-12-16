@@ -2,43 +2,46 @@ import React, { useMemo } from 'react'
 import { Pin } from 'lucide-react'
 import { taskKey } from '../../core/model/plan'
 import { type Note, type Project } from '../../core/model/schemas'
-import { useRecords, useTasks } from '../../app/hooks'
+import { inScope, useProjects, useRecords, useTasks, type Scope } from '../../app/hooks'
 import { ago } from '../../app/format'
 import { setParam } from '../../app/router'
 import { DataTable, EmptyState, Skeleton, type TableColumn, type TableFilter } from '../../ui'
 import { AddNote, KIND, NOTE_KINDS, NoteItem, NoteMenu, previewOf } from './NoteItem'
 
-/** A project's notes (or, with null, the ones outside any project): its own, and what was written on its tasks. Pinned first. Handoffs have their own tab. */
-export function ProjectNotes({ project }: { project: Project | null }) {
+/** A project's notes (or, with null, those of every project and of none, as `scope` says): its own, and what was written on its tasks. Pinned first. Handoffs have their own tab. */
+export function ProjectNotes({ project, scope = 'all' }: { project: Project | null; scope?: Scope }) {
   const projectId = project?.id ?? null
-  const notes = useRecords('note', n => n.projectId === projectId && n.kind !== 'handoff', [projectId])
+  const notes = useRecords('note', n => (projectId ? n.projectId === projectId : inScope(scope, n.projectId)) && n.kind !== 'handoff', [projectId, scope])
   const tasks = useTasks()
+  const projects = useProjects()
+  const projectOf = useMemo(() => { const byId = new Map(projects?.map(p => [p.id, p])); return (n: Note) => project ?? byId.get(n.projectId ?? '') }, [project, projects])
   const rows = useMemo(() => [...(notes ?? [])].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.id.localeCompare(a.id)), [notes])
   const columns = useMemo<TableColumn<Note>[]>(() => {
     const taskOf = (n: Note) => (n.taskId ? tasks?.byId.get(n.taskId) : undefined)
     const heading = (n: Note) => { const p = previewOf(n); return p.heading ?? p.text }
     return [
-      { id: 'title', header: 'Note', hideable: false, sortValue: heading, searchValue: n => `${n.title} ${n.body}`,
+      { id: 'title', header: 'Note', hideable: false, sortValue: heading, searchValue: n => `${n.title} ${n.body}${project ? '' : ` ${projectOf(n)?.name ?? ''}`}`,
         cell: n => <button type="button" className="cell-open" onClick={() => setParam('note', n.id)}>{n.pinned && <Pin size={12} className="note-pin" aria-label="Pinned" />}<span className="clamp-2">{heading(n)}</span></button> },
       { id: 'kind', header: 'Kind', width: '8rem', sortValue: n => KIND[n.kind].label, searchValue: () => '', cell: n => <span data-kind={n.kind}><span className="note-kind">{React.createElement(KIND[n.kind].icon, { size: 13 })}{KIND[n.kind].label}</span></span> },
-      { id: 'task', header: 'Task', width: '7rem', sortValue: n => taskOf(n)?.number, cell: n => { const t = taskOf(n); return t ? <button type="button" className="key link-btn" title={t.title} onClick={() => setParam('task', t.id)}>{taskKey(t, project ?? undefined)}</button> : <span className="faint">—</span> } },
+      ...(!project && scope !== 'none' ? [{ id: 'project', header: 'Project', width: '10rem', sortValue: (n: Note) => projectOf(n)?.name, searchValue: () => '', cell: (n: Note) => projectOf(n)?.name ?? <span className="faint">None</span> }] : []),
+      { id: 'task', header: 'Task', width: '7rem', sortValue: n => taskOf(n)?.number, cell: n => { const t = taskOf(n); return t ? <button type="button" className="key link-btn" title={t.title} onClick={() => setParam('task', t.id)}>{taskKey(t, projectOf(n))}</button> : <span className="faint">—</span> } },
       { id: 'by', header: 'Written by', width: '9rem', sortValue: n => n.createdBy ?? 'You', cell: n => n.createdBy ?? 'You' },
       { id: 'created', header: 'Written', width: '8rem', align: 'end', sortValue: n => new Date(n.createdAt), cell: n => <span className="muted">{ago(n.createdAt)}</span> },
     ]
-  }, [tasks, project])
+  }, [tasks, project, projectOf, scope])
   const onTasks = rows.some(n => n.taskId)
   const filters = useMemo<TableFilter<Note>[]>(() => [
     { id: 'kind', label: 'Kind', options: NOTE_KINDS.map(k => ({ value: k, label: KIND[k].label })), value: n => n.kind },
-    ...(onTasks ? [{ id: 'on', label: 'Written on', options: [{ value: 'here', label: project ? 'The project' : 'Nothing else' }, { value: 'task', label: 'A task' }], value: (n: Note) => (n.taskId ? 'task' : 'here') }] : []),
+    ...(onTasks ? [{ id: 'on', label: 'Written on', options: [{ value: 'here', label: project ? 'The project' : 'Not on a task' }, { value: 'task', label: 'A task' }], value: (n: Note) => (n.taskId ? 'task' : 'here') }] : []),
     { id: 'by', label: 'By', options: [...new Set(rows.map(n => n.createdBy ?? 'You'))].sort().map(v => ({ value: v, label: v })), value: n => n.createdBy ?? 'You' },
     { kind: 'date-range', id: 'created', label: 'Written', value: n => new Date(n.createdAt) },
   ], [rows, onTasks, project])
   if (!notes || !tasks) return <Skeleton />
-  const add = <div className="rows"><AddNote projectId={projectId} autoFocus={!notes.length} /></div>
-  if (!notes.length) return <div className="stack">{add}<EmptyState art="notes" title="No notes yet">{project ? 'Keep what you learn and decide here. Agents read pinned notes before they start on a task.' : 'For anything that belongs to no project. You can put a note in one later.'}</EmptyState></div>
+  const add = <div className="rows"><AddNote projectId={projectId} listed={id => inScope(scope, id)} autoFocus={!notes.length} /></div>
+  if (!notes.length) return <div className="stack">{add}<EmptyState art="notes" title="No notes yet">{project ? 'Keep what you learn and decide here. Agents read pinned notes before they start on a task.' : scope === 'project' ? 'Notes in your projects, and on their tasks, show up here.' : 'For anything that belongs to no project. You can put a note in one later.'}</EmptyState></div>
   return (
-    <DataTable label="Notes" noun={['note', 'notes']} data={rows} columns={columns} filters={filters} getRowId={n => n.id} searchPlaceholder="Find a note…" persistKey="notes"
-      selectable={false} defaultView="cards" pageSizes={[12, 24, 48]} defaultState={{ pageSize: 12, ...(onTasks && rows.some(n => !n.taskId) ? { filters: { on: ['here'] } } : {}) }} top={add} onRowOpen={n => setParam('note', n.id)} rowActions={n => <NoteMenu note={n} />}
-      cardsClassName="note-list" renderCard={n => <NoteItem note={n} project={project ?? undefined} task={n.taskId ? tasks.byId.get(n.taskId) : null} />} />
+    <DataTable label="Notes" noun={['note', 'notes']} data={rows} columns={columns} filters={filters} getRowId={n => n.id} searchPlaceholder="Find a note…" persistKey="notes" pageKey={scope}
+      selectable={false} defaultView="cards" pageSizes={[12, 24, 48]} defaultState={{ pageSize: 12 }} top={add} onRowOpen={n => setParam('note', n.id)} rowActions={n => <NoteMenu note={n} />}
+      cardsClassName="note-list" renderCard={n => <NoteItem note={n} project={projectOf(n)} showProject={!project} task={n.taskId ? tasks.byId.get(n.taskId) : null} />} />
   )
 }
