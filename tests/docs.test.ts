@@ -27,7 +27,7 @@ describe('doc format', () => {
 
 describe('doc Markdown', () => {
   it('turns GitHub alerts into callouts', () => {
-    expect(md('> [!NOTE]\n> Read this.')).toMatch(/<div class="callout callout-info" role="note"><p>Read this.<\/p><\/div>/)
+    expect(md('> [!NOTE]\n> Read this.')).toMatch(/<div class="callout callout-info" role="note"><p>Read this.<\/p>\s*<\/div>/)
     expect(md('> [!TIP]\n> a')).toContain('callout-success')
     expect(md('> [!WARNING]\n> a')).toContain('callout-warning')
     expect(md('> [!CAUTION]\n> a')).toContain('callout-danger')
@@ -38,7 +38,7 @@ describe('doc Markdown', () => {
     const tabs = md('::::tabs\n:::tab{title="npm"}\n`npm i`\n:::\n:::tab{title="pnpm"}\n`pnpm add`\n:::\n::::')
     expect(tabs).toMatch(/^<div class="tabs"><div class="tabs-panel"><p class="tabs-title">npm<\/p>/)
     expect(tabs.match(/tabs-panel/g)).toHaveLength(2)
-    expect(md(':::accordion{title="More"}\nhidden\n:::')).toMatch(/<details class="accordion"><summary class="accordion-summary">More<\/summary><p>hidden<\/p><\/details>/)
+    expect(md(':::accordion{title="More"}\nhidden\n:::')).toMatch(/<details class="accordion"><summary class="accordion-summary">More<\/summary><p>hidden<\/p>\s*<\/details>/)
     const cards = md('::::cards\n:::card{title="Guide" href="https://x.dev"}\nRead it\n:::\n:::card{title="Plain"}\nno link\n:::\n::::')
     expect(cards).toContain('<a class="card" href="https://x.dev"><span class="card-title">Guide</span><span class="card-desc">Read it</span></a>')
     expect(cards).toContain('<div class="card"><span class="card-title">Plain</span>')

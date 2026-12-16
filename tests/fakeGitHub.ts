@@ -203,12 +203,31 @@ export class FakeGitHub {
   }
 
   private graphql({ query, variables }: any) {
+    if (String(query).includes('contributionsCollection')) {
+      // The year asked for, or the one that ends today, in weeks that start on Sunday. There are two whole years before this one.
+      const end = variables.to ? Date.parse(variables.to) : Date.now(), length = variables.to ? Math.round((end - Date.parse(variables.from)) / 86_400_000) : 365
+      const days = Array.from({ length }, (_, i) => {
+        const d = new Date(end - (length - 1 - i) * 86_400_000), n = (i * 7 + (i % 11) * 5) % 13, count = n < 5 || d.getUTCDay() === 0 ? 0 : n - 4
+        return { date: d.toISOString().slice(0, 10), weekday: d.getUTCDay(), contributionCount: count, contributionLevel: ['NONE', 'FIRST_QUARTILE', 'SECOND_QUARTILE', 'THIRD_QUARTILE', 'FOURTH_QUARTILE'][Math.ceil(count / 2)] }
+      })
+      const weeks: any[] = []
+      for (const d of days) { if (!weeks.length || d.weekday === 0) weeks.push({ contributionDays: [] }); weeks[weeks.length - 1].contributionDays.push(d) }
+      const totals = { totalCommitContributions: 812, totalPullRequestContributions: 64, totalIssueContributions: 21, totalPullRequestReviewContributions: 37 }, year = new Date().getUTCFullYear()
+      return { status: 200, body: { data: { viewer: { login: this.login, thisYear: totals, contributionsCollection: { ...totals, contributionYears: [year, year - 1, year - 2],
+        contributionCalendar: { totalContributions: days.reduce((sum, d) => sum + d.contributionCount, 0), weeks } } } } } }
+    }
     const repo = this.repos.get(`${variables.owner}/${variables.name}`.toLowerCase())
     if (!repo) return { status: 200, body: { data: { repository: null }, errors: [{ type: 'NOT_FOUND', message: 'nope' }] } }
     const commits: any[] = []
     for (let s = repo.refs.get('main') ?? null; s; s = repo.commits.get(s)!.parent) {
       const c = repo.commits.get(s)!
       commits.push({ oid: s, message: c.message, url: `https://github.com/${repo.name}/commit/${s}`, committedDate: c.date, author: { name: 'Octo', user: { login: this.login } } })
+    }
+    const between = (since: string | null, until: string) => commits.filter(c => (!since || Date.parse(c.committedDate) >= Date.parse(since)) && Date.parse(c.committedDate) <= Date.parse(until))
+    if (String(query).includes('before:history')) {
+      const nodes = between(variables.since, variables.until), from = Number(variables.after ?? 0)
+      return { status: 200, body: { data: { repository: { defaultBranchRef: commits.length ? { target: { before: { totalCount: between(null, variables.before).length },
+        page: { totalCount: nodes.length, pageInfo: { hasNextPage: nodes.length > from + 100, endCursor: String(from + 100) }, nodes: nodes.slice(from, from + 100) } } } : null } } } }
     }
     const readme = repo.refs.size ? this.files(repo.name)['README.md'] : undefined
     // The GitHub tab's details: the same repo, asked about its history (w0…w11 are weeks).

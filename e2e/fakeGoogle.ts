@@ -94,8 +94,8 @@ export class FakeGoogle {
       const q = url.searchParams.get('q') ?? ''
       const mark = /appProperties has \{ key='([^']+)' and value='([^']+)' \}/.exec(q)
       if (mark) return ok({ files: this.files.filter(f => !f.trashed && f.appProperties?.[mark[1]] === mark[2]) })
-      const parent = /'([^']+)' in parents/.exec(q)?.[1], word = /name contains '([^']+)'/.exec(q)?.[1]?.toLowerCase(), types = [...q.matchAll(/mimeType='([^']+)'/g)].map(x => x[1]), not = /mimeType!='([^']+)'/.exec(q)?.[1]
-      const files = this.files.filter(f => !!f.trashed === q.includes('trashed=true') && (!parent || f.parents.includes(parent)) && (!word || f.name.toLowerCase().includes(word)) && (!types.length || types.includes(f.mimeType)) && f.mimeType !== not && (!q.includes('starred=true') || f.starred) && (!q.includes('sharedWithMe') || !f.ownedByMe))
+      const parent = /'([^']+)' in parents/.exec(q)?.[1], named = /name='([^']+)'/.exec(q)?.[1], word = /name contains '([^']+)'/.exec(q)?.[1]?.toLowerCase(), types = [...q.matchAll(/mimeType='([^']+)'/g)].map(x => x[1]), not = /mimeType!='([^']+)'/.exec(q)?.[1]
+      const files = this.files.filter(f => !!f.trashed === q.includes('trashed=true') && (!parent || f.parents.includes(parent)) && (!named || f.name === named) && (!word || f.name.toLowerCase().includes(word)) && (!types.length || types.includes(f.mimeType)) && f.mimeType !== not && (!q.includes('starred=true') || f.starred) && (!q.includes('sharedWithMe') || !f.ownedByMe))
         .sort((a, b) => (parent ? Number(b.mimeType.endsWith('folder')) - Number(a.mimeType.endsWith('folder')) || a.name.localeCompare(b.name) : b.modifiedTime.localeCompare(a.modifiedTime)))
       // As Google does it: a token for the next page, and no total.
       const at = Number(url.searchParams.get('pageToken') ?? 0), end = at + Number(url.searchParams.get('pageSize') ?? 100)
@@ -152,7 +152,7 @@ export class FakeGoogle {
       return ok({ values: m[2] === 'Plan' ? [] : cells })
     }
     /* Calendar */
-    if (p === '/calendar/v3/calendars' && method === 'POST') { const c = { id: `devflow-${this.id('c')}@group.calendar.google.com`, summary: json().summary }; this.calendars.push(c); return ok(c) }
+    if (p === '/calendar/v3/calendars' && method === 'POST') { const c = { id: `devflow-${this.id('c')}@group.calendar.google.com`, summary: json().summary, description: json().description }; this.calendars.push(c); return ok(c) }
     if ((m = /^\/calendar\/v3\/calendars\/([^/]+)$/.exec(p))) { const c = this.calendars.find(x => x.id === m![1]); return c ? ok(c) : no() }
     if (p === '/calendar/v3/users/me/calendarList') return ok({ items: [...this.calendars.map(c => ({ ...c, selected: true, accessRole: 'owner', backgroundColor: '#5b7fd6' })), { id: 'ana@example.com', summary: 'ana@example.com', summaryOverride: 'Ana Reyes', primary: true, selected: true, accessRole: 'owner', backgroundColor: '#7986cb' }, { id: 'team', summary: 'Relay team', selected: true, accessRole: 'writer', backgroundColor: '#0b8043' }, { id: 'holidays', summary: 'Holidays in Portugal', accessRole: 'reader', backgroundColor: '#f6bf26' }] })
     if ((m = /^\/calendar\/v3\/calendars\/([^/]+)\/events(?:\/(.+))?$/.exec(p))) {

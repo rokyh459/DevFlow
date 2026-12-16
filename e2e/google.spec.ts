@@ -29,7 +29,7 @@ test('calendar: add, answer, change and delete an event', async ({ app, context 
   await app.getByLabel('Title').fill('Retro')
   await app.getByRole('button', { name: 'Save event' }).click()
   await app.locator('.g-agenda-row', { hasText: 'Retro' }).click()
-  await app.getByRole('button', { name: 'Edit' }).click()
+  await app.locator('.sheet').getByRole('button', { name: 'Edit', exact: true }).click()
   await app.getByLabel('Title').fill('Retro and cake')
   await app.getByRole('button', { name: 'Save event' }).click()
   await expect(app.locator('.g-agenda-row', { hasText: 'Retro and cake' })).toBeVisible()

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { lanes, monthDays, onDay, plusMonths, startOfWeek, toEntry } from '../src/features/google/calendar-time'
-import { originalHtml, readingHtml, textHtml } from '../src/features/google/mailHtml'
-import { badAddress } from '../src/features/google/Compose'
+import { textHtml } from '../src/features/google/mailHtml'
+import { badAddress } from '../src/core/google/api'
 
 const cal = { id: 'c', backgroundColor: '#123456' }
 const at = (day: string, t: string) => ({ dateTime: new Date(`${day}T${t}`).toISOString() })
@@ -25,19 +25,8 @@ describe('Calendar days', () => {
   })
 })
 
-describe('Mail from other people', () => {
-  it('drops scripts, styles, forms and every remote picture, and counts the real ones', () => {
-    const { html, pictures } = readingHtml('<style>p{color:red}</style><p style="color:red" onclick="x()">Hi</p><script>x()</script><form><input></form><img src="https://t.example/a.gif" width="1" height="1"><img src="https://t.example/b.png" alt="Logo">')
-    expect(html).not.toMatch(/script|style=|onclick|<img|<form|<input|t\.example/)
-    expect(html).toContain('Logo')
-    expect(pictures).toBe(1)
-  })
-  it('opens links outside DevFlow, and never runs one', () => {
-    const { html } = readingHtml('<a href="https://a.example/">a</a><a href="javascript:x()">b</a>')
-    expect(html).toContain('target="_blank"')
-    expect(html).not.toContain('javascript:')
-    expect(originalHtml('<script>x()</script><p onclick="x()">Hi</p>')).not.toMatch(/<script|onclick/)
-  })
+// What cleans up other people's mail needs a real page: e2e/mail-html.spec.ts.
+describe('Mail', () => {
   it('escapes plain text and folds the quoted end', () => {
     const html = textHtml('See <b>https://a.example/x.</b>\n\nOn Tue, Ana wrote:\n> Hello')
     expect(html).toContain('&#60;b&#62;')

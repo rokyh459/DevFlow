@@ -4,6 +4,7 @@ import { driveQuery, rawMail, toThread } from '../src/core/google/api'
 import { SERVICES } from '../src/core/google/config'
 import { agentAccess, needsMoreAccess, seesWholeDrive, splitGranted, type GoogleAccount } from '../src/core/google/auth'
 import { listGoogleActions } from '../src/core/google/actions'
+import { decideApproval } from '../src/core/actions/repoActions'
 import { setLocal } from '../src/core/session'
 import { db } from './helpers'
 
@@ -52,12 +53,15 @@ describe('Google connections', () => {
     await connect({ services: ['gmail'], agents: { gmail: 'read' } })
     await expect(call('google_write', draft)).rejects.toThrow(/hasn’t allowed agents/)
     await connect({ services: ['gmail'], agents: { gmail: 'ask' } })
-    const out = await call('google_write', draft)
-    expect(out.status).toBe('waiting')
-    const a = (await db.approvals.get(out.approvalId))!
+    const pending = call('google_write', draft)
+    let a: any
+    while (!(a = (await db.approvals.toArray())[0])) await new Promise(r => setTimeout(r, 5))
+    expect(a.status).toBe('waiting')
     expect(a.repo).toBe('Gmail')
     expect(a.items[0].title).toBe('Save a draft to bo@example.com: “Hi”')
     expect(a.always).toBe(false)
+    await decideApproval(a.id, 'deny')
+    expect((await pending).status).toBe('denied')
   })
 
   it('always asks to send mail, delete, or invite guests', () => {

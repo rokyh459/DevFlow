@@ -19,6 +19,7 @@ test('sign in, plan a project without a repo, connect one, and a merged PR finis
   await app.getByRole('button', { name: 'Add the first phase' }).click()
   await app.getByRole('dialog').getByLabel('Name').fill('Build')
   await app.getByRole('dialog').getByRole('button', { name: 'Add phase' }).click()
+  await expect(app.getByRole('dialog')).toHaveCount(0)
   await app.getByRole('textbox', { name: 'Add a milestone' }).fill('Checkout works')
   await app.keyboard.press('Enter')
   await app.getByRole('button', { name: 'Open milestone Checkout works' }).click()
@@ -111,6 +112,8 @@ test('the sheet floats over the page, resizes, and closes on a click outside but
   const sheet = app.getByRole('complementary', { name: 'Task details' })
   await expect(sheet).toBeVisible()
   expect(await row.boundingBox()).toEqual(before)
+  // Its edge can be taken hold of once it has slid in.
+  await expect.poll(() => app.locator('.sheet').evaluate(el => el.getAnimations().length)).toBe(0)
 
   const edge = app.getByRole('separator', { name: 'Resize the panel' })
   const width = async () => Number(await edge.getAttribute('aria-valuenow'))
@@ -142,7 +145,7 @@ test('the sheet floats over the page, resizes, and closes on a click outside but
   await expect(app.getByRole('button', { name: 'Expand sidebar' })).toBeVisible()
 })
 
-test('Unsorted folds, and keeps docs and notes that belong to no project', async ({ app }) => {
+test('Everything folds, and keeps docs and notes that belong to no project', async ({ app }) => {
   const nav = app.getByRole('navigation', { name: 'Main' })
   await nav.getByRole('link', { name: 'Notes' }).click()
   await app.getByLabel('Note', { exact: true }).fill('Renew the passport')
@@ -155,7 +158,7 @@ test('Unsorted folds, and keeps docs and notes that belong to no project', async
   await expect(app).toHaveURL(/#\/inbox\/docs\/.+edit=1/)
 
   // Folded, only the open page stays in sight; it's remembered.
-  const menu = nav.getByRole('button', { name: 'Unsorted', exact: true })
+  const menu = nav.getByRole('button', { name: 'Everything', exact: true })
   await menu.click()
   await expect(menu).toHaveAttribute('aria-expanded', 'false')
   await expect(nav.getByRole('link', { name: 'Notes' })).toHaveCount(0)
@@ -271,6 +274,23 @@ test('a dialog that exists only while open animates out, and opens fresh the nex
   await expect(dialog.getByLabel('Name')).toHaveValue('')
 })
 
+test('a dialog that is closing takes nothing more: a second Enter doesn’t add it twice', async ({ app }) => {
+  await app.getByRole('button', { name: 'New project' }).first().click()
+  const dialog = app.getByRole('dialog', { name: 'New project' })
+  await dialog.getByRole('radio', { name: /No repo yet/ }).check()
+  await dialog.getByLabel('Name').fill('Shop')
+  await dialog.getByRole('button', { name: 'Create project' }).click()
+  await app.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Roadmap' }).click()
+  await app.getByRole('button', { name: 'Add the first phase' }).click()
+  await app.getByRole('dialog').getByLabel('Name').fill('Build')
+  await app.keyboard.press('Enter')
+  await app.locator('.modal[data-state="closing"]').waitFor({ state: 'attached', timeout: 2000 }).catch(() => {})
+  await app.keyboard.type('x')
+  await app.keyboard.press('Enter')
+  await expect(app.getByRole('dialog')).toHaveCount(0)
+  await expect(app.getByRole('textbox', { name: 'Add a milestone' })).toHaveCount(1)
+})
+
 test('a web-page doc runs its own scripts in the sandbox, apart from DevFlow', async ({ app }) => {
   await app.getByRole('button', { name: 'New project' }).first().click()
   const dialog = app.getByRole('dialog', { name: 'New project' })
@@ -352,6 +372,29 @@ test('handoffs have their own tab, and stay out of the notes', async ({ app }) =
   await expect(app.getByText('No notes yet')).toBeVisible()
 })
 
+test('the Tasks page has every task, and can show only those in a project or in none', async ({ app }) => {
+  await app.getByRole('link', { name: 'Projects' }).click()
+  await app.getByRole('button', { name: 'New project' }).first().click()
+  const dialog = app.getByRole('dialog', { name: 'New project' })
+  await dialog.getByRole('radio', { name: /No repo yet/ }).check()
+  await dialog.getByLabel('Name').fill('Shop')
+  await dialog.getByRole('button', { name: 'Create project' }).click()
+  await app.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Tasks' }).click()
+  await app.getByLabel(/^Add a task/).fill('Card payments')
+  await app.keyboard.press('Enter')
+  await expect(app.getByTestId('task-row')).toHaveCount(1)
+  await app.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Tasks/ }).click()
+  await app.getByLabel(/^Write down anything/).fill('Renew the passport')
+  await app.keyboard.press('Enter')
+  const rows = app.getByTestId('task-row'), show = app.getByRole('group', { name: 'Show' })
+  await expect(rows).toHaveCount(2)
+  await expect(rows.filter({ hasText: 'Card payments' })).toContainText('Shop')
+  await show.getByRole('button', { name: 'In a project' }).click()
+  await expect(rows).toHaveText([/Card payments/])
+  await show.getByRole('button', { name: 'No project' }).click()
+  await expect(rows).toHaveText([/Renew the passport/])
+})
+
 test('a project task has its options in the row, like one in Unsorted', async ({ app }) => {
   for (const name of ['Shop', 'Blog']) {
     await app.getByRole('link', { name: 'Projects' }).click()
@@ -413,6 +456,6 @@ test('a long list has pages, and the view and search work on all of it', async (
   await app.getByRole('button', { name: 'Next page' }).click()
   await expect(app.locator('.note')).toHaveText(/Shelf 1/)
   await app.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Table' }).click()
-  await app.getByRole('textbox', { name: 'Search' }).fill('shelf 13')
+  await app.getByPlaceholder('Find a note…').fill('shelf 13')
   await expect(app.locator('tbody tr')).toHaveCount(1)
 })

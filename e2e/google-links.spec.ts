@@ -10,6 +10,7 @@ async function newProject(app: import('@playwright/test').Page, name: string) {
   await dialog.getByLabel('Name').fill(name)
   await dialog.getByRole('button', { name: 'Create project' }).click()
   await expect(app.getByRole('heading', { level: 1 })).toContainText(name)
+  await expect(dialog).toHaveCount(0)
   return app.evaluate(() => location.hash.split('/')[2])
 }
 async function pickInForm(app: import('@playwright/test').Page, option: string, submit: string) {
@@ -17,6 +18,7 @@ async function pickInForm(app: import('@playwright/test').Page, option: string, 
   await dialog.getByLabel('Project').click()
   await app.getByRole('option', { name: option }).click()
   await dialog.getByRole('button', { name: submit }).click()
+  await expect(dialog).toHaveCount(0)
 }
 
 test('mail: a conversation becomes a task that links back, and is filed under the project', async ({ app, context }) => {
@@ -33,7 +35,7 @@ test('mail: a conversation becomes a task that links back, and is filed under th
   await dialog.getByRole('button', { name: 'Make task' }).click()
   await expect(app.locator('.g-devflow-list')).toContainText('Moving your webhooks to Relay')
 
-  await app.getByRole('button', { name: 'Add to project' }).click()
+  await app.getByRole('region', { name: 'In DevFlow' }).getByRole('button', { name: 'Add to project' }).click()
   await pickInForm(app, 'Relay', 'Add to project')
   await expect(app.locator('.g-devflow-list')).toContainText('Project')
   await expect.poll(() => google.labels.find(l => l.name === 'DevFlow/Relay')?.id).toBeTruthy()
@@ -54,7 +56,8 @@ test('calendar: a meeting put in a project shows on its overview, and time is pl
   await expect(app.locator('.g-devflow-list')).toContainText('Relay')
   await go(app, `projects/${id}`)
   await expect(app.getByRole('heading', { name: 'Calendar' })).toBeVisible()
-  await expect(app.getByText('Launch call')).toBeVisible()
+  await expect(app.locator('.sheet')).toHaveCount(0) // the event itself, on its way out
+  await expect(app.getByText('Launch call', { exact: true })).toBeVisible()
 
   await go(app, `projects/${id}/tasks`)
   await app.getByPlaceholder(/Add a task/).fill('Write the changelog')
@@ -79,6 +82,38 @@ test('due dates go into the DevFlow calendar once it is turned on', async ({ app
   await expect(app.getByText(/1 date in Google/)).toBeVisible({ timeout: 15_000 })
   await expect.poll(() => google.calendars.length, { timeout: 15_000 }).toBe(1)
   await expect.poll(() => google.events.some(e => e.cal === google.calendars[0].id && e.extendedProperties?.private?.devflowItem?.startsWith('task:')), { timeout: 15_000 }).toBe(true)
+})
+
+test('a second browser uses the same DevFlow calendar, with each date in it once', async ({ app, context }) => {
+  const scopes = ['drive.file', 'calendar.events', 'calendar.calendarlist.readonly', 'calendar.app.created', 'gmail.modify', 'drive']
+  const turnOn = async (page: import('@playwright/test').Page) => {
+    await go(page, 'google/calendar?view=month')
+    await page.getByRole('checkbox', { name: 'Also in Google Calendar' }).click()
+    await expect(page.getByText(/1 date in Google/)).toBeVisible({ timeout: 15_000 })
+  }
+  const google = new FakeGoogle()
+  await google.connect(context, app, { scopes })
+  await app.setViewportSize({ width: 1440, height: 900 })
+  await app.reload()
+  const id = await newProject(app, 'Relay')
+  await go(app, `projects/${id}/tasks`)
+  await app.getByPlaceholder(/Add a task/).fill('Ship 1.0 due:tomorrow')
+  await app.keyboard.press('Enter')
+  await turnOn(app)
+  await app.evaluate(() => chrome.runtime.sendMessage({ type: 'devflow:backup-now' }))
+
+  const { launch, extensionIdOf, signIn } = await import('./fixtures')
+  const other = await launch()
+  try {
+    const page = await other.newPage()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await signIn(page, await extensionIdOf(other))
+    await google.connect(other, page, { scopes })
+    await page.reload()
+    await turnOn(page)
+    expect(google.calendars).toHaveLength(1)
+    expect(google.events.filter(e => e.extendedProperties?.private?.devflowItem)).toHaveLength(1)
+  } finally { await other.close() }
 })
 
 test('a project exports to Google Sheets, and ⌘K finds mail', async ({ app, context }) => {

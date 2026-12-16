@@ -68,17 +68,19 @@ export const test = base.extend<{ github: FakeGitHub; context: BrowserContext; e
   context: async ({ github }, use) => {
     void github
     const context = await launch()
+    context.setDefaultTimeout(10_000) // a click that can't happen says so, long before the test runs out
     await use(context)
     await context.close()
   },
   extensionId: async ({ context }, use) => { await use(await extensionIdOf(context)) },
   /** A page that fails the test when anything goes wrong in its console. */
-  blank: async ({ context }, use) => {
+  blank: async ({ context }, use, info) => {
     const page = await context.newPage()
     const errors: string[] = []
     page.on('pageerror', e => errors.push(e.message))
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
     await use(page)
+    if (info.status !== info.expectedStatus) await page.screenshot({ path: info.outputPath('failed.png') }).catch(() => {})
     const real = errors.filter(e => !/github\.com\/.*\.png|Failed to load resource/.test(e))
     if (real.length) throw new Error(`Page errors:\n${real.join('\n')}`)
   },

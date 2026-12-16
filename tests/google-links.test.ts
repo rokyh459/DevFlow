@@ -37,6 +37,14 @@ describe('Due dates in the DevFlow calendar', () => {
     expect(devflowNewer.update[0].item.date).toBe('2026-12-22')
   })
 
+  it('puts a milestone with a start in as a stretch of days, and follows a stretch moved whole in Google', () => {
+    const stretch = item({ key: 'milestone:m', title: '◆ Beta', date: '2026-12-20', from: '2026-12-10' })
+    expect(planDeadlines([stretch], [event({ key: 'milestone:m', title: '◆ Beta' })]).update).toEqual([{ eventId: 'e1', item: stretch }])
+    const moved = planDeadlines([stretch], [event({ key: 'milestone:m', title: '◆ Beta', date: '2026-12-27', from: '2026-12-17', synced: '2026-12-20', updated: '2026-12-12T00:00:00Z' })])
+    expect(moved.pull).toEqual([{ key: 'milestone:m', date: '2026-12-27', from: '2026-12-17' }])
+    expect(planDeadlines([stretch], [event({ key: 'milestone:m', title: '◆ Beta', from: '2026-12-10' })]).update).toEqual([])
+  })
+
   it('removes events for dates that are gone, and the second of two made at once', () => {
     expect(planDeadlines([], [event()]).remove).toEqual(['e1'])
     const twice = planDeadlines([item()], [event(), event({ id: 'e2' })])
