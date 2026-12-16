@@ -6,3 +6,4 @@ playwright-report/
 .env.*
 dist-e2e/
 dist-e2e-extension/
+dist-dev-extension/
