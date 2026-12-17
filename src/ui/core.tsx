@@ -63,8 +63,23 @@ export function tabbables(root: HTMLElement) {
     !el.hasAttribute('inert') && !el.closest('[inert]') && el.getClientRects().length > 0 && el.tabIndex >= 0)
 }
 
-/** Close on a press outside every element in `refs` (pointerdown, so a drag that ends outside doesn't count as inside). */
-export function useOutsidePress(active: boolean, refs: React.RefObject<HTMLElement | null>[], onOutside: () => void) {
+/**
+ * Floating things opened from inside a panel (a list under a field in a popover) are portalled elsewhere, but a
+ * press on them is still inside that panel. The panel gives this set; what floats from inside it joins while open.
+ */
+const Inner = createContext<Set<HTMLElement> | null>(null)
+export const InnerFloatingProvider = Inner.Provider
+export function useInnerFloating(el: HTMLElement | null) {
+  const set = useContext(Inner)
+  useEffect(() => {
+    if (!set || !el) return
+    set.add(el)
+    return () => { set.delete(el) }
+  }, [set, el])
+}
+
+/** Close on a press outside every element in `refs` and in `inner` (pointerdown, so a drag that ends outside doesn't count as inside). */
+export function useOutsidePress(active: boolean, refs: React.RefObject<HTMLElement | null>[], onOutside: () => void, inner?: Set<HTMLElement>) {
   const handler = useRef(onOutside)
   handler.current = onOutside
   useEffect(() => {
@@ -72,6 +87,7 @@ export function useOutsidePress(active: boolean, refs: React.RefObject<HTMLEleme
     const down = (e: PointerEvent) => {
       const path = e.composedPath()
       if (refs.some(r => r.current && path.includes(r.current))) return
+      if (inner && [...inner].some(el => path.includes(el))) return
       handler.current()
     }
     document.addEventListener('pointerdown', down, true)

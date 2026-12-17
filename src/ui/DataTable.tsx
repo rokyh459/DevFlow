@@ -123,6 +123,11 @@ const INTERACTIVE = 'a, button, input, select, textarea, label, [role="checkbox"
  * Keyboard: ↑ ↓ move between rows, Enter opens one, Space ticks it; Escape clears the selection.
  */
 export function DataTable<T>(props: DataTableProps<T>) {
+  // Another key is another table: it starts from its own remembered view, not the one that was here before it.
+  return <KeyedTable key={props.persistKey} {...props} />
+}
+
+function KeyedTable<T>(props: DataTableProps<T>) {
   const {
     data, columns, getRowId, label, noun = ['row', 'rows'], filters = [], searchable = true, searchPlaceholder = 'Search…',
     renderDetail, onRowOpen, rowActions, selectable = true, bulkActions, actions, groupBy, pageSizes = PAGE_SIZES,
@@ -410,7 +415,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
         canReset={canReset} onReset={reset} onReload={onReload} reloading={reloading}
         view={view} onView={offered.length > 1 ? v => setPref({ view: v }) : undefined}
         views={[...(views ?? []), { id: 'table', label: 'Table', icon: <Rows3 size={14} /> }, ...(cards ? [{ id: 'cards', label: 'Cards', icon: <LayoutGrid size={14} /> }] : [])]}
-        options={view === 'table' || (view === 'cards' && !renderCard)} ownSort={view !== 'table' && own?.sortable !== false}
+        options={view === 'table' || (view === 'cards' && !renderCard)} canSort={own?.sortable !== false}
         columns={columns} hidden={prefs.hidden} onHidden={hidden => setPref({ hidden })}
         density={prefs.density} onDensity={density => setPref({ density })}
         expand={renderDetail && view === 'table' ? { all: () => setExpanded(new Set(pageIds)), none: () => setExpanded(new Set()), any: expanded.size > 0 } : undefined}
@@ -441,8 +446,8 @@ function Toolbar<T>(p: {
   onFilter: (id: string, values: string[]) => void; onClearFilters: () => void
   canReset: boolean; onReset: () => void; onReload?: () => void; reloading?: boolean
   view: TableView; onView?: (v: TableView) => void; views: { id: string; label: string; icon: ReactNode }[]
-  /** Columns and density mean something in this view; and it has no headers to sort by. */
-  options: boolean; ownSort: boolean
+  /** Columns and density mean something in this view; and so does an order. */
+  options: boolean; canSort: boolean
   columns: TableColumn<T>[]; hidden: string[]; onHidden: (hidden: string[]) => void
   density: TableDensity; onDensity: (d: TableDensity) => void
   expand?: { all: () => void; none: () => void; any: boolean }
@@ -493,7 +498,7 @@ function Toolbar<T>(p: {
         </ScrollArea>
         )}
         <div className="dt-tools">
-        {p.ownSort && p.sortable.length > 0 && (
+        {p.canSort && p.sortable.length > 0 && (
           <Dropdown size="s" variant="ghost" className="dt-filter" prefix="Sort" label="Sort by" allowEmpty="Usual order"
             value={p.sort ? `${p.sort.id}:${p.sort.direction}` : null}
             onChange={v => { if (!v) return p.onSort(null); const [id, direction] = v.split(':'); p.onSort({ id, direction: direction as 'asc' | 'desc' }) }}
@@ -640,6 +645,7 @@ function RowCard<T>({ row, id, columns, selectable, selected, onTick, tickProps,
   // Only what there is to say: a column with nothing for this row isn't on its card.
   const filled = (cols: TableColumn<T>[]) => cols.map(c => ({ c, value: show(c) })).filter(x => x.value !== null && x.value !== undefined && x.value !== '' && x.value !== false)
   const meta = filled([...(subtitle ? [subtitle] : []), ...columns.filter(c => c.card === 'meta')])
+  const when = meta.length > 1 && meta[meta.length - 1].c.align === 'end' ? meta.pop() : undefined
   const plain = filled(columns.filter(c => c.card === 'plain'))
   const fields = filled(columns.filter(c => c !== title && (!c.card || c.card === 'field')))
   return (
@@ -651,8 +657,11 @@ function RowCard<T>({ row, id, columns, selectable, selected, onTick, tickProps,
           {selectable && <span className="dt-card-tick" {...tickProps}><Checkbox aria-label="Select" checked={selected} onChange={onTick} tabIndex={-1} /></span>}
         </span>}
         <div className="dt-card-titles">
-          <h3 className="dt-card-title">{title?.cell(row)}</h3>
-          {meta.length > 0 && <p className="dt-card-meta">{meta.map(({ c, value }) => <span key={c.id}>{value}</span>)}</p>}
+          <h3 className="dt-card-title fade-end">{title?.cell(row)}</h3>
+          {meta.length > 0 && <div className="dt-card-meta">
+            <div className="dt-card-facts fade-end">{meta.map(({ c, value }) => <span key={c.id}>{value}</span>)}</div>
+            {when && <span className="dt-card-when">{when.value}</span>}
+          </div>}
         </div>
         {badge && <span className="dt-card-badge">{show(badge)}</span>}
         {rowActions && <span className="dt-card-actions">{rowActions(row)}</span>}

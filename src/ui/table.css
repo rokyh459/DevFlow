@@ -229,7 +229,7 @@
 .dt-card[data-icon] { padding-left: var(--s-3); }
 .dt-card[data-selected] { border-color: color-mix(in oklch, var(--accent) 55%, transparent); background: color-mix(in oklch, var(--accent) 8%, var(--bg-raised)); }
 
-.dt-card-head { display: flex; align-items: flex-start; gap: var(--s-3); min-width: 0; }
+.dt-card-head { display: flex; align-items: center; gap: var(--s-3); min-width: 0; }
 .dt-card-lead { display: grid; flex: none; place-items: center; min-height: 2.5rem; }
 .dt-card-lead > * { grid-area: 1 / 1; }
 .dt-card-tile {
@@ -250,16 +250,18 @@
 @media (hover: none) { .dt-card[data-icon] .dt-card-lead { grid-auto-flow: column; gap: var(--s-3); } .dt-card-lead > * { grid-area: auto; } }
 
 .dt-card-titles { flex: 1; min-width: 0; min-height: 2.5rem; display: grid; align-content: center; gap: 1px; }
-.dt-card-title { font: var(--t-strong); line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.dt-card-title :is(.cell-open, .cell-open > span) { display: inline; white-space: normal; overflow: visible; }  /* so the two lines end in "…" */
-.dt-card-title .cell-open > svg { display: inline; margin-left: 6px; vertical-align: -1px; }
+.dt-card-title { font: var(--t-strong); line-height: 1.4; }
+.dt-card-title .cell-open { display: flex; gap: 6px; white-space: nowrap; }
 .dt-card[data-icon] .dt-card-title .cell-open > svg:first-child { display: none; }
-.dt-card-meta { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; font: var(--t-meta); color: var(--text-muted); }
-.dt-card-meta > span { display: inline-flex; align-items: center; min-width: 0; overflow-wrap: anywhere; }
-.dt-card-meta > span:not(:last-child)::after { content: '·'; margin: 0 6px; color: var(--text-faint); }
+/* One line: what it is, and when at the right edge, in the same place on every card. */
+.dt-card-meta { display: flex; align-items: center; gap: var(--s-3); min-width: 0; font: var(--t-meta); color: var(--text-muted); }
+.dt-card-facts { flex: 1; }
+.dt-card-when { flex: none; color: var(--text-faint); }
+.dt-card-when .muted { color: inherit; }
+.dt-card-facts > span:not(:last-child)::after { content: '·'; margin: 0 6px; color: var(--text-faint); }
 .dt-card-meta .key { color: inherit; }
 .dt-card-badge { flex: none; display: inline-flex; align-items: center; min-height: 1.5rem; }
-.dt-card-actions { flex: none; display: inline-flex; margin: -2px -6px 0 calc(-1 * var(--s-1)); }
+.dt-card-actions { flex: none; display: inline-flex; align-items: center; margin: 0 -6px 0 calc(-1 * var(--s-1)); }
 
 .dt-card-fields { display: grid; gap: var(--s-1); margin: 0; }
 .dt-card-field { display: grid; grid-template-columns: 6rem minmax(0, 1fr); align-items: baseline; gap: var(--s-3); font: var(--t-meta); }

@@ -92,6 +92,8 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
     return list
   }, [raw, multiple, !multiple && props.allowEmpty])
   const withSearch = searchable === 'auto' ? options.length > 7 : searchable
+  // When some options have an icon, every option keeps the column, so the labels line up.
+  const hasIcons = options.some(o => o.icon)
 
   const listId = useStableId()
   const optionId = (i: number) => `${listId}-o${i}`
@@ -245,8 +247,9 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
         aria-required={required || undefined} aria-invalid={invalid || props['aria-invalid'] || undefined}
         aria-describedby={props['aria-describedby']} data-placeholder={display ? undefined : 'true'} data-empty={chosen.length ? undefined : ''} data-prefix={prefix ? '' : undefined} data-open={open || undefined}
         onClick={() => (open ? close() : openList())} onKeyDown={onTriggerKey}>
-        {props.icon && <span className="dropdown-lead" aria-hidden="true">{props.icon}</span>}
-        {!multiple && chosen[0]?.icon}
+        {/* The chosen option's own icon (a project's mark) stands in for the generic one. */}
+        {(!multiple && chosen[0]?.icon) ? <span className="dropdown-lead chosen" aria-hidden="true">{chosen[0].icon}</span>
+          : props.icon && <span className="dropdown-lead" aria-hidden="true">{props.icon}</span>}
         <span className="dropdown-value">
           {prefix ? <>{prefix}{display ? <span className="dropdown-prefixed">: {display}</span> : null}</> : display ?? placeholder}
         </span>
@@ -281,9 +284,8 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
                         onPointerMove={() => { if (i !== active && !o.disabled) setActive(i) }}
                         onPointerDown={e => e.preventDefault()}
                         onClick={() => pick(o)}>
-                        {multiple
-                          ? <span className="dropdown-check" data-on={isSelected || undefined} aria-hidden="true">{isSelected && <Check size={11} strokeWidth={3} />}</span>
-                          : o.icon && <span className="dropdown-icon" aria-hidden="true">{o.icon}</span>}
+                        {multiple && <span className="dropdown-check" data-on={isSelected || undefined} aria-hidden="true">{isSelected && <Check size={11} strokeWidth={3} />}</span>}
+                        {hasIcons && <span className="dropdown-icon" aria-hidden="true">{o.icon}</span>}
                         <span className="dropdown-text">
                           <span className="dropdown-label"><Highlight text={o.label} query={query.trim()} /></span>
                           {o.description && <span className="dropdown-desc">{o.description}</span>}
