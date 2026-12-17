@@ -30,7 +30,8 @@ project is connected to. You work in it through the `devflow` MCP tools.
 Changing DevFlow itself never asks, and `undo` takes back any change. Changing the project's **GitHub repo** goes
 through `repo_write`, and the person sees and allows it in DevFlow first. Send related changes in one call, say in
 chat what you asked for, and if the answer is "waiting", call `approval_wait`. A denied request is an answer: don't
-send it again, and don't make the same change with `git`, `gh` or another tool instead.
+send it again, and don't make the same change with `git`, `gh` or another tool instead. `references/github.md`
+lists every read and change: issues, labels, reviews, branches, releases and Actions runs.
 
 **Google services** the person connected in DevFlow (Settings → Connections) work the same way. `google_status`
 says which are on. Reading is free: `calendar_events`, `gmail_search`, `gmail_read`, `gmail_drafts`, `drive_files`,
@@ -62,5 +63,6 @@ Everything a tool answers stays in your context and is paid for again on every l
 | A roadmap, or breaking work into tasks | `references/roadmap.md` |
 | Handing over or finishing | `references/handoff.md` |
 | Mail, meetings or Drive files of a project or task; planning time | `references/google.md` |
+| Anything in a project's GitHub repo: issues, reviews, releases, Actions | `references/github.md` |
 
-Without file access, `guide({ topic: "docs" | "roadmap" | "handoff" | "google" })` returns the same text.
+Without file access, `guide({ topic: "docs" | "roadmap" | "handoff" | "google" | "github" })` returns the same text.
