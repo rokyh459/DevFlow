@@ -56,7 +56,9 @@ test('calendar: a meeting put in a project shows on its overview, and time is pl
   await expect(app.locator('.g-devflow-list')).toContainText('Relay')
   await go(app, `projects/${id}`)
   await expect(app.getByRole('heading', { name: 'Calendar' })).toBeVisible()
-  await expect(app.locator('.sheet')).toHaveCount(0) // the event itself, on its way out
+  // The event comes along to the project, until it's closed.
+  await app.locator('.win').getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(app.locator('.win')).toHaveCount(0)
   await expect(app.getByText('Launch call', { exact: true })).toBeVisible()
 
   await go(app, `projects/${id}/tasks`)

@@ -88,3 +88,6 @@ export const test = base.extend<{ github: FakeGitHub; context: BrowserContext; e
 })
 
 export const expect = test.expect
+
+/** Windows slide and grow into place: wait until they're there before taking hold of one. */
+export const settled = (page: Page) => expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.win')].flatMap(w => w.getAnimations()).filter(a => a.playState === 'running').length)).toBe(0)

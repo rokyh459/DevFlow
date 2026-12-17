@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { test, expect } from './fixtures'
+import { settled, test, expect } from './fixtures'
 
 test('the sidebar collapses, resizes and keeps both after a reload', async ({ app }) => {
   const sidebar = app.getByRole('complementary', { name: 'Sidebar' })
@@ -39,31 +39,81 @@ test('the sidebar collapses, resizes and keeps both after a reload', async ({ ap
   await expect.poll(width).toBe(272)
 })
 
-test('a modal traps focus, validates, closes with Escape and returns focus', async ({ app }) => {
+test('a question traps focus, closes with Escape and returns focus', async ({ app }) => {
   await app.evaluate(() => { location.hash = '#/design' })
-  const opener = app.getByRole('button', { name: 'Open a form modal' })
+  const opener = app.getByRole('button', { name: 'Open a confirmation' })
   await opener.click()
-  const dialog = app.getByRole('dialog', { name: 'New task' })
+  const dialog = app.getByRole('dialog', { name: /Delete/ })
   await expect(dialog).toBeVisible()
-  await expect(dialog.getByLabel('Title')).toBeFocused()
-
-  // Submitting empty: the error is announced and focus goes to the field.
-  await dialog.getByRole('button', { name: 'Create task' }).click()
-  await expect(dialog.getByText('Give the task a title.')).toBeVisible()
-  await expect(dialog.getByLabel('Title')).toBeFocused()
-  await expect(dialog.getByLabel('Title')).toHaveAttribute('aria-invalid', 'true')
-
-  // Tab never leaves the dialog.
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 6; i++) {
     await app.keyboard.press('Tab')
     expect(await app.evaluate(() => !!document.activeElement?.closest('dialog[open]'))).toBe(true)
   }
-  await app.keyboard.press('Shift+Tab')
-  expect(await app.evaluate(() => !!document.activeElement?.closest('dialog[open]'))).toBe(true)
-
   await app.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   await expect(opener).toBeFocused()
+})
+
+test('windows: several at once, minimized into the dock with what was typed, and nothing lost without asking', async ({ app }) => {
+  await app.evaluate(() => { location.hash = '#/design' })
+  const opener = app.getByRole('button', { name: 'Open a window' })
+  await opener.click()
+  const first = app.getByRole('dialog', { name: 'New task' })
+  await expect(first.getByLabel('Title')).toBeFocused()
+
+  // Submitting empty: the error shows and focus goes to the field.
+  await first.getByRole('button', { name: 'Create task' }).click()
+  await expect(first.getByLabel('Title')).toHaveAttribute('aria-invalid', 'true')
+  await expect(first.getByLabel('Title')).toBeFocused()
+
+  // Nothing typed: Escape closes it, and focus goes back.
+  await app.keyboard.press('Escape')
+  await expect(first).toHaveCount(0)
+  await expect(opener).toBeFocused()
+
+  // With something typed Escape only puts it away.
+  await opener.click()
+  await first.getByLabel('Title').fill('Half typed')
+  await app.keyboard.press('Escape')
+  await expect(first).toBeHidden()
+  const dock = app.getByRole('navigation', { name: 'Minimized windows' })
+  await expect(dock.getByRole('button', { name: /^Half typed/ })).toBeVisible()
+
+  // A second one next to it, on another page. The first is still there.
+  await app.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click()
+  await app.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'New project' }).click()
+  await expect(app.getByRole('dialog', { name: 'New project' })).toBeVisible()
+  await dock.getByRole('button', { name: /^Half typed/ }).click()
+  await expect(first.getByLabel('Title')).toHaveValue('Half typed')
+  await expect(app.getByRole('dialog')).toHaveCount(2)
+
+  // It moves by its title bar.
+  await settled(app)
+  const bar = (await first.locator('.win-bar').boundingBox())!
+  await app.mouse.move(bar.x + 60, bar.y + 20)
+  await app.mouse.down()
+  await app.mouse.move(bar.x + 160, bar.y + 70, { steps: 4 })
+  await app.mouse.up()
+  const moved = (await first.locator('.win-bar').boundingBox())!
+  expect([Math.round(moved.x - bar.x), Math.round(moved.y - bar.y)]).toEqual([100, 50])
+
+  // Any edge resizes it, and the opposite one stays where it is.
+  const was = (await first.boundingBox())!
+  await app.mouse.move(was.x - 1, was.y + was.height / 2)
+  await app.mouse.down()
+  await app.mouse.move(was.x - 81, was.y + was.height / 2, { steps: 4 })
+  await app.mouse.up()
+  const wider = (await first.boundingBox())!
+  expect([wider.width - was.width, wider.x + wider.width - was.x - was.width].map(Math.round)).toEqual([80, 0])
+
+  // Closing asks first.
+  await first.getByRole('button', { name: 'Close', exact: true }).click()
+  const ask = app.getByRole('dialog', { name: /Close “Half typed”/ })
+  await ask.getByRole('button', { name: 'Cancel' }).click()
+  await expect(first.getByLabel('Title')).toHaveValue('Half typed')
+  await first.getByRole('button', { name: 'Close', exact: true }).click()
+  await ask.getByRole('button', { name: 'Close and lose it' }).click()
+  await expect(first).toHaveCount(0)
 })
 
 test('the dropdown searches and picks with the keyboard', async ({ app }) => {
@@ -172,7 +222,8 @@ test('the sidebar has an edit mode: rename, hide, move, add and remove groups, a
   const own = app.locator('[data-edit-section="projects"]')
   await own.hover()
   await own.getByRole('button', { name: /Remove group/ }).click()
-  await app.keyboard.press('Escape')
+  // The first Escape may only close the button's tooltip.
+  await expect(async () => { await app.keyboard.press('Escape'); expect((await groups()).length).toBeGreaterThan(0) }).toPass()
   await app.evaluate(() => { location.hash = '#/projects' })
   await app.getByRole('heading', { level: 1, name: 'Projects' }).waitFor()
   await addProjects(app, ['Delta'])

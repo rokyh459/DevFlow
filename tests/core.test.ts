@@ -51,6 +51,15 @@ describe('projects and task numbers', () => {
     await expect(execute('task.create', { projectId: p.id, title: 'x', prio: 'High' })).rejects.toThrow(/prio/)
     await expect(execute('task.create', { projectId: p.id, title: 'x', number: 9 })).rejects.toThrow()
   })
+  it('keeps a due time only with a due date', async () => {
+    const p = await project()
+    await expect(task(p.id, 'x', { dueTime: '14:00' })).rejects.toThrow(/needs a due date/)
+    await expect(task(p.id, 'x', { dueDate: '2026-12-20', dueTime: '25:00' })).rejects.toThrow()
+    const t = await task(p.id, 'x', { dueDate: '2026-12-20', dueTime: '14:30' })
+    expect(t.dueTime).toBe('14:30')
+    await execute('task.update', { id: t.id, dueDate: null })
+    expect((await getTask(t.id)).dueTime).toBeNull()
+  })
   it('makes branch names that carry the key', () => expect(branchName('DF-12', 'Fix the login: über bug!')).toBe('df-12-fix-the-login-u-ber-bug'))
   it('one repo belongs to one project', async () => {
     await project({ repo: 'octo/app' })
