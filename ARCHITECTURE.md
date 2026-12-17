@@ -16,7 +16,7 @@ src/core/github      auth.ts (device flow), client.ts (REST), repo.ts (one Graph
                      GitHub tab shows, read when it is open), automation.ts
                      (links tasks to branches and PRs, and moves them); contributions.ts (all the person did, year by
                      year), history.ts (a repo's commits by day) and feed.ts (what happened in the connected repos) feed the charts
-src/core/docs        the doc format: parser, checker, templates, flowcharts, renderer and stylesheet
+src/core/docs        the doc format: parser, checker, templates and their examples, flowcharts, renderer and stylesheet
 src/core/agent       the MCP tools, built from the actions, and the guides they serve
 src/background       service worker: backup triggers, repo checks, approvals, context menu, MCP bridge
 src/app              shell, hash router, command palette, hooks, toasts
@@ -25,6 +25,16 @@ src/popup            the toolbar popup
 src/ui               design tokens (tokens.css) and shared components, all shown at #/design
 packages/devflow-chrome-mcp   npm package: MCP server, native-messaging helper, installer, agent skill
 ```
+
+### Windows
+
+Forms and details open in windows (`src/ui/Windows.tsx`), not over the page: several at once, dragged, resized from any edge, put at
+the side, or minimized into the dock with what was typed in them. They live above the pages, so they stay while you go elsewhere.
+`openWindow(close => <X onClose={close} />)` opens one, and X renders a `WindowForm` (a form) or a `WindowPanel` (details).
+`openForm` (`src/app/FormDialog.tsx`) does this for a list of fields. Only a question that has to be answered first is a `Modal`.
+
+A task, milestone, issue, pull request, event, mail or note has an address (`?task=…`). `src/app/DetailWindows.tsx` keeps the address and
+the windows in step: the address opens them, and closing or minimizing one takes it out.
 
 ## Writes
 
@@ -67,7 +77,7 @@ before a repo was connected is linked but moves nothing.
 
 ## Google services
 
-`src/core/google/`. Drive, Docs and Sheets, Calendar, Gmail and Photos, connected one by one or all in one sign-in, in Settings →
+`src/core/google/`. Drive, Docs (with Sheets and Slides), Calendar, Gmail, Photos, Contacts and Forms, connected one by one or all in one sign-in, in Settings →
 Connections, so Google is asked only for that service's permission (`config.ts`). Sign-in is
 `chrome.identity.launchWebAuthFlow` with a token that lasts an hour and is renewed silently from any part of the
 extension (`auth.ts`); the token lives in session storage only. Drive, Docs and Sheets use `drive.file`: DevFlow sees
@@ -82,8 +92,23 @@ Mail is other people's HTML: `mailHtml.ts` sanitises it to plain structure and l
 sent" opens it in the sandboxed page frame.
 
 Agents read through tools (`calendar_events`, `gmail_search`, `drive_read` …) and change things through
-`google_write`, which goes through the same gate as `repo_write` (`actions.ts` adds itself to it as a gate source).
-Sending mail, deleting and inviting guests always ask. Per service a person can limit agents to reading, or to nothing.
+one `_write` tool per kind (`sheets_write`, `gmail_write` …; `google_write` is the older name for all of them and isn't listed), which go through the same gate as `repo_write` (`actions.ts` adds itself to it as a gate source).
+Sending mail, deleting and inviting guests always ask. Contacts and Forms are read only (`readOnly` in `config.ts`) and
+have no page: `PeopleInput` suggests contacts in mail and events, and agents use `contacts_search` and `form_read`.
+Slides use the Docs service's permission.
+
+Whatever a tool answers stays in an agent's context and is sent again with every step, so answers are kept small: JSON
+without whitespace, long texts in parts (`offset`), no echo of long texts the agent just sent, and `sheets_read` with
+`find` gives only the rows that matter with the headings (`src/core/agent/sheet.ts`). Writes say what is saved, so
+nothing has to be read back. Tool schemas leave out what says nothing to an agent; input is still checked in full.
+
+Google's Sheets API refuses Excel files, so `src/core/docs/office.ts` reads and changes the .xlsx itself. Agents' tools
+run in the service worker, which has no DOMParser: the XML is handled as text, and only the cells a change names are
+rewritten, so looks, dropdowns and charts stay. `excelWrite` sends the file back whole: it checks that nobody saved since
+it was read, and starts over when somebody did. A change made in the moment of the upload itself can still be lost, which
+is why `excel.write` always asks. Word and PowerPoint files are only read.
+
+Per service a person can limit agents to reading, or to nothing.
 
 Attached files are kept in the GitHub backup or, when chosen, in `DevFlow/<project>` in Google Drive (`files.ts`).
 A Drive file is only described in the backup; each computer fetches its contents from Drive when it is opened.
@@ -121,9 +146,15 @@ run in the sandbox page; `<meta name="devflow-kit">` gives it the same reader lo
 `packages/devflow-chrome-mcp/skills/devflow` is the one source of the agent guides: the installer copies it for Claude
 Code and the `guide` tool serves the same text to every other agent.
 
+An agent uploads a file from its computer (`drive.upload`, `photos.add`, `doc_attach`) by naming a `localPath`: the
+MCP server reads it (`localFiles.js`, up to 50 MB) and fills in `data`, `name` and `mime`, and the path stays in the
+input so the approval shows where the file came from. Chrome refuses messages over 1 MB from the helper, so the helper
+sends a bigger request as base64 parts (`toParts` in `framing.js`) that `background/mcpBridge.ts` joins. Once an
+approval has run, the file's contents are dropped from it.
+
 ## Hot reload
 
-`npm run dev:extension` (`scripts/dev-extension.mjs`) makes a second extension, "DevFlow (dev)", in `dist-dev-extension/`.
+`npm run dev` (`scripts/dev-extension.mjs`) makes a second extension, "DevFlow (dev)", in `dist-dev-extension/`.
 Its pages load from a Vite server on this computer, so edits show up in place. The service worker is rebuilt on change and
 reloads the extension when it really differs, then opens its tabs again. It has its own database and sign-in, but the same
 backup repo if you sign in with the same account.

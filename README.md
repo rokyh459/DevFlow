@@ -146,7 +146,7 @@ VITE_GITHUB_CLIENT_ID=Ov23xxxx    # optional, at build time: your own GitHub OAu
 <p align="center">The commands, and where things are. <a href="ARCHITECTURE.md">Architecture</a> explains the parts.</p>
 
 ```sh
-npm run dev:extension      # hot reload, as a second extension: load dist-dev-extension/
+npm run dev                # hot reload, as a second extension: load dist-dev-extension/
 npm run typecheck          # types
 npm test                   # unit tests, against a fake GitHub
 npm run test:e2e           # the extension in Chromium, with the real MCP helper
