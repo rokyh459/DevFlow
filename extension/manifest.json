@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "DevFlow",
   "description": "Plan projects around their GitHub repos: roadmaps, tasks, notes and docs, backed up to your own private repo. AI agents can work in it too.",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",
@@ -63,6 +63,9 @@
     "https://gmail.googleapis.com/*",
     "https://docs.googleapis.com/*",
     "https://sheets.googleapis.com/*",
+    "https://slides.googleapis.com/*",
+    "https://forms.googleapis.com/*",
+    "https://people.googleapis.com/*",
     "https://photospicker.googleapis.com/*",
     "https://photoslibrary.googleapis.com/*",
     "https://openidconnect.googleapis.com/*",
