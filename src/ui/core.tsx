@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 /** Join class names, skipping falsy ones. */
@@ -35,6 +35,14 @@ export function usePresence(open: boolean, exitMs = 180) {
     return () => clearTimeout(t)
   }, [open, exitMs])
   return { mounted, state }
+}
+
+/**
+ * Something floating that opens again while it is still leaving keeps its element, so nothing would place it anew
+ * and it would stay hidden: ask for that here.
+ */
+export function usePlaceAgain(open: boolean, isPositioned: boolean, update: () => void) {
+  useLayoutEffect(() => { if (open && !isPositioned) update() }, [open, isPositioned, update])
 }
 
 /**

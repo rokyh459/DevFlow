@@ -22,9 +22,14 @@ export function socketPath() {
 export function unpackedExtensionId(folder) {
   let p = path.resolve(folder)
   if (process.platform === 'win32') p = p.replace(/\//g, '\\')
-  const bytes = process.platform === 'win32' ? Buffer.from(p, 'utf16le') : Buffer.from(p, 'utf8')
-  const hex = createHash('sha256').update(bytes).digest('hex').slice(0, 32)
-  return [...hex].map(d => String.fromCharCode(97 + parseInt(d, 16))).join('')
+  return idFrom(process.platform === 'win32' ? Buffer.from(p, 'utf16le') : Buffer.from(p, 'utf8'))
+}
+const idFrom = bytes => [...createHash('sha256').update(bytes).digest('hex').slice(0, 32)].map(d => String.fromCharCode(97 + parseInt(d, 16))).join('')
+
+/** The id of a built extension: from the public key in its manifest, the same everywhere; without one, from its folder. */
+export function builtExtensionId(folder) {
+  const key = readJson(path.join(folder, 'manifest.json'))?.key
+  return key ? idFrom(Buffer.from(key, 'base64')) : unpackedExtensionId(folder)
 }
 
 /** Chromium-family browsers and where each keeps its profiles (user data) on this OS. */

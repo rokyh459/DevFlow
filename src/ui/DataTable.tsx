@@ -2,12 +2,14 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type Reac
 import { createPortal } from 'react-dom'
 import {
   AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Braces, CalendarRange, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsLeft,
-  ChevronsRight, ChevronsUpDown, Download, FileSpreadsheet, Inbox, LayoutGrid, Rows2, Rows4, RotateCcw, RefreshCw, Rows3, SearchX, SlidersHorizontal, X,
+  ChevronsRight, ChevronsUpDown, Download, FileSpreadsheet, LayoutGrid, Rows2, Rows4, RotateCcw, RefreshCw, Rows3, SlidersHorizontal, X,
 } from 'lucide-react'
+import { RangeCalendar } from './Calendar'
+import { Art, type ArtName } from './Art'
 import { Button, IconButton } from './Button'
 import { cx, usePresence, useStableId } from './core'
 import { Dropdown } from './Dropdown'
-import { Checkbox, DateField, SearchField, Segmented } from './fields'
+import { Checkbox, SearchField, Segmented } from './fields'
 import { Modal } from './Modal'
 import { Popover } from './Popover'
 import { ScrollArea } from './ScrollArea'
@@ -30,6 +32,21 @@ export interface BulkAction<T> {
   run: (rows: T[], clear: () => void) => void
 }
 
+/** A way to show the rows that only one screen has (a board, a timeline). It gets what the search and filters leave. */
+export interface TableCustomView<T> {
+  id: string
+  label: string
+  icon: ReactNode
+  /** Only the rows of the current page, with the pager under it. Without it: every row. */
+  paged?: boolean
+  /** False when it has an order of its own (a timeline), so none is offered. */
+  sortable?: boolean
+  /** `narrowed`: a search or filter is on, so this isn't everything there is. */
+  render: (rows: T[], info: { narrowed: boolean; sorted: boolean }) => ReactNode
+}
+
+export type CardTone = 'accent' | 'blue' | 'green' | 'amber' | 'red' | 'violet'
+
 export interface DataTableProps<T> {
   data: T[]
   columns: TableColumn<T>[]
@@ -41,6 +58,15 @@ export interface DataTableProps<T> {
   filters?: TableFilter<T>[]
   searchable?: boolean
   searchPlaceholder?: string
+  /** The search is done elsewhere (a server): what is typed goes there, and the rows are shown as they come. */
+  remoteSearch?: { value: string; onSearch: (text: string) => void }
+  /**
+   * The rows come from a server a part at a time, and how many there are isn't known. The pager offers one page past
+   * what is here, and `load` is called when a page needs more. Null when everything is here.
+   */
+  more?: { load: () => void; loading: boolean; failed?: boolean } | null
+  /** What the rows are of (a folder, a search): when it changes, the first page is shown. */
+  pageKey?: string
   /** Makes rows expandable: the panel opens under the row (or at a card's foot). */
   renderDetail?: (row: T) => ReactNode
   /** Opens a row from a click anywhere on it, or Enter; its own links and buttons keep their clicks. */
@@ -60,6 +86,16 @@ export interface DataTableProps<T> {
   defaultView?: TableView
   /** Offer the cards view (default true). */
   cards?: boolean
+  /** The picture that leads a row's card: what kind of thing it is, in its colour. The title's own icon then steps aside. */
+  cardIcon?: (row: T) => { icon: ReactNode; tone?: CardTone }
+  /** The screen's own card, in place of the one made of the columns. */
+  renderCard?: (row: T) => ReactNode
+  /** Class of the list those cards are in: its grid. */
+  cardsClassName?: string
+  /** The screen's own views, before the table and the cards. */
+  views?: TableCustomView<T>[]
+  /** Between the toolbar and the rows: the line that adds one. */
+  top?: ReactNode
   /** Names the CSV/JSON download; without it the table offers none (the selection dock still can). */
   exportName?: string
   /** Remembers view, density and hidden columns in this browser under this key. */
@@ -69,7 +105,7 @@ export interface DataTableProps<T> {
   onReload?: () => void
   reloading?: boolean
   /** When there are no rows at all (not "none match"). */
-  empty?: { icon?: ReactNode; title?: string; body?: ReactNode; action?: ReactNode }
+  empty?: { art?: ArtName; title?: string; body?: ReactNode; action?: ReactNode }
   /** Caps the table's height; it then scrolls inside with the header pinned. */
   maxHeight?: string
   className?: string
@@ -90,8 +126,8 @@ export function DataTable<T>(props: DataTableProps<T>) {
   const {
     data, columns, getRowId, label, noun = ['row', 'rows'], filters = [], searchable = true, searchPlaceholder = 'Search…',
     renderDetail, onRowOpen, rowActions, selectable = true, bulkActions, actions, groupBy, pageSizes = PAGE_SIZES,
-    defaultState, onStateChange, defaultView = 'table', cards = true, exportName, persistKey, loading, error, onReload, reloading,
-    empty, maxHeight, className,
+    defaultState, onStateChange, defaultView = 'table', cards = true, exportName, persistKey, loading: firstLoad, error, onReload, reloading,
+    empty, maxHeight, className, renderCard, cardIcon, cardsClassName, views, top, remoteSearch, more, pageKey,
   } = props
   const uid = useStableId()
 
@@ -104,6 +140,9 @@ export function DataTable<T>(props: DataTableProps<T>) {
     return next
   })
 
+  const [shownKey, setShownKey] = useState(pageKey)
+  if (shownKey !== pageKey) { setShownKey(pageKey); setState(was => ({ ...was, page: 1 })) }
+
   /* ── Remembered preferences ── */
   const [prefs, setPrefs] = useState<TablePrefs>(() => ({
     view: defaultView, density: 'comfortable', hidden: columns.filter(c => c.hiddenByDefault).map(c => c.id),
@@ -114,7 +153,9 @@ export function DataTable<T>(props: DataTableProps<T>) {
     if (persistKey) writePrefs(persistKey, next)
     return next
   })
-  const view: TableView = cards ? prefs.view : 'table'
+  const offered = [...(views ?? []).map(v => v.id), 'table', ...(cards ? ['cards'] : [])]
+  const view: TableView = offered.includes(prefs.view) ? prefs.view : offered.includes(defaultView) ? defaultView : 'table'
+  const own = views?.find(v => v.id === view)
   const visible = columns.filter(c => !prefs.hidden.includes(c.id))
   // The leading column (the card title, else the first) keeps a readable width; the table scrolls rather than crush it.
   const lead = visible.find(c => c.card === 'title') ?? visible[0]
@@ -129,14 +170,19 @@ export function DataTable<T>(props: DataTableProps<T>) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, columns, filters, state.search, state.filters, state.sort])
   const total = rows.length
-  const pageCount = pageCountOf(total, state.pageSize)
+  // With more to come there is at least one row past these, so a page for it; not while that page can't be fetched.
+  const pageCount = pageCountOf(total + (more && !more.failed ? 1 : 0), state.pageSize)
   const page = Math.min(Math.max(1, state.page), pageCount)
   const pageRows = rows.slice((page - 1) * state.pageSize, page * state.pageSize)
   const pageIds = pageRows.map(getRowId)
+  const short = !!more && !more.failed && !firstLoad && total < page * state.pageSize
+  useEffect(() => { if (short && !more!.loading) more!.load() }, [short, more?.loading, total])
+  const loading = firstLoad || (short && !pageRows.length)
   const groups = groupBy
     ? [...new Set(pageRows.map(groupBy))].map(g => ({ group: g, rows: pageRows.filter(r => groupBy(r) === g) }))
     : [{ group: '', rows: pageRows }]
   const canReset = !isDefaultState(state, initial)
+  const narrowed = !!state.search || Object.values(state.filters).some(v => v.some(Boolean))
   const reset = () => update({ ...initial, pageSize: state.pageSize, page: 1 })
 
   /* ── Selection ── */
@@ -217,25 +263,31 @@ export function DataTable<T>(props: DataTableProps<T>) {
     )
   } else if (!loading && total === 0) {
     // There are rows, just none in this view: say so, and offer the way back (the default view can filter too).
-    const narrowed = !!state.search || Object.values(state.filters).some(v => v.some(Boolean))
     body = data.length && canReset
-      ? <Empty icon={<SearchX size={20} />} title={`No ${noun[1]} match`} body="Nothing matches the search and filters. Loosen them, or start again."
+      ? <Empty art="search" title={`No ${noun[1]} match`} body="Nothing matches the search and filters. Loosen them, or start again."
           action={<Button size="s" icon={<RotateCcw size={14} />} onClick={reset}>Reset search and filters</Button>} />
       : data.length && narrowed
-      ? <Empty icon={empty?.icon ?? <Inbox size={20} />} title={`No ${noun[1]} here`} body={`None of the ${plural(data.length, noun)} are in this view.`}
+      ? <Empty art={empty?.art ?? 'tasks'} title={`No ${noun[1]} here`} body={`None of the ${plural(data.length, noun)} are in this view.`}
           action={<Button size="s" onClick={() => update({ search: '', filters: {}, page: 1 })}>Show all {noun[1]}</Button>} />
-      : <Empty icon={empty?.icon ?? <Inbox size={20} />} title={empty?.title ?? `No ${noun[1]} yet`} body={empty?.body} action={empty?.action} />
+      : <Empty art={empty?.art ?? 'tasks'} title={empty?.title ?? `No ${noun[1]} yet`} body={empty?.body} action={empty?.action} />
+  } else if (own && !loading) {
+    body = <div className={cx('dt-own', reloading && 'dt-reloading')}>{own.render(own.paged ? pageRows : rows, { narrowed, sorted: !!state.sort })}</div>
+  } else if (view === 'cards' && renderCard && !loading) {
+    body = <div className={cx(cardsClassName ?? 'dt-cards', reloading && 'dt-reloading')}>{pageRows.map(r => <React.Fragment key={getRowId(r)}>{renderCard(r)}</React.Fragment>)}</div>
   } else if (view === 'cards') {
     body = (
       <div className={cx('dt-cards-wrap', reloading && 'dt-reloading')}>
         {loading ? (
           <ul className="dt-cards">{[0, 1, 2].map(i => (
             <li key={i} className="dt-card-li" aria-hidden="true">
-              <div className="dt-card dt-card-loading">
-                <div className="dt-card-top"><span className="dt-bar" style={{ width: '22%' }} /></div>
-                <div className="dt-card-title"><span className="dt-bar" style={{ width: `${[70, 55, 80][i]}%`, height: '0.875rem' }} /></div>
-                <div className="dt-card-fields">{[45, 60, 35, 50].map((w, j) => <div key={j} className="dt-card-field"><span className="dt-bar" style={{ width: '60%' }} /><span className="dt-bar" style={{ width: `${w}%` }} /></div>)}</div>
-                <div className="dt-card-foot" />
+              <div className="item-card dt-card dt-card-loading">
+                <div className="dt-card-head">
+                  <span className="dt-card-tile" />
+                  <div className="dt-card-titles">
+                    <span className="dt-bar" style={{ width: `${[70, 55, 80][i]}%`, height: '0.875rem' }} />
+                    <span className="dt-bar" style={{ width: `${[45, 60, 35][i]}%` }} />
+                  </div>
+                </div>
               </div>
             </li>
           ))}</ul>
@@ -248,7 +300,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                 return (
                   <li key={id} className="dt-card-li">
                     <RowCard row={row} id={id} columns={visible} selectable={selectable} selected={selected.has(id)}
-                      onTick={on => tick(id, on)} tickProps={tickCell(id)} rowActions={rowActions} renderDetail={renderDetail}
+                      onTick={on => tick(id, on)} tickProps={tickCell(id)} rowActions={rowActions} renderDetail={renderDetail} icon={cardIcon?.(row)}
                       open={expanded.has(id)} onToggle={() => toggleOpen(id)} detailId={detailId(id)} handlers={rowHandlers(row, id)}
                       clickable={!!onRowOpen} />
                   </li>
@@ -340,8 +392,8 @@ export function DataTable<T>(props: DataTableProps<T>) {
             </tbody>
           </table>
         </ScrollArea>
-        {!loading && total > 0 && (
-          <Pager page={page} pageCount={pageCount} pageSize={state.pageSize} pageSizes={pageSizes} total={total} noun={noun}
+        {!firstLoad && total > 0 && (
+          <Pager page={page} open={!!more} pageCount={pageCount} pageSize={state.pageSize} pageSizes={pageSizes} total={total} noun={noun}
             onPage={p => update({ page: p })} onPageSize={s => update({ pageSize: s, page: 1 })} />
         )}
       </div>
@@ -351,21 +403,24 @@ export function DataTable<T>(props: DataTableProps<T>) {
   return (
     <section ref={sectionRef} className={cx('dt', className)} aria-label={label} data-view={view}>
       <Toolbar
-        search={state.search} onSearch={s => update({ search: s, page: 1 })} searchable={searchable} searchPlaceholder={searchPlaceholder}
+        search={remoteSearch ? remoteSearch.value : state.search} onSearch={remoteSearch ? remoteSearch.onSearch : s => update({ search: s, page: 1 })} wait={remoteSearch ? 400 : 120} searchable={searchable} searchPlaceholder={searchPlaceholder}
         filters={filters} active={state.filters} counts={counts}
         onFilter={(id, values) => update({ filters: { ...state.filters, [id]: values }, page: 1 })}
         onClearFilters={() => update({ filters: {}, page: 1 })}
         canReset={canReset} onReset={reset} onReload={onReload} reloading={reloading}
-        view={view} onView={cards ? v => setPref({ view: v }) : undefined}
+        view={view} onView={offered.length > 1 ? v => setPref({ view: v }) : undefined}
+        views={[...(views ?? []), { id: 'table', label: 'Table', icon: <Rows3 size={14} /> }, ...(cards ? [{ id: 'cards', label: 'Cards', icon: <LayoutGrid size={14} /> }] : [])]}
+        options={view === 'table' || (view === 'cards' && !renderCard)} ownSort={view !== 'table' && own?.sortable !== false}
         columns={columns} hidden={prefs.hidden} onHidden={hidden => setPref({ hidden })}
         density={prefs.density} onDensity={density => setPref({ density })}
         expand={renderDetail && view === 'table' ? { all: () => setExpanded(new Set(pageIds)), none: () => setExpanded(new Set()), any: expanded.size > 0 } : undefined}
         exports={exportName ? exportRows(rows) : undefined} total={total} noun={noun} actions={actions}
         sortable={columns.filter(isSortable)} sort={state.sort} onSort={sort}
       />
+      {top}
       {body}
-      {view === 'cards' && !loading && !error && total > 0 && (
-        <Pager page={page} pageCount={pageCount} pageSize={state.pageSize} pageSizes={pageSizes} total={total} noun={noun} detached
+      {(view === 'cards' || own?.paged) && !firstLoad && !error && total > 0 && (
+        <Pager page={page} open={!!more} pageCount={pageCount} pageSize={state.pageSize} pageSizes={pageSizes} total={total} noun={noun} detached
           onPage={p => update({ page: p })} onPageSize={s => update({ pageSize: s, page: 1 })} />
       )}
       {selectable && (
@@ -381,11 +436,13 @@ export function DataTable<T>(props: DataTableProps<T>) {
 /* ════════════════════════════ Toolbar ════════════════════════════ */
 
 function Toolbar<T>(p: {
-  search: string; onSearch: (s: string) => void; searchable: boolean; searchPlaceholder: string
+  search: string; onSearch: (s: string) => void; wait: number; searchable: boolean; searchPlaceholder: string
   filters: TableFilter<T>[]; active: Record<string, string[]>; counts: Record<string, Map<string, number>>
   onFilter: (id: string, values: string[]) => void; onClearFilters: () => void
   canReset: boolean; onReset: () => void; onReload?: () => void; reloading?: boolean
-  view: TableView; onView?: (v: TableView) => void
+  view: TableView; onView?: (v: TableView) => void; views: { id: string; label: string; icon: ReactNode }[]
+  /** Columns and density mean something in this view; and it has no headers to sort by. */
+  options: boolean; ownSort: boolean
   columns: TableColumn<T>[]; hidden: string[]; onHidden: (hidden: string[]) => void
   density: TableDensity; onDensity: (d: TableDensity) => void
   expand?: { all: () => void; none: () => void; any: boolean }
@@ -398,7 +455,7 @@ function Toolbar<T>(p: {
   useEffect(() => setText(p.search), [p.search])
   useEffect(() => {
     if (text === p.search) return
-    const t = setTimeout(() => p.onSearch(text), 120)
+    const t = setTimeout(() => p.onSearch(text), p.wait)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text])
@@ -436,8 +493,8 @@ function Toolbar<T>(p: {
         </ScrollArea>
         )}
         <div className="dt-tools">
-        {p.view === 'cards' && p.sortable.length > 0 && (
-          <Dropdown size="s" variant="ghost" className="dt-filter" prefix="Sort" label="Sort by" allowEmpty="None"
+        {p.ownSort && p.sortable.length > 0 && (
+          <Dropdown size="s" variant="ghost" className="dt-filter" prefix="Sort" label="Sort by" allowEmpty="Usual order"
             value={p.sort ? `${p.sort.id}:${p.sort.direction}` : null}
             onChange={v => { if (!v) return p.onSort(null); const [id, direction] = v.split(':'); p.onSort({ id, direction: direction as 'asc' | 'desc' }) }}
             options={p.sortable.flatMap(c => [{ value: `${c.id}:asc`, label: `${c.header} ↑` }, { value: `${c.id}:desc`, label: `${c.header} ↓` }])} />
@@ -449,9 +506,9 @@ function Toolbar<T>(p: {
         )}
         {p.onView && (
           <Segmented size="s" label="View" value={p.view} onChange={v => p.onView!(v)}
-            options={[{ value: 'table', label: <span className="sr-only">Table</span>, icon: <Rows3 size={14} /> }, { value: 'cards', label: <span className="sr-only">Cards</span>, icon: <LayoutGrid size={14} /> }]} />
+            options={p.views.map(v => ({ value: v.id, label: <span className="sr-only">{v.label}</span>, icon: <span className="dt-view-icon" title={v.label}>{v.icon}</span> }))} />
         )}
-        <ViewOptions {...p} />
+        {p.options && <ViewOptions {...p} />}
         {p.actions && <div className="dt-actions-slot">{p.actions}</div>}
         </div>
       </div>
@@ -476,7 +533,7 @@ function DateFilter({ label, value, onChange }: { label: string; value: string[]
   const [from = '', to = ''] = value
   const on = !!(from || to)
   return (
-    <Popover label={`${label} range`} placement="bottom-start" width="17rem" trigger={t => (
+    <Popover label={`${label} range`} placement="bottom-start" whole width="17.5rem" trigger={t => (
       <button type="button" {...t} className="dropdown-trigger dropdown-ghost small dt-filter" data-prefix="" data-placeholder={on ? undefined : 'true'}>
         <CalendarRange size={14} aria-hidden="true" />
         <span className="dropdown-value">{label}{on && <span className="dropdown-prefixed">: {from ? short(from) : '…'} – {to ? short(to) : '…'}</span>}</span>
@@ -485,10 +542,7 @@ function DateFilter({ label, value, onChange }: { label: string; value: string[]
     )}>
       <div className="dt-pop">
         <div className="dt-pop-head">{label}</div>
-        <div className="dt-range">
-          <label><span>From</span><DateField size="s" value={from} max={to || undefined} onChange={e => onChange([e.target.value, to])} /></label>
-          <label><span>To</span><DateField size="s" value={to} min={from || undefined} onChange={e => onChange([from, e.target.value])} /></label>
-        </div>
+        <RangeCalendar label={`${label} range`} value={[from, to]} onChange={onChange} />
         {on && <button type="button" className="link-btn" onClick={() => onChange([])}>Clear dates</button>}
       </div>
     </Popover>
@@ -573,32 +627,42 @@ function DetailRow({ id, open, colSpan, lead, children }: { id: string; open: bo
   )
 }
 
-function RowCard<T>({ row, id, columns, selectable, selected, onTick, tickProps, rowActions, renderDetail, open, onToggle, detailId, handlers, clickable }: {
+function RowCard<T>({ row, id, columns, selectable, selected, onTick, tickProps, rowActions, renderDetail, open, onToggle, detailId, handlers, clickable, icon }: {
   row: T; id: string; columns: TableColumn<T>[]; selectable: boolean; selected: boolean; onTick: (on: boolean) => void
   tickProps: Record<string, unknown>; rowActions?: (row: T) => ReactNode; renderDetail?: (row: T) => ReactNode
   open: boolean; onToggle: () => void; detailId: string; handlers: Record<string, unknown>; clickable: boolean
+  icon?: { icon: ReactNode; tone?: CardTone }
 }) {
   const title = columns.find(c => c.card === 'title') ?? columns[0]
   const badge = columns.find(c => c.card === 'badge' && c !== title)
   const subtitle = columns.find(c => c.card === 'subtitle' && c !== title)
-  const fields = columns.filter(c => c !== title && c !== badge && c !== subtitle && c.card !== 'hidden')
-  // Every card has the same four parts in the same order (top line, title, fields, footer). The list lays
-  // them on shared rows (subgrid), so titles, field lists and footers line up across a row of cards.
+  const show = (c: TableColumn<T>) => (c.cardCell ?? c.cell)(row)
+  // Only what there is to say: a column with nothing for this row isn't on its card.
+  const filled = (cols: TableColumn<T>[]) => cols.map(c => ({ c, value: show(c) })).filter(x => x.value !== null && x.value !== undefined && x.value !== '' && x.value !== false)
+  const meta = filled([...(subtitle ? [subtitle] : []), ...columns.filter(c => c.card === 'meta')])
+  const plain = filled(columns.filter(c => c.card === 'plain'))
+  const fields = filled(columns.filter(c => c !== title && (!c.card || c.card === 'field')))
   return (
-    <article className="dt-card" data-row={id} data-selected={selected || undefined} data-clickable={clickable ? '' : undefined} {...handlers}>
-      <div className="dt-card-top">
-        {selectable && <span className="dt-card-tick" {...tickProps}><Checkbox aria-label="Select" checked={selected} onChange={onTick} tabIndex={-1} /></span>}
-        <span className="dt-card-sub">{subtitle?.cell(row)}</span>
-        {badge && <span className="dt-card-badge">{badge.cell(row)}</span>}
+    <article className="item-card dt-card" data-row={id} data-selected={selected || undefined} data-clickable={clickable ? '' : undefined} data-icon={icon ? '' : undefined} {...handlers}>
+      <div className="dt-card-head">
+        {/* The tick takes the tile's place when the card is pointed at, focused or ticked. */}
+        {(icon || selectable) && <span className="dt-card-lead">
+          {icon && <span className={cx('dt-card-tile', icon.tone)} aria-hidden="true">{icon.icon}</span>}
+          {selectable && <span className="dt-card-tick" {...tickProps}><Checkbox aria-label="Select" checked={selected} onChange={onTick} tabIndex={-1} /></span>}
+        </span>}
+        <div className="dt-card-titles">
+          <h3 className="dt-card-title">{title?.cell(row)}</h3>
+          {meta.length > 0 && <p className="dt-card-meta">{meta.map(({ c, value }) => <span key={c.id}>{value}</span>)}</p>}
+        </div>
+        {badge && <span className="dt-card-badge">{show(badge)}</span>}
         {rowActions && <span className="dt-card-actions">{rowActions(row)}</span>}
       </div>
-      <h3 className="dt-card-title">{title?.cell(row)}</h3>
-      <dl className="dt-card-fields">
-        {fields.map(c => <div key={c.id} className="dt-card-field"><dt>{c.header}</dt><dd data-align={c.align}>{c.cell(row)}</dd></div>)}
-      </dl>
-      <div className="dt-card-foot">
+      {fields.length > 0 && <dl className="dt-card-fields">
+        {fields.map(({ c, value }) => <div key={c.id} className="dt-card-field"><dt>{c.header}</dt><dd>{value}</dd></div>)}
+      </dl>}
+      {plain.length > 0 && <div className="dt-card-plain">{plain.map(({ c, value }) => <React.Fragment key={c.id}>{value}</React.Fragment>)}</div>}
+      {renderDetail && <div className="dt-card-foot">
         {/* Details open in a dialog: unfolding inside the grid would stretch or shove the neighbouring cards. */}
-        {renderDetail && <>
           <button type="button" className="dt-card-more" aria-haspopup="dialog" aria-expanded={open} onClick={onToggle}>
             Details<ChevronRight size={14} />
           </button>
@@ -608,16 +672,15 @@ function RowCard<T>({ row, id, columns, selectable, selected, onTick, tickProps,
             <div className="dt-modal-detail" id={detailId}>{renderDetail(row)}</div>
           </Modal>
           </div>
-        </>}
-      </div>
+      </div>}
     </article>
   )
 }
 
-function Empty({ icon, title, body, action, tone }: { icon: ReactNode; title: string; body?: ReactNode; action?: ReactNode; tone?: 'red' }) {
+function Empty({ icon, art, title, body, action, tone }: { icon?: ReactNode; art?: ArtName; title: string; body?: ReactNode; action?: ReactNode; tone?: 'red' }) {
   return (
     <div className="dt-empty" data-tone={tone} role={tone === 'red' ? 'alert' : undefined}>
-      <span className="dt-empty-icon">{icon}</span>
+      {art ? <Art name={art} /> : <span className="dt-empty-icon">{icon}</span>}
       <h3>{title}</h3>
       {body && <p>{body}</p>}
       {action && <div className="dt-empty-action">{action}</div>}
@@ -627,9 +690,11 @@ function Empty({ icon, title, body, action, tone }: { icon: ReactNode; title: st
 
 /* ════════════════════════════ Pager ════════════════════════════ */
 
-function Pager({ page, pageCount, pageSize, pageSizes, total, noun, onPage, onPageSize, detached }: {
+export function Pager({ page, pageCount, pageSize, pageSizes, total, noun, onPage, onPageSize, detached, open }: {
   page: number; pageCount: number; pageSize: number; pageSizes: number[]; total: number; noun: readonly [string, string]
-  onPage: (p: number) => void; onPageSize: (s: number) => void; detached?: boolean
+  onPage: (p: number) => void; onPageSize?: (s: number) => void; detached?: boolean
+  /** There are more than `total`, and nobody knows how many: "of 50+", and no way to the last page. */
+  open?: boolean
 }) {
   const from = (page - 1) * pageSize + 1
   const to = Math.min(total, page * pageSize)
@@ -654,12 +719,12 @@ function Pager({ page, pageCount, pageSize, pageSizes, total, noun, onPage, onPa
   return (
     <nav className={cx('dt-pager', detached && 'detached')} aria-label="Pages">
       <span className="dt-range-text" aria-live="polite">
-        <strong>{from.toLocaleString()}–{to.toLocaleString()}</strong> of {plural(total, noun)}
+        {from > to ? `Loading page ${page}…` : <><strong>{from.toLocaleString()}–{to.toLocaleString()}</strong> of {open ? `${total.toLocaleString()}+ ${noun[1]}` : plural(total, noun)}</>}
       </span>
       {pageSizes.length > 1 && (
         <label className="dt-size">
           <span className="muted">Rows</span>
-          <Dropdown size="s" variant="ghost" label="Rows per page" value={String(pageSize)} onChange={v => v && onPageSize(Number(v))}
+          <Dropdown size="s" variant="ghost" label="Rows per page" value={String(pageSize)} onChange={v => v && onPageSize?.(Number(v))}
             options={pageSizes.map(n => ({ value: String(n), label: String(n) }))} />
         </label>
       )}
@@ -678,7 +743,7 @@ function Pager({ page, pageCount, pageSize, pageSizes, total, noun, onPage, onPa
             ))}
           </ol>
           <Step label="Next page" disabled={page === pageCount} onClick={() => onPage(page + 1)}><ChevronRight size={15} /></Step>
-          <Step label="Last page" disabled={page === pageCount} onClick={() => onPage(pageCount)}><ChevronsRight size={15} /></Step>
+          {!open && <Step label="Last page" disabled={page === pageCount} onClick={() => onPage(pageCount)}><ChevronsRight size={15} /></Step>}
         </div>
       )}
     </nav>
@@ -754,5 +819,22 @@ function SelectionDock<T>({ anchor, count, total, noun, onSelectAll, actions, ro
       </div>
     </div>,
     document.body,
+  )
+}
+
+/** A long list a page at a time, with the table's pager under it. A list that fits on one page shows no pager. */
+export function Paged<T>({ items, size = 20, noun, children }: { items: T[]; size?: number; noun: readonly [string, string]; children: (page: T[]) => ReactNode }) {
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(size)
+  const top = useRef<HTMLDivElement>(null)
+  const count = Math.max(1, Math.ceil(items.length / pageSize))
+  const at = Math.min(page, count)
+  const go = (p: number) => { setPage(p); top.current?.scrollIntoView({ block: 'nearest' }) }
+  return (
+    <div ref={top} className="paged">
+      {children(items.slice((at - 1) * pageSize, at * pageSize))}
+      {items.length > size && <Pager page={at} pageCount={count} pageSize={pageSize} pageSizes={[size, size * 2, size * 5]} total={items.length} noun={noun}
+        onPage={go} onPageSize={s => { setPageSize(s); setPage(1) }} detached />}
+    </div>
   )
 }

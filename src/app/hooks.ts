@@ -1,79 +1,146 @@
+import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, type Change } from '../database/db'
-import { execute, ActionError } from '../core/actions/registry'
-import type { Bug, EntityRecord, EntityType, Member, Milestone, Note, Project, Repository, Snippet, Task, TimeEntry, Comment } from '../core/model/schemas'
-import { ENTITY_META } from '../core/model/schemas'
-import { displayKey } from '../core/model/ids'
+import { db, type Approval } from '../database/db'
+import { ActionError, execute, undoRun } from '../core/actions/registry'
+import { runRepoAction } from '../core/actions/repoActions'
+import { googleLocationPrompt, locationPrompt, type GoogleLocatable, type Locatable } from '../core/model/locate'
+import { buildPlan } from '../core/model/plan'
+import { ENTITY_META, type EntityType, type Project, type Task, type TypeMap } from '../core/model/schemas'
+import { currentLogin } from '../core/session'
+import type { RepoSnapshot } from '../core/github/repo'
+import { todayIso } from './format'
 import { useUi } from './state'
 
-type TypeMap = {
-  project: Project; task: Task; milestone: Milestone; bug: Bug; note: Note; snippet: Snippet
-  repository: Repository; timeEntry: TimeEntry; comment: Comment
-}
-
-/** Live list of a record type in the active workspace (trash excluded). Re-renders on any change, from any tab or the sync worker. */
+/** Live list of a record type, without Trash. Re-renders on any change, from any tab, an agent or a backup. */
 export function useRecords<T extends EntityType>(type: T, filter?: (r: TypeMap[T]) => boolean, deps: unknown[] = []): TypeMap[T][] | undefined {
-  const ws = useUi(s => s.workspaceId)
   return useLiveQuery(async () => {
-    if (!ws) return []
-    const rows = await db.table(ENTITY_META[type].table).where('workspaceId').equals(ws).toArray() as TypeMap[T][]
-    return rows.filter(r => !(r as EntityRecord).deletedAt && (!filter || filter(r)))
-  }, [ws, type, ...deps])
+    const rows = await db.table(ENTITY_META[type].table).toArray() as TypeMap[T][]
+    return rows.filter(r => !r.deletedAt && (!filter || filter(r)))
+  }, [type, ...deps])
 }
 
 export function useRecord<T extends EntityType>(type: T, id: string | null | undefined): TypeMap[T] | null | undefined {
   return useLiveQuery(async () => (id ? ((await db.table(ENTITY_META[type].table).get(id)) as TypeMap[T]) ?? null : null), [type, id])
 }
 
-export function useWorkspace() {
-  const ws = useUi(s => s.workspaceId)
-  return useLiveQuery(() => (ws ? db.workspaces.get(ws) : undefined), [ws])
+export const useProjects = () => {
+  const list = useRecords('project')
+  return useMemo(() => list && [...list].sort((a, b) => a.order - b.order), [list])
 }
 
-export function useMembers(): Member[] {
-  const ws = useUi(s => s.workspaceId)
-  return useLiveQuery(() => (ws ? db.members.where('workspaceId').equals(ws).toArray() : []), [ws]) ?? []
+/** Every task, with a lookup by id (Trash included, so a blocker that was deleted can be told apart). */
+export function useTasks() {
+  const all = useLiveQuery(() => db.tasks.toArray(), [])
+  return useMemo(() => all && { list: all.filter(t => !t.deletedAt), byId: new Map(all.map(t => [t.id, t])) }, [all])
 }
 
-export function useKey() {
-  const ws = useWorkspace()
-  return (id: string) => displayKey(ws?.key, id)
+/** A project's phases, milestones and tasks, put together as its plan. */
+export function usePlan(projectId: string) {
+  const data = useLiveQuery(async () => {
+    const own = (table: string) => db.table(table).where('projectId').equals(projectId).toArray()
+    const [phases, milestones, tasks] = await Promise.all([own('phases'), own('milestones'), own('tasks')])
+    return { phases, milestones, tasks: tasks.filter(t => !t.deletedAt) as Task[] }
+  }, [projectId])
+  return useMemo(() => data && { ...data, plan: buildPlan(data.phases, data.milestones, data.tasks, todayIso()) }, [data])
 }
 
-/**
- * Run an action from the UI. Shows the summary with Undo, or the error, as a toast.
- * Returns the action's result (or null when it failed).
- */
+export const useSnapshot = (repo: string | null | undefined): RepoSnapshot | null | undefined =>
+  useLiveQuery(async () => (repo ? (await db.repoCache.toArray()).find(s => s.repo.toLowerCase() === repo.toLowerCase()) ?? null : null), [repo])
+
+export const useApprovals = (): Approval[] => {
+  const list = useLiveQuery(() => db.approvals.where('status').equals('waiting').toArray(), []) ?? []
+  return list.filter(a => Date.parse(a.expiresAt) > Date.now()).sort((a, b) => a.at.localeCompare(b.at))
+}
+
+const explain = (error: unknown) => (error instanceof ActionError ? error.message : `Something went wrong: ${(error as Error).message}`)
+const fail = (error: unknown) => useUi.getState().toast({ text: explain(error), tone: 'error' })
+
+/** Run an action from the UI: its summary with Undo, or the error, as a toast. null when it failed. */
 export async function act<R = any>(name: string, input: unknown, opts: { quiet?: boolean; undo?: boolean } = {}): Promise<R | null> {
-  const { toast } = useUi.getState()
   try {
-    const res = await execute(name, input, { via: 'ui', workspaceId: useUi.getState().workspaceId ?? undefined })
-    if (!opts.quiet) toast({ text: res.summary, undo: opts.undo === false ? undefined : res.changes })
-    return res.result as R
-  } catch (error) {
-    toast({ text: error instanceof ActionError ? error.message : `Something went wrong: ${(error as Error).message}`, tone: 'error' })
-    return null
-  }
+    const res = await execute(name, input, { via: 'ui', actor: await currentLogin() })
+    if (!opts.quiet) useUi.getState().toast({ text: res.summary, undo: opts.undo === false || !res.runId ? undefined : [res.runId] })
+    return (res.result ?? {}) as R
+  } catch (error) { fail(error); return null }
 }
 
-/**
- * Run one action over many records (a table's bulk action): one at a time, then a single toast whose Undo
- * reverts all of them. Stops at the first failure, which gets its own error toast.
- */
-export async function actMany(name: string, inputs: unknown[], summary: string): Promise<number> {
-  const { toast } = useUi.getState()
-  const undo: Change[] = []
-  let done = 0
+/** Copies a prompt that tells an agent where this is and how to read it. */
+export async function copyLocation(type: Locatable, id: string) {
+  try {
+    const record: any = await db.entityTable(type).get(id)
+    if (!record) throw new ActionError('It isn’t here any more.')
+    const [project, milestone, task] = await Promise.all([record.projectId && db.projects.get(record.projectId), record.milestoneId && db.milestones.get(record.milestoneId), type === 'note' && record.taskId && db.tasks.get(record.taskId)])
+    // A handoff is called “Handoff” like every other one: say what it is about.
+    const about = record.kind === 'handoff' ? `Handoff: ${task?.title ?? 'the whole project'}` : record.title || String(record.body ?? '').trim().split('\n')[0].slice(0, 80)
+    await navigator.clipboard.writeText(locationPrompt(type, { ...record, title: about }, { project, milestone }))
+    useUi.getState().toast({ text: 'Copied. Paste it into your agent.' })
+  } catch (error) { fail(error) }
+}
+
+/** The same for something in Google: a Drive file, a calendar event or an email. */
+export async function copyGoogleLocation(item: GoogleLocatable) {
+  try {
+    await navigator.clipboard.writeText(googleLocationPrompt(item))
+    useUi.getState().toast({ text: 'Copied. Paste it into your agent.' })
+  } catch (error) { fail(error) }
+}
+
+/** One action over many records, then a single toast whose Undo reverts them all. Stops at the first failure. */
+export async function actMany(name: string, inputs: unknown[], summary: (n: number) => string): Promise<number> {
+  const undo: string[] = []
+  const actor = await currentLogin()
   for (const input of inputs) {
     try {
-      const res = await execute(name, input, { via: 'ui', workspaceId: useUi.getState().workspaceId ?? undefined })
-      undo.push(...res.changes)
-      done++
-    } catch (error) {
-      toast({ text: error instanceof ActionError ? error.message : `Something went wrong: ${(error as Error).message}`, tone: 'error' })
-      break
-    }
+      const { runId } = await execute(name, input, { via: 'ui', actor })
+      if (runId) undo.push(runId)
+    } catch (error) { fail(error); break }
   }
-  if (done) toast({ text: summary.replace('{n}', String(done)), undo: undo.length ? undo : undefined })
-  return done
+  if (undo.length) useUi.getState().toast({ text: summary(undo.length), undo })
+  return undo.length
 }
+
+export async function undo(runIds: string[]) {
+  try {
+    const actor = await currentLogin()
+    for (const id of [...runIds].reverse()) await undoRun(id, { actor })
+  } catch (error) { fail(error) }
+}
+
+/** Change something on GitHub. The click is the permission; merging and deleting are confirmed by the caller. */
+export async function repoAct<R = any>(name: string, input: unknown): Promise<R | null> {
+  try {
+    const { result, summary } = await runRepoAction(name, input, await currentLogin())
+    useUi.getState().toast({ text: summary })
+    return (result ?? {}) as R
+  } catch (error) { fail(error); return null }
+}
+
+/** Runs something async on a button: busy while it runs, its error as a toast. */
+export function useBusy() {
+  const [busy, setBusy] = useState(false)
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true)
+    try { await fn() } catch (error) { fail(error) } finally { setBusy(false) }
+  }
+  return [busy, run] as const
+}
+
+export function useMedia(query: string) {
+  const [match, setMatch] = useState(() => matchMedia(query).matches)
+  useEffect(() => {
+    const m = matchMedia(query)
+    const on = () => setMatch(m.matches)
+    m.addEventListener('change', on)
+    return () => m.removeEventListener('change', on)
+  }, [query])
+  return match
+}
+
+export const projectHref = (p: Pick<Project, 'id'> | string, tab = '') => `projects/${typeof p === 'string' ? p : p.id}${tab ? `/${tab}` : ''}`
+/** What the pages with all tasks, docs and notes show: everything, or only what is in a project, or in none. One choice for all three, kept on this device. */
+export type Scope = 'all' | 'project' | 'none'
+export const inScope = (scope: Scope, projectId: string | null | undefined) => scope === 'all' || !!projectId === (scope === 'project')
+
+/** Where a project's tasks, notes and docs are; without a project they're on the pages that list everything. */
+export const placeHref = (projectId: string | null, tab: 'tasks' | 'notes' | 'docs' | 'handoff', id = '') =>
+  [projectId ? projectHref(projectId, tab) : tab === 'tasks' ? 'inbox' : `inbox/${tab}`, id].filter(Boolean).join('/')

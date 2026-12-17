@@ -1,9 +1,10 @@
 # devflow-chrome-mcp
 
 Connects AI agents (Claude Code, Codex, Cursor, VS Code, Claude Desktop, any MCP client) to the
-**DevFlow** Chrome extension. Once it's set up, your agent gets DevFlow's tools: `overview`, `query`,
-`task_create`, `task_update`, `bug_create`, `undo`, `sync` and one tool for every other DevFlow action.
-Changes show up in DevFlow instantly and can be undone from **Activity → Agents**.
+**DevFlow** Chrome extension. Once it's set up, your agent gets DevFlow's tools: it can plan a
+roadmap, take the next task, log progress, hand off to the next session, and write notes and docs. Changes show up in
+DevFlow instantly and can be undone from **Activity**. Before anything changes in a project's GitHub repo, DevFlow asks
+the person in front of the browser.
 
 No remote debugging and no open ports: Chrome starts a small helper through
 [native messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging),
@@ -33,7 +34,8 @@ npx devflow-chrome-mcp install --extension-id <id from chrome://extensions>
 
 - copies the helper to `~/.devflow/app`;
 - registers it with every Chromium browser it finds (Chrome, Chrome Beta/Dev, Chromium, Brave, Edge, Vivaldi);
-- adds a `devflow` MCP server to Claude Code if the `claude` CLI is installed.
+- adds a `devflow` MCP server and the DevFlow skill (`~/.claude/skills/devflow`) to Claude Code if the `claude` CLI is
+  installed. A skill of that name that you made yourself is left alone.
 
 For other agents it prints the line to add. For example:
 
@@ -59,7 +61,7 @@ agent ──stdio MCP──▶ devflow-mcp ──local socket──▶ helper �
 - **The helper** is started by Chrome when DevFlow connects to `com.devflow.mcp`, and it stops when Chrome
   closes. Its socket is `~/.devflow/bridge.sock` (a named pipe on Windows).
 - **Tool calls run in DevFlow's service worker**, so no DevFlow tab has to be open. Each one is recorded as an
-  agent action, with the same permissions, approval setting and undo as anything else.
+  agent action under the agent's name, with the same checks and undo as anything else.
 - **If Chrome isn't running**, the server still starts and lists the last known tools. Calls explain what to do,
   and it reconnects on its own when Chrome starts.
 - **Logs** go to `~/.devflow/host.log`. Set `DEVFLOW_HOME` to use another folder.

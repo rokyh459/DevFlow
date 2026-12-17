@@ -1,0 +1,98 @@
+import React from 'react'
+import { ArrowDown, ArrowUp, CalendarCheck, CalendarDays, CalendarPlus, Check, Flag, Layers, MapPin, MoreHorizontal, RotateCcw, Trash2 } from 'lucide-react'
+import { isClosed, milestoneState, progressOf } from '../../core/model/plan'
+import type { Milestone } from '../../core/model/schemas'
+import { Button, ButtonLink, IconButton, Menu, Pill, Select, SheetContent } from '../../ui'
+import { act, copyLocation, usePlan, useRecord } from '../../app/hooks'
+import { plural, todayIso } from '../../app/format'
+import { href, setParam } from '../../app/router'
+import { useDeadlines } from '../google/links-ui'
+import { EditableText } from '../../app/EditableText'
+import { confirmAction } from '../../app/FormDialog'
+import { QuickAdd, TaskRow } from '../tasks/TaskRow'
+import { HistoryList } from '../activity/HistoryList'
+import { STATE } from './Roadmap'
+import { DayPicker } from '../tasks/TaskOptions'
+import '../tasks/detail.css'
+
+export function MilestoneDetail({ id }: { id: string }) {
+  const milestone = useRecord('milestone', id)
+  if (milestone === undefined) return null
+  if (!milestone || milestone.deletedAt) return <SheetContent label="Milestone details"><p className="muted">This milestone is gone. If it was deleted, it may still be in Trash.</p></SheetContent>
+  return <Body milestone={milestone} />
+}
+
+function Body({ milestone: m }: { milestone: Milestone }) {
+  const data = usePlan(m.projectId)
+  const project = useRecord('project', m.projectId)
+  if (!data || !project) return null
+  const tasks = data.tasks.filter(t => t.milestoneId === m.id).sort((a, b) => a.order - b.order)
+  const top = tasks.filter(t => !t.parentId)
+  const open = top.filter(t => !isClosed(t))
+  const byId = new Map(data.tasks.map(t => [t.id, t]))
+  const progress = progressOf(tasks)
+  const state = milestoneState(m, tasks, todayIso())
+  const siblings = data.plan.find(p => p.milestones.some(x => x.milestone.id === m.id))?.milestones.map(x => x.milestone.id) ?? []
+  const at = siblings.indexOf(m.id)
+  const update = (patch: Partial<Milestone>) => act('milestone.update', { id: m.id, ...patch }, { quiet: true })
+  const complete = (done: boolean) => act('milestone.complete', { id: m.id, done })
+  const pick = (v: string) => {
+    if (v === 'trash') return act('milestone.delete', { id: m.id }).then(ok => { if (ok) setParam('milestone', null) })
+    if (v === 'locate') return copyLocation('milestone', m.id)
+    const ids = [...siblings]
+    ids.splice(at, 1); ids.splice(at + (v === 'up' ? -1 : 1), 0, m.id)
+    // Order runs through the whole project, so every phase's milestones are sent along.
+    const all = data.plan.flatMap(p => (p.milestones.some(x => x.milestone.id === m.id) ? ids : p.milestones.map(x => x.milestone.id)))
+    act('milestone.reorder', { ids: all }, { quiet: true })
+  }
+  return (
+    <SheetContent label="Milestone details" header={<>
+      <span className="detail-crumb"><Flag size={14} className="faint" /><span className="faint">Milestone</span><Pill tone={STATE[state].tone}>{STATE[state].text}</Pill></span>
+      <Menu label="Milestone actions" placement="bottom-end" onPick={pick} items={[{ value: 'up', label: 'Move earlier', icon: <ArrowUp size={14} />, disabled: at <= 0 }, { value: 'down', label: 'Move later', icon: <ArrowDown size={14} />, disabled: at === siblings.length - 1 }, { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> }, 'divider', { value: 'trash', label: 'Move to Trash', icon: <Trash2 size={14} />, danger: true }]}
+        trigger={p => <IconButton small label="Milestone actions" {...p}><MoreHorizontal size={16} /></IconButton>} /></>}>
+      <EditableText className="detail-title" value={m.title} label="Title" onSave={title => title && update({ title })} />
+      <div className="finish-line"><h2>Finish line</h2><EditableText value={m.finishLine} label="Finish line" placeholder="How can anyone tell it’s reached?" onSave={finishLine => update({ finishLine })} /></div>
+      <div className="detail-split">
+      <div className="detail-side">
+      <dl className="props">
+        <dt><Layers size={14} />Phase</dt><dd><Select label="Phase" value={m.phaseId} allowEmpty="None" options={data.plan.filter(p => p.phase).map(p => ({ value: p.phase!.id, label: p.phase!.title }))} onChange={phaseId => update({ phaseId })} /></dd>
+        <dt><CalendarDays size={14} />Start</dt><dd><DayPicker label="Start date" value={m.startDate} onChange={startDate => update({ startDate })} /></dd>
+        <dt><CalendarDays size={14} />Target</dt><dd><DayPicker label="Target date" value={m.targetDate} onChange={targetDate => update({ targetDate })} /></dd>
+      </dl>
+      <InCalendar milestone={m} />
+      <div className="goal-progress"><progress max={100} value={progress.percent} aria-label="Milestone progress" /><p><strong>{progress.percent}%</strong> done</p></div>
+      <div className="button-row">{m.completedAt ? <Button small icon={<RotateCcw size={13} />} onClick={() => complete(false)}>Reopen</Button>
+        : <Button small variant={open.length || !top.length ? undefined : 'primary'} icon={<Check size={13} />} onClick={() => (open.length
+          ? confirmAction('Finish this milestone?', `${plural(open.length, 'task')} in it ${open.length === 1 ? 'is' : 'are'} still open and will stay open.`, 'Finish anyway', () => complete(true)) : complete(true))}>Finish line reached</Button>}</div>
+      </div>
+      <div className="detail-main">
+      <section className="section">
+        <div className="section-head"><h2>Tasks {top.length > 0 && <span className="count">{top.length}</span>}</h2></div>
+        <div className="rows">{top.map(t => <TaskRow key={t.id} task={t} project={project} byId={byId} />)}<QuickAdd defaults={{ projectId: m.projectId, milestoneId: m.id }} /></div>
+      </section>
+      <HistoryList targetId={m.id} />
+      </div>
+      </div>
+    </SheetContent>
+  )
+}
+
+/** The roadmap in Google Calendar: each milestone as its days, start to target, in the DevFlow calendar. */
+function InCalendar({ milestone: m }: { milestone: Milestone }) {
+  const { connected, on, busy, status, toggle } = useDeadlines()
+  if (!connected || on === null || m.completedAt) return null
+  const days = m.startDate && m.targetDate && m.startDate < m.targetDate ? 'from its start to its target' : 'on its target date'
+  return (
+    <div className="ms-calendar" data-on={on || undefined}>
+      <span className="ms-calendar-icon" aria-hidden="true">{on ? <CalendarCheck size={15} /> : <CalendarPlus size={15} />}</span>
+      <div className="ms-calendar-text">
+        <strong>{on ? 'In Google Calendar' : 'Google Calendar'}</strong>
+        <p>{!m.targetDate ? 'Give it a target date and it can go in your calendar.'
+          : on ? (status && !status.ok ? status.error : `In the DevFlow calendar, ${days}. Move it there and it moves here too.`)
+          : 'Put the roadmap in a calendar called “DevFlow”: each milestone and task due date, kept in step both ways.'}</p>
+      </div>
+      {on ? <ButtonLink size="s" variant="ghost" href={href('google/calendar')}>Open</ButtonLink>
+        : <Button size="s" disabled={busy || !m.targetDate} onClick={() => void toggle(true)}>{busy ? 'Adding…' : 'Add to Calendar'}</Button>}
+    </div>
+  )
+}

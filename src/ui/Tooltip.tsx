@@ -1,6 +1,6 @@
 import React, { cloneElement, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { autoUpdate, flip, offset, shift, useFloating, type Placement } from '@floating-ui/react-dom'
-import { Portal, cx, useMergedRefs, usePresence, useStableId } from './core'
+import { Portal, cx, useMergedRefs, usePlaceAgain, usePresence, useStableId } from './core'
 
 export type TooltipSide = 'top' | 'bottom' | 'left' | 'right'
 
@@ -18,7 +18,7 @@ const CLOSE_DELAY = 90
  * `labelOnly`: the tooltip repeats the trigger's accessible name (icon buttons), so it is hidden from
  * screen readers instead of being read twice. Otherwise the trigger is described by it (aria-describedby).
  */
-export function Tooltip({ content, side = 'top', children, labelOnly, shortcut, disabled, delay = OPEN_DELAY }: {
+export function Tooltip({ content, side = 'top', children, labelOnly, shortcut, disabled, delay = OPEN_DELAY, openOnPress }: {
   content: ReactNode
   side?: TooltipSide
   children: ReactElement
@@ -26,12 +26,14 @@ export function Tooltip({ content, side = 'top', children, labelOnly, shortcut, 
   shortcut?: string
   disabled?: boolean
   delay?: number
+  /** A press (or a tap) opens it instead of hiding it: for an info icon, whose only job is the tooltip. */
+  openOnPress?: boolean
 }) {
   const id = useStableId()
   const [open, setOpen] = useState(false)
   const openTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const { refs, floatingStyles, placement, isPositioned } = useFloating({
+  const { refs, floatingStyles, placement, isPositioned, update } = useFloating({
     placement: side as Placement,
     open,
     strategy: 'fixed', transform: false,  // left/top, so the open animation's scale can't move it
@@ -39,6 +41,7 @@ export function Tooltip({ content, side = 'top', children, labelOnly, shortcut, 
     whileElementsMounted: autoUpdate,
   })
   const { mounted, state } = usePresence(open && !disabled, 120)
+  usePlaceAgain(open && !disabled, isPositioned, update)
 
   const clear = () => { clearTimeout(openTimer.current); clearTimeout(closeTimer.current) }
   const show = (now = false) => {
@@ -77,8 +80,8 @@ export function Tooltip({ content, side = 'top', children, labelOnly, shortcut, 
     ref,
     'aria-describedby': !labelOnly && open ? cx(p['aria-describedby'], id) : p['aria-describedby'],
     onPointerEnter: (e: React.PointerEvent) => { p.onPointerEnter?.(e); if (e.pointerType !== 'touch') show() },
-    onPointerLeave: (e: React.PointerEvent) => { p.onPointerLeave?.(e); hide() },
-    onPointerDown: (e: React.PointerEvent) => { p.onPointerDown?.(e); hide(true) },
+    onPointerLeave: (e: React.PointerEvent) => { p.onPointerLeave?.(e); if (!(openOnPress && e.pointerType === 'touch')) hide() },
+    onPointerDown: (e: React.PointerEvent) => { p.onPointerDown?.(e); if (openOnPress) show(true); else hide(true) },
     onFocus: (e: React.FocusEvent) => { p.onFocus?.(e); if ((e.target as HTMLElement).matches?.(':focus-visible')) show(true) },
     onBlur: (e: React.FocusEvent) => { p.onBlur?.(e); hide(true) },
   })

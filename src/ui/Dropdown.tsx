@@ -1,7 +1,7 @@
 import React, { forwardRef, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { autoUpdate, flip, offset, shift, size as sizeMw, useFloating } from '@floating-ui/react-dom'
 import { Check, ChevronDown, Search } from 'lucide-react'
-import { Portal, cx, useMergedRefs, useOutsidePress, usePresence, useStableId } from './core'
+import { Portal, cx, useMergedRefs, useOutsidePress, usePlaceAgain, usePresence, useStableId } from './core'
 import { ScrollArea } from './ScrollArea'
 
 export interface DropdownOption<T extends string = string> {
@@ -16,6 +16,8 @@ export interface DropdownOption<T extends string = string> {
   keywords?: string
   /** How many items carry this value (a table's filter), shown at the option's end. */
   count?: number
+  /** A line above it: an option that does something else than choose (“New status…”). */
+  divided?: boolean
 }
 
 type OptionInput<T extends string> = T | DropdownOption<T>
@@ -38,6 +40,8 @@ interface BaseProps<T extends string> {
   id?: string
   name?: string
   emptyText?: string
+  /** Shown at the start of the closed button. */
+  icon?: ReactNode
   /** Words before the value on the closed button ("Status: Open"); the button shows just these when nothing is picked. */
   prefix?: string
   'aria-describedby'?: string
@@ -100,7 +104,7 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
   const typeahead = useRef({ text: '', at: 0 })
   const ref = useMergedRefs(triggerRef, forwarded)
 
-  const { refs, floatingStyles, placement, isPositioned } = useFloating({
+  const { refs, floatingStyles, placement, isPositioned, update } = useFloating({
     placement: 'bottom-start',
     open,
     strategy: 'fixed', transform: false,  // left/top, so the open animation's scale can't move it
@@ -110,7 +114,8 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
         padding: 8,
         apply({ rects, availableHeight, elements }) {
           elements.floating.style.minWidth = `${Math.max(rects.reference.width, 180)}px`
-          elements.floating.style.setProperty('--dropdown-max-h', `${Math.min(320, Math.max(140, availableHeight))}px`)
+          // The whole popup (search and foot too) fits the room on its side; the list scrolls inside it.
+          elements.floating.style.setProperty('--dropdown-room', `${Math.max(160, availableHeight)}px`)
         },
       }),
     ],
@@ -118,6 +123,7 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
   })
   const setTrigger = useMergedRefs(ref, refs.setReference)
   const { mounted, state } = usePresence(open, 140)
+  usePlaceAgain(open, isPositioned, update)
 
   const filtered = useMemo(() => {
     const q = fold(query.trim())
@@ -237,8 +243,9 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
         className={cx('dropdown-trigger', `dropdown-${variant}`, size === 's' && 'small', className)}
         aria-label={label} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined}
         aria-required={required || undefined} aria-invalid={invalid || props['aria-invalid'] || undefined}
-        aria-describedby={props['aria-describedby']} data-placeholder={display ? undefined : 'true'} data-prefix={prefix ? '' : undefined} data-open={open || undefined}
+        aria-describedby={props['aria-describedby']} data-placeholder={display ? undefined : 'true'} data-empty={chosen.length ? undefined : ''} data-prefix={prefix ? '' : undefined} data-open={open || undefined}
         onClick={() => (open ? close() : openList())} onKeyDown={onTriggerKey}>
+        {props.icon && <span className="dropdown-lead" aria-hidden="true">{props.icon}</span>}
         {!multiple && chosen[0]?.icon}
         <span className="dropdown-value">
           {prefix ? <>{prefix}{display ? <span className="dropdown-prefixed">: {display}</span> : null}</> : display ?? placeholder}
@@ -270,7 +277,7 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
                     <React.Fragment key={o.value}>
                       {header && <div className="dropdown-group" role="presentation">{o.group}</div>}
                       <div id={optionId(i)} role="option" aria-selected={isSelected} aria-disabled={o.disabled || undefined}
-                        className={cx('dropdown-option', i === active && 'active', o.value === EMPTY && 'empty-choice')}
+                        className={cx('dropdown-option', i === active && 'active', o.value === EMPTY && 'empty-choice', o.divided && !query && 'divided')}
                         onPointerMove={() => { if (i !== active && !o.disabled) setActive(i) }}
                         onPointerDown={e => e.preventDefault()}
                         onClick={() => pick(o)}>
@@ -308,7 +315,7 @@ export const Dropdown = forwardRef(DropdownInner) as <T extends string>(p: Dropd
 
 /** The old API (a single value with an optional "none" choice), now backed by Dropdown. */
 export function Select<T extends string>({ value, options, onChange, label, className = '', allowEmpty, ...rest }:
-  { value: T | null; options: readonly (T | { value: T; label: string })[]; onChange: (v: T | null) => void; label?: string; className?: string; allowEmpty?: string } & Omit<BaseProps<T>, 'options'>) {
+  { value: T | null; options: readonly (T | DropdownOption<T>)[]; onChange: (v: T | null) => void; label?: string; className?: string; allowEmpty?: string } & Omit<BaseProps<T>, 'options'>) {
   const ghost = /\bghost\b/.test(className)
   return <Dropdown value={value} options={options} onChange={onChange} label={label} allowEmpty={allowEmpty} className={className}
     variant={ghost ? 'ghost' : rest.variant} {...rest} />

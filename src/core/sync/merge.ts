@@ -1,20 +1,34 @@
 type Obj = Record<string, unknown>
 
 const META = new Set(['updatedAt', 'updatedBy', 'via'])
-const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+/** Lists of separate things: additions and removals on both sides are combined. */
+const SETS = new Set(['labels', 'tags', 'links', 'blockedBy', 'aliases', 'applied'])
+/** Not worth asking about: the newer side wins. */
+const NEWER_WINS = new Set(['order', 'claim', 'completedAt', 'number', 'pinned', 'deletedAt', 'repoSince'])
+const str = (a: unknown) => JSON.stringify(a ?? null)
+const same = (a: unknown, b: unknown) => str(a) === str(b)
 
-export interface FieldConflict {
-  field: string
-  local: unknown
-  remote: unknown
+export interface FieldConflict { field: string; local: unknown; remote: unknown }
+
+function mergeSet(base: unknown, local: unknown, remote: unknown) {
+  const list = (v: unknown) => (Array.isArray(v) ? v : [])
+  const keys = (v: unknown) => new Set(list(v).map(str))
+  const b = keys(base), l = keys(local), r = keys(remote)
+  const out = new Map<string, unknown>()
+  for (const item of [...list(local), ...list(remote)]) {
+    const k = str(item)
+    // Kept when both have it, or when one side added it. Gone when one side removed it.
+    if ((l.has(k) && r.has(k)) || !b.has(k)) out.set(k, item)
+  }
+  return [...out.values()]
 }
 
 /**
  * Three-way merge of one record, field by field.
- * - A field changed on one side only takes that side's value.
- * - A field changed on both sides to different values is a conflict: local is kept for now, and the
- *   remote value is returned so the user can choose.
- * - Without a common base (both sides created the same id independently) the newer record wins per field.
+ * - Changed on one side only: that side's value.
+ * - Changed on both sides: lists are combined, bookkeeping fields take the newer value, and for the rest the
+ *   local value stays while the other is returned as a conflict for the person to choose.
+ * - Without a common base the newer record wins per field.
  */
 export function mergeRecord(base: Obj | null, local: Obj, remote: Obj): { merged: Obj; conflicts: FieldConflict[] } {
   const merged: Obj = {}
@@ -23,10 +37,10 @@ export function mergeRecord(base: Obj | null, local: Obj, remote: Obj): { merged
 
   for (const field of new Set([...Object.keys(local), ...Object.keys(remote)])) {
     if (META.has(field)) continue
-    const l = local[field]
-    const r = remote[field]
+    const l = local[field], r = remote[field]
     if (same(l, r)) merged[field] = l
-    else if (!base) merged[field] = remoteNewer ? r : l
+    else if (SETS.has(field)) merged[field] = mergeSet(base?.[field], l, r)
+    else if (!base || NEWER_WINS.has(field)) merged[field] = !base || (!same(l, base[field]) && !same(r, base[field])) ? (remoteNewer ? r : l) : same(l, base[field]) ? r : l
     else if (same(l, base[field])) merged[field] = r
     else if (same(r, base[field])) merged[field] = l
     else {

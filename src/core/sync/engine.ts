@@ -1,365 +1,291 @@
-import { isValid as isUlid } from 'ulid'
-import { db, type Rejected, type SyncBase, type SyncConfig } from '../../database/db'
-import { emitChange, withoutSyncTrigger } from '../events'
-import { newId, nowIso } from '../model/ids'
-import {
-  activitySchema, ENTITY_META, ENTITY_SCHEMAS, ENTITY_TYPES, memberSchema, ROLES, workspaceSchema,
-  type Activity, type EntityRecord, type EntityType,
-} from '../model/schemas'
-import { NonFastForwardError, type FileWrite, type GitHubClient, type Head, type RepoRef } from '../github/client'
-import { deserializeRecord, FORMAT_VERSION, gitBlobSha, parsePath, pathFor, serializeRecord } from './files'
+import { db, type BackupConfig, type SyncBase } from '../../database/db'
+import { emitChange } from '../events'
+import { newId, nowIso, uniqueKey } from '../model/ids'
+import { activitySchema, ENTITY_META, ENTITY_SCHEMAS, ENTITY_TYPES, type Activity, type Doc, type EntityRecord, type EntityType } from '../model/schemas'
+import { NonFastForwardError, type FileWrite, type GitHub, type Head } from '../github/client'
+import { nextNumber } from '../actions/entities'
+import { execute } from '../actions/registry'
+import { docProblems } from '../docs/validate'
+import { base64Sha, deserializeRecord, filePath, gitBlobSha, parsePath, pathFor, serializeRecord } from './files'
+import { generatedFiles } from './generated'
+import { IDS_PATH, adoptOldIds, idsFile, takeIds } from '../google/ids'
 import { mergeRecord } from './merge'
-import { generatedFiles } from './repoDocs'
 
-export interface SyncResult {
-  pulled: number
-  pushed: number
-  conflicts: number
-  rejected: number
-  commit: string | null
+/**
+ * Two-way backup. Compares git ids of local files, the repo and what both last agreed on; takes in what changed
+ * in the repo (merging field by field), then pushes everything that differs as one commit.
+ */
+export interface SyncResult { pulled: number; pushed: number; conflicts: number; rejected: number }
+
+type Kind = 'record' | 'file' | 'activity' | 'ids' | 'generated'
+interface LocalFile { kind: Kind; content: string; binary?: boolean }
+
+const ACTIVITY = /^activity\/(\d{4}-\d{2})\.jsonl$/
+const kindOf = (path: string): Kind | null => {
+  if (ACTIVITY.test(path)) return 'activity'
+  if (path === IDS_PATH) return 'ids'
+  if (['devflow.json', 'AGENTS.md', 'README.md'].includes(path) || path.startsWith('schema/')) return 'generated'
+  if (/^files\/[0-9A-Z]{26}\.\w+$/.test(path)) return 'file'
+  return parsePath(path) ? 'record' : null // anything else isn't ours and is never touched
 }
+const shaOf = (f: { content: string; binary?: boolean }) => (f.binary ? base64Sha(f.content) : gitBlobSha(f.content))
 
-type LocalFile =
-  | { kind: 'entity'; type: EntityType; id: string; content: string }
-  | { kind: 'workspace' | 'members' | 'generated'; content: string }
-  | { kind: 'activity'; month: string; content: string }
-
-const META_PATH = 'devflow.json'
-const MEMBERS_PATH = 'members.json'
-const MAX_AUTHOR_LOOKUPS = 20
-
-const stripWs = <T extends { workspaceId?: string }>({ workspaceId: _ws, ...rest }: T) => rest
-
-async function buildLocalFiles(workspaceId: string): Promise<Map<string, LocalFile>> {
+async function localFiles(): Promise<Map<string, LocalFile>> {
   const files = new Map<string, LocalFile>()
-  const workspace = await db.workspaces.get(workspaceId)
-  if (!workspace) throw new Error('Workspace not found')
-
   for (const type of ENTITY_TYPES) {
-    const rows = await db.table<EntityRecord>(ENTITY_META[type].table).where('workspaceId').equals(workspaceId).toArray()
-    for (const row of rows) files.set(pathFor(type, row.id), { kind: 'entity', type, id: row.id, content: serializeRecord(type, row) })
+    for (const row of await db.entityTable(type).toArray()) files.set(pathFor(type, row), { kind: 'record', content: serializeRecord(type, row) })
   }
-  files.set(META_PATH, {
-    kind: 'workspace',
-    content: `${JSON.stringify({ format: FORMAT_VERSION, workspace: { name: workspace.name, key: workspace.key, description: workspace.description } }, null, 2)}\n`,
-  })
-  const members = (await db.members.where('workspaceId').equals(workspaceId).toArray())
-    .map(stripWs).sort((a, b) => a.login.localeCompare(b.login))
-  files.set(MEMBERS_PATH, { kind: 'members', content: `${JSON.stringify(members, null, 2)}\n` })
-
-  const activity = await db.activity.where('workspaceId').equals(workspaceId).toArray()
-  const byMonth = new Map<string, Activity[]>()
-  for (const entry of activity) {
+  const contents = new Map((await db.files.toArray()).map(f => [f.id, f.data]))
+  for (const doc of await db.docs.toArray()) {
+    // A file kept in Google Drive or Photos is only described in the backup; its contents stay there.
+    if (doc.format === 'file' && (doc.file?.store ?? 'github') === 'github' && contents.has(doc.id)) files.set(filePath(doc), { kind: 'file', content: contents.get(doc.id)!, binary: true })
+  }
+  const months = new Map<string, Activity[]>()
+  for (const entry of await db.activity.toArray()) {
     const month = entry.at.slice(0, 7)
-    byMonth.set(month, [...(byMonth.get(month) ?? []), entry])
+    months.set(month, [...(months.get(month) ?? []), entry])
   }
-  for (const [month, entries] of byMonth) {
+  for (const [month, entries] of months) {
     entries.sort((a, b) => (a.at + a.id).localeCompare(b.at + b.id))
-    files.set(`activity/${month}.jsonl`, { kind: 'activity', month, content: entries.map(e => JSON.stringify(stripWs(e))).join('\n') + '\n' })
+    files.set(`activity/${month}.jsonl`, { kind: 'activity', content: `${entries.map(e => JSON.stringify(e)).join('\n')}\n` })
   }
-  for (const [path, content] of Object.entries(generatedFiles(workspace))) files.set(path, { kind: 'generated', content })
+  const ids = await idsFile()
+  if (ids) files.set(IDS_PATH, { kind: 'ids', content: ids })
+  for (const [path, content] of Object.entries(await generatedFiles())) files.set(path, { kind: 'generated', content })
   return files
 }
 
-const kindOf = (path: string) => {
-  if (path === META_PATH) return 'workspace'
-  if (path === MEMBERS_PATH) return 'members'
-  if (/^activity\/\d{4}-\d{2}\.jsonl$/.test(path)) return 'activity'
-  if (path === 'AGENTS.md' || path.startsWith('schema/')) return 'generated'
-  if (parsePath(path)) return 'entity'
-  return null // README, workflows, anything else: not ours, never touched
-}
-
-export async function syncWorkspace(workspaceId: string, client: GitHubClient): Promise<SyncResult> {
-  const config = await db.syncConfig.get(workspaceId)
-  if (!config) throw new Error('This workspace is not connected to a GitHub repo')
-  let lastError: unknown
+export async function syncBackup(client: GitHub): Promise<SyncResult> {
+  const config = await db.backup.get('backup')
+  if (!config) throw new Error('The backup isn’t set up yet.')
+  let failure: unknown
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
-      const result = await syncOnce(config, client)
-      await db.syncConfig.update(workspaceId, { lastCommit: result.commit, lastSyncAt: nowIso(), lastError: null })
-      emitChange(workspaceId, 'syncConfig')
+      const info = await client.getRepo(config)
+      if (!info) throw new Error(`The backup repo ${config.owner}/${config.repo} is gone, or your account can’t see it.`)
+      if (!info.private) {
+        const lastError = `${config.owner}/${config.repo} is public, so backup is paused. Make it private on GitHub to continue.`
+        await db.backup.update('backup', { paused: 'public', lastError })
+        throw new Error(lastError)
+      }
+      const { commit, ...result } = await syncOnce(config, client)
+      await db.backup.update('backup', { lastCommit: commit, lastSyncAt: nowIso(), lastError: null, paused: null })
       return result
     } catch (error) {
-      lastError = error
+      failure = error
       if (!(error instanceof NonFastForwardError)) break
-      await new Promise(r => setTimeout(r, 300 * 2 ** attempt))
+      await new Promise(r => setTimeout(r, 200 * 2 ** attempt))
     }
   }
-  await db.syncConfig.update(workspaceId, { lastError: (lastError as Error).message, lastSyncAt: nowIso() })
-  emitChange(workspaceId, 'syncConfig')
-  throw lastError
+  await db.backup.update('backup', { lastError: (failure as Error).message })
+  throw failure
 }
 
-async function syncOnce(config: SyncConfig, client: GitHubClient): Promise<SyncResult> {
-  const { workspaceId, branch } = config
-  const ref: RepoRef = { owner: config.owner, repo: config.repo }
-  const head: Head | null = await client.getHead(ref, branch)
-
-  const bases = new Map((await db.syncBase.where('workspaceId').equals(workspaceId).toArray()).map(b => [b.path, b]))
+async function syncOnce(config: BackupConfig, client: GitHub): Promise<SyncResult & { commit: string | null }> {
+  const { branch } = config
+  const head: Head | null = await client.getHead(config, branch)
+  const bases = new Map((await db.syncBase.toArray()).map(b => [b.path, b]))
   const remote = new Map<string, string>()
-  if (head && head.commitSha === config.lastCommit) {
-    for (const b of bases.values()) remote.set(b.path, b.sha) // nothing moved remotely since our last sync
-  } else if (head) {
-    for (const e of await client.getTree(ref, head.treeSha)) remote.set(e.path, e.sha)
-  }
+  if (head && head.commitSha === config.lastCommit) for (const b of bases.values()) remote.set(b.path, b.sha)
+  else if (head) for (const e of await client.getTree(config, head.treeSha)) remote.set(e.path, e.sha)
 
-  let local = await buildLocalFiles(workspaceId)
+  await adoptOldIds()
+  let local = await localFiles()
   const localSha = new Map<string, string>()
-  for (const [path, file] of local) localSha.set(path, await gitBlobSha(file.content))
+  for (const [path, file] of local) localSha.set(path, await shaOf(file))
 
-  const result: SyncResult = { pulled: 0, pushed: 0, conflicts: 0, rejected: 0, commit: head?.commitSha ?? null }
-  const nextBases = new Map<string, SyncBase>(bases)
-  const deleteRemote = new Set<string>()
-  const pulledTargets: { type: string; id: string }[] = []
+  const result = { pulled: 0, pushed: 0, conflicts: 0, rejected: 0, commit: head?.commitSha ?? null }
+  const ignored = new Map([...bases].filter(([, b]) => b.ignored))
+  const renamed = new Set<string>()
+  const touched = new Set<string>()
 
-  // Pass 1a: work out which remote files changed, and fetch them before touching the database
-  // (an IndexedDB transaction closes if it awaits the network).
-  type Pending = { path: string; kind: NonNullable<ReturnType<typeof kindOf>>; rSha: string | undefined; text?: string; author?: string | null }
-  const pending: Pending[] = []
-  const candidates: [string, string | undefined][] = [...remote, ...[...bases.keys()].filter(p => !remote.has(p)).map(p => [p, undefined] as [string, undefined])]
-  for (const [path, rSha] of candidates) {
+  // What changed in the repo, downloaded before the database is touched: a transaction can't wait for the network.
+  const incoming: { path: string; kind: Kind; sha?: string; text: string }[] = []
+  for (const path of new Set([...remote.keys(), ...bases.keys()])) {
     const kind = kindOf(path)
-    const base = bases.get(path)
-    if (!kind || kind === 'generated') continue
-    if (rSha === base?.sha || rSha === localSha.get(path)) continue // remote unchanged, or already identical
-    pending.push({ path, kind, rSha })
+    const sha = remote.get(path)
+    if (!kind || kind === 'generated' || sha === bases.get(path)?.sha || sha === localSha.get(path)) continue
+    incoming.push({ path, kind, sha, text: '' })
   }
-  await inBatches(pending.filter(p => p.rSha), 6, async p => { p.text = await client.getBlob(ref, p.rSha!) })
-  // Who changed what since our last sync: one compare plus one request per new commit.
-  let authors = new Map<string, string | null>()
-  if (head && config.lastCommit && head.commitSha !== config.lastCommit && pending.length) {
-    authors = await client.authorsSince(ref, config.lastCommit, head.commitSha).catch(() => new Map())
-  }
-  let authorLookups = 0
-  for (const p of pending) {
-    if (authors.has(p.path)) { p.author = authors.get(p.path) ?? null; continue }
-    if (p.kind !== 'entity' || !p.text || !head || authorLookups >= MAX_AUTHOR_LOOKUPS) continue
-    const raw = safeDeserialize(parsePath(p.path)!.type, p.text)
-    const base = bases.get(p.path)
-    const baseRecord = base?.content ? safeDeserialize(parsePath(p.path)!.type, base.content) : null
-    if (raw && isHandEdited(raw, baseRecord)) {
-      authorLookups++
-      p.author = await client.lastAuthor(ref, branch, p.path).catch(() => null)
-    }
-  }
-  // Roles apply once a workspace has members. An author we can't identify is let through: GitHub write
-  // access is the hard boundary, and the change is still visible in Activity.
-  const members = await db.members.where('workspaceId').equals(workspaceId).toArray()
-  const mayChange = (author: string | null | undefined, kind: string) => {
-    if (!members.length || !author) return true
-    const role = members.find(m => m.login === author)?.role ?? 'viewer'
-    const need = kind === 'members' || kind === 'workspace' ? 'admin' : 'member'
-    return ROLES.indexOf(role) >= ROLES.indexOf(need)
-  }
-  const importIds = await stableImportIds(workspaceId, pending)
+  await inBatches(incoming.filter(p => p.sha), 8, async p => { p.text = await client.getBlob(config, p.sha!, p.kind === 'file') })
+  const importIds = await idsForNewFiles(incoming)
 
-  // Pass 1b: apply them (merging where both sides changed).
-  await withoutSyncTrigger(() => db.transaction('rw', db.tables, async () => {
-    for (const { path, kind, rSha, text = '', author = null } of pending) {
-      const base = bases.get(path)
-      const lSha = localSha.get(path)
-
-      // Remote deleted the file.
-      if (rSha === undefined) {
-        const parsed = parsePath(path)
-        if (kind === 'entity' && parsed && !mayChange(author, kind)) {
-          result.rejected++
-          await db.rejected.put({
-            id: newId(), workspaceId, path, kind: 'permission', author, at: nowIso(), commit: head?.commitSha ?? '',
-            reason: `@${author} deleted this file but is not allowed to change records here. It was restored.`,
-          })
-          continue // pass 2 puts the file back
-        }
-        if (kind === 'entity' && parsed && lSha === base?.sha) {
-          await db.table(ENTITY_META[parsed.type].table).delete(parsed.stem)
-          nextBases.delete(path)
-          result.pulled++
-        }
-        continue // otherwise local edits win and pass 2 re-creates the file
+  await db.transaction('rw', db.tables, async () => {
+    const pulled: { type: EntityType; id: string }[] = []
+    for (const { path, kind, sha, text } of incoming) {
+      let base = bases.get(path)
+      if (kind === 'file') {
+        if (sha) { await db.files.put({ id: path.slice(6, 32), data: text }); result.pulled++; touched.add('files') }
+        continue // a deleted file goes with its doc
       }
-
-      const reject = async (reason: string, extra: Partial<Rejected> = {}) => {
-        result.rejected++
-        await db.rejected.put({
-          id: newId(), workspaceId, path, kind: 'invalid', author, at: nowIso(), commit: head?.commitSha ?? '',
-          reason: `${reason}\n\n--- rejected content ---\n${text}`, ...extra,
-        })
-        // Without a valid local version there is nothing to restore: leave the file and stop re-reading it.
-        if (!lSha) nextBases.set(path, { workspaceId, path, sha: rSha, content: '', ignored: true })
-      }
-
-      const denied = (what: string) =>
-        `@${author} is a ${members.find(m => m.login === author)?.role ?? 'non-member'} here and can’t change ${what}. The change was not applied.`
-
-      if (kind === 'workspace') {
-        if (!mayChange(author, kind)) { await reject(denied('workspace settings'), { kind: 'permission' }); continue }
-        try {
-          const data = JSON.parse(text)?.workspace ?? {}
-          const current = (await db.workspaces.get(workspaceId))!
-          const next = workspaceSchema.safeParse({ ...current, ...pickDefined(data, ['name', 'key', 'description']), updatedAt: nowIso() })
-          if (!next.success) { await reject(next.error.message); continue }
-          if (lSha === base?.sha || !base) await db.workspaces.put(next.data)
-        } catch (e) { await reject(`Invalid JSON: ${(e as Error).message}`) }
-        continue
-      }
-
-      if (kind === 'members') {
-        try {
-          const list = memberSchema.array().parse(JSON.parse(text))
-          if (!mayChange(author, kind)) {
-            await reject(denied('the team'), { kind: 'permission', entityType: 'members', record: list })
-            continue
-          }
-          const baseList: { login: string; role: string }[] = base?.content ? JSON.parse(base.content) : []
-          const localList = await db.members.where('workspaceId').equals(workspaceId).toArray()
-          const merged = new Map(localList.map(m => [m.login, m]))
-          for (const m of list) {
-            const b = baseList.find(x => x.login === m.login)
-            const l = merged.get(m.login)
-            if (!l || !b || l.role === b.role) merged.set(m.login, { ...m, workspaceId }) // remote wins unless only local changed it
-          }
-          for (const b of baseList) if (!list.some(m => m.login === b.login)) {
-            const l = merged.get(b.login)
-            if (l && l.role === b.role) merged.delete(b.login) // removed remotely, untouched locally
-          }
-          await db.members.where('workspaceId').equals(workspaceId).delete()
-          await db.members.bulkPut([...merged.values()])
-          result.pulled++
-        } catch (e) { await reject(`Invalid members.json: ${(e as Error).message}`) }
-        continue
-      }
-
       if (kind === 'activity') {
-        const entries = text.split('\n').filter(Boolean).flatMap(line => {
-          try {
-            const parsed = activitySchema.safeParse({ ...JSON.parse(line), workspaceId })
-            return parsed.success ? [parsed.data] : []
-          } catch { return [] }
-        })
-        await db.activity.bulkPut(entries) // union: ids are unique, entries never change
+        // Entries never change, so both sides are simply combined.
+        await db.activity.bulkPut(text.split('\n').flatMap(line => {
+          try { const p = activitySchema.safeParse(JSON.parse(line)); return p.success ? [p.data] : [] } catch { return [] }
+        }))
+        touched.add('activity')
         continue
       }
 
-      // A record file.
+      if (kind === 'ids') {
+        if (sha) { await takeIds(text, base?.content); result.pulled++ }
+        continue // deleted there: written again from what is known here
+      }
+
       const parsed = parsePath(path)!
       const { type } = parsed
+      const table = db.entityTable(type)
+      const here = parsed.canonical ? await table.get(parsed.stem) : undefined
+      // A doc moved to or from Google Drive on another computer comes under another extension: compare with the one it had.
+      let baseExt = parsed.ext
+      if (sha && !base && here && pathFor(type, here) !== path) {
+        base = bases.get(pathFor(type, here))
+        baseExt = parsePath(pathFor(type, here))!.ext
+      }
+      // Compared now, not when the backup began: an edit made while files were downloading counts.
+      const unchangedHere = !!here && !!base && serializeRecord(type, here) === base.content
+      if (!sha) {
+        ignored.delete(path)
+        if (unchangedHere) {
+          await table.delete(parsed.stem)
+          if (type === 'doc') await db.files.delete(parsed.stem)
+          result.pulled++
+          touched.add(ENTITY_META[type].table)
+        }
+        continue // otherwise the edit here wins and the file is written again
+      }
+
+      const reject = async (reason: string) => {
+        result.rejected++
+        await db.rejected.put({ id: newId(), path, reason, content: text, at: nowIso() })
+        // Without a valid version here there is nothing to put back: leave the file and stop reading it.
+        if (!localSha.has(path)) ignored.set(path, { path, sha, content: '', ignored: true })
+      }
       let raw: Record<string, unknown>
-      try { raw = deserializeRecord(type, text) } catch (e) { await reject(`Could not parse: ${(e as Error).message}`); continue }
+      try { raw = deserializeRecord(text, parsed.ext) } catch (e) { await reject(`It can’t be read: ${(e as Error).message}`); continue }
+      // Docs in the retired "Designed" format are left out, and go from the backup with the next push.
+      if (type === 'doc' && raw.format === 'html') { if (!localSha.has(path)) ignored.set(path, { path, sha, content: '', ignored: true }); continue }
 
       const id = parsed.canonical ? parsed.stem : importIds.get(path)!
-      const table = db.table<EntityRecord>(ENTITY_META[type].table)
       const current = await table.get(id)
-      const baseRecord = base?.content ? safeDeserialize(type, base.content) : null
+      const baseRecord = base?.content ? tryParse(base.content, baseExt) : null
       const now = nowIso()
-      const handEdited = isHandEdited(raw, baseRecord)
+      // Edited by hand: the bookkeeping fields are missing or were left as they were.
+      const byHand = !raw.updatedAt || (!!baseRecord && raw.updatedAt === baseRecord.updatedAt)
       const candidate = ENTITY_SCHEMAS[type].safeParse({
-        createdAt: current?.createdAt ?? now,
-        createdBy: current?.createdBy ?? author,
-        deletedAt: null,
-        ...raw,
-        id,
-        workspaceId,
-        ...(handEdited ? { updatedAt: now, updatedBy: author, via: 'repo' } : {}),
+        createdAt: current?.createdAt ?? now, createdBy: current?.createdBy ?? null, deletedAt: null,
+        ...(type === 'doc' ? { format: parsed.ext === 'json' ? 'file' : parsed.ext === 'html' ? 'page' : parsed.ext } : {}),
+        ...raw, id, ...(byHand ? { updatedAt: now, updatedBy: null, via: 'repo' } : {}),
       })
-      if (!candidate.success) {
-        await reject(candidate.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('\n'))
-        continue
+      if (!candidate.success) { await reject(candidate.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('\n')); continue }
+      const next = candidate.data as EntityRecord
+      if (type === 'doc' && byHand) {
+        const problems = docProblems(next as Doc)
+        if (problems.length) { await reject(problems.join('\n')); continue }
       }
-      const incoming = candidate.data as EntityRecord
-      if (!mayChange(author, kind)) {
-        await reject(denied('records'), { kind: 'permission', entityType: type, record: incoming })
-        continue
-      }
+      ignored.delete(path)
+      if (!parsed.canonical) renamed.add(path)
 
-      if (!parsed.canonical) deleteRemote.add(path) // renamed to <id>.<ext> in pass 2
-
-      if (!current || lSha === base?.sha) {
-        await table.put(incoming)
-      } else {
-        const { merged, conflicts } = mergeRecord(baseRecord, current as any, incoming as any)
-        await table.put({ ...merged, workspaceId } as EntityRecord)
+      if (!current || unchangedHere) await table.put(next)
+      else {
+        const { merged, conflicts } = mergeRecord(baseRecord, current as any, next as any)
+        await table.put(merged as EntityRecord)
         for (const c of conflicts) {
           await db.conflicts.where('[type+recordId]').equals([type, id]).filter(x => x.field === c.field).delete()
-          await db.conflicts.put({ id: newId(), workspaceId, type, recordId: id, path, field: c.field, local: c.local, remote: c.remote, at: now })
+          await db.conflicts.put({ id: newId(), type, recordId: id, path, field: c.field, local: c.local, remote: c.remote, at: now })
           result.conflicts++
         }
       }
       result.pulled++
-      pulledTargets.push({ type: ENTITY_META[type].table, id })
+      touched.add(ENTITY_META[type].table)
+      pulled.push({ type, id })
     }
-
-    if (pulledTargets.length) {
+    if (pulled.length) await settleKeys()
+    const byHandCount = [...renamed].length
+    if (byHandCount) {
       await db.activity.put({
-        id: newId(), workspaceId, at: nowIso(), actor: null, via: 'repo', action: 'sync.pull',
-        summary: `Pulled ${pulledTargets.length} change${pulledTargets.length === 1 ? '' : 's'} from ${config.owner}/${config.repo}`,
-        targets: pulledTargets.slice(0, 50),
+        id: newId(), at: nowIso(), actor: null, via: 'repo', action: 'backup.import', projectId: null, targets: pulled.slice(0, 50),
+        summary: `Took in ${byHandCount} file${byHandCount === 1 ? '' : 's'} added to the backup repo`,
       })
     }
-  }))
+  })
 
-  // Pass 2: push everything that differs from the remote.
-  local = await buildLocalFiles(workspaceId)
+  // Push whatever differs. Generated files go along with real changes, so two DevFlow versions never take turns rewriting them.
+  local = await localFiles()
   const writes: FileWrite[] = []
-  const finalShas = new Map<string, string>()
+  const shas = new Map<string, string>()
+  const generated: FileWrite[] = []
   for (const [path, file] of local) {
-    const sha = await gitBlobSha(file.content)
-    finalShas.set(path, sha)
-    if (remote.get(path) !== sha) writes.push({ path, content: file.content })
+    const sha = await shaOf(file)
+    shas.set(path, sha)
+    if (remote.get(path) === sha) continue
+    const write = { path, content: file.content, binary: file.binary }
+    if (file.kind === 'generated' && remote.has(path)) generated.push(write)
+    else writes.push(write)
   }
-  for (const [path, rSha] of remote) {
+  for (const [path, sha] of remote) {
     if (local.has(path)) continue
     const base = bases.get(path)
     const kind = kindOf(path)
-    const removedLocally = kind === 'entity' && base && !base.ignored && base.sha === rSha
-    if (deleteRemote.has(path) || removedLocally) writes.push({ path, content: null })
+    const removedHere = (kind === 'record' || kind === 'file') && base && !base.ignored && base.sha === sha
+    if (renamed.has(path) || removedHere) writes.push({ path, content: null })
   }
-
-  let newHead = head
   if (writes.length) {
-    newHead = await client.commit(ref, branch, head, writes, commitMessage(writes))
+    writes.push(...generated)
+    result.commit = (await client.commit(config, branch, head, writes, commitMessage(writes))).commitSha
     result.pushed = writes.length
-    result.commit = newHead.commitSha
   }
 
-  // Record what both sides now agree on.
-  await withoutSyncTrigger(() => db.transaction('rw', db.syncBase, async () => {
-    await db.syncBase.where('workspaceId').equals(workspaceId).delete()
-    const rows: SyncBase[] = []
+  await db.transaction('rw', db.syncBase, async () => {
+    const rows: SyncBase[] = [...ignored.values()].filter(b => !local.has(b.path))
     for (const [path, file] of local) {
-      rows.push({ workspaceId, path, sha: finalShas.get(path)!, content: file.kind === 'entity' || file.kind === 'members' ? file.content : '' })
+      const skipped = !writes.length && generated.some(g => g.path === path)
+      rows.push({ path, sha: skipped ? remote.get(path)! : shas.get(path)!, content: file.kind === 'record' || file.kind === 'ids' ? file.content : '' })
     }
-    for (const b of nextBases.values()) if (b.ignored && !local.has(b.path)) rows.push(b)
+    await db.syncBase.clear()
     await db.syncBase.bulkPut(rows)
-  }))
-
-  if (result.pulled || result.conflicts || result.rejected) emitChange(workspaceId, [...ENTITY_TYPES.map(t => ENTITY_META[t].table), 'conflicts', 'rejected', 'members', 'workspaces'])
+  })
+  // Views follow the database by themselves. Announcing the records too would start another backup.
+  if (touched.size) emitChange(['conflicts', 'rejected'])
   return result
 }
 
-const pickDefined = (obj: Record<string, unknown>, keys: string[]) =>
-  Object.fromEntries(keys.filter(k => obj[k] !== undefined).map(k => [k, obj[k]]))
-
-/** A file edited by hand (or by an agent) usually keeps the old updatedAt, or has none. */
-const isHandEdited = (raw: Record<string, unknown>, base: Record<string, unknown> | null) =>
-  !raw.updatedAt || (!!base && raw.updatedAt === base.updatedAt)
-
 /**
- * Files an agent added under its own name (tasks/fix-login.json) get a ULID. The choice is remembered per
- * path and content, so a retried sync imports the same record instead of a duplicate.
+ * Two computers can give the same number or key to different things while offline. The older one keeps it;
+ * the other gets the next free one and remembers its old key.
  */
-async function stableImportIds(workspaceId: string, pending: { path: string; rSha?: string; text?: string }[]) {
-  const ids = new Map<string, string>()
-  for (const p of pending) {
-    const parsed = parsePath(p.path)
-    if (!parsed || parsed.canonical || !p.rSha) continue
-    const key = `import:${workspaceId}:${p.path}:${p.rSha}`
-    let id = (await db.kv.get(key))?.value as string | undefined
-    if (!id) {
-      const raw = p.text ? safeDeserialize(parsed.type, p.text) : null
-      id = typeof raw?.id === 'string' && isUlid(raw.id) ? raw.id : newId()
-      await db.kv.put({ key, value: id })
+async function settleKeys() {
+  const projects = (await db.projects.toArray()).sort((a, b) => a.id.localeCompare(b.id))
+  const keys = new Set<string>()
+  for (const p of projects) {
+    if (keys.has(p.key)) {
+      const key = uniqueKey(p.key, projects.map(x => x.key))
+      for (const t of await db.tasks.where('projectId').equals(p.id).toArray()) {
+        if (t.number) await db.tasks.update(t.id, { aliases: [...new Set([...t.aliases, `${p.key}-${t.number}`])], updatedAt: nowIso() })
+      }
+      p.key = key
+      await db.projects.update(p.id, { key, updatedAt: nowIso() })
     }
+    keys.add(p.key)
+    const seen = new Set<number>()
+    const tasks = (await db.tasks.where('projectId').equals(p.id).toArray()).sort((a, b) => a.id.localeCompare(b.id))
+    for (const t of tasks) {
+      if (t.number && !seen.has(t.number)) { seen.add(t.number); continue }
+      const number = await nextNumber(p)
+      seen.add(number)
+      await db.tasks.update(t.id, { number, aliases: t.number ? [...t.aliases, `${p.key}-${t.number}`] : t.aliases, updatedAt: nowIso() })
+    }
+  }
+}
+
+/** Ids for files added under a name of their own, remembered so a retry doesn't make a second record. */
+async function idsForNewFiles(incoming: { path: string; kind: Kind; sha?: string }[]) {
+  const ids = new Map<string, string>()
+  for (const p of incoming) {
+    if (p.kind !== 'record' || !p.sha || parsePath(p.path)!.canonical) continue
+    const key = `import:${p.path}:${p.sha}`
+    let id = (await db.kv.get(key))?.value as string | undefined
+    if (!id) await db.kv.put({ key, value: (id = newId()) })
     ids.set(p.path, id)
   }
   return ids
@@ -368,18 +294,21 @@ async function stableImportIds(workspaceId: string, pending: { path: string; rSh
 async function inBatches<T>(items: T[], size: number, fn: (item: T) => Promise<void>) {
   for (let i = 0; i < items.length; i += size) await Promise.all(items.slice(i, i + size).map(fn))
 }
-
-function safeDeserialize(type: EntityType, text: string): Record<string, unknown> | null {
-  try { return deserializeRecord(type, text) } catch { return null }
-}
+const tryParse = (text: string, ext: string) => { try { return deserializeRecord(text, ext) } catch { return null } }
 
 function commitMessage(writes: FileWrite[]) {
   const counts = new Map<string, number>()
   for (const w of writes) {
-    const folder = w.path.includes('/') ? w.path.split('/')[0] : w.path
-    if (folder === 'schema' || folder === 'AGENTS.md' || folder === 'activity') continue
-    counts.set(folder, (counts.get(folder) ?? 0) + 1)
+    const folder = w.path.split('/')[0]
+    if (ENTITY_TYPES.some(t => ENTITY_META[t].table === folder)) counts.set(folder, (counts.get(folder) ?? 0) + 1)
   }
-  const parts = [...counts].map(([folder, n]) => `${n} ${folder}`)
-  return `DevFlow sync: ${parts.join(', ') || 'metadata'}`
+  return `DevFlow: ${[...counts].map(([folder, n]) => `${n} ${n === 1 ? folder.replace(/s$/, '') : folder}`).join(', ') || 'housekeeping'}`
+}
+
+/** Settle a conflict by keeping this device's value or taking the other one. */
+export async function resolveConflict(id: string, use: 'local' | 'remote') {
+  const c = await db.conflicts.get(id)
+  if (!c) return
+  if (use === 'remote') await execute(`${c.type}.update`, { id: c.recordId, [c.field]: c.remote })
+  await db.conflicts.delete(id)
 }

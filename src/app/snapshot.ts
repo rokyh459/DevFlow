@@ -41,6 +41,7 @@ export function releaseSnapshotWhenSettled() {
   let quiet: ReturnType<typeof setTimeout>
   const done = () => {
     mo.disconnect()
+    removeEventListener('hashchange', done)
     clearTimeout(quiet)
     clearTimeout(giveUp)
     // Same scroll positions as before the reload, then swap in one frame.
@@ -68,4 +69,7 @@ export function releaseSnapshotWhenSettled() {
   mo.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'aria-current', 'data-on', 'data-state'] })
   quiet = setTimeout(done, QUIET_MS)
   const giveUp = setTimeout(done, GIVE_UP_MS)
+  // Going to another page right after a reload: the old picture mustn't cover it.
+  addEventListener('hashchange', done)
+  if (saved && saved.hash !== location.hash) done()
 }

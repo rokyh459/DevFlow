@@ -1,129 +1,254 @@
-import React from 'react'
-import { Flag, Plus, Trash2 } from 'lucide-react'
-import { MILESTONE_STATUS, type Milestone, type Task } from '../../core/model/schemas'
-import { Page } from '../../app/Shell'
-import { act, useRecords } from '../../app/hooks'
-import { href } from '../../app/router'
+import React, { useMemo, useRef, useState } from 'react'
+import { ArrowDown, ArrowUp, CalendarDays, ChartGantt, Check, List, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
+import { isClosed, type PlanMilestone, type PlanPhase } from '../../core/model/plan'
+import type { Phase, Project, Task } from '../../core/model/schemas'
+import { act, useBusy, usePlan, useProjects, useTasks } from '../../app/hooks'
+import { day, dueLabel, plural, todayIso } from '../../app/format'
 import { openForm } from '../../app/FormDialog'
-import { Button, EmptyState, IconButton, Pill, ScrollArea, Select, Skeleton, type Tone } from '../../ui'
-import { dueLabel } from '../tasks/TaskRow'
+import { setParam, useRoute } from '../../app/router'
+import { Button, DataTable, EmptyState, IconButton, Menu, Paged, Pill, ScrollArea, Skeleton, type TableColumn, type TableFilter, Fold, FoldToggle, useFolded } from '../../ui'
+import { Section } from '../../app/Shell'
+import { Progress } from '../projects/Projects'
+import { TaskActions } from '../tasks/TaskActions'
+import { DayPicker } from '../tasks/TaskOptions'
+import { QuickAdd, TaskRow } from '../tasks/TaskRow'
+import './roadmap.css'
 
-const tone = (m: Milestone): Tone => (m.status === 'Done' ? 'green' : m.status === 'Missed' ? 'red' : m.status === 'Active' ? 'accent' : undefined)
-
-export function newMilestone(projectId: string | null, projects: { id: string; name: string }[] = []) {
-  openForm({
-    title: 'New milestone',
-    description: 'A dated goal, like a release. Attach tasks to it from their detail pane to track progress.',
-    fields: [
-      { key: 'title', label: 'Name', required: true, placeholder: 'e.g. v2.0 public beta' },
-      ...(projectId ? [] : [{ key: 'projectId', label: 'Project', type: 'select' as const, options: projects.map(p => ({ value: p.id, label: p.name })) }]),
-      { key: 'startDate', label: 'Starts', type: 'date', half: true },
-      { key: 'dueDate', label: 'Due', type: 'date', half: true },
-    ],
-    submitLabel: 'Create milestone',
-    onSubmit: async v => {
-      await act('milestone.create', { title: v.title, projectId: projectId ?? (v.projectId || null), startDate: v.startDate || null, dueDate: v.dueDate || null, status: 'Planned' })
-    },
-  })
-}
-
-function MilestoneRow({ m, tasks, projectName }: { m: Milestone; tasks: Task[]; projectName?: string }) {
-  const done = tasks.filter(t => t.status === 'Done').length
-  const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0
-  const due = dueLabel(m.dueDate, m.status === 'Done')
+const editPhase = (projectId: string, phase?: Phase) => openForm({
+  title: phase ? 'Edit phase' : 'New phase', submitLabel: phase ? 'Save' : 'Add phase',
+  fields: [
+    { key: 'title', label: 'Name', required: true, initial: phase?.title, placeholder: 'Build' },
+    { key: 'goal', label: 'Goal', initial: phase?.goal, placeholder: 'What is true when this phase is over' },
+  ],
+  onSubmit: async v => { if (!(await act(phase ? 'phase.update' : 'phase.create', phase ? { id: phase.id, ...v } : { projectId, ...v }, { quiet: true }))) return 'That didn’t work.' },
+})
+export function Roadmap({ project }: { project: Project }) {
+  const data = usePlan(project.id)
+  const all = useTasks()
+  const projects = useProjects()
+  const [showLoose, setShowLoose] = useState(false)
+  const rows = useMemo(() => (data?.plan ?? []).flatMap(p => p.milestones.map(m => ({ ...m, phase: p.phase }))), [data])
+  const filters = useMemo<TableFilter<Row>[]>(() => [
+    { id: 'state', label: 'State', options: Object.entries(STATE).map(([value, s]) => ({ value, label: s.text })), value: r => r.state },
+    { id: 'phase', label: 'Phase', options: (data?.plan ?? []).filter(p => p.milestones.length).map(p => ({ value: p.phase?.id ?? 'none', label: p.phase?.title ?? 'Without a phase' })), value: r => r.phase?.id ?? 'none' },
+    { kind: 'date-range', id: 'target', label: 'Target', value: r => r.milestone.targetDate },
+  ], [data])
+  if (!data || !all) return <Skeleton />
+  const { plan, tasks } = data
+  const loose = tasks.filter(t => !t.milestoneId && !t.parentId && !isClosed(t)).sort((a, b) => a.order - b.order)
+  if (!plan.length) {
+    return (
+      <EmptyState art="roadmap" title="No roadmap yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={() => editPhase(project.id)}>Add the first phase</Button>}>
+        Phases are the stages of the project. Each holds milestones, and each milestone the tasks that get you there. An agent can write a first version: “plan {project.name} in DevFlow”.
+      </EmptyState>
+    )
+  }
+  const milestones = plan.flatMap(p => p.milestones)
+  const newPhase = <Button small icon={<Plus size={14} />} onClick={() => editPhase(project.id)}>New phase</Button>
+  const everything = (
+    <>
+      <Phases plan={plan} project={project} byId={all.byId} />
+      {loose.length > 0 && (
+        <Section title="Not in a milestone" count={loose.length} actions={<Button small variant="ghost" aria-expanded={showLoose} onClick={() => setShowLoose(s => !s)}>{showLoose ? 'Hide' : 'Show'}</Button>}>
+          {showLoose && <Paged items={loose} noun={['task', 'tasks']}>{page => <div className="rows">{page.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} facts={false}
+            trailing={<TaskActions task={t} project={project} projects={projects ?? []} milestones={milestones.map(m => m.milestone)} />} />)}</div>}</Paged>}
+        </Section>
+      )}
+    </>
+  )
+  // Nothing to search yet: only the phases, with the line that adds the first milestone.
+  if (!milestones.length) return <div className="stack"><div className="toolbar"><span className="page-spacer" />{newPhase}</div>{everything}</div>
+  /** The plan with only what the search and filters leave. */
+  const only = (shown: Row[]) => { const ids = new Set(shown.map(r => r.milestone.id)); return plan.map(p => ({ ...p, milestones: p.milestones.filter(m => ids.has(m.milestone.id)) })).filter(p => p.milestones.length) }
   return (
-    <div className="row milestone-row">
-      <Flag size={14} style={{ color: `var(--${tone(m) === 'accent' ? 'accent-text' : tone(m) ?? 'text-faint'})` }} />
-      <div className="row-main" style={{ display: 'grid', gap: 0 }}>
-        <span className="row-title" style={{ fontWeight: 500 }}>{m.title}</span>
-        <span className="muted" style={{ font: 'var(--t-meta)' }}>
-          {projectName && <>{projectName} · </>}{tasks.length ? `${done} of ${tasks.length} tasks done` : 'No tasks attached yet'}
-        </span>
-      </div>
-      <div className="row-meta">
-        <span className="progress-inline hide-narrow"><progress max={100} value={pct} aria-label={`${pct}% done`} /><span className="num">{pct}%</span></span>
-        <span className="milestone-due">{due && (due.tone ? <Pill tone={due.tone}>{due.text}</Pill> : due.text)}</span>
-        <Select label={`Status of ${m.title}`} className="compact" value={m.status} options={MILESTONE_STATUS} onChange={v => v && act('milestone.update', { id: m.id, status: v }, { quiet: true })} />
-        <IconButton small label={`Move ${m.title} to Trash`} className="row-actions" onClick={() => act('milestone.delete', { id: m.id })}><Trash2 size={13} /></IconButton>
-      </div>
-    </div>
+    <DataTable label="Milestones" noun={['milestone', 'milestones']} data={rows} columns={COLUMNS} filters={filters} getRowId={r => r.milestone.id} searchPlaceholder="Find a milestone…" persistKey="roadmap"
+      selectable={false} defaultView="list" actions={newPhase} onRowOpen={r => setParam('milestone', r.milestone.id)}
+      views={[
+        { id: 'list', label: 'List', icon: <List size={14} />, sortable: false, render: (shown, { narrowed }) => (narrowed ? <Phases plan={only(shown)} project={project} byId={all.byId} found /> : everything) },
+        { id: 'timeline', label: 'Timeline', icon: <ChartGantt size={14} />, sortable: false, render: shown => <Timeline plan={only(shown)} /> },
+      ]} />
   )
 }
 
-export function MilestoneList({ projectId }: { projectId?: string }) {
-  const milestones = useRecords('milestone', m => !projectId || m.projectId === projectId, [projectId])
-  const tasks = useRecords('task', t => !!t.milestoneId)
-  const projects = useRecords('project')
-  if (!milestones) return <Skeleton />
-  const sorted = [...milestones].sort((a, b) => (a.status === 'Done' ? 1 : 0) - (b.status === 'Done' ? 1 : 0) || (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))
-  return (
-    <section className="section">
-      <div className="section-head">
-        <h2>Milestones <span className="count">{milestones.length}</span></h2>
-        <Button variant="primary" icon={<Plus size={14} />} onClick={() => newMilestone(projectId ?? null, projects ?? [])}>New milestone</Button>
-      </div>
-      <div className="rows">
-        {sorted.map(m => <MilestoneRow key={m.id} m={m} tasks={(tasks ?? []).filter(t => t.milestoneId === m.id)} projectName={projectId ? undefined : projects?.find(p => p.id === m.projectId)?.name} />)}
-      </div>
-      {!milestones.length && <EmptyState icon={<Flag size={18} />} title="No milestones yet">Milestones are dated goals, like releases. Their progress comes from the tasks you attach.</EmptyState>}
-    </section>
-  )
-}
+type Row = PlanMilestone & { phase: Phase | null }
 
-/** Roadmap: milestones across projects on a month timeline, then the full list. */
-export function Roadmap() {
-  const milestones = useRecords('milestone')
-  const projects = useRecords('project')
-  const dated = (milestones ?? []).filter(m => m.dueDate)
-  const months = timelineMonths(dated)
+export const STATE = { done: { text: 'Finished', tone: 'green' }, active: { text: 'In progress', tone: 'accent' }, late: { text: 'Late', tone: 'red' }, upcoming: { text: 'Upcoming', tone: undefined } } as const
 
-  return (
-    <Page title="Roadmap" subtitle="Milestones across all projects, by month.">
-      {dated.length > 0 && (
-        <ScrollArea axis="x" className="timeline-scroll" focusable={false}>
-        <div className="timeline" style={{ gridTemplateColumns: `10rem repeat(${months.length}, minmax(5rem, 1fr))` }} role="table" aria-label="Milestone timeline">
-          <div role="row" style={{ display: 'contents' }}>
-            <span role="columnheader" />
-            {months.map((m, i) => (
-              <span key={m} role="columnheader" className="label timeline-month">
-                {new Date(`${m}-01T12:00:00`).toLocaleDateString(undefined, i === 0 || m.endsWith('-01') ? { month: 'short', year: 'numeric' } : { month: 'short' })}
-              </span>
-            ))}
+const StatePill = ({ state }: { state: PlanMilestone['state'] }) => <Pill tone={STATE[state].tone}>{STATE[state].text}</Pill>
+const COLUMNS: TableColumn<Row>[] = [
+  { id: 'title', header: 'Milestone', hideable: false, card: 'title', sortValue: r => r.milestone.title, searchValue: r => `${r.milestone.title} ${r.milestone.finishLine}`, cell: r => <button type="button" className="cell-open" onClick={() => setParam('milestone', r.milestone.id)}>{r.milestone.title}</button> },
+  { id: 'phase', header: 'Phase', width: '11rem', card: 'subtitle', sortValue: r => r.phase?.order, searchValue: r => r.phase?.title ?? '', cell: r => r.phase?.title ?? 'Without a phase' },
+  { id: 'state', header: 'State', width: '8rem', card: 'badge', sortValue: r => ['late', 'active', 'upcoming', 'done'].indexOf(r.state), cell: r => <StatePill state={r.state} /> },
+  { id: 'progress', header: 'Progress', width: '12rem', card: 'plain', sortValue: r => (r.state === 'done' ? 100 : r.progress.percent), cell: r => <Progress percent={r.state === 'done' ? 100 : r.progress.percent} label={`${r.milestone.title}: progress`} /> },
+  { id: 'tasks', header: 'Tasks', width: '6rem', align: 'end', card: 'meta', cardCell: r => (r.progress.total ? `${r.progress.done} of ${plural(r.progress.total, 'task')}` : 'No tasks'), sortValue: r => r.progress.total, cell: r => (r.progress.total ? `${r.progress.done} of ${r.progress.total}` : <span className="faint">None</span>) },
+  { id: 'target', header: 'Target', width: '9rem', align: 'end', card: 'meta', cardCell: r => r.milestone.targetDate && `by ${day(r.milestone.targetDate)}`, sortValue: r => r.milestone.targetDate, cell: r => (r.milestone.targetDate ? day(r.milestone.targetDate) : <span className="faint">No date</span>) },
+]
+
+/** The phases from first to last, each a list of milestones on one line. The milestone to work on now is open. */
+function Phases({ plan, project, byId, found }: { plan: PlanPhase[]; project: Project; byId: Map<string, Task>; /** What a search left: all of it open, with nothing to add or move. */ found?: boolean }) {
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const phases = plan.filter(p => p.phase).map(p => p.phase!.id)
+  const current = found ? undefined : plan.flatMap(p => p.milestones).find(m => m.state !== 'done')?.milestone.id
+  const move = (id: string, by: number) => {
+    const i = phases.indexOf(id), ids = [...phases]
+    ids.splice(i, 1); ids.splice(i + by, 0, id)
+    act('phase.reorder', { ids }, { quiet: true })
+  }
+  return <>{plan.map(({ phase, milestones }, i) => {
+    const key = phase?.id ?? 'none'
+    const reached = milestones.filter(m => m.state === 'done').length
+    // A finished phase folds away: what is left to do is what people come for.
+    const finished = milestones.length > 0 && reached === milestones.length
+    const shown = found || !finished || open.has(key)
+    return (
+      <section key={key} className="rm-phase" aria-label={phase?.title ?? 'Milestones without a phase'}>
+        <header>
+          <div className="rm-phase-title">
+            <h2>{phase?.title ?? 'Without a phase'}</h2>
+            {phase?.goal && <p>{phase.goal}</p>}
           </div>
-          {(projects ?? []).filter(p => dated.some(m => m.projectId === p.id)).map(p => (
-            <div role="row" key={p.id} style={{ display: 'contents' }}>
-              <a role="rowheader" className="timeline-project" href={href(`projects/${p.id}/milestones`)}>{p.name}</a>
-              {months.map(month => (
-                <div role="cell" key={month} className="timeline-cell">
-                  {dated.filter(m => m.projectId === p.id && m.dueDate!.slice(0, 7) === month).map(m => (
-                    <Pill key={m.id} tone={tone(m)} title={`${m.title} · due ${m.dueDate}`}>{m.title}</Pill>
-                  ))}
+          {milestones.length > 0 && !found && (finished
+            ? <Button small variant="ghost" aria-expanded={shown} icon={shown ? undefined : <Check size={14} className="rm-check" />} onClick={() => setOpen(o => { const n = new Set(o); if (!n.delete(key)) n.add(key); return n })}>{shown ? 'Hide' : `${plural(reached, 'milestone')} reached`}</Button>
+            : <span className="rm-count">{reached} of {milestones.length}</span>)}
+          {phase && !found && <Menu label={`Actions for ${phase.title}`} placement="bottom-end" onPick={(v: string) => (v === 'edit' ? editPhase(project.id, phase) : v === 'trash' ? act('phase.delete', { id: phase.id }) : move(phase.id, v === 'up' ? -1 : 1))}
+            items={[{ value: 'edit', label: 'Edit', icon: <Pencil size={14} /> }, { value: 'up', label: 'Move earlier', icon: <ArrowUp size={14} />, disabled: i === 0 }, { value: 'down', label: 'Move later', icon: <ArrowDown size={14} />, disabled: i === phases.length - 1 }, 'divider', { value: 'trash', label: 'Move to Trash', icon: <Trash2 size={14} />, danger: true }]}
+            trigger={p => <IconButton small label={`Actions for ${phase.title}`} {...p}><MoreHorizontal size={16} /></IconButton>} />}
+        </header>
+        {shown && (
+          <div className="card rm-card">
+            {milestones.length > 0 && <ol>{milestones.map(m => <MilestoneItem key={m.milestone.id} item={m} current={m.milestone.id === current} project={project} byId={byId} />)}</ol>}
+            {!found && <AddMilestone projectId={project.id} phaseId={phase?.id ?? null} />}
+          </div>
+        )}
+      </section>
+    )
+  })}</>
+}
+
+const TASKS_SHOWN = 6
+
+function MilestoneItem({ item: { milestone: m, tasks, progress, state }, current, project, byId }: { item: PlanMilestone; current: boolean; project: Project; byId: Map<string, Task> }) {
+  const selected = useRoute().params.get('milestone') === m.id
+  const [expanded, toggle] = useFolded(`milestone:${m.id}`, current)
+  const open = () => setParam('milestone', m.id)
+  const top = tasks.filter(t => !t.parentId)
+  const left = top.filter(t => !isClosed(t)).sort((a, b) => Number(b.status === 'In Progress') - Number(a.status === 'In Progress'))
+  // A reached milestone shows what was done in it; otherwise what is left.
+  const shown = left.length ? left : top.filter(isClosed)
+  const body = `milestone-tasks-${m.id}`
+  return (
+    <li className="rm-item" data-state={state} data-current={current || undefined} data-expanded={expanded || undefined}>
+      <div className="rm-row" data-selected={selected || undefined}>
+        <button type="button" className="row-open" aria-label={`Open milestone ${m.title}`} onClick={open} />
+        <Ring percent={state === 'done' ? 100 : progress.percent} done={state === 'done'} />
+        <div className="rm-main">
+          <h3>{m.title}</h3>
+          {m.finishLine && state !== 'done' && <p>{m.finishLine}</p>}
+        </div>
+        <div className="rm-meta">
+          {progress.total > 0 && state !== 'done' && <span>{progress.done} of {plural(progress.total, 'task')}</span>}
+          {state === 'late' ? <Pill tone="red">{dueLabel(m.targetDate)!.text}</Pill> : state === 'done' ? <span>{day(m.completedAt!.slice(0, 10))}</span> : m.targetDate && <span>by {day(m.targetDate)}</span>}
+          <FoldToggle className="rm-fold" open={expanded} onToggle={toggle} controls={body} label={expanded ? `Hide the tasks of ${m.title}` : `Show the tasks of ${m.title}`} />
+        </div>
+      </div>
+      <Fold open={expanded} id={body}>
+        <div className="rm-now">
+          {shown.slice(0, TASKS_SHOWN).map(t => <TaskRow key={t.id} task={t} project={project} byId={byId} subtasks={k => <TaskRow key={k.id} task={k} project={project} byId={byId} />} />)}
+          {shown.length > TASKS_SHOWN && <button type="button" className="rm-more" onClick={open}>{plural(shown.length - TASKS_SHOWN, 'more task')}</button>}
+          {state !== 'done' && <QuickAdd defaults={{ projectId: project.id, milestoneId: m.id }} placeholder={tasks.length ? 'Add a task…' : 'What has to be done for it? Add a task…'} />}
+          {state === 'done' && !shown.length && <p className="rm-none">No tasks in it.</p>}
+        </div>
+      </Fold>
+    </li>
+  )
+}
+
+/** How far a milestone is, as a ring that fills; a check once it is reached. */
+function Ring({ percent, done }: { percent: number; done: boolean }) {
+  return (
+    <span className="rm-ring" data-done={done || undefined} role="img" aria-label={done ? 'Reached' : `${percent}% done`}>
+      {done ? <Check size={13} strokeWidth={3} aria-hidden="true" /> : <svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9" />{percent > 0 && <circle cx="11" cy="11" r="9" className="on" pathLength={100} strokeDasharray={`${percent} 100`} />}</svg>}
+    </span>
+  )
+}
+
+/** A milestone in one line: its name, and a date once you type. The rest (finish line, start) is in the milestone itself. */
+function AddMilestone({ projectId, phaseId }: { projectId: string; phaseId: string | null }) {
+  const [title, setTitle] = useState('')
+  const [date, setDate] = useState<string | null>(null)
+  const [busy, run] = useBusy()
+  const input = useRef<HTMLInputElement>(null)
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!title.trim() || busy) return
+    run(async () => { if (await act('milestone.create', { projectId, phaseId, title: title.trim(), targetDate: date }, { quiet: true })) { setTitle(''); setDate(null); input.current?.focus() } })
+  }
+  return (
+    <form className="quick-add rm-add" onSubmit={submit}>
+      <span className="quick-add-plus" aria-hidden="true">+</span>
+      <input ref={input} className="input bare" value={title} onChange={e => setTitle(e.target.value)} placeholder="Add a milestone…" aria-label="Add a milestone" />
+      {title.trim() && <><DayPicker size="s" variant="ghost" label="Target date" name="Target date" icon={<CalendarDays size={13} />} value={date} onChange={setDate} /><Button small type="submit" variant="primary" disabled={busy}>Add</Button></>}
+    </form>
+  )
+}
+
+const DAY = 86_400_000
+const ms = (d: string) => Date.parse(`${d}T00:00:00Z`)
+const iso = (n: number) => new Date(n).toISOString().slice(0, 10)
+
+/** Milestones with dates as bars over months. A milestone without a start begins when the one before it ends. */
+function Timeline({ plan }: { plan: PlanPhase[] }) {
+  const today = todayIso()
+  const bars = useMemo(() => {
+    let cursor: string | null = null
+    return plan.map(p => ({
+      phase: p.phase,
+      items: p.milestones.map(x => {
+        const m = x.milestone
+        const end = m.targetDate ?? (m.completedAt?.slice(0, 10) ?? null)
+        if (!end) return { ...x, start: null, end: null }
+        const guess = cursor && cursor < end ? cursor : iso(ms(end) - 14 * DAY)
+        const start = m.startDate && m.startDate <= end ? m.startDate : guess
+        cursor = end
+        return { ...x, start, end }
+      }),
+    }))
+  }, [plan])
+  const dated = bars.flatMap(b => b.items).filter(i => i.end)
+  if (!dated.length) return <EmptyState art="timeline" title="No dates yet">Give a milestone a target date (open it in the list) and it appears here.</EmptyState>
+  const first = [...dated.map(d => d.start!), today].sort()[0], last = [...dated.map(d => d.end!), today].sort().at(-1)!
+  const from = ms(`${first.slice(0, 7)}-01`)
+  const months: { label: string; at: number }[] = []
+  let to = from
+  for (const d = new Date(from); d.getTime() <= ms(last) || months.length < 3; d.setUTCMonth(d.getUTCMonth() + 1)) {
+    months.push({ at: d.getTime(), label: d.toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC', ...(d.getUTCMonth() === 0 || !months.length ? { year: 'numeric' } : {}) }) })
+    const next = new Date(d); next.setUTCMonth(next.getUTCMonth() + 1); to = next.getTime()
+  }
+  const pct = (t: number) => ((t - from) / (to - from)) * 100
+  return (
+    <ScrollArea axis="x" className="card gantt-scroll" focusable={false}>
+      <div className="gantt" style={{ minWidth: `${14 + months.length * 7}rem` }}>
+        <div className="gantt-head"><span />{/* labels column */}<div>{months.map(m => <span key={m.at} style={{ left: `${pct(m.at)}%` }}>{m.label}</span>)}</div></div>
+        <div className="gantt-body">
+          <div className="gantt-lines" aria-hidden="true">{months.map(m => <i key={m.at} style={{ left: `${pct(m.at)}%` }} />)}<i className="now" style={{ left: `${pct(ms(today))}%` }} /></div>
+          {bars.map(b => (
+            <React.Fragment key={b.phase?.id ?? 'none'}>
+              {b.items.length > 0 && <div className="gantt-phase">{b.phase?.title ?? 'Without a phase'}</div>}
+              {b.items.map(i => (
+                <div key={i.milestone.id} className="gantt-row">
+                  <button type="button" className="gantt-label" onClick={() => setParam('milestone', i.milestone.id)}>{i.milestone.title}</button>
+                  <div className="gantt-track">
+                    {i.end ? <button type="button" className="gantt-bar" data-state={i.state} style={{ left: `${pct(ms(i.start!))}%`, width: `max(0.75rem, ${pct(ms(i.end) + DAY) - pct(ms(i.start!))}%)` }}
+                      title={`${i.milestone.title}: ${day(i.start!)} to ${day(i.end)}, ${i.progress.percent}%`} aria-label={`${i.milestone.title}, ${day(i.start!)} to ${day(i.end)}, ${STATE[i.state].text}`} onClick={() => setParam('milestone', i.milestone.id)}>
+                      <i style={{ width: `${i.state === 'done' ? 100 : i.progress.percent}%` }} /></button>
+                      : <span className="faint">No date</span>}
+                  </div>
                 </div>
               ))}
-            </div>
+            </React.Fragment>
           ))}
         </div>
-        </ScrollArea>
-      )}
-      <MilestoneList />
-    </Page>
+      </div>
+    </ScrollArea>
   )
-}
-
-function timelineMonths(items: Milestone[]) {
-  const now = new Date()
-  const earliest = items.reduce((min, m) => (m.dueDate! < min ? m.dueDate! : min), '9999-12')
-  const first = new Date(now.getFullYear(), now.getMonth() - 1, 1)
-  if (earliest < '9999') {
-    const e = new Date(`${earliest.slice(0, 7)}-01T12:00:00`)
-    if (e < first) first.setTime(Math.max(e.getTime(), new Date(now.getFullYear(), now.getMonth() - 6, 1).getTime()))
-  }
-  const lastDue = items.reduce((max, m) => (m.dueDate! > max ? m.dueDate! : max), now.toISOString().slice(0, 10))
-  const last = new Date(`${lastDue.slice(0, 7)}-01T12:00:00`)
-  const months: string[] = []
-  for (let d = new Date(first); d <= last || months.length < 4; d.setMonth(d.getMonth() + 1)) {
-    months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`)
-    if (months.length >= 12) break
-  }
-  return months
 }

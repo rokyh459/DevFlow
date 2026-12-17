@@ -1,44 +1,26 @@
-import {
-  Sun, Inbox, UserCheck, Bell, GitBranch, CircleDot, FolderKanban, Flag, Bug, FileText, Code2, Timer, BarChart3, History, FlaskConical, Settings, type LucideIcon,
-} from 'lucide-react'
+import { CalendarDays, Code2, FileSpreadsheet, FileText, FolderKanban, HardDrive, Home, Image, ListTodo, Mail, Settings, ShieldCheck, StickyNote, type LucideIcon } from 'lucide-react'
 
 export interface NavItem { path: string; label: string; icon: LucideIcon }
-
-/**
- * Every page, in its default group. The sidebar's layout (groups, order, names, hidden pages) is the user's: see
- * useNavLayout in sidebar.ts. This is only the starting point and the source of icons and default names.
- */
-export const NAV: { group: string | null; items: NavItem[] }[] = [
-  { group: 'Home', items: [
-    { path: 'today', label: 'Today', icon: Sun },
-    { path: 'inbox', label: 'Inbox', icon: Inbox },
-    { path: 'mine', label: 'My work', icon: UserCheck },
-  ] },
-  { group: 'Plan', items: [
-    { path: 'projects', label: 'Projects', icon: FolderKanban },
-    { path: 'roadmap', label: 'Roadmap', icon: Flag },
-    { path: 'bugs', label: 'Bugs', icon: Bug },
-  ] },
-  { group: 'Code', items: [
-    { path: 'repos', label: 'Repositories', icon: GitBranch },
-    { path: 'issues', label: 'Issues & PRs', icon: CircleDot },
-  ] },
-  { group: 'Knowledge', items: [
-    { path: 'notes', label: 'Notes & docs', icon: FileText },
-    { path: 'snippets', label: 'Snippets', icon: Code2 },
-  ] },
-  { group: 'Track', items: [
-    { path: 'time', label: 'Time', icon: Timer },
-    { path: 'reports', label: 'Reports', icon: BarChart3 },
-  ] },
+/** All tasks, docs and notes, in a project or not: a group of its own in the sidebar, one page each. */
+export const UNSORTED: NavItem[] = [
+  { path: 'inbox', label: 'Tasks', icon: ListTodo },
+  { path: 'inbox/docs', label: 'Docs', icon: FileText },
+  { path: 'inbox/notes', label: 'Notes', icon: StickyNote },
 ]
-
-/** Pinned to the bottom of the rail. */
-export const SYSTEM_NAV: { group: string | null; items: NavItem[] }[] = [
-  { group: null, items: [
-    { path: 'notifications', label: 'Notifications', icon: Bell },
-    { path: 'activity', label: 'Activity', icon: History },
-    { path: 'sandbox', label: 'Sandbox', icon: FlaskConical },
-    { path: 'settings', label: 'Settings', icon: Settings },
-  ] },
+/** The connected Google services, each a page of its own. One that isn't connected isn't in the sidebar. */
+export const GOOGLE: NavItem[] = [
+  { path: 'google/gmail', label: 'Gmail', icon: Mail },
+  { path: 'google/calendar', label: 'Calendar', icon: CalendarDays },
+  { path: 'google/drive', label: 'Drive', icon: HardDrive },
+  { path: 'google/docs', label: 'Docs and Sheets', icon: FileSpreadsheet },
+  { path: 'google/photos', label: 'Photos', icon: Image },
 ]
+export const NAV: NavItem[] = [
+  { path: 'home', label: 'Home', icon: Home },
+  { path: 'projects', label: 'Projects', icon: FolderKanban },
+  { path: 'snippets', label: 'Snippets', icon: Code2 },
+  ...UNSORTED,
+  ...GOOGLE,
+]
+export const APPROVALS: NavItem = { path: 'approvals', label: 'Approvals', icon: ShieldCheck }
+export const SETTINGS: NavItem = { path: 'settings', label: 'Settings', icon: Settings }

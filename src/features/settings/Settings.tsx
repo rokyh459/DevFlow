@@ -1,276 +1,214 @@
 import React, { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Github, GitBranch, Users, Bot, Palette, Database, Download, Upload, LogOut, UserPlus, Unplug, Copy, Briefcase, ExternalLink, ShieldAlert } from 'lucide-react'
-import { db } from '../../database/db'
-import { ROLES, ENTITY_META, ENTITY_TYPES } from '../../core/model/schemas'
-import { connectGitHub, connectRepo, disconnectGitHub, disconnectRepo } from '../../core/sync/connect'
-import { requestSync } from '../../core/sync/client'
-import { RestGitHubClient } from '../../core/github/client'
-import { getAuth, getSetting, setSetting } from '../../core/session'
-import { Page, ago, useAuth } from '../../app/Shell'
-import { act, useMembers, useWorkspace } from '../../app/hooks'
+import { Archive, Bot, CircleDot, Download, ExternalLink, FileWarning, Github, History, LogOut, Palette, PanelLeft, Plug, RefreshCw, Settings as SettingsIcon, SunMoon, Trash2, TriangleAlert, X } from 'lucide-react'
+import { db, type Conflict } from '../../database/db'
+import { ENTITY_META, ENTITY_TYPES, type EntityRecord } from '../../core/model/schemas'
+import { getRepoAction, listGrants, setGrants, type Grant } from '../../core/actions/repoActions'
+import { resolveConflict } from '../../core/sync/engine'
+import { requestBackup } from '../../core/sync/backup'
+import { setAuth } from '../../core/session'
+import { Page, useBackup } from '../../app/Shell'
+import { ago, download, plural, useAuth, useNow } from '../../app/format'
+import { useBusy, useProjects } from '../../app/hooks'
 import { useUi, type Theme } from '../../app/state'
 import { confirmAction } from '../../app/FormDialog'
-import { Avatar, Button, ButtonLink, Field, Input, Segmented, Select, Switch } from '../../ui'
-import { AgentHowTo } from '../activity/Activity'
+import { href, useRoute } from '../../app/router'
+import { editSidebar } from '../../app/SidebarNav'
+import { Avatar, Button, ButtonLink, Segmented } from '../../ui'
+import { StatusSettings } from '../statuses/StatusSettings'
 import { AgentConnect } from '../agents/AgentConnect'
+import { Connections } from './Connections'
+import { SetGroup, SetNote, SetRow, SetSection } from './parts'
 
-const TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new'
+const SECTIONS = [
+  { id: 'account', label: 'GitHub', icon: Github }, { id: 'connections', label: 'Google', icon: Plug }, { id: 'backup', label: 'Backup', icon: Archive },
+  { id: 'agents', label: 'AI agents', icon: Bot }, { id: 'statuses', label: 'Statuses', icon: CircleDot }, { id: 'appearance', label: 'Appearance', icon: Palette },
+  { id: 'data', label: 'Your data', icon: Download },
+] as const
 
-function Panel({ icon, title, description, children }: { icon: React.ReactNode; title: string; description: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section className="card settings-panel">
-      <header>
-        <span className="settings-icon">{icon}</span>
-        <div><h2>{title}</h2><p className="muted">{description}</p></div>
-      </header>
-      <div className="settings-body">{children}</div>
-    </section>
-  )
-}
-
-function SettingRow({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <div className="setting-row">
-      <div><strong>{label}</strong>{hint && <p className="muted">{hint}</p>}</div>
-      <div className="setting-control">{children}</div>
-    </div>
-  )
-}
-
+/** #/settings/backup and the like scroll to that section. The list on the left follows the scroll. */
 export function Settings() {
+  const part = useRoute().path[1]
+  const [current, setCurrent] = useState<string>(part ?? 'account')
+  useEffect(() => {
+    if (!part) return
+    setCurrent(part)
+    // The sections above it come in as their data loads: keep it in place until they have.
+    let tries = 0
+    const go = () => { document.getElementById(`settings-${part}`)?.scrollIntoView({ block: 'start' }); if (++tries < 8) timer = setTimeout(go, 150) }
+    let timer = setTimeout(go, 0)
+    const stop = () => { tries = 99 }
+    addEventListener('wheel', stop, { once: true, passive: true }); addEventListener('touchstart', stop, { once: true, passive: true })
+    return () => { clearTimeout(timer); removeEventListener('wheel', stop); removeEventListener('touchstart', stop) }
+  }, [part])
+  useEffect(() => {
+    // The section under the top of the page is the current one; at the very end, the last.
+    const main = document.querySelector('.set-main')
+    let box = main?.parentElement ?? null
+    while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement
+    if (!box) return
+    const scroller = box
+    const follow = () => {
+      const top = scroller.getBoundingClientRect().top + scroller.clientHeight * 0.2
+      const shown = SECTIONS.filter(x => document.getElementById(`settings-${x.id}`))
+      const end = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4
+      const at = end ? shown[shown.length - 1] : [...shown].reverse().find(x => document.getElementById(`settings-${x.id}`)!.getBoundingClientRect().top <= top) ?? shown[0]
+      if (at) setCurrent(at.id)
+    }
+    follow()
+    // Sections come in as their data loads, which moves the others: look again then too.
+    const grown = new ResizeObserver(follow)
+    if (main) grown.observe(main)
+    scroller.addEventListener('scroll', follow, { passive: true })
+    return () => { scroller.removeEventListener('scroll', follow); grown.disconnect() }
+  }, [])
   return (
-    <Page title="Settings">
-      <GitHubPanel />
-      <SyncPanel />
-      <TeamPanel />
-      <AgentsPanel />
-      <WorkspacePanel />
-      <AppearancePanel />
-      <DataPanel />
+    <Page title="Settings" icon={SettingsIcon}>
+      <div className="set-layout">
+        <nav className="set-nav" aria-label="Settings sections">
+          {SECTIONS.map(({ id, label, icon: Icon }) => (
+            <a key={id} href={href(`settings/${id}`)} aria-current={current === id ? 'true' : undefined}><Icon size={15} aria-hidden="true" />{label}</a>
+          ))}
+        </nav>
+        <div className="set-main">
+          <AccountPanel /><ConnectionsPanel /><BackupPanel /><AgentsPanel /><StatusesPanel /><AppearancePanel /><DataPanel />
+        </div>
+      </div>
     </Page>
   )
 }
 
-function GitHubPanel() {
+function AccountPanel() {
   const auth = useAuth()
-  const [token, setToken] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const toast = useUi(s => s.toast)
-
-  const connect = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setBusy(true); setError(null)
-    try {
-      const user = await connectGitHub(token)
-      setToken('')
-      toast({ text: `Connected as @${user.login}` })
-    } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
-  }
-
+  if (!auth) return null
   return (
-    <Panel icon={<Github size={16} />} title="GitHub account" description="DevFlow uses a fine-grained token to back up to your repo and show linked code. It stays on this device and is never synced.">
-      {auth ? (
-        <SettingRow label={auth.name || auth.login} hint={`@${auth.login}`}>
-          <Avatar login={auth.login} url={auth.avatarUrl} size="l" />
-          <Button icon={<LogOut size={14} />} onClick={() => confirmAction('Disconnect GitHub?', 'Sync stops on this device until you connect again. Your data stays here and in the repo.', 'Disconnect', disconnectGitHub)}>Disconnect</Button>
-        </SettingRow>
-      ) : (
-        <form className="token-form" onSubmit={connect}>
-          <ol className="steps">
-            <li><a href={TOKEN_URL} target="_blank" rel="noreferrer">Create a fine-grained token <ExternalLink size={11} /></a> with access to your data repo (and any code repos you link).</li>
-            <li>Repository permissions: <strong>Contents: Read and write</strong>. Add <strong>Issues</strong> and <strong>Pull requests: Read</strong> to see code repos.</li>
-            <li>Paste it here.</li>
-          </ol>
-          <Field label="Token" error={error}>
-            <input className="input mono" type="password" value={token} onChange={e => setToken(e.target.value)} placeholder="github_pat_…" autoComplete="off" spellCheck={false} required />
-          </Field>
-          <div><Button type="submit" variant="primary" disabled={busy || !token}>{busy ? 'Checking…' : 'Connect GitHub'}</Button></div>
-        </form>
-      )}
-    </Panel>
+    <SetSection id="account" title="GitHub" description="Your sign-in stays in this browser and is never backed up.">
+      <SetGroup>
+        <SetRow icon={<Avatar login={auth.login} url={auth.avatarUrl} />} title={auth.name || auth.login} hint={`@${auth.login} · ${auth.method === 'oauth' ? 'signed in with GitHub' : 'with a token you pasted'}`}>
+          <Button size="s" icon={<LogOut size={13} />} onClick={() => confirmAction('Sign out?', 'Backup stops and agents can’t use DevFlow until you sign in again. Everything stays in this browser and in the backup repo.', 'Sign out', () => setAuth(null))}>Sign out</Button>
+        </SetRow>
+      </SetGroup>
+      {auth.method === 'oauth' && <SetNote>Missing a repo of an organisation? An owner may have to <a href="https://github.com/settings/applications" target="_blank" rel="noreferrer">approve DevFlow</a> for it first.</SetNote>}
+    </SetSection>
   )
 }
 
-function SyncPanel() {
-  const ws = useUi(s => s.workspaceId)
-  const workspace = useWorkspace()
-  const auth = useAuth()
-  const config = useLiveQuery(() => (ws ? db.syncConfig.get(ws) : undefined), [ws])
-  const [repo, setRepo] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const toast = useUi(s => s.toast)
-
-  const connect = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!ws || !auth) return
-    setBusy(true); setError(null)
-    try {
-      const r = await connectRepo(ws, auth.token, repo)
-      if (!r.private) toast({ text: `${r.owner}/${r.repo} is public: anyone can read this workspace’s data.`, tone: 'error' })
-      const res = await requestSync(ws)
-      if (!res.ok) setError(res.error)
-      else toast({ text: `Connected. ${res.result.pulled ? `Pulled ${res.result.pulled} items. ` : ''}Pushed ${res.result.pushed} files.` })
-      setRepo('')
-    } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
-  }
-
+function ConnectionsPanel() {
   return (
-    <Panel icon={<GitBranch size={16} />} title="Backup & sync" description={<>Back up <strong>{workspace?.name}</strong> to a GitHub repo as readable files: one per task, note or project. Teammates and agents who use the same repo share this workspace.</>}>
-      {!auth ? <p className="muted">Connect your GitHub account above first.</p> : config ? (
-        <>
-          <SettingRow label={`${config.owner}/${config.repo}`} hint={config.lastSyncAt ? `Branch ${config.branch} · last synced ${ago(config.lastSyncAt)}` : `Branch ${config.branch} · not synced yet`}>
-            <Button icon={<Unplug size={14} />} onClick={() => confirmAction('Disconnect this repo?', 'The workspace stops syncing. Nothing is deleted locally or in the repo.', 'Disconnect', () => disconnectRepo(config.workspaceId))}>Disconnect</Button>
-          </SettingRow>
-          <SettingRow label="Sync automatically" hint="A few seconds after you change something, and on a schedule to pull others’ changes.">
-            <Select label="Pull interval" className="compact" value={String(config.intervalMinutes)} options={[{ value: '1', label: 'Every minute' }, { value: '5', label: 'Every 5 min' }, { value: '15', label: 'Every 15 min' }, { value: '60', label: 'Hourly' }]}
-              onChange={v => v && db.syncConfig.update(config.workspaceId, { intervalMinutes: Number(v) })} />
-            <Switch label="Sync automatically" checked={config.enabled} onChange={enabled => db.syncConfig.update(config.workspaceId, { enabled })} />
-          </SettingRow>
-        </>
-      ) : (
-        <form className="token-form" onSubmit={connect}>
-          <Field label="Data repository" error={error} hint={<>Create an empty <strong>private</strong> repo (e.g. <span className="mono">devflow-data</span>), or use one a teammate already syncs to join their workspace.</>}>
-            <input className="input mono" value={repo} onChange={e => setRepo(e.target.value)} placeholder="owner/devflow-data" required spellCheck={false} />
-          </Field>
-          <div><Button type="submit" variant="primary" disabled={busy || !repo}>{busy ? 'Connecting…' : 'Connect repo'}</Button></div>
-        </form>
-      )}
-    </Panel>
+    <SetSection id="connections" title="Google" description="Use Drive, Docs, Calendar, Gmail and Photos inside DevFlow. Agents can use them too, and ask before they change anything.">
+      <Connections />
+    </SetSection>
   )
 }
 
-function TeamPanel() {
-  const ws = useUi(s => s.workspaceId)
-  const members = useMembers()
-  const auth = useAuth()
-  const config = useLiveQuery(() => (ws ? db.syncConfig.get(ws) : undefined), [ws])
-  const [login, setLogin] = useState('')
-  const me = members.find(m => m.login === auth?.login)
-  const isAdmin = !members.length || me?.role === 'admin'
-
-  const importCollaborators = async () => {
-    const a = await getAuth()
-    if (!a || !config) return
-    const people = await new RestGitHubClient(a.token).listCollaborators({ owner: config.owner, repo: config.repo })
-    for (const p of people) if (!members.some(m => m.login === p.login)) await act('member.set', { login: p.login, role: p.login === a.login ? 'admin' : 'member' }, { quiet: true })
-    useUi.getState().toast({ text: people.length ? `Added ${people.length} collaborators` : 'No collaborators found (or the token can’t list them)' })
-  }
-
+function BackupPanel() {
+  const config = useLiveQuery(() => db.backup.get('backup'), [])
+  const conflicts = useLiveQuery(() => db.conflicts.toArray(), []) ?? []
+  const rejected = useLiveQuery(() => db.rejected.toArray(), []) ?? []
+  const { running } = useBackup()
+  const [busy, run] = useBusy()
+  const now = () => run(async () => {
+    const r = await requestBackup()
+    if (!r.ok) throw new Error(r.error)
+    useUi.getState().toast({ text: r.result.pushed || r.result.pulled ? `Backed up: ${plural(r.result.pushed, 'file')} sent, ${r.result.pulled} received` : 'Everything is already backed up' })
+  })
+  if (!config) return null
+  const url = `https://github.com/${config.owner}/${config.repo}`
   return (
-    <Panel icon={<Users size={16} />} title="Team" description="People who share this workspace through its repo. Roles decide what they can do in DevFlow: viewers read, members edit, admins also manage the team.">
-      {members.length > 0 && (
-        <div className="rows">
-          {members.map(m => (
-            <div key={m.login} className="row">
-              <Avatar login={m.login} url={m.avatarUrl} />
-              <div className="row-main"><span className="row-title">@{m.login}</span>{m.login === auth?.login && <span className="key">you</span>}</div>
-              <div className="row-meta">
-                <Select label={`Role of ${m.login}`} className="compact" value={m.role} options={ROLES} onChange={v => v && act('member.set', { login: m.login, role: v })} />
-                {isAdmin && m.login !== auth?.login && <Button small variant="quiet" onClick={() => act('member.remove', { login: m.login })}>Remove</Button>}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-      {isAdmin && (
-        <form className="inline-form" onSubmit={e => { e.preventDefault(); if (login.trim()) act('member.set', { login: login.trim().replace(/^@/, ''), role: 'member' }).then(() => setLogin('')) }}>
-          <Input value={login} onChange={e => setLogin(e.target.value)} placeholder="GitHub username" aria-label="GitHub username to add" />
-          <Button type="submit" icon={<UserPlus size={14} />}>Add member</Button>
-          {config && <Button variant="quiet" onClick={importCollaborators}>Import repo collaborators</Button>}
-        </form>
-      )}
-      {!members.length && <p className="muted">Just you so far. Add a teammate here, then give them write access to the data repo on GitHub.</p>}
-      <p className="hint-line"><ShieldAlert size={13} /> Roles are enforced by DevFlow. Anyone with write access to the repo can still edit its files directly, and such edits are attributed in Activity.</p>
-    </Panel>
+    <SetSection id="backup" title="Backup" description="Everything in DevFlow, as readable files in a private repo of yours. Sign in on another computer and it’s all there.">
+      {config.paused === 'public' && <div className="notice red"><TriangleAlert size={15} /><div><strong>The backup repo is public, so nothing more is sent to it.</strong> Make it private under <a href={`${url}/settings`} target="_blank" rel="noreferrer">the repo’s settings</a>, then back up again. What was sent before may have been seen.</div></div>}
+      {config.lastError && !config.paused && <div className="notice red"><TriangleAlert size={15} /><div><strong>The last backup failed.</strong> {config.lastError}</div></div>}
+      <SetGroup>
+        <SetRow icon={<Archive size={16} />} title={<a className="set-link mono" href={url} target="_blank" rel="noreferrer">{config.owner}/{config.repo}<ExternalLink size={12} /></a>}
+          hint={config.lastSyncAt ? `Backed up ${ago(config.lastSyncAt)}. It happens by itself after every change.` : 'Not backed up yet.'}>
+          <Button size="s" icon={<RefreshCw size={13} className={busy || running ? 'spin' : ''} />} disabled={busy || running} onClick={now}>Back up now</Button>
+        </SetRow>
+      </SetGroup>
+      {conflicts.length > 0 && <SetGroup title={<>Changed in two places <span className="count">{conflicts.length}</span></>}>
+        <SetRow title="This device’s version is in use" hint="Pick the one to keep." below={<div className="set-stack">{conflicts.map(c => <ConflictCard key={c.id} conflict={c} />)}</div>} />
+      </SetGroup>}
+      {rejected.length > 0 && <SetGroup title={<>Files DevFlow couldn’t read <span className="count">{rejected.length}</span></>}>
+        {rejected.map(r => <SetRow key={r.id} icon={<FileWarning size={16} />} title={<span className="mono">{r.path}</span>} hint={`${ago(r.at)} · ${r.reason}`}
+          below={<details className="fold"><summary className="link-btn">Show the file</summary><pre>{r.content.slice(0, 4000)}</pre></details>}>
+          <Button size="s" variant="ghost" onClick={() => db.rejected.delete(r.id)}>Dismiss</Button>
+        </SetRow>)}
+      </SetGroup>}
+    </SetSection>
+  )
+}
+
+function ConflictCard({ conflict: c }: { conflict: Conflict }) {
+  const record = useLiveQuery(() => db.entityTable(c.type).get(c.recordId), [c.recordId]) as EntityRecord | undefined
+  const [, run] = useBusy()
+  const show = (v: unknown) => (typeof v === 'string' ? v || '(empty)' : JSON.stringify(v, null, 1))
+  return (
+    <div className="conflict">
+      <p><strong>{String((record as any)?.[ENTITY_META[c.type].titleField] ?? ENTITY_META[c.type].label)}</strong> <span className="muted">{c.field}</span></p>
+      <div className="conflict-sides">
+        <div><span className="muted">This device</span><pre>{show(c.local)}</pre><Button small onClick={() => run(() => resolveConflict(c.id, 'local'))}>Keep this</Button></div>
+        <div><span className="muted">The backup</span><pre>{show(c.remote)}</pre><Button small onClick={() => run(() => resolveConflict(c.id, 'remote'))}>Use this</Button></div>
+      </div>
+    </div>
   )
 }
 
 function AgentsPanel() {
-  const [approval, setApproval] = useState(false)
-  useEffect(() => { getSetting('agentApproval', false).then(setApproval) }, [])
+  const projects = useProjects() ?? []
+  const [grants, setList] = useState<Grant[]>([])
+  const now = useNow(20_000)
+  useEffect(() => { listGrants().then(setList) }, [now])
+  const revoke = async (g: Grant) => {
+    await setGrants((await listGrants()).filter(x => !(x.projectId === g.projectId && x.repo === g.repo && x.action === g.action)))
+    setList(await listGrants())
+  }
   return (
-    <Panel icon={<Bot size={16} />} title="AI agents" description="Agents can do anything you can. Each change they make is logged under Activity with Undo.">
+    <SetSection id="agents" title="AI agents" description="Claude Code, Codex, Cursor and other MCP clients can do what you can in DevFlow. They ask before they change a project’s GitHub repo.">
       <AgentConnect />
-      <SettingRow label="Approve destructive agent actions" hint="Deletes and member removals by agents wait in Activity until you approve them.">
-        <Switch label="Approve destructive agent actions" checked={approval} onChange={v => { setApproval(v); setSetting('agentApproval', v) }} />
-      </SettingRow>
-      <AgentHowTo others />
-    </Panel>
+      {grants.length > 0 && <SetGroup title="Allowed without asking">{grants.map(g => (
+        <SetRow key={g.projectId + g.action} title={getRepoAction(g.action)?.title ?? g.action} hint={`${projects.find(p => p.id === g.projectId)?.name ?? g.repo} · ${Math.max(1, Math.ceil((g.until - now) / 60_000))} min left`}>
+          <Button size="s" icon={<X size={13} />} onClick={() => revoke(g)}>Stop</Button>
+        </SetRow>))}
+      </SetGroup>}
+      <SetNote>This covers DevFlow’s own tools. An agent that can run <code>git</code> or <code>gh</code> itself, or that controls your browser, doesn’t go through it.</SetNote>
+    </SetSection>
   )
 }
 
-function WorkspacePanel() {
-  const workspace = useWorkspace()
-  const [name, setName] = useState('')
-  const [key, setKey] = useState('')
-  useEffect(() => { if (workspace) { setName(workspace.name); setKey(workspace.key) } }, [workspace?.id, workspace?.name, workspace?.key])
-  if (!workspace) return null
-  const dirty = name !== workspace.name || key !== workspace.key
-  return (
-    <Panel icon={<Briefcase size={16} />} title="Workspace" description="The key prefixes every item’s short id, like DF-7K2Q.">
-      <form className="grid-form" onSubmit={e => { e.preventDefault(); act('workspace.update', { name: name.trim(), key: key.trim().toUpperCase() }) }}>
-        <Field label="Name"><Input value={name} onChange={e => setName(e.target.value)} required /></Field>
-        <Field label="Key" hint="1–5 letters or digits"><input className="input mono" value={key} onChange={e => setKey(e.target.value.toUpperCase())} maxLength={5} pattern="[A-Z][A-Z0-9]{0,4}" required /></Field>
-        <div style={{ alignSelf: 'end' }}><Button type="submit" variant="primary" disabled={!dirty}>Save</Button></div>
-      </form>
-    </Panel>
-  )
-}
+const StatusesPanel = () => (
+  <SetSection id="statuses" title="Statuses" description="What a task or a project can be. Add your own under the built-in one it works like."><StatusSettings /></SetSection>
+)
 
 function AppearancePanel() {
   const theme = useUi(s => s.theme)
   const setTheme = useUi(s => s.setTheme)
   return (
-    <Panel icon={<Palette size={16} />} title="Appearance" description="Follows your system unless you choose.">
-      <SettingRow label="Theme">
-        <Segmented<Theme> label="Theme" value={theme} onChange={setTheme} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'System' }]} />
-      </SettingRow>
-      <SettingRow label="Design system">
-        <ButtonLink href="#/sandbox" variant="secondary" size="s">See every component</ButtonLink>
-      </SettingRow>
-    </Panel>
+    <SetSection id="appearance" title="Appearance" description="How DevFlow looks in this browser.">
+      <SetGroup>
+        <SetRow icon={<SunMoon size={16} />} title="Theme" hint="Follows your system unless you choose.">
+          <Segmented<Theme> size="s" label="Theme" value={theme} onChange={setTheme} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'System' }]} />
+        </SetRow>
+        <SetRow icon={<PanelLeft size={16} />} title="Sidebar" hint="Groups, order, names and what’s hidden.">
+          <Button size="s" onClick={() => editSidebar()}>Edit sidebar</Button>
+        </SetRow>
+      </SetGroup>
+    </SetSection>
   )
 }
 
 function DataPanel() {
-  const ws = useUi(s => s.workspaceId)
-  const workspace = useWorkspace()
   const exportJson = async () => {
-    if (!ws) return
-    const out: Record<string, unknown> = { format: 'devflow-export', version: 2, exportedAt: new Date().toISOString(), workspace }
-    for (const t of ENTITY_TYPES) out[ENTITY_META[t].table] = await db.entityTable(t).where('workspaceId').equals(ws).toArray()
-    const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `devflow-${workspace?.key ?? 'export'}-${new Date().toISOString().slice(0, 10)}.json`
-    a.click()
-    URL.revokeObjectURL(a.href)
-  }
-  const toast = useUi(s => s.toast)
-  const importJson = async (file: File | undefined) => {
-    if (!file) return
-    let data: unknown
-    try { data = JSON.parse(await file.text()) } catch {
-      toast({ text: `${file.name} isn’t valid JSON.`, tone: 'error' })
-      return
-    }
-    await act('workspace.import', { data })
+    const out: Record<string, unknown> = { format: 'devflow-export', version: 3, exportedAt: new Date().toISOString() }
+    for (const t of ENTITY_TYPES) out[ENTITY_META[t].table] = await db.entityTable(t).toArray()
+    out.files = await db.files.toArray()
+    download(`devflow-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(out, null, 2), 'application/json')
   }
   return (
-    <Panel icon={<Database size={16} />} title="Data" description="Everything is stored in this browser first. The GitHub repo is the backup; this is a one-off copy.">
-      <SettingRow label="Export workspace" hint="All records of this workspace as one JSON file.">
-        <Button icon={<Download size={14} />} onClick={exportJson}>Export JSON</Button>
-      </SettingRow>
-      <SettingRow label="Import backup" hint="Adds records from an export (or a v0.1 backup) to this workspace. Newer copies win; nothing is deleted, and you can undo it.">
-        <label className="btn file-btn">
-          <Upload size={14} />Import JSON
-          <input type="file" accept="application/json,.json" className="visually-hidden"
-            onChange={e => { importJson(e.target.files?.[0]); e.target.value = '' }} />
-        </label>
-      </SettingRow>
-    </Panel>
+    <SetSection id="data" title="Your data" description="Look back at what changed, or take a copy with you.">
+      <SetGroup>
+        <SetRow icon={<History size={16} />} title="Activity" hint="Every change, by you, agents and GitHub, with Undo."><ButtonLink size="s" href={href('activity')}>Open</ButtonLink></SetRow>
+        <SetRow icon={<Trash2 size={16} />} title="Trash" hint="Deleted things stay until you empty it."><ButtonLink size="s" href={href('trash')}>Open</ButtonLink></SetRow>
+        <SetRow icon={<Download size={16} />} title="Export" hint="Everything in one JSON file."><Button size="s" onClick={exportJson}>Export</Button></SetRow>
+      </SetGroup>
+    </SetSection>
   )
 }

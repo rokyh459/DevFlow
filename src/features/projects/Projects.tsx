@@ -1,133 +1,71 @@
-import React, { useMemo } from 'react'
-import { Archive, ArrowUpRight, CheckCircle2, FolderKanban, Github, MoreHorizontal, PauseCircle, Plus, Trash2 } from 'lucide-react'
-import { PROJECT_CATEGORY, PROJECT_STATUS, PRIORITY, type Project } from '../../core/model/schemas'
-import { Page, ago } from '../../app/Shell'
-import { act, actMany, useRecords } from '../../app/hooks'
-import { navigate, useRoute } from '../../app/router'
-import { openForm } from '../../app/FormDialog'
-import { Button, DataTable, EmptyState, IconButton, Menu, Pill, Skeleton, type BulkAction, type TableColumn, type TableFilter, type Tone } from '../../ui'
+import React, { useState } from 'react'
+import { Bot, Flag, FolderKanban, Github, Plus } from 'lucide-react'
+import { activeClaim, isClosed, progressOf } from '../../core/model/plan'
+import { StatusLabel } from '../statuses/status'
+import { PROJECT_STATUS } from '../../core/model/schemas'
+import { Page, ProjectMark } from '../../app/Shell'
+import { day, todayIso } from '../../app/format'
+import { projectHref, useProjects, useRecords, useTasks } from '../../app/hooks'
+import { href } from '../../app/router'
+import { cx, Button, EmptyState, Pill, Segmented, Skeleton } from '../../ui'
+import { newProject } from './NewProject'
 
-export const statusTone = (s: Project['status']): Tone =>
-  s === 'Active' ? 'green' : s === 'On Hold' ? 'amber' : s === 'Completed' ? 'blue' : undefined
-
-export function newProject() {
-  openForm({
-    title: 'New project',
-    fields: [
-      { key: 'name', label: 'Name', required: true, placeholder: 'e.g. Billing service' },
-      { key: 'description', label: 'What is it for?', type: 'textarea', placeholder: 'One or two lines' },
-      { key: 'status', label: 'Status', type: 'select', options: PROJECT_STATUS, required: true, initial: 'Active', half: true },
-      { key: 'category', label: 'Category', type: 'select', options: PROJECT_CATEGORY, required: true, half: true },
-      { key: 'repoFullName', label: 'Code repo', placeholder: 'owner/repo', hint: 'Shows its issues, PRs and commits on the project’s Repo tab.' },
-    ],
-    submitLabel: 'Create project',
-    onSubmit: async v => {
-      const created = await act<Project>('project.create', { ...v, repoFullName: v.repoFullName || null })
-      if (created) navigate(`projects/${created.id}`)
-    },
-  })
-}
-
-const DONE: Project['status'][] = ['Completed', 'Archived']
-/** Active work first, then what's coming, then what's parked or finished. */
-const STATUS_ORDER: Project['status'][] = ['Active', 'Planning', 'Idea', 'On Hold', 'Completed', 'Archived']
-
-/** A project with its task counts, so the table can sort and filter by them. */
-interface ProjectRow extends Project { open: number; done: number; total: number; pct: number }
+export const Progress = ({ percent, label }: { percent: number; label?: string }) => (
+  <span className="progress-inline"><progress max={100} value={percent} aria-label={label ?? 'Progress'} /><span className="num">{percent}%</span></span>
+)
 
 export function Projects() {
-  const projects = useRecords('project')
-  const tasks = useRecords('task', t => !t.parentId)
-
-  const rows = useMemo<ProjectRow[] | undefined>(() => projects?.map(p => {
-    const own = (tasks ?? []).filter(t => t.projectId === p.id)
-    const done = own.filter(t => t.status === 'Done').length
-    const open = own.filter(t => t.status !== 'Done' && t.status !== 'Cancelled').length
-    return { ...p, open, done, total: own.length, pct: own.length ? Math.round((done / own.length) * 100) : 0 }
-  }), [projects, tasks])
-
-  const columns = useMemo<TableColumn<ProjectRow>[]>(() => [
-    {
-      id: 'name', header: 'Project', card: 'title', hideable: false, sortValue: p => p.name, searchValue: p => `${p.name} ${p.description}`, exportValue: p => p.name,
-      cell: p => (
-        <span className="cell-stack">
-          <span className="cell-strong">{p.name}</span>
-          {p.description && <span className="cell-sub">{p.description}</span>}
-        </span>
-      ),
-    },
-    { id: 'status', header: 'Status', width: '8rem', card: 'badge', cell: p => <Pill tone={statusTone(p.status)}>{p.status}</Pill>, sortValue: p => STATUS_ORDER.indexOf(p.status), exportValue: p => p.status, searchValue: p => p.status },
-    { id: 'category', header: 'Category', width: '8rem', cell: p => p.category, sortValue: p => p.category },
-    { id: 'priority', header: 'Priority', width: '6.5rem', cell: p => p.priority, sortValue: p => PRIORITY.indexOf(p.priority) },
-    { id: 'open', header: 'Open tasks', width: '6.5rem', align: 'end', cell: p => p.open || <span className="faint">0</span>, sortValue: p => p.open },
-    {
-      id: 'progress', header: 'Progress', width: '9.5rem', sortValue: p => (p.total ? p.pct : null), exportValue: p => (p.total ? `${p.pct}%` : ''),
-      cell: p => p.total
-        ? <span className="progress-inline" title={`${p.done} of ${p.total} tasks done`}><progress max={100} value={p.pct} aria-label={`${p.pct}% done`} /><span className="num">{p.pct}%</span></span>
-        : <span className="faint">No tasks</span>,
-    },
-    {
-      id: 'repo', header: 'Repo', hiddenByDefault: true, sortValue: p => p.repoFullName, searchValue: p => p.repoFullName ?? '',
-      cell: p => p.repoFullName ? <span className="cell-icon mono"><Github size={13} aria-hidden="true" />{p.repoFullName}</span> : <span className="faint">—</span>,
-    },
-    { id: 'updated', header: 'Updated', width: '7rem', align: 'end', cell: p => <span className="muted">{ago(p.updatedAt)}</span>, sortValue: p => p.updatedAt, exportValue: p => p.updatedAt },
-  ], [])
-
-  const filters = useMemo<TableFilter<ProjectRow>[]>(() => [
-    { id: 'state', label: 'State', options: [{ value: 'open', label: 'Open' }, { value: 'done', label: 'Done' }], value: p => (DONE.includes(p.status) ? 'done' : 'open') },
-    { id: 'status', label: 'Status', options: STATUS_ORDER.map(v => ({ value: v, label: v })), value: p => p.status },
-    { id: 'category', label: 'Category', options: PROJECT_CATEGORY.map(v => ({ value: v, label: v })), value: p => p.category },
-    { id: 'priority', label: 'Priority', options: [...PRIORITY].reverse().map(v => ({ value: v, label: v })), value: p => p.priority },
-  ], [])
-
-  const setStatus = (list: ProjectRow[], status: Project['status'], clear: () => void) => {
-    actMany('project.update', list.map(p => ({ id: p.id, status })), `Marked {n} ${list.length === 1 ? 'project' : 'projects'} ${status}`)
-    clear()
-  }
-  const bulk = (): BulkAction<ProjectRow>[] => [
-    { id: 'hold', label: 'Put on hold', icon: <PauseCircle size={15} />, run: (l, c) => setStatus(l, 'On Hold', c) },
-    { id: 'done', label: 'Complete', icon: <CheckCircle2 size={15} />, run: (l, c) => setStatus(l, 'Completed', c) },
-    { id: 'archive', label: 'Archive', icon: <Archive size={15} />, run: (l, c) => setStatus(l, 'Archived', c) },
-    { id: 'trash', label: 'Move to Trash', icon: <Trash2 size={15} />, danger: true, run: (l, c) => { actMany('project.delete', l.map(p => ({ id: p.id })), 'Moved {n} to Trash'); c() } },
-  ]
-
-  if (!rows) return <Page title="Projects"><Skeleton /></Page>
+  const projects = useProjects()
+  const tasks = useTasks()
+  const milestones = useRecords('milestone')
+  const [show, setShow] = useState<'open' | 'all'>('open')
+  const list = projects?.filter(p => show === 'all' || p.status !== 'Done').sort((a, b) => PROJECT_STATUS.indexOf(a.status === 'Idea' ? 'Paused' : a.status) - PROJECT_STATUS.indexOf(b.status === 'Idea' ? 'Paused' : b.status) || a.order - b.order)
+  const finished = projects?.filter(p => p.status === 'Done').length ?? 0
   return (
-    <Page title="Projects" count={rows.length}
-      actions={rows.length > 0 && <Button variant="primary" icon={<Plus size={14} />} onClick={newProject}>New project</Button>}>
-      {/* With nothing yet, the empty state carries the one primary action and there's nothing to filter. */}
-      {rows.length ? (
-        <DataTable<ProjectRow>
-          label="Projects" noun={['project', 'projects']} data={rows} getRowId={p => p.id}
-          columns={columns} filters={filters} searchPlaceholder="Search projects…"
-          defaultState={{ filters: { state: ['open'] }, sort: { id: 'status', direction: 'asc' } }}
-          persistKey="projects" exportName="projects"
-          onRowOpen={p => navigate(`projects/${p.id}`)}
-          rowActions={p => (
-            <Menu<string> label={`Actions for ${p.name}`} placement="bottom-end"
-              onPick={v => (v === 'open' ? navigate(`projects/${p.id}`) : v === 'trash' ? act('project.delete', { id: p.id }) : act('project.update', { id: p.id, status: v }))}
-              items={[
-                { value: 'open', label: 'Open project', icon: <ArrowUpRight size={14} /> },
-                'divider',
-                ...STATUS_ORDER.map(st => ({ value: st, label: st, checked: p.status === st })),
-                'divider',
-                { value: 'trash', label: 'Move to Trash', icon: <Trash2 size={14} />, danger: true },
-              ]}
-              trigger={t => <IconButton small label="Project actions" {...t}><MoreHorizontal size={16} /></IconButton>} />
-          )}
-          bulkActions={bulk}
-        />
-      ) : (
-        <EmptyState icon={<FolderKanban size={18} />} title="No projects yet"
-          actions={<Button variant="primary" icon={<Plus size={14} />} onClick={newProject}>New project</Button>}>
-          A project groups tasks, bugs, milestones and docs, and can link to its code repo on GitHub.
-        </EmptyState>
-      )}
+    <Page title="Projects" icon={FolderKanban} count={list?.length} actions={<Button variant="primary" icon={<Plus size={14} />} onClick={newProject}>New project</Button>}
+      views={finished > 0 && <Segmented size="s" label="Show" value={show} onChange={setShow} options={[{ value: 'open', label: 'Open' }, { value: 'all', label: 'All' }]} />}>
+      {!list || !tasks ? <Skeleton /> : list.length ? (
+        <div className="project-grid">
+          {list.map(p => {
+            const mine = tasks.list.filter(t => t.projectId === p.id && t.status !== 'Cancelled')
+            const progress = progressOf(mine)
+            const done = mine.filter(t => t.status === 'Done').length
+            const doing = mine.filter(t => t.status === 'In Progress' || t.status === 'In Review').length
+            const todo = mine.length - done - doing
+            const agents = [...new Set(mine.map(t => activeClaim(t)?.agent).filter(Boolean))]
+            const next = (milestones ?? []).filter(m => m.projectId === p.id && !m.completedAt).sort((a, b) => (a.targetDate ?? '9999').localeCompare(b.targetDate ?? '9999') || a.order - b.order)[0]
+            const late = (d: string | null) => !!d && d < todayIso() && p.status !== 'Done'
+            const share = (n: number) => `${(n / mine.length) * 100}%`
+            return (
+              <article key={p.id} className="item-card project-card">
+                <header><ProjectMark project={p} size="m" />
+                  <div><h2><a className="stretched" href={href(projectHref(p))}>{p.name}</a></h2>
+                    <p className="project-repo">{p.repo ? <><Github size={12} aria-hidden="true" />{p.repo}</> : 'No GitHub repo yet'}</p></div>
+                  {(p.status !== 'Active' || p.customStatus) && <Pill outline><StatusLabel record={p} /></Pill>}</header>
+                {p.goal && <p className="project-goal">{p.goal}</p>}
+                {mine.length ? (
+                  <div className="project-progress">
+                    <div className="project-progress-head"><span>{mine.length} {mine.length === 1 ? 'task' : 'tasks'}</span><strong className="num">{progress.percent}%</strong></div>
+                    <div className="project-bar" role="img" aria-label={`${done} done, ${doing} in progress, ${todo} to do`}>
+                      {done > 0 && <span data-part="done" style={{ width: share(done) }} />}{doing > 0 && <span data-part="doing" style={{ width: share(doing) }} />}
+                    </div>
+                    <ul className="project-legend">
+                      {done > 0 && <li data-part="done">{done} done</li>}{doing > 0 && <li data-part="doing">{doing} in progress</li>}{todo > 0 && <li data-part="todo">{todo} to do</li>}
+                    </ul>
+                  </div>
+                ) : <p className="project-empty">No tasks yet. Open the project to plan its roadmap.</p>}
+                <footer>
+                  {next ? <span className={cx('project-next', late(next.targetDate) && 'late')}><Flag size={13} aria-hidden="true" />{next.title}{next.targetDate && <span className="faint"> · {day(next.targetDate)}</span>}</span>
+                    : <span className="faint">No milestone ahead</span>}
+                  {agents.length > 0 && <span className="claim"><Bot size={13} aria-hidden="true" />{agents.join(', ')}</span>}
+                  {p.targetDate && <span className={cx('project-due', late(p.targetDate) && 'late')}>Due {day(p.targetDate)}</span>}
+                </footer>
+              </article>
+            )
+          })}
+        </div>
+      ) : <EmptyState art="projects" title="No projects yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={newProject}>New project</Button>}>
+        A project holds a roadmap, its tasks, notes and docs, and follows its GitHub repo.</EmptyState>}
     </Page>
   )
-}
-
-export function useProjectRoute() {
-  const route = useRoute()
-  return { id: route.path[1], tab: route.path[2] ?? 'tasks' }
 }

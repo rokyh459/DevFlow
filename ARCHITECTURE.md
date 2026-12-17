@@ -1,83 +1,141 @@
 # Architecture
 
-One React/Vite app serves the full tab and the side panel; the popup and the background service worker are
-separate entries of the same build. All of them share one IndexedDB database (Dexie, `devflow-v2`).
+One React/Vite app serves the full tab and the side panel; the popup and the background service worker are separate
+entries of the same build. All of them share one IndexedDB database (Dexie, `devflow-v3`). There is no server: the only
+things DevFlow talks to are GitHub and, through the helper, AI agents on the same computer.
 
 ```
-src/core/model      zod schemas: the single source of truth for records, action inputs, tool and file schemas
-src/core/actions    the action registry: every write (UI, ⌘K, agents, popup, context menu) goes through
-                    execute(name, input) → validation, roles, activity log, agent run log, undo
-src/core/query.ts   reads shared by the UI and agents
-src/core/sync       files.ts (record ⇄ file, git blob sha), merge.ts (3-way field merge),
-                    engine.ts (pull → merge → push in one commit), repoDocs.ts (AGENTS.md, JSON Schemas),
-                    runner.ts (one sync at a time, in the worker), connect.ts
-src/core/github     the GitHub REST client the engine depends on (an interface, faked in tests)
-src/core/agent      window.devflow, the shared tool list (tools.ts) for MCP and WebMCP
-src/background      service worker: sync triggers (debounce, alarms, startup), context menus, notifications,
-                    focus alarm, and the MCP bridge (mcpBridge.ts)
-packages/devflow-chrome-mcp   the npm package: MCP server, native-messaging helper, installer
-src/database        Dexie schema and the one-time migration from the v0.1 database (int ids → ULIDs)
-src/ui              design tokens (tokens.css) and shared components
-src/app             shell, router (hash), command palette, form dialog, hooks
-src/features/*      one folder per area: today, tasks, projects, bugs, roadmap, notes, time, reports,
-                    activity, settings, comments
-src/popup           toolbar popup: capture, tabs (today, inbox, projects, code, notes) and detail screens
+src/core/model       zod schemas (schemas.ts) are the source of truth for records, action inputs, files and tools;
+                     plan.ts calculates progress, readiness and milestone states, and stats.ts the dashboard's numbers on
+                     Home; none of them are stored
+src/core/actions     registry.ts: every local write goes through execute(name, input): validated, logged, undoable
+                     repoActions.ts: writes to a project's GitHub repo, and the approvals in front of them
+src/core/sync        the backup: files.ts (record <-> file), merge.ts (three-way, per field), engine.ts (pull, merge,
+                     push as one commit), backup.ts (finding or creating the repo, one run at a time)
+src/core/github      auth.ts (device flow), client.ts (REST), repo.ts (one GraphQL query per repo), details.ts (what only the
+                     GitHub tab shows, read when it is open), automation.ts
+                     (links tasks to branches and PRs, and moves them); contributions.ts (all the person did, year by
+                     year), history.ts (a repo's commits by day) and feed.ts (what happened in the connected repos) feed the charts
+src/core/docs        the doc format: parser, checker, templates, flowcharts, renderer and stylesheet
+src/core/agent       the MCP tools, built from the actions, and the guides they serve
+src/background       service worker: backup triggers, repo checks, approvals, context menu, MCP bridge
+src/app              shell, hash router, command palette, hooks, toasts
+src/features/*       one folder per area
+src/popup            the toolbar popup
+src/ui               design tokens (tokens.css) and shared components, all shown at #/design
+packages/devflow-chrome-mcp   npm package: MCP server, native-messaging helper, installer, agent skill
 ```
 
-## Design system
+## Writes
 
-Everything visual comes from `src/ui/tokens.css`: colour, type (Outfit for the UI, IBM Plex Mono for code), spacing, radii, shadows and motion. Neither theme has hard-coded colours anywhere else. The look is a dark frame holding a rounded stage. The frame is dark in both themes, the accent is violet, and the primary action is the inverted colour. Every component, in every state, is on the **Design system** page (`#/design`, also linked from Settings → Appearance).
+**Local writes** are actions in the registry. `execute` runs one in a database transaction, writes an activity entry and
+stores what is needed to undo it. The app, the popup, the agents and the GitHub automation all use it, so they all get
+the same checks, the same history and the same undo.
 
-Components live in `src/ui/` and are exported from `src/ui/index.tsx`:
+**Writes to a project's repo** can't run in a transaction, because they wait for the network. Each repo action has a
+`preview` that says exactly what will happen, and a `run`:
 
-| Component | Notes |
-|---|---|
-| `Button`, `IconButton`, `ButtonLink` | Variants primary, accent, secondary, ghost and danger; sizes s, m and l. Pressing shrinks the button and springs it back, with a ripple from the pointer; keyboard presses look the same. `loading` sets `aria-busy`. An `IconButton` has a required label, which is also its tooltip. |
-| `Modal`, `ConfirmModal` | A native `<dialog>` opened with `showModal()`. Focus is trapped and goes back to where it came from on close. Escape and a backdrop click close it unless `dismissible={false}`. The page behind can't scroll. Initial focus goes to `initialFocus`, then `[autofocus]`, then the first field. Popovers inside a modal are portalled into it, so they stay above it in the top layer. |
-| `Dropdown` (`Select`) | An ARIA combobox and listbox using `aria-activedescendant`. Search appears automatically for long lists; it ignores accents, ranks matches and highlights them. It supports groups, picking several values, typeahead, Home/End/PageUp/PageDown, and announces the result count. It flips and resizes to fit the viewport. |
-| `Menu` | The WAI-ARIA menu-button pattern, with keyboard navigation and typeahead. |
-| `Tooltip` | Shows on hover after a delay and on keyboard focus. The next tooltip opens instantly while one is "warm". You can hover the tooltip itself, and Escape dismisses it (WCAG 1.4.13). It adds `aria-describedby`, or is a label-only tooltip for icon buttons. |
-| `Card`, `CardHeader`, `CardBody`, `CardFooter`, `StatCard` | Variants default, raised, feature, sunk and outline. Give `href` to a header and the whole card is clickable through a single link. |
-| Fields | `Field` wires up the label, hint, error, `aria-describedby` and `aria-invalid`. Field types: `Input`, `PasswordField`, `SearchField`, `NumberField` (a spinbutton), `DateField`, `TextArea` (grows with its content, optional counter), `Checkbox`, `CheckboxGroup`, `RadioGroup` (a list or cards), `Switch`, `Slider`, `FileField`, `TagInput`, `ColorField` and `Segmented`. |
-| `ScrollArea` | Panes scroll with glass-scroll's overlay bar, and shadows appear on any edge with more content beyond it. `<GlassScroll scope="all">` in `main.tsx` styles every other scrollbar. Small leaf scrollers (code blocks, textareas, tab strips, menus) get CSS scroll-driven edge shades. |
+1. A person's click runs it directly (merging shows a confirmation first).
+2. An agent's request becomes an approval. Nothing happens until a person allows it on the approvals page, where the
+   full text of the change is shown. "For 1 hour" is remembered per project, repo and kind of change.
+3. Merging, deleting and committing to the default branch ask every time. A merge is tied to the commit that was shown.
 
-Motion uses `--ease-out` for things that arrive, `--ease-spring` for presses, and `--dur-1` to `--dur-4`. `prefers-reduced-motion` turns animation off, but the scroll shades stay.
+No tool can approve a request or change a grant. This covers DevFlow's tools only: an agent with its own `git`, `gh` or
+browser control can go around it.
 
-**Sidebar.** You can collapse it to an icon rail with the edge button or `[`. You can resize it by dragging the edge or with the arrow keys on the separator; dragging it below about 150px collapses it. Its width and collapsed state are saved in `localStorage` (`devflow-sidebar`) and applied by `public/theme-init.js` before the first paint, so a reload never jumps. The active item is a notch joined to the stage. `e2e/design.spec.ts` covers the sidebar, modal, dropdown and tooltip behaviour.
+## Backup
 
-## Data and sync
+One file per record in a private repo, found or created at sign-in. A repo of the same name that isn't a DevFlow backup
+is never touched. Each run reads what changed, merges it field by field against the last common version, and pushes one
+commit; if someone pushed meanwhile it starts over. When both sides changed the same field, this device's value stays
+and the other waits as a conflict in Settings. Files that don't match the schema are set aside and listed, not applied.
+If the repo becomes public, backup pauses.
 
-- Records have ULID ids (no collisions across devices), `createdBy/updatedBy` (GitHub logins), `via`
-  (`ui | agent | repo | system`) and `deletedAt` (Trash; nothing is hard-deleted by the app).
-- The data repo holds one file per record (`tasks/<id>.json`, `notes/<id>.md` with front-matter), plus
-  `devflow.json`, `members.json`, `activity/YYYY-MM.jsonl`, `schema/` and `AGENTS.md`.
-- The engine compares git blob shas of local files, the remote tree and the last synced base, so an
-  unchanged sync costs one request. Changed remote files are fetched, validated and 3-way merged per field;
-  the result is pushed as one commit, retrying if the branch moved.
-- The GitHub token is stored in `chrome.storage.local` on the device and never synced.
+`google.json` holds the ids of what DevFlow made in Google (its calendar and Drive folders), per Google account under a
+hash of the address, so every computer uses the same ones (`src/core/google/ids.ts`). When two computers made the same
+thing, the one backed up first wins.
 
-## Roles
+The token, the GitHub cache, approvals and grants stay in the browser. A sign-in with a code gets a token that lasts 8
+hours; `freshAuth` in `github/client.ts` renews it before it runs out, without a secret.
 
-`members.json` maps GitHub logins to viewer / member / admin. A workspace with no members is a solo
-workspace (you are admin). Roles are enforced by the action layer; GitHub write access is the hard boundary.
+## GitHub automation
 
-## Agents over MCP
+A branch, PR or commit that contains a task's key (`df-12-…`, `DF-12`) is linked to the task. Then: new branch → In
+Progress, PR opened → In Review, PR merged → Done once no other linked PR is open, PR closed unmerged → In Progress,
+issue closed as completed → Done. Each event is applied once, so a status set by hand afterwards stays. What happened
+before a repo was connected is linked but moves nothing.
 
-```
-agent ──stdio MCP──▶ devflow-mcp (server) ──~/.devflow/bridge.sock──▶ helper ──native messaging──▶ service worker
-```
+## Google services
 
-- `npx devflow-chrome-mcp install` writes a native-messaging manifest (`com.devflow.mcp`) for each Chromium
-  browser, allowing only DevFlow's extension id. It also registers the `devflow` server with Claude Code.
-- The service worker calls `connectNative` at startup and on every sync alarm. Chrome starts the helper, which
-  listens on a socket in `~/.devflow` (mode 0700). MCP servers started by agents connect to that socket. Several
-  agents can share one helper.
-- `tools/list` and `tools/call` are relayed to the worker and answered from `agentTools()`. That is the same
-  list WebMCP uses: one tool per action plus reads (`overview`, `query`, `get`, `code_issues`, …). Calls run
-  through `execute(…, {via: 'agent'})`, so roles, approval, the agent run log and undo all apply.
-- The worker writes the bridge state to `chrome.storage.local` (`devflow_mcp`), and Settings → AI agents reads
-  it from there.
-- While the port is open, Chrome keeps the worker alive. Replies over 1 MB, which is Chrome's limit, come back
-  as an error asking for less.
-- `tools.ts` must not import `api.ts` at runtime. `toolSchema` and `describeTools` live in `describe.ts`, because
-  an import cycle there stops the worker from starting.
+`src/core/google/`. Drive, Docs and Sheets, Calendar, Gmail and Photos, connected one by one or all in one sign-in, in Settings →
+Connections, so Google is asked only for that service's permission (`config.ts`). Sign-in is
+`chrome.identity.launchWebAuthFlow` with a token that lasts an hour and is renewed silently from any part of the
+extension (`auth.ts`); the token lives in session storage only. Drive, Docs and Sheets use `drive.file`: DevFlow sees
+only the files it made, until the person chooses "Whole Drive", which asks for `drive`. Gmail uses `gmail.modify`. The
+account keeps which scopes were allowed, so a service that needs a new one asks for it and the others keep working.
+Photos come only from Google's picker, since apps can no longer browse a library; adding to Google Photos is a permission of its own (`PHOTOS_ADD`), asked for on first use. A photo added that way stays in Google Photos (`store: 'photos'`) and the backup only describes it.
+
+Each connected service has a page (`src/features/google/`, `#/google/<service>`) that lists what Google has, read live
+and never stored: `useGooglePages` and `useGoogleData` (`src/app/google.ts`) keep answers in memory only, and read again
+when an agent's change went through. What the person does there runs the same actions agents ask for, without the gate.
+Mail is other people's HTML: `mailHtml.ts` sanitises it to plain structure and loads no remote pictures; "Show as it was
+sent" opens it in the sandboxed page frame.
+
+Agents read through tools (`calendar_events`, `gmail_search`, `drive_read` …) and change things through
+`google_write`, which goes through the same gate as `repo_write` (`actions.ts` adds itself to it as a gate source).
+Sending mail, deleting and inviting guests always ask. Per service a person can limit agents to reading, or to nothing.
+
+Attached files are kept in the GitHub backup or, when chosen, in `DevFlow/<project>` in Google Drive (`files.ts`).
+A Drive file is only described in the backup; each computer fetches its contents from Drive when it is opened.
+
+### DevFlow's own work in Google
+
+Which projects, tasks and notes a conversation or event belongs to is kept in DevFlow, as `google` on the project, task
+or note (the id and title of the conversation, event or file): that works for read-only calendars and lets one item be
+in several projects. An event or a conversation shows all of them (`InDevflow`). Mail put in a project also gets the
+Gmail label `DevFlow/<project>` (renamed with the project by the background worker), as a courtesy that may fail.
+Marks that only DevFlow reads stay in Google: time planned for a task is an event marked `devflowTask`, and a Sheet
+export or a Doc copied from DevFlow carries `appProperties` so a second export finds the same file. A Drive file put among a project's docs is a file doc with `linked: true`: the backup and
+this computer keep its name only, and `LinkedFile` reads it from Drive each time.
+
+Due dates can also go into a calendar of DevFlow's own ("DevFlow", made with `calendar.app.created`, asked for only
+when the person turns it on). `deadlines.ts` keeps it in step from the background worker, a few seconds after a task or
+milestone changes and every few minutes: each event carries `devflowItem` and the date last synced, so a date moved in
+Google comes back into DevFlow, and when both moved the newer change wins (`planDeadlines`, pure and tested). All
+computers share that calendar: each backs up first, so it has the others' changes, and leaves events for records it
+doesn't know. The calendar and the Drive folders are looked up in Google before a new one is ever made.
+
+The Calendar page always shows DevFlow's dates as a layer of its own read from this computer, and tasks can be
+dragged onto the week to plan time. ⌘K searches the connected services after DevFlow's own records, and Home shows
+the rest of the day.
+
+## Docs
+
+Docs are Markdown, shown in one reader (`docs/reader.css`, ported from the loadbearing templates' Fumadocs-style
+reader): title, description, the text, "On this page", previous and next. `docs/markdown.ts` adds GitHub alerts,
+`:::steps`, `::::tabs`, `:::accordion`, `::::cards`, titled code, Mermaid flowcharts (drawn by `docs/diagram.ts`) and the
+live `::roadmap` and `::tasks` blocks; raw HTML is shown as text and the result is sanitised. The app shows it in a shadow
+root, and exports carry the same stylesheet, fonts and script. A web-page doc (`format: "page"`) is the author's own HTML,
+run in the sandbox page; `<meta name="devflow-kit">` gives it the same reader look (`docs/pageKit.ts`).
+
+`packages/devflow-chrome-mcp/skills/devflow` is the one source of the agent guides: the installer copies it for Claude
+Code and the `guide` tool serves the same text to every other agent.
+
+## Hot reload
+
+`npm run dev:extension` (`scripts/dev-extension.mjs`) makes a second extension, "DevFlow (dev)", in `dist-dev-extension/`.
+Its pages load from a Vite server on this computer, so edits show up in place. The service worker is rebuilt on change and
+reloads the extension when it really differs, then opens its tabs again. It has its own database and sign-in, but the same
+backup repo if you sign in with the same account.
+
+## Extension IDs
+
+Chrome ties an extension's data, its Google sign-in address and the agent helper's permission to its ID. The build adds a
+public key to the manifest (`scripts/extension-keys.mjs`), so the ID is the same on every computer: one key for DevFlow, one
+for DevFlow (dev). Each ID's `https://<id>.chromiumapp.org/` is a redirect URI on the Google OAuth client.
+
+## Tests
+
+`tests/fakeGitHub.ts` plays GitHub. Unit tests plug it into `fetch`; the end-to-end tests put a local server in front of
+it and use a separate build (`npm run build:e2e`, into `dist-e2e-extension/`). `e2e/mcp.spec.ts` installs the real helper
+into a throwaway profile. `SHOTS=1 OUT=<folder> npx playwright test screens` renders every screen in both themes.

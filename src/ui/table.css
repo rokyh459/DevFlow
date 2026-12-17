@@ -64,8 +64,6 @@
 .dt-pop-link { margin-left: auto; padding: 0; border: 0; background: none; color: var(--accent-text); font: var(--t-meta); font-weight: 500; letter-spacing: 0; text-transform: none; cursor: pointer; }
 .dt-pop-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dt-pop .link-btn { justify-self: start; font: var(--t-meta); }
-.dt-range { display: grid; gap: var(--s-2); }
-.dt-range label { display: grid; gap: 4px; font: var(--t-meta); color: var(--text-muted); }
 
 /* Table options: sections split by hairlines, each item a full-width row like a menu item. */
 .dt-opts-pop.popover-panel { display: flex; flex-direction: column; padding: 0; overflow: hidden auto; scrollbar-width: none; }
@@ -220,49 +218,60 @@
 .dt-gap { display: grid; place-items: center; width: 1.5rem; height: 2rem; color: var(--text-faint); }
 
 /* ── Cards view ────────────────────────────────
- * Each card: top line (tick, ID, status, actions) · title (two lines max) · fields as label/value rows ·
- * footer. Cards in a row share those four rows through subgrid, so every part lines up across the row. */
+ * A card: a tile that says what it is, the title, one quiet line of details, the row's menu. Only when there is
+ * more to say: labelled fields, then a row of pills or a progress bar, which sits at the foot of every card. */
 .dt-cards-wrap { display: grid; gap: var(--s-6); transition: opacity var(--dur-3); }
 .dt-card-group { display: grid; gap: var(--s-3); }
 .dt-card-group-head { display: flex; align-items: baseline; font: var(--t-strong); }
-.dt-cards {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.5rem), 1fr)); grid-auto-rows: auto;
-  gap: var(--s-3); margin: 0; padding: 0; list-style: none;
-}
-.dt-card-li { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 0; min-width: 0; }
-.dt-card {
-  grid-row: 1 / -1; display: grid; grid-template-rows: subgrid; row-gap: 0; min-width: 0; padding: var(--s-3) var(--s-4) 0;
-  border: 1px solid var(--border-muted); border-radius: var(--r-card); background: var(--bg-raised); box-shadow: var(--shadow-s);
-  transition: border-color var(--dur-2), box-shadow var(--dur-3) var(--ease-out), translate var(--dur-3) var(--ease-out), background-color var(--dur-2);
-}
-.dt-card[data-clickable] { cursor: pointer; }
-@media (hover: hover) { .dt-card[data-clickable]:hover { border-color: var(--border); box-shadow: var(--shadow-m); translate: 0 -1px; } }
-.dt-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.dt-card[data-selected] { border-color: color-mix(in oklch, var(--accent) 45%, transparent); background: color-mix(in oklch, var(--accent) 5%, var(--bg-raised)); }
+.dt-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: var(--s-3); margin: 0; padding: 0; list-style: none; }
+.dt-card-li { display: grid; min-width: 0; }
+.dt-card { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3) var(--s-4); }
+.dt-card[data-icon] { padding-left: var(--s-3); }
+.dt-card[data-selected] { border-color: color-mix(in oklch, var(--accent) 55%, transparent); background: color-mix(in oklch, var(--accent) 8%, var(--bg-raised)); }
 
-.dt-card-top { display: flex; align-items: center; gap: var(--s-2); min-width: 0; min-height: 1.75rem; }
+.dt-card-head { display: flex; align-items: flex-start; gap: var(--s-3); min-width: 0; }
+.dt-card-lead { display: grid; flex: none; place-items: center; min-height: 2.5rem; }
+.dt-card-lead > * { grid-area: 1 / 1; }
+.dt-card-tile {
+  --tile: var(--text-muted);
+  display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: var(--r-control);
+  color: var(--tile); background: color-mix(in oklch, var(--tile) var(--tint), transparent); transition: opacity var(--dur-1);
+}
+.dt-card-tile.accent { --tile: var(--accent-text); } .dt-card-tile.blue { --tile: var(--blue); } .dt-card-tile.green { --tile: var(--green); }
+.dt-card-tile.amber { --tile: var(--amber); } .dt-card-tile.red { --tile: var(--red); } .dt-card-tile.violet { --tile: var(--violet); }
 .dt-card-tick { display: inline-flex; }
 .dt-card-tick .checkbox { margin-top: 0; }
-.dt-card-sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font: var(--t-meta); }
-.dt-card-badge { flex: none; display: inline-flex; }
-.dt-card-actions { flex: none; display: inline-flex; margin-right: -6px; }
-.dt-card-title {
-  margin: var(--s-2) 0 var(--s-3); font: var(--t-strong); line-height: 1.35; overflow-wrap: anywhere;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+@media (hover: hover) {
+  .dt-card[data-icon] .dt-card-tick { opacity: 0; transition: opacity var(--dur-1); }
+  .dt-card[data-icon]:is(:hover, :focus-visible, :focus-within, [data-selected]) .dt-card-tick { opacity: 1; }
+  .dt-card:is(:hover, :focus-visible, :focus-within, [data-selected]) .dt-card-tile:not(:only-child) { opacity: 0; }
 }
-.dt-card-fields { display: grid; align-content: start; margin: 0; border-top: 1px solid var(--border-muted); }
-.dt-card-field {
-  display: grid; grid-template-columns: 6rem minmax(0, 1fr); align-items: center; gap: var(--s-3); min-height: 2.25rem; padding-block: 5px;
-  border-bottom: 1px solid var(--border-muted);
-}
-.dt-card-field:last-child { border-bottom: 0; }
-.dt-card-field dt { font: var(--t-meta); color: var(--text-muted); }
-.dt-card-field dd { margin: 0; min-width: 0; font: var(--t-meta); color: var(--text); overflow-wrap: anywhere; }
-.dt-card-field dd[data-align='end'] { font-variant-numeric: tabular-nums; }
-.dt-card-foot { display: grid; align-content: start; margin: 0 calc(-1 * var(--s-4)); padding: 0 var(--s-4); }
-.dt-card-foot:not(:empty) { border-top: 1px solid var(--border-muted); padding-block: 4px var(--s-1); }
+/* Nothing to point with: the two stand side by side. */
+@media (hover: none) { .dt-card[data-icon] .dt-card-lead { grid-auto-flow: column; gap: var(--s-3); } .dt-card-lead > * { grid-area: auto; } }
+
+.dt-card-titles { flex: 1; min-width: 0; min-height: 2.5rem; display: grid; align-content: center; gap: 1px; }
+.dt-card-title { font: var(--t-strong); line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dt-card-title :is(.cell-open, .cell-open > span) { display: inline; white-space: normal; overflow: visible; }  /* so the two lines end in "…" */
+.dt-card-title .cell-open > svg { display: inline; margin-left: 6px; vertical-align: -1px; }
+.dt-card[data-icon] .dt-card-title .cell-open > svg:first-child { display: none; }
+.dt-card-meta { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; font: var(--t-meta); color: var(--text-muted); }
+.dt-card-meta > span { display: inline-flex; align-items: center; min-width: 0; overflow-wrap: anywhere; }
+.dt-card-meta > span:not(:last-child)::after { content: '·'; margin: 0 6px; color: var(--text-faint); }
+.dt-card-meta .key { color: inherit; }
+.dt-card-badge { flex: none; display: inline-flex; align-items: center; min-height: 1.5rem; }
+.dt-card-actions { flex: none; display: inline-flex; margin: -2px -6px 0 calc(-1 * var(--s-1)); }
+
+.dt-card-fields { display: grid; gap: var(--s-1); margin: 0; }
+.dt-card-field { display: grid; grid-template-columns: 6rem minmax(0, 1fr); align-items: baseline; gap: var(--s-3); font: var(--t-meta); }
+.dt-card-field dt { color: var(--text-muted); }
+.dt-card-field dd { margin: 0; min-width: 0; color: var(--text); overflow-wrap: anywhere; }
+.dt-card-plain { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: auto; font: var(--t-meta); color: var(--text-muted); overflow-wrap: anywhere; }
+.dt-card-plain .progress-inline { flex: 1; }
+.dt-card-plain .progress-inline progress { flex: 1; width: auto; min-width: 0; }
+.dt-card-foot { margin: auto calc(-1 * var(--s-2)) calc(-1 * var(--s-1)); }
+.dt-card-plain + .dt-card-foot { margin-top: 0; }
 .dt-card-more {
-  display: flex; align-items: center; justify-content: space-between; width: calc(100% + 2 * var(--s-2)); height: 2rem; margin: 0 calc(-1 * var(--s-2));
+  display: flex; align-items: center; justify-content: space-between; width: 100%; height: 2rem;
   padding: 0 var(--s-2); border: 0; border-radius: 8px; background: none; color: var(--text-muted); font: var(--t-meta); font-weight: 500; cursor: pointer;
   transition: color var(--dur-1), background-color var(--dur-1);
 }
@@ -270,8 +279,7 @@
 .dt-card-more svg { transition: translate var(--dur-2) var(--ease-out); }
 .dt-card-more:hover svg { translate: 2px 0; }
 .dt-card-loading { pointer-events: none; }
-.dt-card-loading .dt-card-field { grid-template-columns: 6rem 1fr; }
-.dt-card-loading .dt-card-foot { min-height: var(--s-4); }
+.dt-card-loading .dt-card-titles { gap: var(--s-2); }
 
 /* ── Selection dock ──────────────────────────── */
 .dt-dock-wrap { position: fixed; z-index: 60; bottom: var(--s-5); left: 0; right: 0; display: flex; justify-content: center; padding: 0 var(--s-3); pointer-events: none; }
@@ -331,3 +339,7 @@
   .row-detail { grid-template-columns: minmax(0, 1fr); }
   .row-detail-side { flex-direction: row; align-items: center; }
 }
+
+/* A screen's own view (a board, a list by day) and the icon of each view. */
+.dt-own { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); min-width: 0; padding-top: var(--s-2); }
+.dt-view-icon { display: inline-grid; }

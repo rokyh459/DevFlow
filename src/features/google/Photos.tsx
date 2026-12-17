@@ -1,0 +1,86 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { ArrowUpRight, FolderKanban, Image, MapPin, Plus, Trash2, Upload, Video } from 'lucide-react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '../../database/db'
+import { base64ToBytes } from '../../core/github/client'
+import { isLive } from '../../core/model/plan'
+import type { Doc } from '../../core/model/schemas'
+import { act, copyLocation, placeHref, useProjects } from '../../app/hooks'
+import { day, plural } from '../../app/format'
+import { href } from '../../app/router'
+import { Page } from '../../app/Shell'
+import { Button, ButtonLink, EmptyState, IconButton, Select, Skeleton } from '../../ui'
+import { loadFromGoogle } from '../../core/google/files'
+import { fromPhotos, useAddPhotos } from '../docs/Docs'
+
+const STEP = 60
+const isPicture = (d: Doc) => d.format === 'file' && /^(image|video)\//.test(d.file?.mime ?? '')
+
+/**
+ * Photos: Google lets no app look through a library any more, only take what the person picks in Google's own
+ * window. So this shows the photos and videos that are in DevFlow, and brings in more.
+ */
+export function PhotosPage() {
+  const projects = useProjects()
+  const all = useLiveQuery(async () => (await db.docs.toArray()).filter(d => isLive(d) && isPicture(d)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [])
+  const [only, setOnly] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [limit, setLimit] = useState(STEP)
+  const shown = all?.filter(d => !only || (only === 'none' ? !d.projectId : d.projectId === only))
+  const into = only && only !== 'none' ? only : null
+  const name = projects?.find(p => p.id === into)?.name
+  const pick = async () => { setBusy(true); await fromPhotos(into); setBusy(false) }
+  const add = useAddPhotos(into)
+  const upload = <Button icon={<Upload size={14} />} loading={add.busy} onClick={() => void add.choose()}>Add from this computer</Button>
+  const button = <Button variant="primary" icon={<Plus size={14} />} loading={busy} onClick={pick}>{name ? `Pick for ${name}` : 'Pick from Google Photos'}</Button>
+  return (
+    <Page title="Photos" icon={Image} count={shown?.length || undefined}
+      actions={<><ButtonLink variant="ghost" href="https://photos.google.com/" target="_blank" rel="noreferrer" icon={<ArrowUpRight size={13} />}>Open Google Photos</ButtonLink>
+        {!!projects?.length && <Select size="s" icon={<FolderKanban size={13} />} label="Project" prefix={only ? undefined : 'Project'} allowEmpty="All" value={only} options={[{ value: 'none', label: 'Unsorted' }, ...projects.map(p => ({ value: p.id, label: p.name }))]} onChange={setOnly} />}
+        {!!shown?.length && <>{upload}{button}</>}{add.picker}</>}>
+      {!shown ? <Skeleton /> : !shown.length ? (
+        <EmptyState art="docs" title={only ? 'No photos here yet' : 'No photos in DevFlow yet'} actions={<>{button}{upload}</>}>Google lets apps have only the photos you pick, not your whole library. Pick some in Google’s window, and they show up here{name ? ` and in ${name}’s docs` : ''}.</EmptyState>
+      ) : <>
+        <p className="faint g-note">Photos and videos you brought into DevFlow. Google doesn’t let apps list the rest of your library.</p>
+        <ul className="g-photos">{shown.slice(0, limit).map(d => <Photo key={d.id} doc={d} project={projects?.find(p => p.id === d.projectId)?.name ?? 'Unsorted'} />)}</ul>
+        {shown.length > limit && <div className="g-more"><Button size="s" onClick={() => setLimit(limit + STEP)}>Show {plural(Math.min(STEP, shown.length - limit), 'more')}</Button></div>}
+      </>}
+    </Page>
+  )
+}
+
+function Photo({ doc, project }: { doc: Doc; project: string }) {
+  const box = useRef<HTMLLIElement>(null)
+  const [near, setNear] = useState(false)
+  const [url, setUrl] = useState<string | null>(null)
+  const video = doc.file!.mime.startsWith('video/')
+  // Read from the database only when it is about to be seen: a hundred photos at once would be a lot of memory.
+  useEffect(() => {
+    const io = new IntersectionObserver(([e]) => setNear(e.isIntersecting), { rootMargin: '400px' })
+    io.observe(box.current!)
+    return () => io.disconnect()
+  }, [])
+  useEffect(() => {
+    if (!near) return
+    let live = true, made: string | null = null
+    void (async () => {
+      const data = (await db.files.get(doc.id))?.data ?? ((doc.file!.store ?? 'github') !== 'github' ? await loadFromGoogle(doc).catch(() => null) : null)
+      if (!data || !live) return
+      made = URL.createObjectURL(new Blob([base64ToBytes(data)], { type: doc.file!.mime }))
+      setUrl(made)
+    })()
+    return () => { live = false; if (made) URL.revokeObjectURL(made); setUrl(null) }
+  }, [near, doc.id])
+  return (
+    <li ref={box}>
+      <a href={href(placeHref(doc.projectId, 'docs', doc.id))} aria-label={`Open ${doc.title}`}>
+        <span className="g-photo">{url ? video ? <video src={url} muted preload="metadata" /> : <img src={url} alt={doc.title} /> : <Image size={20} />}{video && <Video size={15} className="g-photo-kind" aria-label="Video" />}</span>
+        <span className="g-name">{doc.title}</span><span className="faint">{project} · {day(doc.createdAt.slice(0, 10))}</span>
+      </a>
+      <span className="g-photo-acts">
+        <IconButton small label={`Copy location of “${doc.title}” for AI`} onClick={() => void copyLocation('doc', doc.id)}><MapPin size={14} /></IconButton>
+        <IconButton small label={`Move “${doc.title}” to Trash`} onClick={() => act('doc.delete', { id: doc.id })}><Trash2 size={14} /></IconButton>
+      </span>
+    </li>
+  )
+}

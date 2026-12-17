@@ -1,19 +1,40 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import { resolve } from 'node:path'
+import { resolve, join, relative } from 'node:path'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import type { Plugin } from 'vite'
+
+/** The PDF viewer's data (built-in fonts, character maps, image decoders), served from pdfjs/ next to the app. */
+function pdfjsData(): Plugin {
+  const from = resolve(__dirname, 'node_modules/pdfjs-dist')
+  const dirs = ['standard_fonts', 'cmaps', 'wasm']
+  const files = (dir: string): string[] => readdirSync(dir).flatMap(n => statSync(join(dir, n)).isDirectory() ? files(join(dir, n)) : [join(dir, n)])
+  return {
+    name: 'pdfjs-data',
+    generateBundle() {
+      for (const d of dirs) for (const f of files(join(from, d))) this.emitFile({ type: 'asset', fileName: `pdfjs/${relative(from, f)}`, source: readFileSync(f) })
+    },
+    configureServer(server) {
+      server.middlewares.use('/pdfjs/', (req, res, next) => {
+        const f = join(from, decodeURIComponent((req.url ?? '').split('?')[0]))
+        if (!f.startsWith(from) || !dirs.some(d => f.startsWith(join(from, d))) || !statSync(f, { throwIfNoEntry: false })?.isFile()) return next()
+        res.end(readFileSync(f))
+      })
+    },
+  }
+}
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), pdfjsData()],
   base: './',
   build: {
-    outDir: 'dist',
+    outDir: process.env.VITE_GITHUB_API ? 'dist-e2e' : 'dist',
     // The background service worker has no document: no preload polyfill, no dynamic-import helper.
     modulePreload: { polyfill: false },
     rollupOptions: {
       input: {
         index: resolve(__dirname, 'index.html'),
         popup: resolve(__dirname, 'popup.html'),
-        offscreen: resolve(__dirname, 'offscreen.html'),
         background: resolve(__dirname, 'src/background/index.ts'),
       },
       output: {

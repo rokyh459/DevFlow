@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest'
+import { docProblems } from '../src/core/docs/validate'
+import { starter, TEMPLATES, type Template } from '../src/core/docs/templates'
+import { renderDocMarkdown, readerHtml } from '../src/core/docs/markdown'
+import { execute, project } from './helpers'
+
+const md = (source: string) => renderDocMarkdown(source).html
+
+describe('doc format', () => {
+  it('every starter is valid', () => {
+    for (const t of Object.keys(TEMPLATES) as Template[]) expect(docProblems({ format: 'md', template: t, body: starter(t) }), t).toEqual([])
+    expect(starter('plan')).toContain('::roadmap')
+  })
+  it('wants a template’s sections, in order', async () => {
+    const body = starter('decision')
+    expect(docProblems({ format: 'md', template: 'decision', body: body.replace('## Options', '## Choices') })[0]).toMatch(/needs these sections: Options/)
+    expect(docProblems({ format: 'md', template: 'decision', body: '## Options\n## Context\n## Decision\n## Consequences' })[0]).toMatch(/in this order/)
+    expect(docProblems({ format: 'md', template: 'decision', body: '```\n## Context\n```' })[0]).toMatch(/Context/)
+    const p = await project()
+    await expect(execute('doc.create', { projectId: p.id, title: 'x', template: 'decision', format: 'md', body: 'hi' })).rejects.toThrow(/DevFlow’s format/)
+  })
+  it('has no “Designed” format any more', async () => {
+    const p = await project()
+    await expect(execute('doc.create', { projectId: p.id, title: 'x', format: 'html', body: '<df-hero title="x"></df-hero>' })).rejects.toThrow()
+  })
+})
+
+describe('doc Markdown', () => {
+  it('turns GitHub alerts into callouts', () => {
+    expect(md('> [!NOTE]\n> Read this.')).toMatch(/<div class="callout callout-info" role="note"><p>Read this.<\/p>\s*<\/div>/)
+    expect(md('> [!TIP]\n> a')).toContain('callout-success')
+    expect(md('> [!WARNING]\n> a')).toContain('callout-warning')
+    expect(md('> [!CAUTION]\n> a')).toContain('callout-danger')
+    expect(md('> just a quote')).toContain('<blockquote>')
+  })
+  it('draws steps, tabs, accordions and cards', () => {
+    expect(md(':::steps\n### One\na\n### Two\nb\n:::')).toMatch(/<div class="steps"><h3 id="one">One<\/h3>[\s\S]*<h3 id="two">/)
+    const tabs = md('::::tabs\n:::tab{title="npm"}\n`npm i`\n:::\n:::tab{title="pnpm"}\n`pnpm add`\n:::\n::::')
+    expect(tabs).toMatch(/^<div class="tabs"><div class="tabs-panel"><p class="tabs-title">npm<\/p>/)
+    expect(tabs.match(/tabs-panel/g)).toHaveLength(2)
+    expect(md(':::accordion{title="More"}\nhidden\n:::')).toMatch(/<details class="accordion"><summary class="accordion-summary">More<\/summary><p>hidden<\/p>\s*<\/details>/)
+    const cards = md('::::cards\n:::card{title="Guide" href="https://x.dev"}\nRead it\n:::\n:::card{title="Plain"}\nno link\n:::\n::::')
+    expect(cards).toContain('<a class="card" href="https://x.dev"><span class="card-title">Guide</span><span class="card-desc">Read it</span></a>')
+    expect(cards).toContain('<div class="card"><span class="card-title">Plain</span>')
+  })
+  it('shows an unknown block as typed, and an unclosed one as text', () => {
+    expect(md(':::nope\nx\n:::')).toContain(':::nope')
+    expect(md(':::steps\nnever closed')).toContain(':::steps')
+  })
+  it('titles code, draws mermaid, and builds the contents', () => {
+    expect(md('```ts title="src/a.ts"\nconst a = 1 < 2\n```')).toBe('<figure class="code-block"><figcaption class="code-title">src/a.ts</figcaption><pre><code class="language-ts">const a = 1 &lt; 2</code></pre></figure>')
+    expect(md('```mermaid\nflowchart LR\nA --> B\n```')).toMatch(/^<figure class="diagram"><svg/)
+    const { toc } = renderDocMarkdown('## One\n### Sub\n## One\n#### deep')
+    expect(toc).toEqual([{ id: 'one', text: 'One', depth: 2 }, { id: 'sub', text: 'Sub', depth: 3 }, { id: 'one-1', text: 'One', depth: 2 }])
+  })
+  it('leaves live blocks empty without a project, and shows raw HTML as text', () => {
+    expect(md('::roadmap')).toBe('<div class="live"></div>')
+    expect(md('<b>hi</b>')).toContain('&lt;b&gt;')
+  })
+  it('puts the reader together', () => {
+    const page = readerHtml({ title: 'T <x>', description: 'D', body: '<p>b</p>', toc: [{ id: 'a', text: 'A', depth: 2 }, { id: 'b', text: 'B', depth: 3 }], pager: { next: { title: 'N', href: '#/n' } } })
+    expect(page).toContain('<h1 class="reader-title">T &lt;x&gt;</h1>')
+    expect(page).toContain('class="reader has-toc"')
+    expect(page).toContain('<li data-depth="1"><a href="#b">B</a></li>')
+    expect(page).toContain('<a class="next" href="#/n">')
+    expect(readerHtml({ title: 'T', body: '', toc: [{ id: 'a', text: 'A', depth: 2 }] })).not.toContain('has-toc')
+    const nav = { title: 'Relay', heading: 'Docs', items: [{ title: 'One', href: '#/1', current: true }, { title: 'Two', href: '#/2', icon: 'page' as const }] }
+    const withNav = readerHtml({ title: 'T', body: '', nav, meta: 'Ana · now' })
+    expect(withNav).toContain('class="reader has-nav"')
+    expect(withNav).toMatch(/<a href="#\/1" aria-current="page"><svg[^]*?<\/svg><span>One<\/span><\/a>/)
+    expect(withNav).toContain('class="reader-pop pop-nav"')
+    expect(readerHtml({ title: 'T', body: '', nav: { ...nav, items: nav.items.slice(0, 1) } })).not.toContain('has-nav')
+  })
+})
+
+describe('web-page docs', () => {
+  it('take any HTML, CSS and JavaScript, and back up as an .html file', async () => {
+    const { pathFor, serializeRecord, deserializeRecord } = await import('../src/core/sync/files')
+    const { pageStarter } = await import('../src/core/docs/templates')
+    const body = '<!DOCTYPE html><style>h1{color:red}</style><h1 onclick="x()">Hi</h1><script>alert(1)</script>'
+    expect(docProblems({ format: 'page', template: 'blank', body })).toEqual([])
+    expect(docProblems({ format: 'page', template: 'blank', body: pageStarter('A "quoted" <title>') })).toEqual([])
+    const doc = { id: '01HZZZZZZZZZZZZZZZZZZZZZZZ', projectId: null, title: 'Page', template: 'blank', format: 'page', order: 0, file: null, body } as any
+    expect(pathFor('doc', doc)).toMatch(/\.html$/)
+    const back = deserializeRecord(serializeRecord('doc', doc), 'html')
+    expect(back.body).toBe(body)
+    expect(back.format).toBe('page')
+  })
+})
+
+describe('the page kit', () => {
+  it('adds DevFlow\'s look only to pages that ask for it, once', async () => {
+    const { withKit, KIT_TAG } = await import('../src/core/docs/pageKit')
+    const plain = '<!DOCTYPE html><html><head><title>x</title></head><body></body></html>'
+    expect(withKit(plain)).toBe(plain)
+    const kitted = withKit(plain.replace('<title>', KIT_TAG + '<title>'))
+    expect(kitted).toContain('<style id="devflow-kit">')
+    expect(kitted).toContain('@layer devflow-kit')
+    expect(kitted.indexOf('devflow-kit">')).toBeLessThan(kitted.indexOf('<title>'))
+    expect(withKit(kitted)).toBe(kitted)
+  })
+})

@@ -52,12 +52,12 @@ const columns: TableColumn<Issue>[] = [
   { id: 'key', header: 'ID', width: '5.5rem', cell: r => <span className="key">{r.key}</span>, sortValue: r => r.key, searchValue: r => r.key, card: 'subtitle' },
   { id: 'title', header: 'Title', cell: r => <span className="dt-strong">{r.title}</span>, sortValue: r => r.title, hideable: false, card: 'title' },
   { id: 'status', header: 'Status', width: '8.5rem', cell: r => <Pill tone={STATUS_TONE[r.status]}>{r.status}</Pill>, sortValue: r => STATUSES.indexOf(r.status), exportValue: r => r.status, searchValue: r => r.status, card: 'badge' },
-  { id: 'priority', header: 'Priority', width: '7rem', cell: r => <Pill tone={PRIORITY_TONE[r.priority]} outline={r.priority === 'Low'}>{r.priority}</Pill>, sortValue: r => PRIORITY_RANK[r.priority], exportValue: r => r.priority, searchValue: r => r.priority },
-  { id: 'assignee', header: 'Assignee', width: '9rem', cell: r => r.assignee ? <span className="dt-person"><Avatar login={r.assignee} url="" />@{r.assignee}</span> : <span className="muted">Unassigned</span>, sortValue: r => r.assignee, searchValue: r => r.assignee ?? '' },
-  { id: 'labels', header: 'Labels', cell: r => r.labels.length ? <span className="dt-tags">{r.labels.map(l => <span key={l} className="key">{l}</span>)}</span> : <span className="muted">—</span>, searchValue: r => r.labels.join(' '), exportValue: r => r.labels.join(', '), hiddenByDefault: false },
+  { id: 'priority', header: 'Priority', width: '7rem', card: 'plain', cell: r => <Pill tone={PRIORITY_TONE[r.priority]} outline={r.priority === 'Low'}>{r.priority}</Pill>, sortValue: r => PRIORITY_RANK[r.priority], exportValue: r => r.priority, searchValue: r => r.priority },
+  { id: 'assignee', header: 'Assignee', width: '9rem', card: 'meta', cardCell: r => (r.assignee ? `@${r.assignee}` : 'Unassigned'), cell: r => r.assignee ? <span className="dt-person"><Avatar login={r.assignee} url="" />@{r.assignee}</span> : <span className="muted">Unassigned</span>, sortValue: r => r.assignee, searchValue: r => r.assignee ?? '' },
+  { id: 'labels', header: 'Labels', card: 'plain', cardCell: r => r.labels.length > 0 && <span className="dt-tags">{r.labels.map(l => <span key={l} className="key">{l}</span>)}</span>, cell: r => r.labels.length ? <span className="dt-tags">{r.labels.map(l => <span key={l} className="key">{l}</span>)}</span> : <span className="muted">—</span>, searchValue: r => r.labels.join(' '), exportValue: r => r.labels.join(', '), hiddenByDefault: false },
   { id: 'project', header: 'Project', cell: r => r.project, sortValue: r => r.project, hiddenByDefault: true },
-  { id: 'points', header: 'Points', width: '5rem', align: 'end', cell: r => r.points ?? <span className="muted">—</span>, sortValue: r => r.points },
-  { id: 'updated', header: 'Updated', width: '8rem', align: 'end', cell: r => <span className="muted">{ago(r.updated)}</span>, sortValue: r => r.updated, exportValue: r => r.updated },
+  { id: 'points', header: 'Points', width: '5rem', align: 'end', card: 'meta', cardCell: r => r.points && `${r.points} ${r.points === 1 ? 'point' : 'points'}`, cell: r => r.points ?? <span className="muted">—</span>, sortValue: r => r.points },
+  { id: 'updated', header: 'Updated', width: '8rem', align: 'end', card: 'meta', cell: r => <span className="muted">{ago(r.updated)}</span>, sortValue: r => r.updated, exportValue: r => r.updated },
 ]
 
 const filters: TableFilter<Issue>[] = [

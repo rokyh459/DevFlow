@@ -1,59 +1,25 @@
 import { useEffect, useState } from 'react'
-import { getAuth, type GitHubAuth } from '../core/session'
-import { onChange } from '../core/events'
-import { useRecords } from './hooks'
-import { trackedMs } from '../core/time'
+import { AUTH_KEY, getAuth, type GitHubAuth } from '../core/session'
+import type { Tone } from '../ui'
 
-/*
- * Small shared helpers for the full app and the toolbar popup. Kept out of Shell.tsx so the popup
- * doesn't pull in the whole app frame to format a time.
- */
+/* Small shared helpers for the full app and the popup. */
 
-/** The connected GitHub account (null when not connected, undefined while loading). Follows changes from any tab. */
+/** The signed-in GitHub account (null when signed out, undefined while loading). Follows changes from any tab. */
 export const useAuth = () => {
   const [auth, setAuth] = useState<GitHubAuth | null | undefined>(undefined)
   useEffect(() => {
     let live = true
     const load = () => getAuth().then(a => { if (live) setAuth(a) })
     load()
-    const listener = (changes: Record<string, unknown>) => { if ('devflow_github' in changes) load() }
-    if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) chrome.storage.onChanged.addListener(listener)
-    const off = onChange(() => load())
-    return () => { live = false; off(); if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) chrome.storage.onChanged.removeListener(listener) }
+    const listener = (changes: Record<string, unknown>) => { if (AUTH_KEY in changes) load() }
+    const storage = typeof chrome !== 'undefined' ? chrome.storage?.onChanged : undefined
+    storage?.addListener(listener)
+    return () => { live = false; storage?.removeListener(listener) }
   }, [])
   return auth
 }
 
-/** Your running timer, if any. */
-export function useRunningTimer() {
-  const auth = useAuth()
-  const entries = useRecords('timeEntry', e => !e.endAt, [auth?.login])
-  return entries?.find(e => e.createdBy === (auth?.login ?? null)) ?? null
-}
-
-/**
- * A task's timer counter: your time on it since its last Reset, ticking while your timer runs on it.
- * Pausing (stop) and resuming (start) keeps adding to the same counter.
- */
-export function useTaskTimer(taskId: string | null | undefined, resetAt: string | null | undefined) {
-  const auth = useAuth()
-  const me = auth?.login ?? null
-  const entries = useRecords('timeEntry', e => !!taskId && e.taskId === taskId && e.createdBy === me, [taskId, me])
-  const running = entries?.find(e => !e.endAt) ?? null
-  const now = useNow(running ? 1000 : 60_000)
-  return { ms: trackedMs(entries ?? [], resetAt ?? null, now), running, now }
-}
-
-export const formatDuration =(ms: number, seconds = true) => {
-  const s = Math.max(0, Math.floor(ms / 1000))
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const sec = s % 60
-  if (!seconds) return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`
-  return `${h ? `${h}:` : ''}${String(m).padStart(h ? 2 : 1, '0')}:${String(sec).padStart(2, '0')}`
-}
-
-export function useNow(interval = 1000) {
+export function useNow(interval = 60_000) {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), interval)
@@ -65,8 +31,42 @@ export function useNow(interval = 1000) {
 export function ago(iso: string) {
   const s = Math.round((Date.now() - Date.parse(iso)) / 1000)
   if (s < 45) return 'just now'
-  if (s < 3600) return `${Math.round(s / 60)}m ago`
+  if (s < 3600) return `${Math.max(1, Math.round(s / 60))}m ago`
   if (s < 86400) return `${Math.round(s / 3600)}h ago`
   const d = Math.round(s / 86400)
-  return d < 7 ? `${d}d ago` : new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return d < 7 ? `${d}d ago` : day(iso.slice(0, 10))
+}
+
+const DAY = 86_400_000
+const local = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
+export const todayIso = () => local(Date.now())
+export const addDays = (n: number) => local(Date.now() + n * DAY)
+
+/** "Dec 20", with the year when it isn't this one. */
+export const day = (date: string) => {
+  const d = new Date(`${date}T12:00:00`)
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })
+}
+
+/** "Today", "Tomorrow", "Fri", "Dec 20", "3 days late", with the tone people expect. */
+export function dueLabel(due: string | null, done = false): { text: string; tone: Tone } | null {
+  if (!due) return null
+  const days = Math.round((Date.parse(due) - Date.parse(todayIso())) / DAY)
+  if (done) return { text: day(due), tone: undefined }
+  if (days < 0) return { text: days === -1 ? '1 day late' : `${-days} days late`, tone: 'red' }
+  if (days === 0) return { text: 'Today', tone: 'amber' }
+  if (days === 1) return { text: 'Tomorrow', tone: undefined }
+  if (days < 7) return { text: new Date(`${due}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' }), tone: undefined }
+  return { text: day(due), tone: undefined }
+}
+
+export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`
+export const fileSize = (n: number) => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`)
+
+export function download(name: string, content: BlobPart, type: string) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([content], { type }))
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }

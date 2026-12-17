@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, type ReactNode } from 'react'
 import { autoUpdate, flip, offset, shift, size, useFloating, type Placement } from '@floating-ui/react-dom'
-import { Portal, cx, useOutsidePress, usePresence, useStableId } from './core'
+import { Portal, cx, useOutsidePress, usePlaceAgain, usePresence, useStableId } from './core'
 
 /**
  * A panel anchored to a trigger, for settings that stay open while you change several of them (a table's
@@ -8,7 +8,7 @@ import { Portal, cx, useOutsidePress, usePresence, useStableId } from './core'
  * motion as menus and dropdowns; Escape or a press outside closes it and focus returns to the trigger.
  * Don't put a Dropdown inside: its list is portalled and a press on it would count as outside.
  */
-export function Popover({ trigger, children, label, placement = 'bottom-end', className, width }: {
+export function Popover({ trigger, children, label, placement = 'bottom-end', className, width, whole }: {
   trigger: (props: {
     ref: (el: HTMLElement | null) => void
     onClick: (e: React.MouseEvent) => void
@@ -22,27 +22,30 @@ export function Popover({ trigger, children, label, placement = 'bottom-end', cl
   placement?: Placement
   className?: string
   width?: string
+  /** For content that can't shrink (a calendar): without room on either side it moves over the trigger instead of getting shorter. */
+  whole?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const byPointer = useRef(false)
   const triggerEl = useRef<HTMLElement | null>(null)
   const panel = useRef<HTMLDivElement>(null)
   const id = useStableId()
-  const { refs, floatingStyles, placement: final, isPositioned } = useFloating({
+  const { refs, floatingStyles, placement: final, isPositioned, update } = useFloating({
     placement, open, strategy: 'fixed', transform: false,
-    middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8 }),
+    middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8, crossAxis: whole }),
       // Never taller than the room on its side; content that can shrink (a scrolling list) gives way.
-      size({ padding: 8, apply: ({ availableHeight, elements }) => { elements.floating.style.maxHeight = `${Math.max(160, Math.floor(availableHeight))}px` } })],
+      size({ padding: 8, apply: ({ availableHeight, elements }) => { elements.floating.style.maxHeight = whole ? 'calc(100dvh - 16px)' : `${Math.max(160, Math.floor(availableHeight))}px` } })],
     whileElementsMounted: autoUpdate,
   })
   const { mounted } = usePresence(open, 140)
+  usePlaceAgain(open, isPositioned, update)
   const close = (focus = true) => { setOpen(false); if (focus) triggerEl.current?.focus({ preventScroll: true }) }
   useOutsidePress(open, [triggerEl, panel], () => close(false))
   // Focus moves into the panel once it's placed (hidden until then, and a hidden element can't take focus).
   useEffect(() => {
     if (!open || !isPositioned) return
     // Opened with a click: focus the panel itself, so no ring jumps onto its first control. From the keyboard: that control.
-    const first = byPointer.current ? panel.current : panel.current?.querySelector<HTMLElement>('input:not([type="hidden"]), button, [tabindex="0"]')
+    const first = panel.current?.querySelector<HTMLElement>('[data-autofocus]') ?? (byPointer.current ? panel.current : panel.current?.querySelector<HTMLElement>('input:not([type="hidden"]), button, [tabindex="0"]'))
     first?.focus({ preventScroll: true })
   }, [open, isPositioned])
 

@@ -1,177 +1,47 @@
-import React, { useState } from 'react'
-import { Markdown } from '../../ui/Markdown'
-import { FileText, Plus, Trash2, Code2, Copy, BookOpen } from 'lucide-react'
-import type { Note, Snippet } from '../../core/model/schemas'
-import { Page, ago } from '../../app/Shell'
-import { act, useRecord, useRecords } from '../../app/hooks'
-import { href, navigate, useRoute } from '../../app/router'
-import { AiBadge, Button, EmptyState, IconButton, Pill, SearchField, Segmented, Select, Skeleton } from '../../ui'
-import { EditableText } from '../tasks/TaskDetail'
-import { useUi } from '../../app/state'
+import React, { useMemo } from 'react'
+import { Pin } from 'lucide-react'
+import { taskKey } from '../../core/model/plan'
+import { type Note, type Project } from '../../core/model/schemas'
+import { inScope, useProjects, useRecords, useTasks, type Scope } from '../../app/hooks'
+import { ago } from '../../app/format'
+import { setParam } from '../../app/router'
+import { DataTable, EmptyState, Skeleton, type TableColumn, type TableFilter } from '../../ui'
+import { AddNote, KIND, NOTE_KINDS, NoteItem, NoteMenu, previewOf } from './NoteItem'
 
-async function createNote(kind: Note['kind'], projectId?: string) {
-  const note = await act<Note>('note.create', { title: kind === 'doc' ? 'Untitled doc' : 'Untitled note', kind, projectId: projectId ?? null, content: '' }, { quiet: true })
-  if (note) navigate(`notes/${note.id}`)
-}
-
-export function NoteList({ projectId, kind }: { projectId?: string; kind?: Note['kind'] }) {
-  const [search, setSearch] = useState('')
-  const notes = useRecords('note', n => (!projectId || n.projectId === projectId) && (!kind || n.kind === kind), [projectId, kind])
-  const projects = useRecords('project')
-  if (!notes) return <Skeleton />
-  const term = search.toLowerCase()
-  const shown = notes.filter(n => !term || `${n.title} ${n.content} ${n.tags.join(' ')}`.toLowerCase().includes(term))
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+/** A project's notes (or, with null, those of every project and of none, as `scope` says): its own, and what was written on its tasks. Pinned first. Handoffs have their own tab. */
+export function ProjectNotes({ project, scope = 'all' }: { project: Project | null; scope?: Scope }) {
+  const projectId = project?.id ?? null
+  const notes = useRecords('note', n => (projectId ? n.projectId === projectId : inScope(scope, n.projectId)) && n.kind !== 'handoff', [projectId, scope])
+  const tasks = useTasks()
+  const projects = useProjects()
+  const projectOf = useMemo(() => { const byId = new Map(projects?.map(p => [p.id, p])); return (n: Note) => project ?? byId.get(n.projectId ?? '') }, [project, projects])
+  const rows = useMemo(() => [...(notes ?? [])].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.id.localeCompare(a.id)), [notes])
+  const columns = useMemo<TableColumn<Note>[]>(() => {
+    const taskOf = (n: Note) => (n.taskId ? tasks?.byId.get(n.taskId) : undefined)
+    const heading = (n: Note) => { const p = previewOf(n); return p.heading ?? p.text }
+    return [
+      { id: 'title', header: 'Note', hideable: false, sortValue: heading, searchValue: n => `${n.title} ${n.body}${project ? '' : ` ${projectOf(n)?.name ?? ''}`}`,
+        cell: n => <button type="button" className="cell-open" onClick={() => setParam('note', n.id)}>{n.pinned && <Pin size={12} className="note-pin" aria-label="Pinned" />}<span className="clamp-2">{heading(n)}</span></button> },
+      { id: 'kind', header: 'Kind', width: '8rem', sortValue: n => KIND[n.kind].label, searchValue: () => '', cell: n => <span data-kind={n.kind}><span className="note-kind">{React.createElement(KIND[n.kind].icon, { size: 13 })}{KIND[n.kind].label}</span></span> },
+      ...(!project && scope !== 'none' ? [{ id: 'project', header: 'Project', width: '10rem', sortValue: (n: Note) => projectOf(n)?.name, searchValue: () => '', cell: (n: Note) => projectOf(n)?.name ?? <span className="faint">None</span> }] : []),
+      { id: 'task', header: 'Task', width: '7rem', sortValue: n => taskOf(n)?.number, cell: n => { const t = taskOf(n); return t ? <button type="button" className="key link-btn" title={t.title} onClick={() => setParam('task', t.id)}>{taskKey(t, projectOf(n))}</button> : <span className="faint">—</span> } },
+      { id: 'by', header: 'Written by', width: '9rem', sortValue: n => n.createdBy ?? 'You', cell: n => n.createdBy ?? 'You' },
+      { id: 'created', header: 'Written', width: '8rem', align: 'end', sortValue: n => new Date(n.createdAt), cell: n => <span className="muted">{ago(n.createdAt)}</span> },
+    ]
+  }, [tasks, project, projectOf, scope])
+  const onTasks = rows.some(n => n.taskId)
+  const filters = useMemo<TableFilter<Note>[]>(() => [
+    { id: 'kind', label: 'Kind', options: NOTE_KINDS.map(k => ({ value: k, label: KIND[k].label })), value: n => n.kind },
+    ...(onTasks ? [{ id: 'on', label: 'Written on', options: [{ value: 'here', label: project ? 'The project' : 'Not on a task' }, { value: 'task', label: 'A task' }], value: (n: Note) => (n.taskId ? 'task' : 'here') }] : []),
+    { id: 'by', label: 'By', options: [...new Set(rows.map(n => n.createdBy ?? 'You'))].sort().map(v => ({ value: v, label: v })), value: n => n.createdBy ?? 'You' },
+    { kind: 'date-range', id: 'created', label: 'Written', value: n => new Date(n.createdAt) },
+  ], [rows, onTasks, project])
+  if (!notes || !tasks) return <Skeleton />
+  const add = <div className="rows"><AddNote projectId={projectId} listed={id => inScope(scope, id)} autoFocus={!notes.length} /></div>
+  if (!notes.length) return <div className="stack">{add}<EmptyState art="notes" title="No notes yet">{project ? 'Keep what you learn and decide here. Agents read pinned notes before they start on a task.' : scope === 'project' ? 'Notes in your projects, and on their tasks, show up here.' : 'For anything that belongs to no project. You can put a note in one later.'}</EmptyState></div>
   return (
-    <section className="section">
-      <div className="section-head">
-        <SearchField wrapperClassName="section-search" value={search} onChange={setSearch} placeholder="Search notes…" aria-label="Search notes" />
-        <Button variant="primary" icon={<Plus size={14} />} onClick={() => createNote(kind ?? 'note', projectId)}>{kind === 'doc' ? 'New doc' : 'New note'}</Button>
-      </div>
-      <div className="rows">
-        {shown.map(n => (
-          <div key={n.id} className="row">
-            <a className="row-open" href={href(`notes/${n.id}`)} aria-label={`Open ${n.title}`} />
-            {n.kind === 'doc' ? <BookOpen size={14} className="faint" /> : <FileText size={14} className="faint" />}
-            <div className="row-main" style={{ display: 'grid', gap: 0 }}>
-              <span className="row-title">{n.title}</span>
-              <span className="muted row-title" style={{ font: 'var(--t-meta)' }}>{n.content.replace(/\[[ xX]\]|[#*`>_~\-\n]+|^\d+\.\s/gm, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Empty'}</span>
-            </div>
-            <div className="row-meta">
-              {n.via === 'agent' && <AiBadge />}
-              {n.tags.slice(0, 2).map(t => <Pill key={t} outline>{t}</Pill>)}
-              {!projectId && n.projectId && <span className="hide-narrow">{projects?.find(p => p.id === n.projectId)?.name}</span>}
-              <span>{ago(n.updatedAt)}</span>
-            </div>
-          </div>
-        ))}
-      </div>
-      {!shown.length && (
-        <EmptyState icon={kind === 'doc' ? <BookOpen size={18} /> : <FileText size={18} />} title={search ? 'No notes match' : kind === 'doc' ? 'No docs for this project' : 'No notes yet'}>
-          {search ? 'Try a different word.' : 'Notes are Markdown files in your data repo, so agents and teammates can read and edit them too.'}
-        </EmptyState>
-      )}
-    </section>
-  )
-}
-
-export function Notes() {
-  const route = useRoute()
-  const [kind, setKind] = useState<'all' | 'note' | 'doc'>('all')
-  if (route.path[1]) return <NoteEditor id={route.path[1]} />
-  return (
-    <Page title="Notes & docs" views={<Segmented size="s" label="Show" value={kind} onChange={setKind} options={[{ value: 'all', label: 'All' }, { value: 'note', label: 'Notes' }, { value: 'doc', label: 'Docs' }]} />}>
-      <NoteList kind={kind === 'all' ? undefined : kind} />
-    </Page>
-  )
-}
-
-function NoteEditor({ id }: { id: string }) {
-  const note = useRecord('note', id)
-  const projects = useRecords('project')
-  const [mode, setMode] = useState<'write' | 'preview' | null>(null)
-  if (note === undefined) return <Page title=" "><Skeleton /></Page>
-  if (!note) return <Page title="Note not found" crumbs={[{ label: 'Notes', href: href('notes') }]}><p className="muted">It may have been deleted on another device.</p></Page>
-  const update = (patch: Partial<Note>) => act('note.update', { id: note.id, ...patch }, { quiet: true })
-  const project = projects?.find(p => p.id === note.projectId)
-  return (
-    <Page crumbs={project ? [{ label: project.name, href: href(`projects/${project.id}/docs`) }] : [{ label: 'Notes & docs', href: href('notes') }]}
-      title={<EditableText key={note.id} fit className="detail-title page-title-edit" value={note.title} label="Title" onSave={title => title && update({ title })} />}
-      subtitle={`Edited ${ago(note.updatedAt)}${note.updatedBy ? ` by @${note.updatedBy}` : ''} · saved automatically`}
-      actions={<>
-        <Select label="Kind" className="compact" value={note.kind} options={[{ value: 'note', label: 'Note' }, { value: 'doc', label: 'Doc' }]} onChange={v => v && update({ kind: v })} />
-        <Select label="Project" className="compact" value={note.projectId} allowEmpty="No project" options={(projects ?? []).map(p => ({ value: p.id, label: p.name }))} onChange={v => update({ projectId: v })} />
-        <IconButton label="Move note to Trash" onClick={async () => { if (await act('note.delete', { id: note.id })) navigate('notes') }}><Trash2 size={15} /></IconButton>
-      </>}>
-      {(() => {
-        // Opens in preview when there's something to read, in write mode when empty.
-        const shown = mode ?? (note.content.trim() ? 'preview' : 'write')
-        return (
-          <>
-            <div className="note-toolbar">
-              <TagEditor tags={note.tags} onChange={tags => update({ tags })} />
-              <Segmented<'write' | 'preview'> label="Editor mode" value={shown} onChange={setMode}
-                options={[{ value: 'write', label: 'Write' }, { value: 'preview', label: 'Preview' }]} />
-            </div>
-            {shown === 'write' ? (
-              <EditableText key={`c${note.id}`} multiline className="textarea note-body" value={note.content} label="Note content"
-                placeholder="Write in Markdown: # headings, **bold**, - lists, - [ ] checklists, `code`, [links](https://…)" onSave={content => update({ content })} />
-            ) : (
-              <Markdown source={note.content} className="note-body note-preview" onDoubleClick={() => setMode('write')} />
-            )}
-          </>
-        )
-      })()}
-    </Page>
-  )
-}
-
-function TagEditor({ tags, onChange }: { tags: string[]; onChange: (t: string[]) => void }) {
-  const [value, setValue] = useState('')
-  return (
-    <div style={{ display: 'flex', gap: 'var(--s-2)', flexWrap: 'wrap', alignItems: 'center' }}>
-      {tags.map(t => <button key={t} type="button" className="pill outline" style={{ border: 0, cursor: 'pointer' }} title={`Remove tag ${t}`} onClick={() => onChange(tags.filter(x => x !== t))}>{t} ×</button>)}
-      <form onSubmit={e => { e.preventDefault(); const t = value.trim().toLowerCase(); if (t && !tags.includes(t)) onChange([...tags, t]); setValue('') }}>
-        <input className="input bare" value={value} onChange={e => setValue(e.target.value)} placeholder="+ tag" aria-label="Add tag" style={{ width: '6rem', height: '1.5rem', font: 'var(--t-meta)' }} />
-      </form>
-    </div>
-  )
-}
-
-const LANGUAGES = ['text', 'bash', 'css', 'go', 'html', 'java', 'javascript', 'json', 'kotlin', 'python', 'ruby', 'rust', 'sql', 'swift', 'typescript', 'yaml']
-
-export function Snippets() {
-  const route = useRoute()
-  const snippets = useRecords('snippet')
-  const [lang, setLang] = useState<string | null>(null)
-  if (route.path[1]) return <SnippetEditor id={route.path[1]} />
-  const create = async () => {
-    const s = await act<Snippet>('snippet.create', { title: 'Untitled snippet', language: lang ?? 'typescript', content: '' }, { quiet: true })
-    if (s) navigate(`snippets/${s.id}`)
-  }
-  const langs = [...new Set((snippets ?? []).map(s => s.language))].sort()
-  const shown = (snippets ?? []).filter(s => !lang || s.language === lang).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-  return (
-    <Page title="Snippets" subtitle="Reusable code you reach for: commands, configs, queries." actions={<>
-      {langs.length > 1 && <Select label="Language" className="compact" value={lang} allowEmpty="All languages" options={langs} onChange={setLang} />}
-      {!!snippets?.length && <Button variant="primary" icon={<Plus size={14} />} onClick={create}>New snippet</Button>}
-    </>}>
-      {!snippets ? <Skeleton /> : shown.length ? (
-        <div className="snippet-grid">
-          {shown.map(s => (
-            <article key={s.id} className="card snippet-card">
-              <a className="row-open" href={href(`snippets/${s.id}`)} aria-label={`Open ${s.title}`} />
-              <header><strong>{s.title}</strong><span className="key snippet-lang">{s.language}</span></header>
-              <pre><code>{s.content.split('\n').slice(0, 6).join('\n') || ' '}</code></pre>
-              <IconButton small label={`Copy ${s.title}`} className="snippet-copy card-corner" onClick={() => copy(s.content)}><Copy size={13} /></IconButton>
-            </article>
-          ))}
-        </div>
-      ) : (
-        <EmptyState icon={<Code2 size={18} />} title="No snippets yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={create}>New snippet</Button>}>
-          Save the command you always look up. Snippets sync as Markdown files with the code in the body.
-        </EmptyState>
-      )}
-    </Page>
-  )
-}
-
-const copy = (text: string) => navigator.clipboard.writeText(text).then(() => useUi.getState().toast({ text: 'Copied to clipboard' }))
-
-function SnippetEditor({ id }: { id: string }) {
-  const s = useRecord('snippet', id)
-  if (s === undefined) return <Page title=" "><Skeleton /></Page>
-  if (!s) return <Page title="Snippet not found" crumbs={[{ label: 'Snippets', href: href('snippets') }]}><p className="muted">It may have been deleted.</p></Page>
-  const update = (patch: Partial<Snippet>) => act('snippet.update', { id: s.id, ...patch }, { quiet: true })
-  return (
-    <Page crumbs={[{ label: 'Snippets', href: href('snippets') }]}
-      title={<EditableText key={s.id} fit className="detail-title page-title-edit" value={s.title} label="Title" onSave={title => title && update({ title })} />}
-      actions={<>
-        <Select label="Language" className="compact" value={s.language} options={[...new Set([...LANGUAGES, s.language])]} onChange={v => v && update({ language: v })} />
-        <Button icon={<Copy size={14} />} onClick={() => copy(s.content)}>Copy</Button>
-        <IconButton label="Move snippet to Trash" onClick={async () => { if (await act('snippet.delete', { id: s.id })) navigate('snippets') }}><Trash2 size={15} /></IconButton>
-      </>}>
-      <EditableText key={`c${s.id}`} multiline className="textarea code-body" value={s.content} label="Code" placeholder="Paste or write code…" onSave={content => update({ content })} />
-    </Page>
+    <DataTable label="Notes" noun={['note', 'notes']} data={rows} columns={columns} filters={filters} getRowId={n => n.id} searchPlaceholder="Find a note…" persistKey="notes" pageKey={scope}
+      selectable={false} defaultView="cards" pageSizes={[12, 24, 48]} defaultState={{ pageSize: 12 }} top={add} onRowOpen={n => setParam('note', n.id)} rowActions={n => <NoteMenu note={n} />}
+      cardsClassName="note-list" renderCard={n => <NoteItem note={n} project={projectOf(n)} showProject={!project} task={n.taskId ? tasks.byId.get(n.taskId) : null} />} />
   )
 }

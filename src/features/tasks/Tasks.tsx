@@ -1,0 +1,113 @@
+import React, { useMemo, useState } from 'react'
+import { Columns3, List } from 'lucide-react'
+import { isClosed, isReady, taskKey } from '../../core/model/plan'
+import { PRIORITY, SIZE, type Milestone, type Project, type Task } from '../../core/model/schemas'
+import { customStatusOf } from '../../core/model/status'
+import { Button, DataTable, EmptyState, Paged, Skeleton, TaskCheck, type TableColumn, type TableFilter } from '../../ui'
+import { Section } from '../../app/Shell'
+import { act, inScope, usePlan, useProjects, useTasks, type Scope } from '../../app/hooks'
+import { setParam } from '../../app/router'
+import { StatusSelect, statusValue, useStatusChoices, useStatuses } from '../statuses/status'
+import { Board, TaskCard } from './Board'
+import { TaskActions } from './TaskActions'
+import { TaskOptions } from './TaskOptions'
+import { AddTask, TaskRow, toggleDone } from './TaskRow'
+
+/** What is worked on first, then what can be, then the rest. */
+const ORDER = ['In Progress', 'In Review', 'Todo', 'Backlog', 'Done', 'Cancelled']
+const NOUN = ['task', 'tasks'] as const
+
+export function ProjectTasks({ project }: { project: Project }) {
+  const data = usePlan(project.id)
+  if (!data) return <Skeleton />
+  return <TaskTable project={project} tasks={data.tasks} milestones={data.plan.flatMap(p => p.milestones.map(m => m.milestone))}
+    empty="Add the first one above, plan them on the Roadmap, or ask an agent to write the plan." />
+}
+
+/** Tasks as a list by status, a board, a table or cards, with one search, set of filters and order for all four. Without `project`: tasks of any project and of none (those in `scope`). */
+export function TaskTable({ project, scope = 'all', tasks, milestones = [], empty, placeholder }: { project?: Project; scope?: Scope; tasks: Task[]; milestones?: Milestone[]; empty: string; placeholder?: string }) {
+  const all = useTasks()
+  const projects = useProjects()
+  const mine = useStatuses()
+  const choices = useStatusChoices('task')
+  const projectOf = useMemo(() => { const byId = new Map(projects?.map(p => [p.id, p])); return (t: Task) => project ?? byId.get(t.projectId ?? '') }, [project, projects])
+
+  const rows = useMemo(() => [...tasks].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status)
+    || (isClosed(a) ? (b.completedAt ?? b.updatedAt).localeCompare(a.completedAt ?? a.updatedAt) : project ? a.order - b.order : b.id.localeCompare(a.id))), [tasks, project])
+  const columns = useMemo<TableColumn<Task>[]>(() => {
+    const update = (t: Task, patch: object) => act('task.update', { id: t.id, ...patch }, { quiet: true })
+    const option = (only: 'priority' | 'size' | 'dueDate') => (t: Task) => <TaskOptions only={only} value={t} of={` of “${t.title}”`} variant="ghost" onPick={(field, v) => update(t, { [field]: v })} />
+    const place = (t: Task) => choices.findIndex(c => c.value === statusValue(t, mine))
+    const milestone = (t: Task) => milestones.find(m => m.id === t.milestoneId)?.title
+    return [
+      { id: 'title', header: 'Task', hideable: false, card: 'title', sortValue: t => t.title, searchValue: t => [t.title, ...t.labels, t.number && taskKey(t, projectOf(t)), !project && projectOf(t)?.name].join(' '),
+        cell: t => <span className="task-cell"><TaskCheck status={t.status} color={customStatusOf(t, mine)?.color} title={t.title} onToggle={() => toggleDone(t)} />
+          <button type="button" className={isClosed(t) ? 'cell-open done' : 'cell-open'} onClick={() => setParam('task', t.id)}>{t.title}</button></span> },
+      ...(project || scope !== 'none' ? [{ id: 'key', header: 'Key', width: '5.5rem', sortValue: (t: Task) => (project ? t.number : t.number && `${projectOf(t)?.key}-${String(t.number).padStart(6, '0')}`), cell: (t: Task) => (t.number ? <span className="key">{taskKey(t, projectOf(t))}</span> : <span className="faint">—</span>) }] : []),
+      ...(!project && scope !== 'none' ? [{ id: 'project', header: 'Project', width: '10rem', sortValue: (t: Task) => projectOf(t)?.name, searchValue: () => '', cell: (t: Task) => projectOf(t)?.name ?? <span className="faint">None</span> }] : []),
+      { id: 'status', header: 'Status', width: '10rem', sortValue: place, cell: t => <StatusSelect size="s" variant="ghost" label={`Status of “${t.title}”`} record={t} of="task" onChange={patch => update(t, patch)} /> },
+      { id: 'priority', header: 'Priority', width: '8rem', sortValue: t => (t.priority === 'None' ? null : PRIORITY.indexOf(t.priority)), cell: option('priority') },
+      { id: 'size', header: 'Size', width: '7rem', sortValue: t => (t.size ? SIZE.indexOf(t.size) : null), cell: option('size') },
+      { id: 'due', header: 'Due', width: '9.5rem', sortValue: t => t.dueDate, cell: option('dueDate') },
+      ...(milestones.length ? [{ id: 'milestone', header: 'Milestone', width: '10rem', hiddenByDefault: true, sortValue: milestone, searchValue: () => '', cell: (t: Task) => milestone(t) ?? <span className="faint">None</span> }] : []),
+    ]
+  }, [project, projectOf, scope, milestones, choices, mine])
+  const filters = useMemo<TableFilter<Task>[]>(() => {
+    const labels = [...new Set(tasks.flatMap(t => t.labels))].sort()
+    return [
+      { id: 'show', label: 'Show', options: [{ value: 'open', label: 'Open' }, { value: 'ready', label: 'Ready to start' }, { value: 'blocked', label: 'Waiting for others' }, { value: 'finished', label: 'Finished' }],
+        value: t => {
+          if (isClosed(t)) return ['finished']
+          const ready = !!all && isReady(t, all.byId)
+          return ['open', ...(ready ? ['ready'] : t.status === 'Todo' || t.status === 'Backlog' ? ['blocked'] : [])]
+        } },
+      { id: 'status', label: 'Status', options: choices.map(c => ({ value: c.value, label: c.label })), value: t => statusValue(t, mine) },
+      { id: 'priority', label: 'Priority', options: PRIORITY.filter(p => p !== 'None').reverse().map(p => ({ value: p, label: p })), value: t => t.priority },
+      ...(milestones.length ? [{ id: 'milestone', label: 'Milestone', options: [...milestones.map(m => ({ value: m.id, label: m.title })), { value: 'none', label: 'No milestone' }], value: (t: Task) => t.milestoneId ?? 'none' }] : []),
+      ...(labels.length ? [{ id: 'label', label: 'Label', options: labels.map(l => ({ value: l, label: l })), value: (t: Task) => t.labels }] : []),
+    ]
+  }, [tasks, milestones, choices, mine, all])
+  if (!all || !projects) return <Skeleton />
+
+  const add = <div className="rows"><AddTask placeholder={placeholder} autoFocus={!project && !tasks.length} defaults={project ? { projectId: project.id } : {}} projects={project ? undefined : projects} listed={project ? undefined : id => inScope(scope, id)} /></div>
+  if (!tasks.length) return <div className="stack">{add}<EmptyState art="tasks" title="No tasks yet">{empty}</EmptyState></div>
+  const actions = (t: Task, menuOnly = false) => <TaskActions task={t} project={projectOf(t)} projects={projects} milestones={milestones} menuOnly={menuOnly} />
+  return (
+    <DataTable label="Tasks" noun={NOUN} data={rows} columns={columns} filters={filters} getRowId={t => t.id} searchPlaceholder="Find a task…" persistKey={project ? 'tasks' : 'loose-tasks'} pageKey={scope}
+      selectable={false} defaultView="list" defaultState={{ pageSize: 25 }} top={add} onRowOpen={t => setParam('task', t.id)} rowActions={t => actions(t, true)}
+      renderCard={t => <TaskCard task={t} project={projectOf(t)} byId={all.byId} showStatus />} cardsClassName="task-cards"
+      views={[
+        { id: 'list', label: 'List', icon: <List size={14} />, render: (shown, { narrowed }) => {
+          // A subtask goes under its task, which folds open, when that task is in the list too.
+          const ids = new Set(shown.map(t => t.id))
+          const row = (t: Task, nested = false): React.ReactNode => <TaskRow key={t.id} task={t} project={projectOf(t)} showProject={!project && !nested} byId={all.byId} showStatus={isClosed(t)} facts={false} trailing={actions(t)}
+            milestone={nested ? undefined : milestones.find(m => m.id === t.milestoneId)} subtasks={nested ? undefined : k => row(k, true)} />
+          return <TaskList tasks={shown.filter(t => !t.parentId || !ids.has(t.parentId))} narrowed={narrowed} row={t => row(t)} />
+        }  },
+        { id: 'board', label: 'Board', icon: <Columns3 size={14} />, render: shown => <Board tasks={shown} projectOf={projectOf} byId={all.byId} /> },
+      ]} />
+  )
+}
+
+/** Under their status, a page at a time. What is finished folds away, unless it was looked for. */
+function TaskList({ tasks, narrowed, row }: { tasks: Task[]; narrowed: boolean; row: (t: Task) => React.ReactNode }) {
+  const mine = useStatuses()
+  const choices = useStatusChoices('task')
+  const [unfold, setUnfold] = useState(false)
+  const groups = ORDER.flatMap(base => choices.filter(c => c.base === base))
+  const done = tasks.filter(isClosed)
+  const of = (value: string) => tasks.filter(t => statusValue(t, mine) === value)
+  const open = groups.flatMap(g => of(g.value)).filter(t => !isClosed(t))
+  const showDone = unfold || (narrowed && !open.length)
+  return <>
+    {open.length > 0 && <Paged items={open} size={25} noun={NOUN}>{page => <div className="stack">{groups.map(g => {
+      const here = page.filter(t => statusValue(t, mine) === g.value)
+      return here.length ? <Section key={g.value} title={<span className="status-label">{g.icon}{g.label}</span>} count={of(g.value).length}><div className="rows">{here.map(row)}</div></Section> : null
+    })}</div>}</Paged>}
+    {done.length > 0 && (
+      <Section title="Finished" count={done.length} actions={!(narrowed && !open.length) && <Button small variant="ghost" aria-expanded={showDone} onClick={() => setUnfold(s => !s)}>{showDone ? 'Hide' : 'Show'}</Button>}>
+        {showDone && <Paged items={done} size={25} noun={NOUN}>{page => <div className="rows">{page.map(row)}</div>}</Paged>}
+      </Section>
+    )}
+  </>
+}

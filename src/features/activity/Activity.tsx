@@ -1,237 +1,118 @@
-import React, { useState } from 'react'
+import React, { useMemo } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { History, Bot, Check, X, Undo2, GitBranch, Trash2, RotateCcw, AlertTriangle, RefreshCw, FileWarning, ShieldAlert } from 'lucide-react'
-import { db, type AgentRun } from '../../database/db'
-import { decideRun, undoRun } from '../../core/actions/registry'
-import { ENTITY_META, ENTITY_TYPES, type EntityRecord, type EntityType } from '../../core/model/schemas'
-import { Page, ago } from '../../app/Shell'
-import { act, useMembers } from '../../app/hooks'
-import { useUi } from '../../app/state'
-import { href } from '../../app/router'
-import { requestSync } from '../../core/sync/client'
-import { AiBadge, Avatar, Button, ButtonLink, EmptyState, Pill, Segmented, Skeleton } from '../../ui'
+import { Archive, Bot, Github, History, List, RotateCcw, Trash2, Undo2 } from 'lucide-react'
+import { db } from '../../database/db'
+import { ENTITY_META, ENTITY_TYPES, type Activity, type EntityRecord, type EntityType, type Via } from '../../core/model/schemas'
+import { Page, Section } from '../../app/Shell'
+import { ago, plural } from '../../app/format'
+import { act, undo, useProjects } from '../../app/hooks'
+import { confirmAction } from '../../app/FormDialog'
+import { Avatar, Button, DataTable, EmptyState, Skeleton, type TableColumn, type TableFilter } from '../../ui'
 
-/** Activity: who changed what (people, agents, the repo), and the agent run log with approve/undo. */
-export function Activity() {
-  const ws = useUi(s => s.workspaceId)
-  const [view, setView] = useState<'all' | 'agents'>('all')
-  const activity = useLiveQuery(() => (ws ? db.activity.where('workspaceId').equals(ws).reverse().sortBy('at').then(a => a.slice(0, 200)) : []), [ws])
-  const runs = useLiveQuery(() => (ws ? db.agentRuns.where('workspaceId').equals(ws).reverse().sortBy('at').then(a => a.slice(0, 100)) : []), [ws])
-  const pending = runs?.filter(r => r.status === 'pending') ?? []
+/** Who did it: a person, an agent, GitHub, or an edit in the backup repo. */
+export function ActorMark({ via, actor }: { via: Via; actor: string | null }) {
+  if (via === 'agent') return <span className="feed-icon agent" title={actor ?? 'Agent'}><Bot size={13} /></span>
+  if (via === 'github') return <span className="feed-icon" title="GitHub"><Github size={13} /></span>
+  if (via === 'repo' || via === 'system') return <span className="feed-icon" title="Backup"><Archive size={13} /></span>
+  return <Avatar login={actor} />
+}
 
+const dayOf = (at: string) => {
+  const d = new Date(at), key = d.toDateString(), now = new Date()
+  if (key === now.toDateString()) return 'Today'
+  if (key === new Date(now.getTime() - 864e5).toDateString()) return 'Yesterday'
+  return d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
+}
+const KEPT = 2000
+type Entry = Activity & { undoable: boolean }
+const whoOf = (a: Activity) => (a.via === 'ui' ? (a.actor ? `@${a.actor}` : 'You') : a.actor ?? (a.via === 'agent' ? 'Agent' : a.via === 'github' ? 'GitHub' : 'Backup'))
+const ABOUT = { ...Object.fromEntries(ENTITY_TYPES.map(t => [t, ENTITY_META[t].label])), repo: 'GitHub repo', other: 'Something else' } as Record<string, string>
+const aboutOf = (a: Activity) => { const type = a.action.split('.')[0]; return type in ABOUT ? type : a.action.startsWith('github') || ['issue', 'pr', 'branch'].includes(type) ? 'repo' : a.targets[0]?.type && a.targets[0].type in ABOUT ? a.targets[0].type : 'other' }
+const timeOf = (at: string) => new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+
+/** What happened, newest first: by day, or as a table. In one project, or everywhere. */
+export function ActivityFeed({ projectId }: { projectId?: string }) {
+  const projects = useProjects()
+  const data = useLiveQuery(async () => {
+    const list = await db.activity.orderBy('at').reverse().filter(a => !projectId || a.projectId === projectId).limit(KEPT).toArray()
+    const runs = await db.runs.bulkGet(list.map(a => a.id))
+    return list.map((a, i): Entry => ({ ...a, undoable: runs[i]?.status === 'done' }))
+  }, [projectId])
+  const nameOf = (a: Activity) => projects?.find(p => p.id === a.projectId)?.name
+  const columns = useMemo<TableColumn<Entry>[]>(() => [
+    { id: 'what', header: 'What', hideable: false, searchValue: a => a.summary, cell: a => a.summary },
+    { id: 'who', header: 'Who', width: '11rem', sortValue: whoOf, cell: a => <span className="feed-who"><ActorMark via={a.via} actor={a.actor} />{whoOf(a)}</span> },
+    { id: 'about', header: 'About', width: '8rem', sortValue: a => ABOUT[aboutOf(a)], searchValue: () => '', cell: a => ABOUT[aboutOf(a)] },
+    ...(projectId ? [] : [{ id: 'project', header: 'Project', width: '10rem', sortValue: nameOf, cell: (a: Entry) => nameOf(a) ?? <span className="faint">—</span> }]),
+    { id: 'at', header: 'When', width: '9rem', align: 'end', sortValue: a => new Date(a.at), cell: a => <time className="muted" dateTime={a.at} title={new Date(a.at).toLocaleString()}>{ago(a.at)}</time> },
+  ], [projectId, projects])
+  const filters = useMemo<TableFilter<Entry>[]>(() => [
+    { id: 'via', label: 'Who', options: [{ value: 'ui', label: 'People' }, { value: 'agent', label: 'Agents' }, { value: 'github', label: 'GitHub' }, { value: 'repo', label: 'Backup' }], value: a => (a.via === 'system' ? 'repo' : a.via) },
+    { id: 'about', label: 'About', options: [...new Set((data ?? []).map(aboutOf))].map(value => ({ value, label: ABOUT[value] })).sort((a, b) => a.label.localeCompare(b.label)), value: aboutOf },
+    ...(projectId ? [] : [{ id: 'project', label: 'Project', options: (projects ?? []).map(p => ({ value: p.id, label: p.name })), value: (a: Entry) => a.projectId }]),
+    { kind: 'date-range', id: 'at', label: 'When', value: a => new Date(a.at) },
+  ], [data, projectId, projects])
+  if (!data) return <Skeleton />
+  if (!data.length) return <EmptyState art="history" title="Nothing has happened yet">Every change shows up here, yours, your agents’ and GitHub’s, with Undo.</EmptyState>
+  const undoButton = (a: Entry) => a.undoable && <Button small variant="quiet" className="feed-undo" icon={<Undo2 size={12} />} onClick={() => undo([a.id])}>Undo</Button>
   return (
-    <Page title="Activity" subtitle="Every change in this workspace, from you, teammates, AI agents and the data repo."
-      actions={<>
-        <Segmented label="Show" value={view} onChange={setView} options={[{ value: 'all', label: 'Everything' }, { value: 'agents', label: <>Agents {pending.length > 0 && <span className="key" style={{ color: 'var(--accent-text)' }}>{pending.length}</span>}</> }]} />
-        <ButtonLink href={href('trash')} icon={<Trash2 size={14} />}>Trash</ButtonLink>
-      </>}>
-      {pending.length > 0 && (
-        <section className="section">
-          <div className="section-head"><h2>Waiting for your approval <span className="count">{pending.length}</span></h2></div>
-          <div className="rows">{pending.map(r => <RunRow key={r.id} run={r} />)}</div>
-        </section>
-      )}
-      {view === 'agents' ? (
-        !runs ? <Skeleton /> : (
-          <section className="section">
-            <div className="section-head"><h2>Agent runs</h2></div>
-            <div className="rows">{runs.filter(r => r.status !== 'pending').map(r => <RunRow key={r.id} run={r} />)}</div>
-            {!runs.length && <AgentHowTo />}
-          </section>
-        )
-      ) : !activity ? <Skeleton /> : activity.length ? (
-        <ol className="feed">
-          {activity.map(a => (
-            <li key={a.id}>
-              {a.via === 'agent' ? <span className="feed-icon"><Bot size={14} /></span> : a.via === 'repo' ? <span className="feed-icon"><GitBranch size={14} /></span> : <Avatar login={a.actor} />}
-              <span className="feed-text">
-                <strong>{a.via === 'agent' ? `Agent${a.actor ? ` for @${a.actor}` : ''}` : a.via === 'repo' && !a.actor ? 'Data repo' : a.actor ? `@${a.actor}` : 'You'}</strong>{' '}
-                <span>{lower(a.summary)}</span>
-              </span>
-              <time className="faint" dateTime={a.at} title={new Date(a.at).toLocaleString()}>{ago(a.at)}</time>
-            </li>
-          ))}
-        </ol>
-      ) : <EmptyState icon={<History size={18} />} title="No activity yet">Changes you, your team and agents make show up here, newest first.</EmptyState>}
-    </Page>
+    <DataTable label="Activity" noun={['change', 'changes']} data={data} columns={columns} filters={filters} getRowId={a => a.id} searchPlaceholder="Find a change…" persistKey="activity"
+      selectable={false} cards={false} defaultView="list" pageSizes={[25, 50, 100]} defaultState={{ pageSize: 50 }} rowActions={undoButton}
+      views={[{ id: 'list', label: 'By day', icon: <List size={14} />, paged: true, render: shown => <Days entries={shown} undo={undoButton} nameOf={projectId ? undefined : nameOf} /> }]} />
   )
 }
 
-const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
-
-function RunRow({ run }: { run: AgentRun }) {
-  const toast = useUi(s => s.toast)
-  const [open, setOpen] = useState(false)
-  const tone = run.status === 'done' ? 'green' : run.status === 'failed' || run.status === 'rejected' ? 'red' : run.status === 'pending' ? 'amber' : undefined
-  const guard = (fn: () => Promise<unknown>, ok: string) => fn().then(() => toast({ text: ok })).catch(e => toast({ text: e.message, tone: 'error' }))
-  return (
-    <div className="run">
-      <div className="row">
-        <button className="row-open" aria-expanded={open} aria-label={`Details of ${run.summary}`} onClick={() => setOpen(o => !o)} />
-        <AiBadge />
-        <div className="row-main"><span className="row-title">{run.summary}</span><span className="key hide-narrow">{run.action}</span></div>
-        <div className="row-meta">
-          <Pill tone={tone}>{run.status}</Pill>
-          <span className="hide-narrow">{ago(run.at)}</span>
-          {run.status === 'pending' && <>
-            <Button small icon={<X size={12} />} onClick={() => guard(() => decideRun(run.id, false), 'Rejected')}>Reject</Button>
-            <Button small variant="primary" icon={<Check size={12} />} onClick={() => guard(() => decideRun(run.id, true), 'Approved and applied')}>Approve</Button>
-          </>}
-          {run.status === 'done' && run.changes.length > 0 && <Button small icon={<Undo2 size={12} />} onClick={() => guard(() => undoRun(run.id), 'Undone')}>Undo</Button>}
-        </div>
-      </div>
-      {open && (
-        <div className="run-detail">
-          {run.error && <p className="notice red"><AlertTriangle size={14} />{run.error}</p>}
-          <span className="label">Input</span>
-          <pre>{JSON.stringify(run.input, null, 2)}</pre>
-          {run.changes.length > 0 && <><span className="label">Changed</span><pre>{run.changes.map(c => `${c.after ? (c.before ? '~' : '+') : '-'} ${c.table}/${c.id}`).join('\n')}</pre></>}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/** How agents get in. In Settings (`others`), the MCP setup is shown above it, so only the other routes are listed. */
-export function AgentHowTo({ others = false }: { others?: boolean }) {
-  return (
-    <div className="card howto">
-      <h3>{others ? 'Other ways in' : 'Ways an agent can work in DevFlow'}</h3>
-      <ol>
-        {!others && <li><strong>DevFlow MCP</strong> (recommended): run <code>npx devflow-chrome-mcp install</code> once (see <a href={href('settings')}>Settings → AI agents</a>). Your agent gets tools like <code>task_create</code> and <code>query</code>; changes appear instantly.</li>}
-        <li><strong>Through the data repo</strong> (no setup, works with Chrome closed): any agent with git reads <code>AGENTS.md</code> in the repo and edits the files. DevFlow checks and pulls them on the next sync.</li>
-        <li><strong>Browser automation</strong> (Chrome DevTools MCP, Playwright): open this page and run <code>await devflow.help()</code>.</li>
+function Days({ entries, undo, nameOf }: { entries: Entry[]; undo: (a: Entry) => React.ReactNode; nameOf?: (a: Entry) => string | undefined }) {
+  // In the order they come in; a day is named again when the order isn't by time.
+  const days: [string, Entry[]][] = []
+  for (const a of entries) { const d = dayOf(a.at); if (days.at(-1)?.[0] !== d) days.push([d, []]); days.at(-1)![1].push(a) }
+  return <>{days.map(([d, list]) => (
+    <Section key={list[0].id} title={d}>
+      <ol className="feed">
+        {list.map(a => (
+          <li key={a.id}>
+            <ActorMark via={a.via} actor={a.actor} />
+            <span className="feed-text"><strong>{whoOf(a)}</strong> <span>{a.summary.charAt(0).toLowerCase() + a.summary.slice(1)}</span></span>
+            {nameOf?.(a) && <span className="faint hide-narrow">{nameOf(a)}</span>}
+            {undo(a)}
+            <time className="faint" dateTime={a.at} title={new Date(a.at).toLocaleString()}>{d === 'Today' || d === 'Yesterday' ? timeOf(a.at) : ago(a.at)}</time>
+          </li>
+        ))}
       </ol>
-      {!others && <p className="muted">Turn on “Approve destructive agent actions” in Settings to review deletes before they happen.</p>}
-    </div>
-  )
+    </Section>
+  ))}</>
 }
 
-/** Sync: the connection's state, conflicts to resolve, and repo edits DevFlow refused. */
-export function SyncPage() {
-  const ws = useUi(s => s.workspaceId)
-  const config = useLiveQuery(() => (ws ? db.syncConfig.get(ws) : undefined), [ws])
-  const conflicts = useLiveQuery(() => (ws ? db.conflicts.where('workspaceId').equals(ws).toArray() : []), [ws])
-  const rejected = useLiveQuery(() => (ws ? db.rejected.where('workspaceId').equals(ws).reverse().sortBy('at') : []), [ws])
-  const [busy, setBusy] = useState(false)
-  const toast = useUi(s => s.toast)
-  const syncNow = async () => {
-    if (!ws) return
-    setBusy(true)
-    const r = await requestSync(ws)
-    setBusy(false)
-    if (r.ok) toast({ text: r.result.pushed || r.result.pulled ? `Synced: ${r.result.pulled} in, ${r.result.pushed} out` : 'Already up to date' })
-    else toast({ text: r.error, tone: 'error' })
-  }
+export const ActivityPage = () => <Page title="Activity" icon={History}><ActivityFeed /></Page>
 
-  if (config === undefined) return <Page title="Sync"><Skeleton /></Page>
-  if (!config) {
-    return (
-      <Page title="Sync">
-        <EmptyState icon={<GitBranch size={18} />} title="Not connected to GitHub" actions={<Button variant="primary" onClick={() => (location.hash = '#/settings')}>Set up in Settings</Button>}>
-          Connect a private GitHub repo to back up this workspace, use it on other devices and share it with a team.
-        </EmptyState>
-      </Page>
-    )
-  }
-
-  return (
-    <Page title="Sync" subtitle={<>Backed up to <a href={`https://github.com/${config.owner}/${config.repo}`} target="_blank" rel="noreferrer" className="mono">{config.owner}/{config.repo}</a> ({config.branch}){config.lastSyncAt ? `, last synced ${ago(config.lastSyncAt)}` : ''}.</>}
-      actions={<Button variant="primary" icon={<RefreshCw size={14} className={busy ? 'spin' : ''} />} disabled={busy} onClick={syncNow}>{busy ? 'Syncing…' : 'Sync now'}</Button>}>
-      {config.lastError && <div className="notice red"><AlertTriangle size={15} /><div><strong>Last sync failed.</strong> {config.lastError}</div></div>}
-
-      <section className="section">
-        <div className="section-head"><h2>Conflicts <span className="count">{conflicts?.length ?? 0}</span></h2></div>
-        {conflicts?.length ? conflicts.map(c => <ConflictCard key={c.id} conflict={c} />) : (
-          <p className="muted">No conflicts. When you and someone else change the same field before syncing, DevFlow keeps your version and asks you here.</p>
-        )}
-      </section>
-
-      <section className="section">
-        <div className="section-head">
-          <h2>Rejected changes <span className="count">{rejected?.length ?? 0}</span></h2>
-          {!!rejected?.length && <Button small variant="quiet" onClick={() => db.rejected.where('workspaceId').equals(ws!).delete()}>Clear all</Button>}
-        </div>
-        {rejected?.length ? (
-          <div className="rows">
-            {rejected.map(r => (
-              <details key={r.id} className="rejected">
-                <summary className="row">
-                  {r.kind === 'permission' ? <ShieldAlert size={14} style={{ color: 'var(--amber)' }} /> : <FileWarning size={14} style={{ color: 'var(--amber)' }} />}
-                  <div className="row-main"><span className="row-title mono">{r.path}</span></div>
-                  <div className="row-meta">
-                    <Pill tone="amber">{r.kind === 'permission' ? 'Needs an admin' : 'Invalid file'}</Pill>
-                    {r.author && <span>@{r.author}</span>}
-                    <span>{ago(r.at)}</span>
-                  </div>
-                </summary>
-                <pre>{r.reason}</pre>
-                <div className="rejected-actions">
-                  {r.kind === 'permission' && r.record != null && (
-                    <Button small variant="primary" onClick={() => act('rejected.accept', { id: r.id })}>Accept change</Button>
-                  )}
-                  <Button small variant="quiet" onClick={() => act('rejected.dismiss', { id: r.id }, { quiet: true })}>Dismiss</Button>
-                </div>
-              </details>
-            ))}
-          </div>
-        ) : (
-          <p className="muted">
-            Repo edits DevFlow didn’t apply appear here: files that don’t match the schema, and changes from people whose role doesn’t
-            allow them (an admin can accept those).
-          </p>
-        )}
-      </section>
-    </Page>
-  )
-}
-
-function ConflictCard({ conflict }: { conflict: { id: string; type: EntityType; recordId: string; field: string; local: unknown; remote: unknown } }) {
-  const record = useLiveQuery(() => db.entityTable(conflict.type).get(conflict.recordId), [conflict.recordId]) as EntityRecord | undefined
-  const title = record ? String((record as any)[ENTITY_META[conflict.type].titleField] ?? '') : conflict.recordId
-  const show = (v: unknown) => (typeof v === 'string' ? v || '(empty)' : JSON.stringify(v))
-  return (
-    <div className="card conflict">
-      <p><span className="muted">{ENTITY_META[conflict.type].label}</span> <strong>{title}</strong> · <span className="mono">{conflict.field}</span></p>
-      <div className="conflict-sides">
-        <div><span className="label">Yours</span><pre>{show(conflict.local)}</pre><Button small onClick={() => act('conflict.resolve', { id: conflict.id, pick: 'local' })}>Keep yours</Button></div>
-        <div><span className="label">From the repo</span><pre>{show(conflict.remote)}</pre><Button small onClick={() => act('conflict.resolve', { id: conflict.id, pick: 'remote' })}>Use theirs</Button></div>
-      </div>
-    </div>
-  )
-}
-
-/** Trash: everything moved to Trash, restorable. */
 export function Trash() {
-  const ws = useUi(s => s.workspaceId)
+  const projects = useProjects()
   const items = useLiveQuery(async () => {
-    if (!ws) return []
     const all: { type: EntityType; record: EntityRecord }[] = []
-    for (const type of ENTITY_TYPES) {
-      if (type === 'comment' || type === 'timeEntry') continue
-      const rows = await db.entityTable(type).where('workspaceId').equals(ws).filter(r => !!r.deletedAt).toArray()
-      all.push(...rows.map(record => ({ type, record })))
-    }
-    return all.sort((a, b) => String(b.record.deletedAt).localeCompare(String(a.record.deletedAt)))
-  }, [ws])
+    for (const type of ENTITY_TYPES) for (const record of await db.entityTable(type).filter(r => !!r.deletedAt).toArray()) all.push({ type, record })
+    // What went to Trash with a project or task comes back with it, so only the top one is listed.
+    const gone = new Map(all.map(i => [i.record.id, i.record.deletedAt]))
+    const withParent = (r: any) => [r.projectId, r.parentId, r.taskId].some(id => id && gone.get(id) === r.deletedAt)
+    return all.filter(i => !withParent(i.record)).sort((a, b) => b.record.deletedAt!.localeCompare(a.record.deletedAt!))
+  }, [])
+  const titleOf = (type: EntityType, r: any) => String(r[ENTITY_META[type].titleField] || r.body?.split('\n')[0] || ENTITY_META[type].label)
   return (
-    <Page title="Trash" subtitle="Deleted items stay here, and in the data repo, until you restore them.">
+    <Page title="Trash" icon={Trash2} count={items?.length} actions={!!items?.length && <Button variant="danger" onClick={() =>
+      confirmAction('Delete everything in Trash?', `${plural(items.length, 'item')} will be deleted for good, here and in the backup.`, 'Delete forever', () => act('trash.empty', {}))}>Empty Trash</Button>}>
       {!items ? <Skeleton /> : items.length ? (
         <div className="rows">
           {items.map(({ type, record }) => (
             <div key={record.id} className="row">
-              <Trash2 size={14} className="faint" />
-              <div className="row-main"><span className="row-title">{String((record as any)[ENTITY_META[type].titleField])}</span><span className="key">{ENTITY_META[type].label}</span></div>
+              <div className="row-main"><span className="row-title">{titleOf(type, record)}</span><span className="key">{ENTITY_META[type].label}</span></div>
               <div className="row-meta">
+                <span className="hide-narrow">{projects?.find(p => p.id === (record as any).projectId)?.name}</span>
                 <span className="hide-narrow">{ago(record.deletedAt!)}</span>
                 <Button small icon={<RotateCcw size={12} />} onClick={() => act(`${type}.restore`, { id: record.id })}>Restore</Button>
               </div>
             </div>
           ))}
         </div>
-      ) : <EmptyState icon={<Trash2 size={18} />} title="Trash is empty">Anything you delete lands here first, so mistakes are one click from undone.</EmptyState>}
+      ) : <EmptyState art="trash" title="Trash is empty">What you delete lands here first, so a mistake is one click from undone.</EmptyState>}
     </Page>
   )
 }
-
-export { useMembers }

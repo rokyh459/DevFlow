@@ -1,0 +1,143 @@
+/*
+ * The one look every doc has, in the app and exported. Shown in a shadow root, so the app and docs can't
+ * restyle each other. Reading first: a narrow column, one accent, boxes only where something has to stand out.
+ */
+:host, :root {
+  --d-text: oklch(0.24 0.012 255); --d-muted: oklch(0.47 0.012 255); --d-line: oklch(0.89 0.006 255); --d-soft: oklch(0.965 0.004 255); --d-bg: oklch(0.995 0.001 255);
+  --d-accent: oklch(0.49 0.16 257); --d-green: oklch(0.5 0.13 155); --d-amber: oklch(0.56 0.13 65); --d-red: oklch(0.53 0.18 25);
+  color-scheme: light;
+}
+:host([data-theme='dark']) {
+  --d-text: oklch(0.92 0.004 255); --d-muted: oklch(0.73 0.01 255); --d-line: oklch(0.32 0.009 255); --d-soft: oklch(0.235 0.008 255); --d-bg: oklch(0.198 0.007 255);
+  --d-accent: oklch(0.79 0.13 257); --d-green: oklch(0.78 0.13 155); --d-amber: oklch(0.82 0.12 75); --d-red: oklch(0.75 0.14 25);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --d-text: oklch(0.92 0.004 255); --d-muted: oklch(0.73 0.01 255); --d-line: oklch(0.32 0.009 255); --d-soft: oklch(0.235 0.008 255); --d-bg: oklch(0.198 0.007 255);
+    --d-accent: oklch(0.79 0.13 257); --d-green: oklch(0.78 0.13 155); --d-amber: oklch(0.82 0.12 75); --d-red: oklch(0.75 0.14 25);
+    color-scheme: dark;
+  }
+}
+body { margin: 0; background: var(--d-bg); padding: 3rem 1.5rem 6rem; }
+.doc { max-width: 46rem; margin-inline: auto; color: var(--d-text); font: 400 1rem/1.65 'Outfit Variable', 'Outfit', ui-sans-serif, system-ui, sans-serif; overflow-wrap: break-word; }
+.doc * { box-sizing: border-box; }
+h1, h2, h3, h4, p, ul, ol, dl, dd, figure, blockquote, pre, table { margin: 0; }
+h1 { font-size: 2.25rem; line-height: 1.12; font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; }
+h2 { font-size: 1.5rem; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; margin: 3rem 0 0.875rem; }
+h3 { font-size: 1.125rem; line-height: 1.35; font-weight: 600; margin: 1.75rem 0 0.5rem; }
+h4 { font-size: 1rem; font-weight: 600; margin: 1.5rem 0 0.375rem; }
+h2 + h3 { margin-top: 0; }
+p + p, * + ul, * + ol, * + p { margin-top: 0.875rem; }
+h1 + p, h2 + *, h3 + *, h4 + *, li > :first-child, article > h3 + *, div > p:first-child { margin-top: 0; }
+ul, ol { padding-left: 1.375rem; }
+li + li { margin-top: 0.375rem; }
+li > ul, li > ol { margin-top: 0.375rem; }
+li::marker { color: var(--d-muted); }
+a { color: var(--d-accent); text-underline-offset: 0.2em; text-decoration-thickness: 1px; }
+strong { font-weight: 600; }
+hr { border: 0; border-top: 1px solid var(--d-line); margin: 2.5rem 0; }
+code, kbd, .key { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 0.875em; }
+:not(pre) > code, kbd { background: var(--d-soft); padding: 0.1em 0.35em; border-radius: 5px; }
+pre { background: var(--d-soft); padding: 1rem 1.125rem; border-radius: 10px; overflow-x: auto; line-height: 1.55; tab-size: 2; }
+* + pre, * + blockquote, * + .table, * + figure, * + aside, * + dl, * + .compare, * + .roadmap { margin-top: 1.5rem; }
+pre + *, blockquote + *, .table + *, figure + *, aside + *, dl + *, .compare + *, .roadmap + *, .timeline + *, .steps + * { margin-top: 1.5rem; }
+pre code { font-size: 0.8125rem; }
+blockquote { padding-left: 1.125rem; border-left: 3px solid var(--d-line); color: var(--d-muted); }
+img { max-width: 100%; height: auto; border-radius: 10px; display: block; }
+input[type='checkbox'] { margin: 0 0.4em 0 0; }
+figcaption { color: var(--d-muted); font-size: 0.875rem; margin-top: 0.625rem; }
+.tag { display: inline-block; font-size: 0.75rem; font-weight: 500; line-height: 1.4; padding: 0.15rem 0.5rem; border-radius: 99px; background: var(--d-soft); color: var(--d-muted); letter-spacing: 0; }
+.num { font-variant-numeric: tabular-nums; color: var(--d-muted); }
+.empty, .missing { color: var(--d-muted); }
+
+.hero { padding-bottom: 1.75rem; }
+.hero-meta { display: flex; gap: 0.625rem; align-items: center; color: var(--d-muted); font-size: 0.875rem; margin-bottom: 0.875rem; }
+.subtitle { font-size: 1.1875rem; line-height: 1.5; color: var(--d-muted); margin-top: 0.75rem; text-wrap: pretty; }
+.summary { font-size: 1.125rem; line-height: 1.6; padding-block: 1.25rem; border-block: 1px solid var(--d-line); }
+
+.callout { --c: var(--d-accent); background: color-mix(in oklch, var(--c) 8%, transparent); border-radius: 12px; padding: 1rem 1.125rem; }
+.callout.tip, .callout.decision { --c: var(--d-green); }
+.callout.warning { --c: var(--d-amber); }
+.callout.danger { --c: var(--d-red); }
+.callout-title { display: block; color: var(--c); margin-bottom: 0.25rem; }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 1.5rem; }
+.stats div { display: flex; flex-direction: column; }
+.stats dt { order: 2; color: var(--d-muted); font-size: 0.875rem; }
+.stats dd { font-size: 1.75rem; line-height: 1.2; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.stats .note { order: 3; font-size: 0.8125rem; font-weight: 400; letter-spacing: 0; line-height: 1.5; color: var(--d-muted); }
+
+.table { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; line-height: 1.5; }
+th { text-align: left; font-weight: 500; color: var(--d-muted); font-size: 0.8125rem; }
+th, td { padding: 0.625rem 1rem 0.625rem 0; border-bottom: 1px solid var(--d-line); vertical-align: top; }
+td p + p { margin-top: 0.375rem; }
+th.right, td.right { text-align: right; font-variant-numeric: tabular-nums; }
+th.center, td.center { text-align: center; }
+.key { color: var(--d-muted); margin-right: 0.375rem; }
+
+.timeline, .steps, .checklist, .roadmap ul { list-style: none; padding: 0; }
+.timeline > li { position: relative; padding: 0 0 1.25rem 1.625rem; margin: 0; }
+.timeline > li::before { content: ''; position: absolute; left: 0; top: 0.45rem; width: 0.6875rem; height: 0.6875rem; border-radius: 50%; border: 2px solid var(--d-line); background: var(--d-bg); }
+.timeline > li:not(:last-child)::after { content: ''; position: absolute; left: 0.28rem; top: 1.4rem; bottom: -0.2rem; width: 2px; background: var(--d-line); }
+.timeline > .done::before { background: var(--d-green); border-color: var(--d-green); }
+.timeline > .active::before { border-color: var(--d-accent); box-shadow: 0 0 0 3px color-mix(in oklch, var(--d-accent) 20%, transparent); }
+.timeline time { display: block; font-size: 0.8125rem; color: var(--d-muted); }
+.timeline strong + *, .steps strong + * { margin-top: 0.25rem; }
+.steps { counter-reset: s; }
+.steps > li { counter-increment: s; position: relative; padding-left: 2.5rem; margin: 0 0 1.25rem; }
+.steps > li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 1.625rem; height: 1.625rem; border-radius: 50%; display: grid; place-items: center; background: var(--d-soft); font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; }
+.compare article { border: 1px solid var(--d-line); border-radius: 12px; padding: 1rem 1.125rem; font-size: 0.9375rem; }
+.compare h3 { margin: 0 0 0.5rem; display: flex; gap: 0.5rem; justify-content: space-between; align-items: baseline; }
+.compare .chosen { border-color: var(--d-green); }
+.compare .chosen .tag { color: var(--d-green); background: color-mix(in oklch, var(--d-green) 12%, transparent); }
+.checklist > li { display: flex; gap: 0.625rem; }
+.checklist .box { flex: none; width: 1.125rem; height: 1.125rem; margin-top: 0.25rem; border: 1.5px solid var(--d-muted); border-radius: 5px; display: grid; place-items: center; font-size: 0.75rem; line-height: 1; }
+.checklist .done .box { background: var(--d-green); border-color: var(--d-green); color: var(--d-bg); }
+.checklist .done > div { color: var(--d-muted); }
+
+.code figcaption { margin: 0 0 0.375rem; font-size: 0.8125rem; }
+.diagram { overflow-x: auto; }
+.diagram svg { display: block; max-width: 100%; height: auto; margin-inline: auto; font: 500 13px/1 'Outfit Variable', 'Outfit', ui-sans-serif, system-ui, sans-serif; }
+.diagram svg.wide { min-width: 34rem; }
+.diagram text { fill: var(--d-text); text-anchor: middle; }
+.diagram .d-label { fill: var(--d-muted); font-size: 12px; font-weight: 400; paint-order: stroke; stroke: var(--d-bg); stroke-width: 5px; }
+.diagram .beside { text-anchor: start; }
+.diagram .d-node { fill: var(--d-soft); stroke: var(--d-line); stroke-width: 1.25; }
+.diagram .choice { stroke: var(--d-accent); stroke-dasharray: 5 3; }
+.diagram .d-edge { fill: none; stroke: var(--d-muted); stroke-width: 1.5; }
+.diagram .dashed { stroke-dasharray: 4 4; }
+.diagram marker path { fill: var(--d-muted); }
+.diagram figcaption { text-align: center; }
+
+.roadmap > section + section { margin-top: 1.75rem; }
+.roadmap h3 { margin: 0; display: flex; justify-content: space-between; align-items: baseline; }
+.roadmap h3 .num { font-size: 0.875rem; font-weight: 400; }
+.roadmap section > p { color: var(--d-muted); font-size: 0.9375rem; }
+.roadmap li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 4.5rem 2.5rem; gap: 0.75rem; align-items: center; padding: 0.625rem 0; margin: 0; border-bottom: 1px solid var(--d-line); font-size: 0.9375rem; }
+.roadmap li p { font-size: 0.875rem; color: var(--d-muted); margin: 0; }
+.roadmap .when { font-size: 0.8125rem; color: var(--d-muted); }
+.roadmap .late .when { color: var(--d-red); }
+.roadmap .num { text-align: right; font-size: 0.8125rem; }
+.dot { width: 0.625rem; height: 0.625rem; border-radius: 50%; border: 2px solid var(--d-muted); }
+.done > .dot { background: var(--d-green); border-color: var(--d-green); }
+.active > .dot { border-color: var(--d-accent); background: var(--d-accent); }
+.late > .dot { border-color: var(--d-red); }
+.bar { height: 5px; border-radius: 9px; background: var(--d-soft); overflow: hidden; }
+.bar span { display: block; height: 100%; background: var(--d-green); }
+
+@media (max-width: 34rem) {
+  h1 { font-size: 1.75rem; }
+  h2 { margin-top: 2.25rem; }
+  .roadmap li { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .roadmap .when { grid-column: 2; grid-row: 2; }
+  .roadmap .bar { display: none; }
+}
+@media print {
+  :root { --d-text: #111; --d-muted: #555; --d-line: #ccc; --d-soft: #f3f3f5; --d-bg: #fff; color-scheme: light; }
+  body { padding: 0; }
+  h2, h3 { break-after: avoid; }
+  figure, aside, article, .stats, tr, li { break-inside: avoid; }
+}

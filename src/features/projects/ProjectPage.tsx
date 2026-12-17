@@ -1,158 +1,105 @@
-import React, { useEffect, useState } from 'react'
-import { GitPullRequest, CircleDot, GitCommit, Github, ExternalLink, Plus, Trash2, Link2 } from 'lucide-react'
-import { PROJECT_STATUS, type Project } from '../../core/model/schemas'
-import { Page, ago } from '../../app/Shell'
-import { act, useRecord, useRecords } from '../../app/hooks'
-import { href, navigate } from '../../app/router'
-import { openForm } from '../../app/FormDialog'
-import { Button, EmptyState, IconButton, Pill, Select, Skeleton } from '../../ui'
-import { QuickAdd, TaskGroup } from '../tasks/TaskRow'
-import { Board } from '../tasks/Board'
-import { BugList } from '../bugs/Bugs'
-import { MilestoneList } from '../roadmap/Roadmap'
-import { NoteList } from '../notes/Notes'
-import { listCommits, listIssues, type CommitSummary, type IssueSummary } from '../../core/github/code'
-import { EditableText } from '../tasks/TaskDetail'
-import { useProjectRoute } from './Projects'
+import React, { useRef } from 'react'
+import { MoreHorizontal, Pencil, RefreshCw, RotateCcw, Sheet, Trash2 } from 'lucide-react'
+import { googleAct, useGoogle } from '../../app/google'
+import { ProjectGoogleTab } from '../google/ProjectGoogle'
+import { useUi } from '../../app/state'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '../../database/db'
+import { refreshRepo } from '../../core/github/automation'
+import { currentHandoffs } from '../../core/model/handoff'
+import type { Project } from '../../core/model/schemas'
+import { Page, ProjectMark } from '../../app/Shell'
+import { EditableText } from '../../app/EditableText'
+import { act, projectHref, useBusy, useRecord, useRecords, useSnapshot } from '../../app/hooks'
+import { confirmAction, openForm } from '../../app/FormDialog'
+import { href, navigate, useRoute } from '../../app/router'
+import { Button, EmptyState, IconButton, Menu, TabNav } from '../../ui'
+import { ProjectTasks } from '../tasks/Tasks'
+import { Roadmap } from '../roadmap/Roadmap'
+import { Handoffs } from '../handoffs/Handoffs'
+import { ProjectNotes } from '../notes/Notes'
+import { ProjectDocs } from '../docs/Docs'
+import { DocPage } from '../docs/DocPage'
+import { GitHubTab } from '../github/GitHubTab'
+import { ActivityFeed } from '../activity/Activity'
+import { COLORS, Overview } from './Overview'
 
-const TABS = [
-  { id: 'tasks', label: 'Tasks' },
-  { id: 'board', label: 'Board' },
-  { id: 'bugs', label: 'Bugs' },
-  { id: 'milestones', label: 'Milestones' },
-  { id: 'docs', label: 'Docs' },
-  { id: 'repo', label: 'Repo' },
-]
+const TABS = [['', 'Overview'], ['roadmap', 'Roadmap'], ['tasks', 'Tasks'], ['handoff', 'Handoff'], ['notes', 'Notes'], ['docs', 'Docs'], ['github', 'GitHub'], ['google', 'Google'], ['activity', 'Activity']] as const
 
-export function ProjectPage() {
-  const { id, tab } = useProjectRoute()
+export function ProjectPage({ id }: { id: string }) {
   const project = useRecord('project', id)
-  const tasks = useRecords('task', t => t.projectId === id && !t.parentId, [id])
-  const bugs = useRecords('bug', b => b.projectId === id && !['Fixed', 'Verified', "Won't Fix"].includes(b.status), [id])
-
-  if (project === undefined) return <Page title=" "><Skeleton /></Page>
+  const route = useRoute()
+  const tab = route.path[2] ?? ''
+  const firstTab = useRef(tab) // it comes in with the page; the ones after it fade in on their own
+  if (firstTab.current !== tab) firstTab.current = '-'
+  const open = useRecords('task', t => t.projectId === id && !t.parentId && t.status !== 'Done' && t.status !== 'Cancelled', [id])?.length
+  const notes = useRecords('note', n => n.projectId === id && n.kind !== 'handoff', [id])?.length
+  const handoffs = useLiveQuery(async () => {
+    const list = await db.notes.where('projectId').equals(id).filter(n => n.kind === 'handoff').toArray()
+    return currentHandoffs(list, new Map((await db.tasks.where('projectId').equals(id).toArray()).map(t => [t.id, t]))).length
+  }, [id])
+  const docs = useRecords('doc', d => d.projectId === id, [id])?.length
+  const google = useGoogle()
+  if (project === undefined) return null
+  const linked = project?.google?.filter(r => r.kind !== 'file').length ?? 0
+  const counts: Record<string, number | undefined> = { tasks: open, handoff: handoffs, notes, docs, google: linked || undefined }
+  // The Google tab is there once Google is connected, or while the project still holds something from it.
+  const tabs = TABS.filter(([path]) => path !== 'google' || !!google || linked > 0)
   if (!project || project.deletedAt) {
     return (
-      <Page title="Project not found" crumbs={[{ label: 'Projects', href: href('projects') }]}>
-        <EmptyState icon={<CircleDot size={18} />} title={project?.deletedAt ? 'This project is in Trash' : 'No such project in this workspace'}
-          actions={project?.deletedAt && <Button onClick={() => act('project.restore', { id: project.id })}>Restore project</Button>} />
+      <Page title="Project" crumbs={[{ label: 'Projects', href: href('projects') }]}>
+        <EmptyState art={project ? 'trash' : 'missing'} title={project ? `${project.name} is in Trash` : 'This project doesn’t exist'}
+          actions={project && <Button variant="primary" icon={<RotateCcw size={14} />} onClick={() => act('project.restore', { id })}>Restore it</Button>}>
+          {project ? 'Its tasks, notes and docs come back with it.' : 'It may have been deleted on another device.'}
+        </EmptyState>
       </Page>
     )
   }
-
-  const update = (patch: Partial<Project>) => act('project.update', { id: project.id, ...patch }, { quiet: true })
-
+  if (tab === 'docs' && route.path[3]) return <DocPage key={route.path[3]} project={project} id={route.path[3]} />
   return (
-    <Page wide={tab === 'board'} crumbs={[{ label: 'Projects', href: href('projects') }]}
-      title={<EditableText key={project.id} fit className="detail-title page-title-edit" value={project.name} label="Project name" onSave={name => name && update({ name })} />}
-      subtitle={<EditableText key={`d${project.id}`} className="detail-title subtitle-edit" value={project.description} label="Project description" placeholder="Add a one-line description" onSave={description => update({ description })} />}
-      actions={<>
-        <Select label="Project status" className="compact" value={project.status} options={PROJECT_STATUS} onChange={v => v && update({ status: v })} />
-        <IconButton label="Move project to Trash" onClick={async () => { if (await act('project.delete', { id: project.id })) navigate('projects') }}><Trash2 size={15} /></IconButton>
-      </>}>
-      <nav className="tabs" aria-label="Project sections">
-        {TABS.map(t => (
-          <a key={t.id} href={href(`projects/${project.id}/${t.id}`)} aria-current={tab === t.id ? 'page' : undefined}>
-            {t.label}
-            {t.id === 'tasks' && <span className="key">{tasks?.filter(x => x.status !== 'Done' && x.status !== 'Cancelled').length ?? ''}</span>}
-            {t.id === 'bugs' && (bugs?.length ?? 0) > 0 && <span className="key">{bugs!.length}</span>}
-          </a>
-        ))}
-      </nav>
-      {tab === 'tasks' && tasks && (
-        <TaskGroup title="Tasks" tasks={tasks} showProject={false}>
-          <QuickAdd defaults={{ projectId: project.id }} placeholder="Add a task…   !high  @login  due:fri" />
-        </TaskGroup>
-      )}
-      {tab === 'board' && tasks && <Board tasks={tasks} />}
-      {tab === 'bugs' && <BugList projectId={project.id} />}
-      {tab === 'milestones' && <MilestoneList projectId={project.id} />}
-      {tab === 'docs' && <NoteList projectId={project.id} kind="doc" />}
-      {tab === 'repo' && <RepoPanel project={project} />}
+    <Page title={<><ProjectMark project={project} size="m" /><EditableText fit className="page-title-edit" value={project.name} label="Project name" onSave={name => name && act('project.update', { id, name }, { quiet: true })} /></>}
+      actions={<ProjectActions project={project} />}
+      tabs={<TabNav label="Project" items={tabs.map(([path, label]) => ({ href: href(projectHref(id, path)), label, current: tab === path, count: counts[path] }))} />}>
+      <div key={tab} className="tab-body" data-enter={firstTab.current !== tab || undefined}>
+        {tab === 'roadmap' ? <Roadmap project={project} /> : tab === 'tasks' ? <ProjectTasks project={project} /> : tab === 'handoff' ? <Handoffs project={project} /> : tab === 'notes' ? <ProjectNotes project={project} />
+          : tab === 'docs' ? <ProjectDocs project={project} /> : tab === 'github' ? <GitHubTab project={project} /> : tab === 'google' ? <ProjectGoogleTab project={project} /> : tab === 'activity' ? <ActivityFeed projectId={id} /> : <Overview project={project} />}
+      </div>
     </Page>
   )
 }
 
-function RepoPanel({ project }: { project: Project }) {
-  const [issues, setIssues] = useState<IssueSummary[] | null>(null)
-  const [commits, setCommits] = useState<CommitSummary[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const repo = project.repoFullName
+/** The project's tasks and milestones in a Google Sheet, then that Sheet, open here. */
+async function exportSheet(project: Project) {
+  useUi.getState().toast({ text: `Exporting ${project.name}…` })
+  const r = await googleAct<{ spreadsheetId: string }>('sheets.export', { projectId: project.id })
+  if (r) navigate(`google/docs/file/${r.spreadsheetId}`)
+}
 
-  useEffect(() => {
-    if (!repo) return
-    setIssues(null); setCommits(null); setError(null)
-    Promise.all([listIssues(repo), listCommits(repo)])
-      .then(([i, c]) => { setIssues(i); setCommits(c) })
-      .catch(e => setError(e.message))
-  }, [repo])
+const editProject = (project: Project) => openForm({
+  title: 'Edit project', submitLabel: 'Save', fields: [
+    { key: 'name', label: 'Name', required: true, initial: project.name },
+    { key: 'goal', label: 'Goal', initial: project.goal, placeholder: 'What is this for, and when is it done?' },
+    { key: 'description', label: 'About', type: 'textarea', initial: project.description, placeholder: 'Background, links, how to run it…', hint: 'Shown on the overview. Markdown works.' },
+    { key: 'color', label: 'Colour', type: 'color', initial: project.color ?? COLORS[0], swatches: COLORS },
+  ],
+  onSubmit: async values => { await act('project.update', { id: project.id, ...values }, { quiet: true }) },
+})
 
-  const link = () => openForm({
-    title: repo ? 'Change linked repo' : 'Link a code repo',
-    description: 'DevFlow shows its open issues, pull requests and recent commits here, and you can turn an issue into a task.',
-    fields: [{ key: 'repo', label: 'Repository', placeholder: 'owner/repo or a github.com URL', required: true, initial: repo ?? '' }],
-    submitLabel: 'Link repo',
-    onSubmit: async ({ repo: input }) => {
-      const m = /(?:github\.com\/)?([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(input)
-      if (!m) return 'Use the form owner/repo'
-      await act('project.update', { id: project.id, repoFullName: m[1] }, { quiet: true })
-    },
-  })
-
-  if (!repo) {
-    return (
-      <EmptyState icon={<Github size={18} />} title="No code repo linked" actions={<Button variant="primary" icon={<Link2 size={14} />} onClick={link}>Link a repo</Button>}>
-        Link the project’s GitHub repo to see its open issues, pull requests and commits beside your tasks.
-      </EmptyState>
-    )
-  }
-
-  const toTask = (i: IssueSummary) => act('task.create', { title: i.title, projectId: project.id, links: [`${repo}#${i.number}`] })
-
+function ProjectActions({ project }: { project: Project }) {
+  const snap = useSnapshot(project.repo)
+  const [busy, run] = useBusy()
+  const google = useGoogle()
   return (
-    <div className="repo-grid">
-      <div className="section-head" style={{ gridColumn: '1 / -1' }}>
-        <a href={`https://github.com/${repo}`} target="_blank" rel="noreferrer" className="mono" style={{ display: 'inline-flex', gap: 'var(--s-2)', alignItems: 'center' }}>
-          <Github size={14} />{repo}<ExternalLink size={12} />
-        </a>
-        <Button small variant="quiet" onClick={link}>Change</Button>
-      </div>
-      {error && <p className="notice red" style={{ gridColumn: '1 / -1' }}>{error}</p>}
-      <section className="section">
-        <div className="section-head"><h2>Open issues & PRs <span className="count">{issues?.length ?? ''}</span></h2></div>
-        {!issues && !error ? <Skeleton rows={5} /> : (
-          <div className="rows">
-            {issues?.map(i => (
-              <div key={i.number} className="row">
-                <a className="row-open" href={i.url} target="_blank" rel="noreferrer" aria-label={`Open #${i.number} on GitHub`} />
-                {i.isPr ? <GitPullRequest size={14} style={{ color: 'var(--green)' }} /> : <CircleDot size={14} style={{ color: 'var(--green)' }} />}
-                <div className="row-main"><span className="row-title">{i.title}</span><span className="key">#{i.number}</span></div>
-                <div className="row-meta">
-                  {i.draft && <Pill>Draft</Pill>}
-                  <span className="hide-narrow">{ago(i.updatedAt)}</span>
-                  {!i.isPr && <Button small className="row-actions" icon={<Plus size={12} />} onClick={() => toTask(i)}>Task</Button>}
-                </div>
-              </div>
-            ))}
-            {issues?.length === 0 && <p className="muted" style={{ padding: 'var(--s-3)' }}>No open issues or pull requests.</p>}
-          </div>
-        )}
-      </section>
-      <section className="section">
-        <div className="section-head"><h2>Recent commits</h2></div>
-        {!commits && !error ? <Skeleton rows={5} /> : (
-          <div className="rows">
-            {commits?.map(c => (
-              <div key={c.sha} className="row">
-                <a className="row-open" href={c.url} target="_blank" rel="noreferrer" aria-label={`Open commit ${c.sha.slice(0, 7)}`} />
-                <GitCommit size={14} className="faint" />
-                <div className="row-main"><span className="row-title">{c.message}</span></div>
-                <div className="row-meta"><span className="key">{c.sha.slice(0, 7)}</span><span className="hide-narrow">{ago(c.date)}</span></div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-    </div>
+    <>
+      {project.repo && <IconButton small label={snap ? 'Check GitHub now' : 'Read the repo'} disabled={busy} onClick={() => run(() => refreshRepo(project))}><RefreshCw size={14} className={busy ? 'spin' : ''} /></IconButton>}
+      <Menu label="Project actions" placement="bottom-end" items={[
+        { value: 'edit', label: 'Edit project…', icon: <Pencil size={14} /> },
+        ...(google?.services.includes('docs') ? [{ value: 'sheets', label: 'Export to Google Sheets', icon: <Sheet size={14} /> }] : []),
+        'divider',
+        { value: 'trash', label: 'Move project to Trash…', icon: <Trash2 size={14} />, danger: true }]}
+        onPick={v => v === 'edit' ? editProject(project) : v === 'sheets' ? void exportSheet(project) : confirmAction(`Move ${project.name} to Trash?`, 'Its roadmap, tasks, notes and docs go with it, and come back if you restore it. Nothing changes on GitHub.', 'Move to Trash',
+          async () => { if (await act('project.delete', { id: project.id })) navigate('projects') })}
+        trigger={p => <IconButton small label="Project actions" {...p}><MoreHorizontal size={16} /></IconButton>} />
+    </>
   )
 }

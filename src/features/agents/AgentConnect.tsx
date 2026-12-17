@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react'
 import { CheckCircle2, CircleDashed, Copy, PlugZap, RefreshCw, TriangleAlert } from 'lucide-react'
 import type { BridgeStatus } from '../../background/mcpBridge'
-import { ago } from '../../app/Shell'
+import { ago, plural } from '../../app/format'
 import { useUi } from '../../app/state'
-import { Button, Pill } from '../../ui'
+import { Button } from '../../ui'
+import { SetGroup, SetRow } from '../settings/parts'
 
 const STATUS_KEY = 'devflow_mcp'
 
-/** The MCP bridge's state, kept in chrome.storage by the service worker. */
+/** The MCP connection's state, kept in chrome.storage by the service worker. */
 export function useBridgeStatus(): BridgeStatus | null {
   const [status, setStatus] = useState<BridgeStatus | null>(null)
   useEffect(() => {
@@ -22,65 +23,41 @@ export function useBridgeStatus(): BridgeStatus | null {
   return status
 }
 
-const copy = (text: string) => navigator.clipboard.writeText(text).then(() => useUi.getState().toast({ text: 'Copied' }))
-
-/**
- * Connect an AI agent: one command, then DevFlow's tools appear in the agent (Claude Code, Codex, Cursor…)
- * like Claude in Chrome's do. Shows whether the helper is installed and whether an agent is attached.
- */
+/** One command, then DevFlow's tools are in the agent. Shows whether the helper runs and whether an agent is attached. */
 export function AgentConnect() {
   const status = useBridgeStatus()
   const [checking, setChecking] = useState(false)
   const id = typeof chrome !== 'undefined' ? chrome.runtime?.id : undefined
   const command = `npx devflow-chrome-mcp install${id ? ` --extension-id ${id}` : ''}`
+  const copy = (text: string) => navigator.clipboard.writeText(text).then(() => useUi.getState().toast({ text: 'Copied' }))
   const recheck = async () => {
     setChecking(true)
     await chrome.runtime.sendMessage({ type: 'devflow:mcp-connect' }).catch(() => {})
     setTimeout(() => setChecking(false), 600)
   }
-
   const ready = status?.state === 'ready'
   const agents = status?.agents ?? 0
-  const badge = !status ? <Pill>Checking…</Pill>
-    : ready && agents ? <Pill tone="green"><CheckCircle2 size={12} /> Connected · {agents} agent{agents === 1 ? '' : 's'}</Pill>
-      : ready ? <Pill tone="green"><CircleDashed size={12} /> Ready · no agent running</Pill>
-        : status.state === 'not-installed' ? <Pill tone="amber"><PlugZap size={12} /> Not set up</Pill>
-          : <Pill tone="amber"><TriangleAlert size={12} /> Helper stopped</Pill>
-
+  const state = !status ? { icon: <CircleDashed size={16} />, tone: '', title: 'Checking…', hint: '' }
+    : ready && agents ? { icon: <CheckCircle2 size={16} />, tone: 'green', title: `${plural(agents, 'agent')} connected`, hint: status.lastTool && status.lastCallAt ? <>Last used <code>{status.lastTool}</code> {ago(status.lastCallAt)}.</> : 'Waiting for its first request.' }
+      : ready ? { icon: <CircleDashed size={16} />, tone: 'green', title: 'Ready', hint: 'The helper runs. Start your agent and ask it to “plan this project in DevFlow”.' }
+        : status.state === 'not-installed' ? { icon: <PlugZap size={16} />, tone: 'amber', title: 'Not set up', hint: 'Connect your agents once on each computer, in three steps.' }
+          : { icon: <TriangleAlert size={16} />, tone: 'amber', title: 'The helper stopped', hint: status.error ? `Chrome said: ${status.error}` : 'Run the installer again, then press Check again.' }
   return (
-    <div className="agent-connect">
-      <div className="agent-connect-head">
-        <div>
-          <h3>Connect an AI agent</h3>
-          <p className="muted">Claude Code, Codex, Cursor or any MCP client gets DevFlow’s tools: create and update tasks, search, link issues, undo. Like Claude in Chrome, but only for DevFlow.</p>
-        </div>
-        {badge}
-      </div>
-
-      {ready ? (
-        <p className="agent-connect-note">
-          {agents
-            ? <>Agents can use DevFlow now.{status?.lastTool && status.lastCallAt && <> Last call: <code>{status.lastTool}</code> {ago(status.lastCallAt)}.</>}</>
-            : <>Set up. Start (or restart) your agent and ask it to use DevFlow, e.g. “add a task to DevFlow: review the login PR”.</>}
-        </p>
-      ) : (
-        <ol className="agent-steps">
-          <li>
-            <span>Run this once in a terminal (needs Node.js):</span>
-            <span className="command">
-              <code>{command}</code>
-              <Button small variant="quiet" icon={<Copy size={12} />} onClick={() => copy(command)}>Copy</Button>
-            </span>
-            <span className="muted">It registers DevFlow with Chrome and adds the <code>devflow</code> server to Claude Code. For other agents it prints the line to add.</span>
-          </li>
-          <li>
-            <span>Then check again here:</span>
-            <span><Button small icon={<RefreshCw size={12} className={checking ? 'spin' : ''} />} onClick={recheck} disabled={checking}>Check again</Button></span>
-          </li>
-          <li><span>Restart your agent.</span></li>
-        </ol>
-      )}
-      {status?.error && !ready && status.state !== 'not-installed' && <p className="muted agent-connect-note">Chrome said: {status.error}</p>}
-    </div>
+    <SetGroup>
+      <SetRow icon={state.icon} className={`agent-row ${state.tone}`} title={state.title} hint={state.hint}
+        below={!ready && status && (
+          <ol className="agent-steps">
+            <li><strong>Run the installer in a terminal</strong>
+              <p className="set-hint">It needs Node.js. It links Chrome to your agents and adds DevFlow’s tools to Claude Code; for Codex, Cursor and others it prints the line to add.</p>
+              <div className="command"><code>{command}</code><Button size="s" variant="ghost" icon={<Copy size={13} />} onClick={() => copy(command)}>Copy</Button></div></li>
+            <li><strong>Check the connection</strong>
+              <p className="set-hint">Come back here and press Check again.</p></li>
+            <li><strong>Restart your agent</strong>
+              <p className="set-hint">Then ask it to “plan this project in DevFlow”.</p></li>
+          </ol>
+        )}>
+        <Button size="s" icon={<RefreshCw size={13} className={checking ? 'spin' : ''} />} onClick={recheck} disabled={checking}>Check again</Button>
+      </SetRow>
+    </SetGroup>
   )
 }

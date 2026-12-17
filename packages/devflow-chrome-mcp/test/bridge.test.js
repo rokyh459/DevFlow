@@ -1,12 +1,12 @@
 import { strict as assert } from 'node:assert'
 import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createDecoder, encode, lineReader } from '../src/framing.js'
-import { unpackedExtensionId } from '../src/paths.js'
+import { builtExtensionId, unpackedExtensionId } from '../src/paths.js'
 
 const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'devflow-mcp.js')
 const HOME = mkdtempSync(path.join(tmpdir(), 'dfm-'))
@@ -33,6 +33,19 @@ test('line reader handles partial lines', () => {
 test('unpacked extension id matches Chrome’s scheme', () => {
   const id = unpackedExtensionId('/tmp/ext')
   assert.match(id, /^[a-p]{32}$/)
+})
+
+test('a key in the manifest fixes the id, wherever the folder is', async () => {
+  const { RELEASE_KEY } = await import('../../../scripts/extension-keys.mjs')
+  const [a, b] = ['a', 'b'].map(name => {
+    const dir = path.join(HOME, name)
+    mkdirSync(dir)
+    writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({ name: 'DevFlow', key: RELEASE_KEY }))
+    return dir
+  })
+  assert.equal(builtExtensionId(a), 'kfdgjlelbchnjeakddeobnobocoologa')
+  assert.equal(builtExtensionId(b), builtExtensionId(a))
+  assert.equal(builtExtensionId('/tmp/none'), unpackedExtensionId('/tmp/none'))
 })
 
 /** A fake DevFlow: plays the extension's side of native messaging against the real host. */
