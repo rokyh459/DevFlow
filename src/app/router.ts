@@ -35,15 +35,16 @@ export const navigate = (path: string, params?: Record<string, string | null | u
   location.hash = href(path, params)
 }
 
-/** The params that open something in the sheet over the page. */
-export const DETAILS = ['task', 'milestone', 'pr', 'issue', 'event', 'mail'] as const
-/** What the sheet shows, read from the address: empty when it's closed. */
-export const detailShown = () => { const { params } = parse(); return DETAILS.map(k => params.get(k) ?? '').join(' ').trim() }
-
 /** Change one query param, keeping the current page. */
 export const setParam = (key: string, value: string | null) => setParams({ [key]: value })
-/** Change several at once, as one step back in history. */
-export const setParams = (values: Record<string, string | null>) => {
+/** Each opens the panel at the side, so one in the address replaces another. */
+const DETAILS = ['task', 'milestone', 'pr', 'issue', 'event', 'cal', 'mail']
+/** Change several at once, as one step back in history, or (`replace`) as part of the step that led here. */
+export const setParams = (values: Record<string, string | null>, replace = false) => {
   const { path, params } = parse()
-  navigate(path.join('/'), { ...Object.fromEntries(params), ...values })
+  const opens = DETAILS.some(k => values[k])
+  const kept = [...params].filter(([k]) => !opens || !DETAILS.includes(k))
+  const to = href(path.join('/'), { ...Object.fromEntries(kept), ...values })
+  if (replace) location.replace(to)
+  else location.hash = to
 }

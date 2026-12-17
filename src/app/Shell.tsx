@@ -1,22 +1,25 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Check, ChevronRight, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Pencil, Search, ShieldCheck, type LucideIcon } from 'lucide-react'
+import { Check, ChevronRight, FlaskConical, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Pencil, Search, ShieldCheck, type LucideIcon } from 'lucide-react'
 import type { GlassScrollAreaHandle } from 'glass-scroll'
 import { db } from '../database/db'
 import { backupState } from '../core/sync/backup'
-import { Avatar, ButtonLink, IconButton, Kbd, ScrollArea, Sheet, Tooltip } from '../ui'
+import { Avatar, ButtonLink, IconButton, Kbd, ScrollArea, Tooltip } from '../ui'
 import logo from '../image/logo-48.png'
 import { ago, plural, useAuth, useNow } from './format'
 import { projectHref, useApprovals, useMedia, useProjects, useRecords } from './hooks'
 import { APPROVALS, NAV, SETTINGS, type NavItem } from './nav'
-import { detailShown, href, useRoute } from './router'
+import { href, useRoute } from './router'
 import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_SNAP, useNavLayout, useSidebar } from './sidebar'
 import { SidebarNav, editSidebar, type NavEntries } from './SidebarNav'
 import { useUi } from './state'
 import { useGoogle } from './google'
+import { ProjectMark } from './options'
 
-/** `detail` (a SheetContent) opens in a sheet over the page. */
-export function Shell({ children, detail, onCloseDetail }: { children: ReactNode; detail?: ReactNode; onCloseDetail?: () => void }) {
+/** A project's mark: its key on its colour. */
+export { ProjectMark }
+
+export function Shell({ children }: { children: ReactNode }) {
   const navOpen = useUi(s => s.navOpen)
   const setNav = useUi(s => s.setNav)
   const route = useRoute()
@@ -29,6 +32,7 @@ export function Shell({ children, detail, onCloseDetail }: { children: ReactNode
   const page = route.path[0] === 'projects' && !route.path[3] ? route.path.slice(0, 2).join('/')
     : route.path[0] === 'google' ? route.path.slice(0, 2).join('/') // a service is one page: a folder or a mail opens inside it
     : route.path[0] === 'projects' && route.path[2] === 'docs' && route.path[3] && !route.path[4] ? `${route.path.slice(0, 3).join('/')}/doc`
+    : route.path[0] === 'inbox' && route.path[1] === 'docs' && route.path[2] ? 'inbox/docs/doc'
       : key
   const firstPage = useRef(page)
   useEffect(() => { main.current?.scrollTo({ top: 0 }) }, [key])
@@ -53,7 +57,6 @@ export function Shell({ children, detail, onCloseDetail }: { children: ReactNode
           {route.path[0] !== 'approvals' && <ApprovalBanner />}
           <div className={page === firstPage.current ? undefined : 'page-enter'} key={page}>{children}</div>
         </ScrollArea>
-        <Sheet name="details" open={!!detail} onClose={() => onCloseDetail?.()} showing={detailShown}>{detail}</Sheet>
       </div>
       <div className="scrim" onClick={() => setNav(false)} />
     </div>
@@ -76,9 +79,6 @@ function ApprovalBanner() {
   )
 }
 
-/** A project's mark: its key on its colour. */
-export const ProjectMark = ({ project, size = 's' }: { project: { key: string; color: string | null }; size?: 's' | 'm' }) =>
-  <span className={`project-mark ${size}`} style={project.color ? { '--mark': project.color } as React.CSSProperties : undefined} aria-hidden="true">{project.key.slice(0, 3)}</span>
 
 function Sidebar() {
   const route = useRoute()
@@ -125,6 +125,14 @@ function Sidebar() {
 
       <div className="sidebar-foot">
         {rail && <CollapseButton rail />}
+        {/* In development only: where UI candidates are compared. */}
+        {import.meta.env.DEV && (
+          <Tooltip content="Sandbox" side="right" labelOnly disabled={!rail}>
+            <a className="nav-link" href={href('sandbox')} aria-current={section === 'sandbox' || section === 'design' ? 'page' : undefined}>
+              <span className="nav-icon"><FlaskConical size={18} strokeWidth={1.8} /></span><span className="nav-text">Sandbox</span>
+            </a>
+          </Tooltip>
+        )}
         <BackupPill rail={rail} />
         <Tooltip content={`${SETTINGS.label} · @${auth?.login ?? ''}`} side="right" labelOnly disabled={!rail}>
           <a className="profile" href={href('settings')} aria-current={section === 'settings' ? 'page' : undefined} aria-label={`Settings, signed in as ${auth?.login ?? ''}`}>
