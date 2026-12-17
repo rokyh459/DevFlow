@@ -39,3 +39,15 @@ export function lineReader(onMessage) {
   }
 }
 export const line = message => `${JSON.stringify(message)}\n`
+
+/** Chrome refuses a message over 1 MB from the helper; bigger ones go as parts the extension joins. */
+export const MAX_TO_CHROME = 900_000
+const PART_BYTES = 600_000 // 800 KB once base64
+export function toParts(message) {
+  const body = Buffer.from(JSON.stringify(message), 'utf8')
+  if (body.length <= MAX_TO_CHROME) return [message]
+  const count = Math.ceil(body.length / PART_BYTES)
+  return Array.from({ length: count }, (_, index) => ({
+    type: 'part', id: String(message.id), index, count, data: body.subarray(index * PART_BYTES, (index + 1) * PART_BYTES).toString('base64'),
+  }))
+}

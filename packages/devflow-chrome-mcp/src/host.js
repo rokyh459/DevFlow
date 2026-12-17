@@ -1,7 +1,7 @@
 import { appendFileSync, chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
-import { createDecoder, encode, line, lineReader } from './framing.js'
+import { createDecoder, encode, line, lineReader, toParts } from './framing.js'
 import { home, socketPath } from './paths.js'
 
 /**
@@ -16,7 +16,7 @@ export function runHost() {
   mkdirSync(home(), { recursive: true, mode: 0o700 })
   if (process.platform !== 'win32') { try { chmodSync(home(), 0o700) } catch { /* not ours */ } } // only this user can reach the socket
   const log = msg => { try { appendFileSync(path.join(home(), 'host.log'), `${new Date().toISOString()} ${msg}\n`) } catch { /* ignore */ } }
-  const toChrome = message => process.stdout.write(encode(message))
+  const toChrome = message => { for (const part of toParts(message)) process.stdout.write(encode(part)) }
 
   let extension = null // DevFlow's hello: version, id, tools
   const clients = new Map() // id -> socket

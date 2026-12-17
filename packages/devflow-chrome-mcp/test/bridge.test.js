@@ -121,3 +121,31 @@ test('agent ⇄ server ⇄ host ⇄ DevFlow', async () => {
   assert.equal(second.result.content[0].text, 'created Two')
   await until(() => seen.some(m => m.type === 'clients' && m.count === 2))
 })
+
+test('a request over 1 MB goes to Chrome in parts that join back', async () => {
+  const { toParts, MAX_TO_CHROME } = await import('../src/framing.js')
+  const small = { type: 'request', id: '1:1', params: { a: 1 } }
+  assert.deepEqual(toParts(small), [small])
+  const big = { type: 'request', id: '1:2', params: { data: 'x'.repeat(2_500_000), note: 'é✓' } }
+  const parts = toParts(big)
+  assert.ok(parts.length > 1)
+  for (const p of parts) assert.ok(encode(p).length < MAX_TO_CHROME + 4)
+  const joined = Buffer.concat(parts.sort((a, b) => a.index - b.index).map(p => Buffer.from(p.data, 'base64')))
+  assert.deepEqual(JSON.parse(joined.toString('utf8')), big)
+})
+
+test('uploads read their localPath; nothing else does', async () => {
+  const { withLocalFiles } = await import('../src/localFiles.js')
+  const file = path.join(HOME, 'shot.png')
+  writeFileSync(file, Buffer.from([1, 2, 3]))
+  const photos = withLocalFiles({ name: 'photos_write', arguments: { changes: [{ action: 'photos.add', input: { localPath: file } }] } })
+  assert.deepEqual(photos.arguments.changes[0].input, { localPath: file, data: 'AQID', name: 'shot.png', mime: 'image/png' })
+  const attach = withLocalFiles({ name: 'doc_attach', arguments: { localPath: file, name: 'Mine' } })
+  assert.equal(attach.arguments.name, 'Mine')
+  assert.equal(attach.arguments.data, 'AQID')
+  const text = { name: 'drive_write', arguments: { changes: [{ action: 'drive.upload', input: { localPath: file, text: 'hi' } }] } }
+  assert.deepEqual(withLocalFiles(text), text)
+  const other = { name: 'repo_write', arguments: { changes: [{ action: 'repo.file', input: { localPath: file } }] } }
+  assert.deepEqual(withLocalFiles(other), other)
+  assert.throws(() => withLocalFiles({ name: 'doc_attach', arguments: { localPath: path.join(HOME, 'none.png') } }), /There is no file/)
+})
