@@ -6,14 +6,15 @@ import { db } from '../../database/db'
 import { keyFromName } from '../../core/model/ids'
 import type { Project } from '../../core/model/schemas'
 import type { Issue } from '../../core/github/repo'
-import { Button, Checkbox, Dropdown, Field, Input, RadioGroup, ScrollArea, WindowForm, openWindow } from '../../ui'
+import { Button, Checkbox, Dropdown, Field, Input, RadioGroup, ScrollArea, WindowForm, openWindow, windowKind } from '../../ui'
 import { act, actMany, projectHref, repoAct, useBusy, useRecords } from '../../app/hooks'
 import { plural, useAuth } from '../../app/format'
 import { navigate } from '../../app/router'
 
 const icon = <FolderPlus size={16} />
 export const newProject = () => newProjectFrom()
-export const newProjectFrom = (repo?: string) => { openWindow(close => <CreateDialog repo={repo} close={close} />, { id: `new-project:${repo ?? ''}`, icon }) }
+const createWindow = windowKind('new-project', (repo: string | null) => ({ content: close => <CreateDialog repo={repo ?? undefined} close={close} />, id: `new-project:${repo ?? ''}`, icon }))
+export const newProjectFrom = (repo?: string) => { createWindow(repo ?? null) }
 export const connectRepo = (project: Project) => { openWindow(close => <ConnectDialog project={project} close={close} />, { id: `connect:${project.id}`, icon: <Github size={16} /> }) }
 
 type RepoItem = Awaited<ReturnType<Awaited<ReturnType<typeof github>>['listRepos']>>[number]

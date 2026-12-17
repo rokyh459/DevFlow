@@ -38,7 +38,7 @@ export const navigate = (path: string, params?: Record<string, string | null | u
 /** Change one query param, keeping the current page. */
 export const setParam = (key: string, value: string | null) => setParams({ [key]: value })
 /** Each opens the panel at the side, so one in the address replaces another. */
-const DETAILS = ['task', 'milestone', 'pr', 'issue', 'event', 'cal', 'mail']
+const DETAILS = ['task', 'milestone', 'pr', 'issue', 'commit', 'compare', 'release', 'run', 'event', 'cal', 'mail']
 /** Change several at once, as one step back in history, or (`replace`) as part of the step that led here. */
 export const setParams = (values: Record<string, string | null>, replace = false) => {
   const { path, params } = parse()

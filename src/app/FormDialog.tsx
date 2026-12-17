@@ -1,7 +1,7 @@
 import React, { useState, type ReactNode } from 'react'
 import { SquarePen } from 'lucide-react'
 import { create } from 'zustand'
-import { Button, ColorField, DateField, Dropdown, Field, Input, Modal, ModalPresence, PasswordField, TextArea, WindowForm, openWindow, type DropdownOption } from '../ui'
+import { Button, Checkbox, ColorField, DateField, Dropdown, Field, Input, Modal, ModalPresence, PasswordField, TextArea, WindowForm, openWindow, type DropdownOption } from '../ui'
 
 /**
  * One look for every small form (new phase, new issue, confirm delete…): a window, or a modal for a yes or no.
@@ -10,7 +10,8 @@ import { Button, ColorField, DateField, Dropdown, Field, Input, Modal, ModalPres
 export interface FormField {
   key: string
   label: string
-  type?: 'text' | 'textarea' | 'select' | 'date' | 'password' | 'color'
+  /** 'checkbox' gives 'true' or ''; 'multiselect' the values joined by commas. */
+  type?: 'text' | 'textarea' | 'select' | 'multiselect' | 'checkbox' | 'date' | 'password' | 'color'
   options?: readonly (string | DropdownOption)[]
   /** The colours to choose from, for type 'color'. */
   swatches?: string[]
@@ -123,8 +124,10 @@ function FormWindow({ spec, close }: { spec: FormSpec; close: () => void }) {
           const common = { value, placeholder: f.placeholder, autoFocus: i === 0 }
           return (
             // A select with a default can't be left empty, so it doesn't need the required marker.
+            f.type === 'checkbox' ? <div key={f.key} className={f.half ? 'half' : undefined}><Checkbox checked={value === 'true'} onChange={v => set(f.key, v ? 'true' : '')} label={f.label} />{f.hint && <p className="field-hint">{f.hint}</p>}</div> :
             <Field key={f.key} className={f.half ? 'half' : undefined} label={f.label} hint={f.hint} required={f.required && f.type !== 'select'} error={invalid ? `${f.label} is required.` : undefined}>
-              {f.type === 'textarea' ? <TextArea rows={3} autosize {...common} onChange={e => set(f.key, e.target.value)} />
+              {f.type === 'multiselect' ? <Dropdown multiple value={value ? value.split(',') : []} options={f.options ?? []} placeholder={f.placeholder ?? 'None'} onChange={v => set(f.key, v.join(','))} />
+                : f.type === 'textarea' ? <TextArea rows={3} autosize {...common} onChange={e => set(f.key, e.target.value)} />
                 : f.type === 'select' ? (
                   <Dropdown value={value || null} options={f.options ?? []} allowEmpty={f.required ? undefined : 'None'}
                     onChange={v => set(f.key, v ?? '')} />

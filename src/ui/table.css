@@ -345,3 +345,15 @@
 /* A screen's own view (a board, a list by day) and the icon of each view. */
 .dt-own { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); min-width: 0; padding-top: var(--s-2); }
 .dt-view-icon { display: inline-grid; }
+/* A lead switch sits first, before the search. */
+.dt-head:has(> .dt-lead) { grid-template-columns: auto minmax(10rem, 15rem) minmax(0, 1fr) auto; grid-template-areas: 'lead find filters tools'; }
+.dt-head:has(> .dt-lead):not(:has(.dt-filters)) { grid-template-areas: 'lead find . tools'; }
+.dt-lead { grid-area: lead; display: flex; align-items: center; min-width: 0; }
+@container dt (max-width: 60rem) {
+  .dt-head:has(> .dt-lead) { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'lead find tools' 'filters filters filters'; }
+  .dt-head:has(> .dt-lead):not(:has(.dt-filters)) { grid-template-areas: 'lead find tools'; }
+}
+@container dt (max-width: 34rem) {
+  .dt-head:has(> .dt-lead) { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'lead' 'find' 'tools' 'filters'; }
+  .dt-head:has(> .dt-lead):not(:has(.dt-filters)) { grid-template-areas: 'lead' 'find' 'tools'; }
+}

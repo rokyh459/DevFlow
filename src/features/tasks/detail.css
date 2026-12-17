@@ -69,7 +69,16 @@
 .sheet-body .props .dropdown-trigger { width: 100%; font: var(--t-body); }
 .sheet-body .props .dropdown-trigger[data-empty] .dropdown-value { color: var(--text-faint); }
 .sheet-body .props .links { padding-block: 3px; padding-left: calc(var(--s-2) + 1px); }
-.sheet-body .props .links > :is(.dropdown-trigger, .btn.ghost:not(.icon)) { width: auto; margin-left: calc(-1 * var(--s-2) - 1px); }
+.sheet-body .props .links > :is(.dropdown-trigger, .btn.ghost:not(.icon)) { width: auto; }
+.sheet-body .props .links > :is(.dropdown-trigger, .btn.ghost:not(.icon)):first-child { margin-left: calc(-1 * var(--s-2) - 1px); }
+/* Linked things first, then a short "+ Link" on the same line; pasting a copied address waits for the pointer. */
+.sheet-body .props .links > .link-add:not(:first-child) { gap: 4px; padding-inline: var(--s-2); color: var(--text-faint); }
+.sheet-body .props .links > .link-add:not(:first-child) .dropdown-lead { color: inherit; }
+.sheet-body .props .links > .link-paste { color: var(--text-faint); }
+@media (hover: hover) {
+  .sheet-body .props .links > .link-paste { opacity: 0; transition: opacity var(--dur-2); }
+  .sheet-body .props .links:is(:hover, :focus-within) > .link-paste { opacity: 1; }
+}
 .sheet-body .props .links .dropdown-chevron { display: none; }
 .sheet-body .quick-add .input { margin-left: -1px; }
 .sheet-body .props .link-pill { background: var(--bg-hover); }

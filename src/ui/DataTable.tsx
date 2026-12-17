@@ -86,6 +86,8 @@ export interface DataTableProps<T> {
   defaultView?: TableView
   /** Offer the cards view (default true). */
   cards?: boolean
+  /** Offer the table view (default true). With `cards` off too and one own view, there is no view switch. */
+  table?: boolean
   /** The picture that leads a row's card: what kind of thing it is, in its colour. The title's own icon then steps aside. */
   cardIcon?: (row: T) => { icon: ReactNode; tone?: CardTone }
   /** The screen's own card, in place of the one made of the columns. */
@@ -96,6 +98,8 @@ export interface DataTableProps<T> {
   views?: TableCustomView<T>[]
   /** Between the toolbar and the rows: the line that adds one. */
   top?: ReactNode
+  /** First in the toolbar, before the search: a switch that picks what the table holds. */
+  lead?: ReactNode
   /** Names the CSV/JSON download; without it the table offers none (the selection dock still can). */
   exportName?: string
   /** Remembers view, density and hidden columns in this browser under this key. */
@@ -131,8 +135,8 @@ function KeyedTable<T>(props: DataTableProps<T>) {
   const {
     data, columns, getRowId, label, noun = ['row', 'rows'], filters = [], searchable = true, searchPlaceholder = 'Search…',
     renderDetail, onRowOpen, rowActions, selectable = true, bulkActions, actions, groupBy, pageSizes = PAGE_SIZES,
-    defaultState, onStateChange, defaultView = 'table', cards = true, exportName, persistKey, loading: firstLoad, error, onReload, reloading,
-    empty, maxHeight, className, renderCard, cardIcon, cardsClassName, views, top, remoteSearch, more, pageKey,
+    defaultState, onStateChange, defaultView = 'table', cards = true, table = true, exportName, persistKey, loading: firstLoad, error, onReload, reloading,
+    empty, maxHeight, className, renderCard, cardIcon, cardsClassName, views, top, lead: leadSlot, remoteSearch, more, pageKey,
   } = props
   const uid = useStableId()
 
@@ -158,8 +162,8 @@ function KeyedTable<T>(props: DataTableProps<T>) {
     if (persistKey) writePrefs(persistKey, next)
     return next
   })
-  const offered = [...(views ?? []).map(v => v.id), 'table', ...(cards ? ['cards'] : [])]
-  const view: TableView = offered.includes(prefs.view) ? prefs.view : offered.includes(defaultView) ? defaultView : 'table'
+  const offered = [...(views ?? []).map(v => v.id), ...(table ? ['table'] : []), ...(cards ? ['cards'] : [])]
+  const view: TableView = offered.includes(prefs.view) ? prefs.view : offered.includes(defaultView) ? defaultView : (offered[0] as TableView) ?? 'table'
   const own = views?.find(v => v.id === view)
   const visible = columns.filter(c => !prefs.hidden.includes(c.id))
   // The leading column (the card title, else the first) keeps a readable width; the table scrolls rather than crush it.
@@ -419,7 +423,7 @@ function KeyedTable<T>(props: DataTableProps<T>) {
         columns={columns} hidden={prefs.hidden} onHidden={hidden => setPref({ hidden })}
         density={prefs.density} onDensity={density => setPref({ density })}
         expand={renderDetail && view === 'table' ? { all: () => setExpanded(new Set(pageIds)), none: () => setExpanded(new Set()), any: expanded.size > 0 } : undefined}
-        exports={exportName ? exportRows(rows) : undefined} total={total} noun={noun} actions={actions}
+        exports={exportName ? exportRows(rows) : undefined} total={total} noun={noun} actions={actions} lead={leadSlot}
         sortable={columns.filter(isSortable)} sort={state.sort} onSort={sort}
       />
       {top}
@@ -452,7 +456,7 @@ function Toolbar<T>(p: {
   density: TableDensity; onDensity: (d: TableDensity) => void
   expand?: { all: () => void; none: () => void; any: boolean }
   exports?: { csv: () => void; json: () => void }
-  total: number; noun: readonly [string, string]; actions?: ReactNode
+  total: number; noun: readonly [string, string]; actions?: ReactNode; lead?: ReactNode
   sortable: TableColumn<T>[]; sort: TableSort | null; onSort: (s: TableSort | null) => void
 }) {
   // A typed search is applied a beat later, so a long list doesn't re-filter on every keystroke.
@@ -480,6 +484,7 @@ function Toolbar<T>(p: {
   return (
     <div className="dt-toolbar">
       <div className="dt-head">
+        {p.lead && <div className="dt-lead">{p.lead}</div>}
         {p.searchable && (
           <SearchField wrapperClassName="dt-search" value={text} onChange={setText} placeholder={p.searchPlaceholder} aria-label="Search" size="s" />
         )}

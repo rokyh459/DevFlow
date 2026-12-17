@@ -11,7 +11,7 @@ import { connectServices, googleAct, touch, useGoogle } from '../../app/google'
 import { act, placeHref, projectHref, useProjects } from '../../app/hooks'
 import { href, setParam, setParams } from '../../app/router'
 import { useUi } from '../../app/state'
-import { Button, Checkbox, DateField, Field, IconButton, Input, Menu, Select, Switch, TextArea, WindowForm, openWindow } from '../../ui'
+import { Button, Checkbox, DateField, Field, IconButton, Input, Menu, Select, Switch, TextArea, WindowForm, windowKind } from '../../ui'
 import { projectOptions } from '../../app/options'
 
 /* Pieces shared by the places where DevFlow's own work meets Google's. */
@@ -96,7 +96,8 @@ export const rememberProject = (id: string | null) => (id ? localStorage.setItem
 
 interface TaskStart { from: GoogleRef; title: string; description: string; projectId?: string | null }
 /** A new task from something in Google (an email, an event), in a window: it links back to it. */
-export const makeTask = (start: TaskStart) => { openWindow(close => <MakeTask {...start} onClose={close} />, { id: `make-task:${start.from.id}`, icon: <CheckSquare size={16} /> }) }
+const makeTaskWindow = windowKind('make-task', (start: TaskStart) => ({ content: close => <MakeTask {...start} onClose={close} />, id: `make-task:${start.from.id}`, icon: <CheckSquare size={16} /> }))
+export const makeTask = (start: TaskStart) => { makeTaskWindow(start) }
 
 function MakeTask({ from, title, description, projectId = null, onClose }: TaskStart & { onClose: () => void }) {
   const projects = useProjects()?.filter(p => p.status !== 'Done')

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { TaskGoogle } from '../google/TaskGoogle'
 import {
-  ArrowUpRight, Ban, Bot, CircleDot, Copy, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Link2, Milestone as MilestoneIcon, MoreHorizontal, Plus, RotateCcw, Tag, Trash2, X, MapPin,
+  ArrowUpRight, Ban, Bot, CircleDot, Copy, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Link2, Milestone as MilestoneIcon, MoreHorizontal, Plus, ClipboardPaste, RotateCcw, Tag, Trash2, X, MapPin,
 } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../database/db'
@@ -252,10 +252,10 @@ function LinkPicker({ task, project, items }: { task: Task; project: Project; it
   }
   return (
     <>
-      <Dropdown variant="ghost" size="s" label="Link something from GitHub" placeholder="Link a PR, issue or branch" value={null} searchable searchPlaceholder="Issue, PR or branch…" emptyText="Nothing matches"
+      <Dropdown variant="ghost" size="s" className="link-add" label="Link something from GitHub" icon={task.links.length ? <Plus size={13} /> : undefined} placeholder={task.links.length ? 'Link' : 'Link a PR, issue or branch'} value={null} searchable searchPlaceholder="Issue, PR or branch…" emptyText="Nothing matches"
         options={free.slice(0, 120).map(i => ({ value: `${i.kind} ${i.ref}`, label: i.kind === 'branch' ? i.title : `#${i.ref} ${i.title}`, group: { pr: 'Pull requests', issue: 'Issues', branch: 'Branches', commit: 'Commits' }[i.kind], description: i.open ? undefined : 'Closed' }))}
         onChange={v => { if (!v) return; const at = v.indexOf(' '); act('task.link', { id: task.id, link: { kind: v.slice(0, at), repo: project.repo, ref: v.slice(at + 1) } }) }} />
-      <IconButton small label="Link the GitHub address you copied" onClick={paste}><Plus size={13} /></IconButton>
+      <IconButton small className="link-paste" label="Link the GitHub address you copied" onClick={paste}><ClipboardPaste size={13} /></IconButton>
     </>
   )
 }

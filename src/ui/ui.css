@@ -70,6 +70,8 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
 .scroll-area { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .scroll-area > .scroll-area-glass { flex: 1 1 auto; }
 .scroll-area-inner:focus-visible { outline-offset: -2px; }
+.scroll-area[data-draggable]:is([data-scroll-top='true'], [data-scroll-bottom='true'], [data-scroll-left='true'], [data-scroll-right='true']) .scroll-area-inner { cursor: grab; }
+.scroll-area[data-draggable] .scroll-area-inner[data-dragging] { cursor: grabbing; user-select: none; }
 /*
  * Scroll fades: an edge with more content beyond it fades the content out into whatever is behind it, so the
  * "shadow" is always the surface's own colour (page, sidebar, popover…), never a grey or black band.
@@ -203,6 +205,7 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
 .popover {
   z-index: 70; background: var(--bg-float); border: 1px solid var(--border); border-radius: var(--r-popover); box-shadow: var(--shadow-float);
   --bg-hover: color-mix(in oklch, var(--text) 9%, transparent);  /* shows on this lighter surface too */
+  --border-muted: color-mix(in oklch, var(--text) 12%, transparent);  /* the page's border-muted is darker than this surface in dark mode */
 }
 
 .tooltip { z-index: 90; pointer-events: auto; }
@@ -233,7 +236,7 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
 .menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-hint { font: var(--t-mono); color: var(--text-faint); }
 .menu-tick { width: 14px; color: var(--accent-text); display: inline-grid; }
-.menu-heading { padding: var(--s-2) var(--s-3) var(--s-1); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
+.menu-heading { padding: var(--s-2) var(--s-3) var(--s-1); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); user-select: none; }
 .menu-sep { height: 1px; margin: var(--s-1) var(--s-2); background: var(--border-muted); }
 @media (hover: hover) { .menu-item:hover:not([aria-disabled='true']) { background: var(--bg-hover); } }
 

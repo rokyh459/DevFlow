@@ -15,7 +15,7 @@ import { act, copyGoogleLocation, placeHref, projectHref, useMedia, useProjects 
 import { href, setParams, useRoute } from '../../app/router'
 import { useUi } from '../../app/state'
 import { Page } from '../../app/Shell'
-import { Button, ButtonLink, Calendar, Checkbox, DateField, TimeField, EmptyState, Field, IconButton, Input, Pill, Popover, ScrollArea, Segmented, Select, WindowPanel, Skeleton, TextArea, WindowForm, openWindow, useWindow } from '../../ui'
+import { Button, ButtonLink, Calendar, Checkbox, DateField, TimeField, EmptyState, Field, IconButton, Input, Pill, Popover, ScrollArea, Segmented, Select, WindowPanel, Skeleton, TextArea, WindowForm, windowKind, useWindow } from '../../ui'
 import { clock, daysFrom, isoDay, lanes, monthDays, noon, onDay, plusDays, plusMonths, startOfWeek, time, toEntry, whenText, type Entry } from './calendar-time'
 import { AgentNote, Reload, Trouble } from './Google'
 import { readingHtml, textHtml } from './mailHtml'
@@ -355,7 +355,8 @@ export function EventDetail({ calendarId, id }: { calendarId: string; id: string
 const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/
 interface EventStart { draft?: Draft; event?: CalEvent; calendarId?: string; calendars: Cal[] }
 /** New event, or a change to one, in a window. */
-const eventForm = (start: EventStart) => { openWindow(close => <EventForm {...start} onClose={close} />, { icon: <CalendarDays size={16} />, ...(start.event ? { id: `edit-event:${start.event.id}` } : {}) }) }
+const eventWindow = windowKind('event-form', (start: EventStart) => ({ content: close => <EventForm {...start} onClose={close} />, icon: <CalendarDays size={16} />, ...(start.event ? { id: `edit-event:${start.event.id}` } : {}) }))
+const eventForm = (start: EventStart) => { eventWindow(start) }
 
 function EventForm({ draft, event, calendarId, calendars: all, onClose }: EventStart & { onClose: () => void }) {
   const was = event && toEntry(event, { id: calendarId! })

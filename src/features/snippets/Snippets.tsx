@@ -4,7 +4,7 @@ import type { Snippet } from '../../core/model/schemas'
 import { Page } from '../../app/Shell'
 import { act, useProjects, useRecords } from '../../app/hooks'
 import { useUi } from '../../app/state'
-import { Button, EmptyState, Field, IconButton, Input, Menu, SearchField, Select, Skeleton, TagInput, TextArea, WindowForm, openWindow } from '../../ui'
+import { Button, EmptyState, Field, IconButton, Input, Menu, SearchField, Select, Skeleton, TagInput, TextArea, WindowForm, windowKind } from '../../ui'
 import { projectOptions } from '../../app/options'
 
 const LANGUAGES = ['text', 'bash', 'css', 'go', 'html', 'java', 'javascript', 'json', 'kotlin', 'markdown', 'php', 'python', 'ruby', 'rust', 'sql', 'swift', 'typescript', 'yaml']
@@ -42,8 +42,9 @@ export function Snippets() {
 }
 
 /** A new snippet, or a change to one, in a window. */
-export const openSnippet = (snippet: Partial<Snippet> = {}) =>
-  openWindow(close => <SnippetForm snippet={snippet} onClose={close} />, { icon: <Code2 size={16} />, ...(snippet.id ? { id: `snippet:${snippet.id}` } : {}) })
+const snippetWindow = windowKind('snippet', (snippet: Partial<Snippet>) =>
+  ({ content: close => <SnippetForm snippet={snippet} onClose={close} />, icon: <Code2 size={16} />, ...(snippet.id ? { id: `snippet:${snippet.id}` } : {}) }))
+export const openSnippet = (snippet: Partial<Snippet> = {}) => snippetWindow(snippet)
 
 function SnippetForm({ snippet, onClose }: { snippet: Partial<Snippet>; onClose: () => void }) {
   const projects = useProjects() ?? []

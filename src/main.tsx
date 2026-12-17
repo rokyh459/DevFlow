@@ -7,11 +7,13 @@ import './app/features.css'
 import { applyTheme, useUi } from './app/state'
 import { GlassScroll } from 'glass-scroll'
 import { App } from './app/App'
-import { AutoTooltips, Windows } from './ui'
+import { AutoTooltips, Windows, restoreWindows } from './ui'
 import { saveSnapshotOnLeave } from './app/snapshot'
 
 applyTheme(useUi.getState().theme)
 saveSnapshotOnLeave()
+// The windows open last time, before the first render: the address then opens its own over them.
+restoreWindows()
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <App />

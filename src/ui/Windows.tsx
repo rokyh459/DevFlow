@@ -28,7 +28,11 @@ export interface WindowOptions {
   place?: WindowPlace
   /** What opens it in the address bar (?task=…), when something does. Whoever syncs the two reads it here. */
   address?: Record<string, string>
+  /** How to build it again after a reload or on the next visit (set by windowKind). Without it, it isn't kept. */
+  restore?: WindowRestore
 }
+/** A registered kind of window and the plain data it's built from. */
+export interface WindowRestore { kind: string; args: unknown }
 export interface Win {
   id: string
   /** Its own even when the same id is opened again while the last one is still fading out. */
@@ -37,6 +41,7 @@ export interface Win {
   icon: ReactNode
   place: WindowPlace
   address?: Record<string, string>
+  restore?: WindowRestore
   /** Set by what's inside: the title, and a name that tells it apart in the dock. */
   title: string
   name: string
@@ -87,14 +92,14 @@ export const hasDraft = (id: string) => !!findWindow(id)?.touched
 /** There's one side: what was there goes to the dock. */
 const clearSide = (but: string) => useWindows.getState().list.forEach(w => { if (w.id !== but && w.place === 'side' && shown(w)) set(w.id, { minimized: true }) })
 
-export function openWindow(content: Content, { id = `window-${++count}`, icon = <AppWindow size={16} />, place = 'float', address }: WindowOptions = {}) {
+export function openWindow(content: Content, { id = `window-${++count}`, icon = <AppWindow size={16} />, place = 'float', address, restore }: WindowOptions = {}) {
   if (findWindow(id)) { restoreWindow(id); return id }
   if (place === 'side') clearSide(id)
   // Each new one opens a step down and to the right, so the title bars behind it can still be read.
   const step = (useWindows.getState().list.filter(x => x.place === 'float' && shown(x)).length % 6) * 32
   const width = Math.min(480, innerWidth - 2 * EDGE)
   useWindows.setState(s => ({ list: [...s.list.filter(w => w.id !== id), {
-    id, key: ++count, content, icon, place, address, title: '', name: '', width, ...centred(width, step), height: null, minimized: false, closing: false, from: document.activeElement, z: topZ(), touched: false,
+    id, key: ++count, content, icon, place, address, restore, title: '', name: '', width, ...centred(width, step), height: null, minimized: false, closing: false, from: document.activeElement, z: topZ(), touched: false,
   }] }))
   return id
 }
@@ -128,6 +133,66 @@ function move(id: string, place: WindowPlace) {
 }
 const setSideWidth = (w: number) => { const sideWidth = sideLimit(w); localStorage.setItem(SIDE.key, String(sideWidth)); useWindows.setState({ sideWidth }) }
 
+/* ───────────────────────── Kept open between visits ───────────────────────── */
+
+/**
+ * Open windows come back after a reload or when DevFlow is opened again: where they were, as big as they were, in the
+ * dock if they were there. Only their kind and plain data are kept, in this browser's localStorage: nothing goes into
+ * the records, so nothing reaches the backup. What was typed in a form isn't kept.
+ *
+ *   export const openSnippet = windowKind('snippet', (snippet: Partial<Snippet>) => ({ content: close => <SnippetForm … />, icon, id }))
+ */
+type Build<A> = (args: A) => Omit<WindowOptions, 'restore'> & { content: Content }
+const kinds = new Map<string, Build<any>>()
+const KEPT = 'devflow-windows'
+interface Kept { id: string; restore: WindowRestore; place: WindowPlace; x: number; y: number; width: number; height: number | null; minimized: boolean; z: number }
+
+/** Registers a kind of window and returns what opens one; windows opened with it are kept open between visits. */
+export function windowKind<A>(kind: string, build: Build<A>) {
+  kinds.set(kind, build)
+  return (args: A) => { const { content, ...options } = build(args); return openWindow(content, { ...options, restore: { kind, args } }) }
+}
+
+/** Opens what was open last time. Once, before the first render, after every windowKind is registered. */
+export function restoreWindows() {
+  let kept: Kept[] = []
+  try { kept = JSON.parse(localStorage.getItem(KEPT) ?? '[]') } catch { /* unreadable: start empty */ }
+  let side = false
+  const list: Win[] = []
+  for (const k of [...kept].sort((a, b) => a.z - b.z)) {
+    const build = kinds.get(k.restore?.kind)
+    if (!build || list.some(w => w.id === k.id)) continue
+    let built
+    try { built = build(k.restore.args) } catch { continue }
+    const width = Math.min(k.width, innerWidth - 2 * EDGE)
+    // There's one side: an older one goes to the dock.
+    const minimized = k.minimized || (k.place === 'side' && side)
+    if (k.place === 'side' && !minimized) side = true
+    list.push({
+      id: k.id, key: ++count, content: built.content, icon: built.icon ?? <AppWindow size={16} />, place: k.place, address: built.address, restore: k.restore,
+      title: '', name: '', width, ...keepIn(k.x, k.y, width), height: k.height, minimized, closing: false, from: null, z: list.length + 1, touched: false,
+    })
+  }
+  // An id like window-3 from last time stays taken.
+  count = Math.max(count, ...kept.map(k => Number(/^window-(\d+)$/.exec(k.id)?.[1] ?? 0)))
+  if (list.length) useWindows.setState({ list })
+  useWindows.subscribe(keep)
+  addEventListener('pagehide', save)
+}
+let timer: ReturnType<typeof setTimeout> | undefined
+let last = ''
+// Dragging and resizing change it many times a second: written once it's quiet.
+function keep() { clearTimeout(timer); timer = setTimeout(save, 400) }
+function save() {
+  clearTimeout(timer)
+  const kept: Kept[] = useWindows.getState().list.filter(w => w.restore && !w.closing)
+    .map(({ id, restore, place, x, y, width, height, minimized, z }) => ({ id, restore: restore!, place, x, y, width, height, minimized, z }))
+  const json = JSON.stringify(kept)
+  if (json === last) return
+  last = json
+  try { if (kept.length) localStorage.setItem(KEPT, json); else localStorage.removeItem(KEPT) } catch { /* full or private: not kept */ }
+}
+
 /* ───────────────────────── What goes in a window ───────────────────────── */
 
 const Here = createContext<{ id: string; slot: HTMLElement | null } | null>(null)
@@ -157,13 +222,13 @@ export function WindowForm({ title, name, description, children, footer, size = 
   children: ReactNode
   /** Buttons at the bottom, secondary first, primary last. */
   footer?: ReactNode
-  size?: 'm' | 'l'
+  size?: 'm' | 'l' | 'xl'
   onSubmit?: (e: React.FormEvent<HTMLFormElement>) => void
   /** Only when closing does something itself. Otherwise the window closes, and asks first if something was typed. */
   onClose?: () => void
 }) {
   const { id } = useContext(Here)!
-  useMeta(id, title, name?.trim() || title, size === 'l' ? 640 : 480)
+  useMeta(id, title, name?.trim() || title, { m: 480, l: 640, xl: 880 }[size])
   useEffect(() => { if (onClose) closers.set(id, onClose) })
   useEffect(() => () => { closers.delete(id) }, [id])
   const Body = onSubmit ? 'form' : 'div'
@@ -267,7 +332,8 @@ function WindowFrame({ win: w, front, sideWidth }: { win: Win; front: boolean; s
   useEffect(() => {
     const from = w.from as HTMLElement | null
     const el = ref.current!
-    if (!el.contains(document.activeElement)) (el.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? el.querySelector<HTMLElement>('.win-body :is(input:not([type="hidden"]), textarea, button:not(.field-info))') ?? el).focus({ preventScroll: true })
+    // Brought back from last time (no from): the page keeps the focus.
+    if (w.from && !el.contains(document.activeElement)) (el.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? el.querySelector<HTMLElement>('.win-body :is(input:not([type="hidden"]), textarea, button:not(.field-info))') ?? el).focus({ preventScroll: true })
     return () => { requestAnimationFrame(() => { if (document.activeElement === document.body && from?.isConnected) from.focus({ preventScroll: true }) }) }
   }, [])
 

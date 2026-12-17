@@ -4,7 +4,7 @@ import { googleAct } from '../../app/google'
 import { badAddress } from '../../core/google/api'
 import { PeopleInput } from './PeopleInput'
 import { useUi } from '../../app/state'
-import { Button, Field, Input, TextArea, WindowForm, openWindow, useWindow } from '../../ui'
+import { Button, Field, Input, TextArea, WindowForm, windowKind, useWindow } from '../../ui'
 
 /** What a message starts from: nothing, an answer (`replyTo`, with the earlier text as `quote`), or a saved draft. */
 export interface ComposeStart { to?: string; cc?: string; subject?: string; text?: string; quote?: string; replyTo?: string; draftId?: string; note?: string }
@@ -13,7 +13,8 @@ export interface ComposeStart { to?: string; cc?: string; subject?: string; text
 const tidy = (list: string) => list.trim().replace(/[\s,]+$/, '')
 
 /** Write a message in a window. Closing it keeps what was written as a Gmail draft, like Gmail does. */
-export const compose = (start: ComposeStart = {}) => { openWindow(close => <Compose start={start} onClose={close} />, { icon: <Mail size={16} /> }) }
+const openCompose = windowKind('compose', (start: ComposeStart) => ({ content: close => <Compose start={start} onClose={close} />, icon: <Mail size={16} /> }))
+export const compose = (start: ComposeStart = {}) => { openCompose(start) }
 
 function Compose({ start, onClose }: { start: ComposeStart; onClose: () => void }) {
   const [v, setV] = useState({ to: start.to ?? '', cc: start.cc ?? '', subject: start.subject ?? '', text: start.text ?? '' })
