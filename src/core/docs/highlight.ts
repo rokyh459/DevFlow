@@ -47,3 +47,11 @@ export async function highlightHtml(html: string) {
   await highlightIn(t.content)
   return t.innerHTML
 }
+
+/** One piece of code as highlighted HTML; null when highlight.js doesn't know the language. */
+export async function highlightCode(code: string, language: string | null): Promise<string | null> {
+  if (!language) return null
+  const hljs = await load()
+  if (!hljs.getLanguage(language)) return null
+  return hljs.highlight(code, { language, ignoreIllegals: true }).value
+}

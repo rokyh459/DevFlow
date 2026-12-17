@@ -32,6 +32,8 @@ export interface GitHubAuth {
   /** Signed in with a code: the token lasts 8 hours and is renewed with this one, which works once. */
   refreshToken?: string
   expiresAt?: number
+  /** What GitHub says the token may do (its X-OAuth-Scopes). Missing: not known yet, or a fine-grained token, which says nothing. */
+  scopes?: string[]
 }
 
 export const AUTH_KEY = 'devflow_auth'
