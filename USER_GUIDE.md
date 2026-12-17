@@ -54,6 +54,15 @@ saves once they are fixed. **Markdown** docs are plain text.
 From a doc's menu you can download it as one HTML file, print it or save it as PDF, bring back an earlier version, or
 publish it to the project's repo as a pull request. Other files (images, PDF, CSV, text, up to 5 MB) can be attached.
 
+## Your GitHub account
+
+**GitHub** in the sidebar is your own account: your profile with its pins and contributions, then your repositories,
+stars, gists, projects, packages, organizations and the people you follow. Edit your profile, status and links, write
+gists, change a repo's settings from its ⋯ menu, or turn a repo into a DevFlow project.
+
+Pins, keys, password, billing and github.com's own preferences can only be changed on GitHub; **Settings** there links
+to each. If something says your sign-in doesn't allow it yet, sign in to GitHub again.
+
 ## Your sidebar
 
 The pencil at the top of the sidebar turns on editing. Right-clicking something in it, Settings → Appearance and ⌘K get
