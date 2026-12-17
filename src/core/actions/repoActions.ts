@@ -3,12 +3,16 @@ import { db, type Approval } from '../../database/db'
 import { github, splitRepo, type GitHub } from '../github/client'
 import { cachedSnapshot, type RepoSnapshot } from '../github/repo'
 import { refreshRepo } from '../github/automation'
+import { forgetRepo } from '../github/reads'
 import { emitChange } from '../events'
 import { branchName, newId, nowIso } from '../model/ids'
 import { taskKey } from '../model/plan'
 import { REPO_NAME, type Project } from '../model/schemas'
 import { ActionError, execute, formatIssues } from './registry'
 import { withKit } from '../docs/pageKit'
+import { base, defaultBranch, define, defs, isDefault, issueName, linkTask, makeBranch, num, ownTask, path, text, type Detail, type Env, type RepoActionDef } from './github/kit'
+import './github'
+export { getRepoAction, listRepoActions, type RepoActionDef } from './github/kit'
 
 /**
  * Changes to a project's real repo. Never undoable from here, so they go through a gate when an agent asks:
@@ -16,54 +20,12 @@ import { withKit } from '../docs/pageKit'
  * Kept apart from execute(), which runs inside a database transaction and can't wait for the network.
  */
 
-interface Env { project: Project; repo: string; gh: GitHub; snap: RepoSnapshot | null; via: 'ui' | 'agent'; actor: string | null }
-type Detail = Approval['items'][number]['details'][number]
-interface Preview<I> { title: string; details: Detail[]; /** The checked input, with anything pinned that must not change before approval. */ input?: I }
-
-export interface RepoActionDef<I = any> {
-  name: string
-  title: string
-  description: string
-  input: z.ZodType<I>
-  /** Ask every time, even when this kind was allowed for an hour. */
-  always(input: I, env: Env): boolean
-  preview(input: I, env: Env): Promise<Preview<I>> | Preview<I>
-  run(input: I, env: Env): Promise<{ result: unknown; summary: string }>
-}
-
-const defs = new Map<string, RepoActionDef>()
-const define = <I>(def: Omit<RepoActionDef<I>, 'always'> & { always?: RepoActionDef<I>['always'] }) => {
-  defs.set(def.name, { always: () => false, ...def } as RepoActionDef)
-}
-export const listRepoActions = () => [...defs.values()]
-export const getRepoAction = (name: string) => defs.get(name)
-
-const base = { projectId: z.string() }
-const num = z.number().int().positive()
-const text = (label: string, value: string | undefined | null): Detail[] => (value ? [{ label, text: value }] : [])
-const path = (env: Env) => `/repos/${env.repo}`
-const defaultBranch = async (env: Env) => env.snap?.defaultBranch ?? (await env.gh.getRepo(splitRepo(env.repo)))?.defaultBranch ?? 'main'
-const isDefault = (branch: string, env: Env) => !env.snap?.defaultBranch || branch.toLowerCase() === env.snap.defaultBranch.toLowerCase()
-const issueName = (n: number, env: Env) => {
-  const item = env.snap?.issues.find(i => i.number === n) ?? env.snap?.pulls.find(p => p.number === n)
-  return `#${n}${item ? ` “${item.title}”` : ''}`
-}
-const linkTask = async (env: Env, taskId: string | undefined, kind: 'issue' | 'pr' | 'branch', ref: string) => {
-  if (taskId) await execute('task.link', { id: taskId, link: { kind, repo: env.repo, ref } }, { via: env.via, actor: env.actor })
-}
-const ownTask = async (id: string | undefined, env: Env) => {
-  if (!id) return null
-  const task = await db.tasks.get(id)
-  if (!task || task.deletedAt || task.projectId !== env.project.id) throw new ActionError('That task isn’t in this project.')
-  return task
-}
-
 define({
   name: 'issue.open', title: 'Open an issue', description: 'Open a GitHub issue. Pass taskId to link it to a task.',
-  input: z.object({ ...base, title: z.string().trim().min(1), body: z.string().default(''), labels: z.array(z.string()).default([]), taskId: z.string().optional() }).strict(),
-  async preview(i, env) { await ownTask(i.taskId, env); return { title: `Open an issue: ${i.title}`, details: [...text('Text', i.body), ...text('Labels', i.labels.join(', '))] } },
+  input: z.object({ ...base, title: z.string().trim().min(1), body: z.string().default(''), labels: z.array(z.string()).default([]), assignees: z.array(z.string()).default([]), milestone: z.number().int().optional(), taskId: z.string().optional() }).strict(),
+  async preview(i, env) { await ownTask(i.taskId, env); return { title: `Open an issue: ${i.title}`, details: [...text('Text', i.body), ...text('Labels', i.labels.join(', ')), ...text('Assignees', i.assignees.join(', ')), ...text('Milestone', i.milestone ? `#${i.milestone}` : null)] } },
   async run(i, env) {
-    const r = (await env.gh.call('POST', `${path(env)}/issues`, { title: i.title, body: i.body, labels: i.labels }))!
+    const r = (await env.gh.call('POST', `${path(env)}/issues`, { title: i.title, body: i.body, labels: i.labels, assignees: i.assignees, ...(i.milestone ? { milestone: i.milestone } : {}) }))!
     await linkTask(env, i.taskId, 'issue', String(r.number))
     return { result: { number: r.number, url: r.html_url }, summary: `Opened issue #${r.number} “${i.title}”` }
   },
@@ -88,9 +50,9 @@ define({
 })
 
 define({
-  name: 'issue.edit', title: 'Edit an issue', description: 'Change the title, text, labels or assignees of an issue or pull request.',
-  input: z.object({ ...base, number: num, title: z.string().min(1).optional(), body: z.string().optional(), labels: z.array(z.string()).optional(), assignees: z.array(z.string()).optional() }).strict(),
-  preview: (i, env) => ({ title: `Edit ${issueName(i.number, env)}`, details: [...text('New title', i.title), ...text('New text', i.body), ...text('Labels', i.labels && (i.labels.join(', ') || 'none')), ...text('Assignees', i.assignees && (i.assignees.join(', ') || 'none'))] }),
+  name: 'issue.edit', title: 'Edit an issue', description: 'Change the title, text, labels, assignees or milestone (its number; null for none) of an issue or pull request.',
+  input: z.object({ ...base, number: num, title: z.string().min(1).optional(), body: z.string().optional(), labels: z.array(z.string()).optional(), assignees: z.array(z.string()).optional(), milestone: z.number().int().nullable().optional() }).strict(),
+  preview: (i, env) => ({ title: `Edit ${issueName(i.number, env)}`, details: [...text('New title', i.title), ...text('New text', i.body), ...text('Labels', i.labels && (i.labels.join(', ') || 'none')), ...text('Assignees', i.assignees && (i.assignees.join(', ') || 'none')), ...(i.milestone !== undefined ? text('Milestone', i.milestone === null ? 'none' : `#${i.milestone}`) : [])] }),
   async run({ projectId: _p, number, ...fields }, env) {
     const r = (await env.gh.call('PATCH', `${path(env)}/issues/${number}`, fields))!
     return { result: { number, url: r.html_url }, summary: `Edited #${number}` }
@@ -107,8 +69,8 @@ define({
 })
 define({
   name: 'issue.close', title: 'Close', description: 'Close an issue, or a pull request without merging it.',
-  input: z.object({ ...base, number: num, reason: z.enum(['completed', 'not_planned']).default('completed') }).strict(),
-  preview: (i, env) => ({ title: `Close ${issueName(i.number, env)}`, details: text('Reason', i.reason === 'completed' ? 'Completed' : 'Not planned') }),
+  input: z.object({ ...base, number: num, reason: z.enum(['completed', 'not_planned', 'duplicate']).default('completed') }).strict(),
+  preview: (i, env) => ({ title: `Close ${issueName(i.number, env)}`, details: text('Reason', { completed: 'Completed', not_planned: 'Not planned', duplicate: 'Duplicate' }[i.reason]) }),
   async run(i, env) {
     const pr = env.snap?.pulls.some(p => p.number === i.number)
     await env.gh.call('PATCH', `${path(env)}/issues/${i.number}`, { state: 'closed', ...(pr ? {} : { state_reason: i.reason }) })
@@ -125,24 +87,18 @@ define({
   },
 })
 
-const makeBranch = async (env: Env, name: string, from?: string) => {
-  const source = from ?? await defaultBranch(env)
-  const head = await env.gh.getHead(splitRepo(env.repo), source)
-  if (!head) throw new ActionError(`There is no branch “${source}” to start from.`, 'not_found')
-  await env.gh.call('POST', `${path(env)}/git/refs`, { ref: `refs/heads/${name}`, sha: head.commitSha })
-  return head
-}
 define({
-  name: 'branch.create', title: 'Create a branch', description: 'Create a branch, by default from the default branch. Pass taskId to name it after a task and link it.',
-  input: z.object({ ...base, name: z.string().optional(), from: z.string().optional(), taskId: z.string().optional() }).strict(),
+  name: 'branch.create', title: 'Create a branch', description: 'Create a branch, by default from the default branch (from: another branch; sha: a commit, as to restore a deleted branch). Pass taskId to name it after a task and link it.',
+  input: z.object({ ...base, name: z.string().optional(), from: z.string().optional(), sha: z.string().regex(/^[0-9a-f]{7,40}$/i).optional(), taskId: z.string().optional() }).strict(),
   async preview(i, env) {
     const task = await ownTask(i.taskId, env)
     const name = i.name ?? (task && branchName(taskKey(task, env.project), task.title))
     if (!name) throw new ActionError('Give the branch a name, or a taskId to name it after.')
-    return { title: `Create branch ${name}`, details: text('From', i.from ?? await defaultBranch(env)), input: { ...i, name } }
+    return { title: `Create branch ${name}`, details: text('From', i.sha ? `commit ${i.sha.slice(0, 7)}` : i.from ?? await defaultBranch(env)), input: { ...i, name } }
   },
   async run(i, env) {
-    await makeBranch(env, i.name!, i.from)
+    if (i.sha) await env.gh.call('POST', `${path(env)}/git/refs`, { ref: `refs/heads/${i.name}`, sha: i.sha })
+    else await makeBranch(env, i.name!, i.from)
     await linkTask(env, i.taskId, 'branch', i.name!)
     return { result: { branch: i.name }, summary: `Created branch ${i.name}` }
   },
@@ -181,16 +137,21 @@ define({
   },
 })
 define({
-  name: 'pr.open', title: 'Open a pull request', description: 'Open a pull request. Mention the task’s key in the title, or pass taskId to link it.',
-  input: z.object({ ...base, title: z.string().trim().min(1), body: z.string().default(''), head: z.string().min(1).describe('Branch with the changes'), base: z.string().optional(), draft: z.boolean().default(false), taskId: z.string().optional() }).strict(),
+  name: 'pr.open', title: 'Open a pull request', description: 'Open a pull request. Mention the task’s key in the title, or pass taskId to link it. Can ask for reviews and set assignees and labels at once.',
+  input: z.object({ ...base, title: z.string().trim().min(1), body: z.string().default(''), head: z.string().min(1).describe('Branch with the changes'), base: z.string().optional(), draft: z.boolean().default(false), reviewers: z.array(z.string()).default([]), assignees: z.array(z.string()).default([]), labels: z.array(z.string()).default([]), taskId: z.string().optional() }).strict(),
   async preview(i, env) {
     await ownTask(i.taskId, env)
-    return { title: `Open a ${i.draft ? 'draft ' : ''}pull request: ${i.title}`, details: [{ label: 'Branches', text: `${i.head} → ${i.base ?? await defaultBranch(env)}` }, ...text('Text', i.body)] }
+    return { title: `Open a ${i.draft ? 'draft ' : ''}pull request: ${i.title}`, details: [{ label: 'Branches', text: `${i.head} → ${i.base ?? await defaultBranch(env)}` }, ...text('Text', i.body), ...text('Reviewers', i.reviewers.join(', ')), ...text('Assignees', i.assignees.join(', ')), ...text('Labels', i.labels.join(', '))] }
   },
   async run(i, env) {
     const r = (await env.gh.call('POST', `${path(env)}/pulls`, { title: i.title, body: i.body, head: i.head, base: i.base ?? await defaultBranch(env), draft: i.draft }))!
     await linkTask(env, i.taskId, 'pr', String(r.number))
-    return { result: { number: r.number, url: r.html_url }, summary: `Opened PR #${r.number} “${i.title}”` }
+    // It's open by now: when one of these fails, say so rather than fail the whole thing (and open it twice).
+    const failed: string[] = []
+    const also = async (what: string, go: () => Promise<unknown>) => { try { await go() } catch (e) { failed.push(`${what} (${(e as Error).message})`) } }
+    if (i.reviewers.length) await also('reviewers', () => env.gh.call('POST', `${path(env)}/pulls/${r.number}/requested_reviewers`, { reviewers: i.reviewers }))
+    if (i.assignees.length || i.labels.length) await also('assignees and labels', () => env.gh.call('PATCH', `${path(env)}/issues/${r.number}`, { ...(i.assignees.length ? { assignees: i.assignees } : {}), ...(i.labels.length ? { labels: i.labels } : {}) }))
+    return { result: { number: r.number, url: r.html_url, ...(failed.length ? { failed } : {}) }, summary: `Opened PR #${r.number} “${i.title}”${failed.length ? `, but not its ${failed.join(' and ')}` : ''}` }
   },
 })
 define({
@@ -321,6 +282,7 @@ async function perform({ def, env, input }: { def: RepoActionDef; env: Env; inpu
   const now = nowIso()
   await db.activity.put({ id: newId(), at: now, actor: env.actor, via: env.via, action: `repo:${def.name}`, summary: `${out.summary} on GitHub`, projectId: env.project.id, targets: [{ type: 'project', id: env.project.id }] })
   emitChange('activity')
+  forgetRepo(env.repo)
   const project = await db.projects.get(env.project.id)
   if (project?.repo) refreshRepo(project).catch(() => {}) // show the change soon; never fail because of it
   return out
