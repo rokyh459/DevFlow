@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import { Page } from '../../app/Shell'
-import { inScope, useTasks, type Scope } from '../../app/hooks'
+import { inScope, useRecord, useTasks, type Scope } from '../../app/hooks'
 import { UNSORTED } from '../../app/nav'
 import { useRoute } from '../../app/router'
 import { Segmented, Skeleton } from '../../ui'
@@ -17,7 +17,7 @@ const saved = (): Scope => SCOPES.find(s => s.value === localStorage.getItem(KEY
 export function InboxPage() {
   const { path } = useRoute()
   const [scope, setScope] = useState(saved)
-  if (path[1] === 'docs' && path[2]) return <DocPage key={path[2]} project={null} id={path[2]} />
+  if (path[1] === 'docs' && path[2]) return <AllDocsDoc key={path[2]} id={path[2]} scope={scope} />
   const page = UNSORTED.find(i => i.path === `inbox/${path[1]}`) ?? UNSORTED[0]
   return (
     <Page title={page.label} icon={page.icon}
@@ -25,6 +25,14 @@ export function InboxPage() {
       {path[1] === 'docs' ? <ProjectDocs project={null} scope={scope} /> : path[1] === 'notes' ? <ProjectNotes project={null} scope={scope} /> : <AllTasks scope={scope} />}
     </Page>
   )
+}
+
+/** A doc opened from the page of all docs: shown with its project's actions, beside all the docs that page lists. */
+function AllDocsDoc({ id, scope }: { id: string; scope: Scope }) {
+  const doc = useRecord('doc', id)
+  const project = useRecord('project', doc?.projectId)
+  if (doc === undefined || (doc?.projectId && project === undefined)) return null
+  return <DocPage project={project ?? null} id={id} scope={scope} />
 }
 
 function AllTasks({ scope }: { scope: Scope }) {

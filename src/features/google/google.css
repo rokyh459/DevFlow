@@ -6,14 +6,19 @@
 .g-note { font: var(--t-meta); }
 .g-trouble { flex: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-4); }
 
+/* Suggested people under an address field. */
+.g-people { padding: var(--s-1); }
+
 /* ── Files ── */
 .g-folder { color: var(--accent-text); }
 .g-in-project { display: inline-flex; align-items: center; gap: 4px; color: var(--text); }
 .g-star { flex: none; color: var(--amber); }
-.g-scope { align-items: center; }
-.g-scope > svg { margin: 0; }
-.g-scope p { flex: 1; max-width: 75ch; color: var(--text-muted); }
-.g-scope strong { color: var(--text); font-weight: 600; }
+.g-scope { align-items: center; background: var(--bg-raised); border: 1px solid var(--border); }
+.g-scope-icon { flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 10px; background: color-mix(in oklch, var(--blue) var(--tint), transparent); }
+.g-scope-icon svg { margin: 0; }
+.g-scope-text { flex: 1; min-width: 0; }
+.g-scope strong { font-weight: 600; }
+.g-scope p { max-width: 100ch; color: var(--text-muted); text-wrap: balance; }
 .g-scope .btn { flex: none; }
 .g-path { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); font: var(--t-strong); color: var(--text-muted); }
 .g-path :is(a, button) { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: none; cursor: pointer; }
@@ -150,7 +155,7 @@
 .g-guests li { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 2rem; }
 .g-when { display: flex; gap: var(--s-2); }
 .g-when > :first-child { flex: 1; min-width: 0; }
-.g-when .control { width: 7.5rem; flex: none; }
+.g-when .time-field { width: 8.75rem; flex: none; }
 .g-allday { grid-column: 1 / -1; margin-top: calc(-1 * var(--s-2)); }
 
 /* ── Gmail: the list and the open conversation side by side, each scrolling on its own ── */
@@ -274,9 +279,20 @@
   .g-mail-back { display: inline-flex !important; }
   .g-mail-head { padding-left: var(--s-3); }
 }
+/* The same next to a side panel, which takes its room from the page. */
+@media (min-width: 75rem) and (max-width: 112rem) {
+  html[data-side-window] .g-cal { grid-template-columns: minmax(0, 1fr); }
+  html[data-side-window] .g-cal-side { display: none; }
+  html[data-side-window] .g-cal-pop { display: contents; }
+  html[data-side-window] .g-mail { grid-template-columns: minmax(0, 1fr); }
+  html[data-side-window] :is(.g-mail[data-open] .g-mail-list, .g-mail:not([data-open]) .g-mail-read) { display: none; }
+  html[data-side-window] .main .g-mail-back { display: inline-flex !important; }
+  html[data-side-window] .main .g-mail-head { padding-left: var(--s-3); }
+}
 @media (max-width: 56rem) {
-  .g-scope { flex-wrap: wrap; }
-  .g-scope p { flex-basis: calc(100% - 3rem); }
+  .g-scope { flex-wrap: wrap; align-items: flex-start; }
+  .g-scope-text { flex-basis: calc(100% - 3.5rem); }
+  .g-scope .btn { margin-left: 3rem; }
   .g-day { min-height: 3.5rem; justify-items: center; }
   .g-day-num { justify-self: center; }
   .g-weekday { text-align: center; }

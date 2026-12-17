@@ -11,7 +11,8 @@ import { connectServices, googleAct, touch, useGoogle } from '../../app/google'
 import { act, placeHref, projectHref, useProjects } from '../../app/hooks'
 import { href, setParam, setParams } from '../../app/router'
 import { useUi } from '../../app/state'
-import { Button, Checkbox, DateField, Field, IconButton, Input, Menu, Modal, ModalPresence, Select, Switch, TextArea } from '../../ui'
+import { Button, Checkbox, DateField, Field, IconButton, Input, Menu, Select, Switch, TextArea, WindowForm, openWindow } from '../../ui'
+import { projectOptions } from '../../app/options'
 
 /* Pieces shared by the places where DevFlow's own work meets Google's. */
 
@@ -81,7 +82,7 @@ export function pickProject(opts: { title: string; description?: string; submit:
     if (!projects.length && !opts.none) return useUi.getState().toast({ text: opts.exclude?.length ? 'It is in every project already.' : 'Make a project first.' })
     openForm({
       title: opts.title, description: opts.description, submitLabel: opts.submit,
-      fields: [{ key: 'project', label: 'Project', type: 'select', required: !opts.none, initial: (opts.current && projects.some(p => p.id === opts.current) ? opts.current : null) ?? (projects.some(p => p.id === lastProject()) ? lastProject()! : projects[0]?.id ?? ''), options: [...projects.map(p => ({ value: p.id, label: p.name })), ...(opts.none ? [{ value: '', label: opts.none }] : [])] }],
+      fields: [{ key: 'project', label: 'Project', type: 'select', required: !opts.none, initial: (opts.current && projects.some(p => p.id === opts.current) ? opts.current : null) ?? (projects.some(p => p.id === lastProject()) ? lastProject()! : projects[0]?.id ?? ''), options: [...projectOptions(projects), ...(opts.none ? [{ value: '', label: opts.none }] : [])] }],
       // The reason it failed is in a message of its own; the window stays, to try again.
       onSubmit: async ({ project }) => { rememberProject(project || null); if (!(await opts.onPick(project || null))) return 'That didn’t work. Try again, or cancel.' },
     })
@@ -93,8 +94,11 @@ const LAST = 'devflow-google-project'
 export const lastProject = () => localStorage.getItem(LAST)
 export const rememberProject = (id: string | null) => (id ? localStorage.setItem(LAST, id) : localStorage.removeItem(LAST))
 
-/** A new task from something in Google (an email, an event): it links back to it. */
-export function MakeTask({ from, title, description, projectId = null, onClose }: { from: GoogleRef; title: string; description: string; projectId?: string | null; onClose: () => void }) {
+interface TaskStart { from: GoogleRef; title: string; description: string; projectId?: string | null }
+/** A new task from something in Google (an email, an event), in a window: it links back to it. */
+export const makeTask = (start: TaskStart) => { openWindow(close => <MakeTask {...start} onClose={close} />, { id: `make-task:${start.from.id}`, icon: <CheckSquare size={16} /> }) }
+
+function MakeTask({ from, title, description, projectId = null, onClose }: TaskStart & { onClose: () => void }) {
   const projects = useProjects()?.filter(p => p.status !== 'Done')
   const [v, setV] = useState({ title, description, projectId: projectId ?? lastProject(), due: null as string | null })
   // A project gone since it was remembered falls back to Unsorted.
@@ -112,15 +116,15 @@ export function MakeTask({ from, title, description, projectId = null, onClose }
     setParam('task', t.id)
   }
   return (
-    <Modal open onClose={onClose} title="Make a task" description={`It links back to this ${from.kind === 'mail' ? 'conversation' : from.kind === 'event' ? 'event' : 'file'}.`} onSubmit={save}
+    <WindowForm name={v.title} title="Make a task" description={`It links back to this ${from.kind === 'mail' ? 'conversation' : from.kind === 'event' ? 'event' : 'file'}.`} onSubmit={save}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" icon={<CheckSquare size={14} />} loading={busy}>Make task</Button></>}>
       <div className="form-grid">
         <Field label="Title" required><Input value={v.title} onChange={e => setV({ ...v, title: e.target.value })} data-autofocus /></Field>
-        <Field label="Project" className="half"><Select value={shown} allowEmpty="Unsorted" placeholder="Unsorted" label="Project" options={(projects ?? []).map(p => ({ value: p.id, label: p.name }))} onChange={projectId => setV({ ...v, projectId })} /></Field>
+        <Field label="Project" className="half"><Select value={shown} allowEmpty="Unsorted" placeholder="Unsorted" label="Project" options={projectOptions(projects ?? [])} onChange={projectId => setV({ ...v, projectId })} /></Field>
         <Field label="Due" className="half"><DateField label="Due date" value={v.due} onChange={due => setV({ ...v, due })} /></Field>
         <Field label="Description"><TextArea rows={5} autosize maxRows={12} value={v.description} onChange={e => setV({ ...v, description: e.target.value })} /></Field>
       </div>
-    </Modal>
+    </WindowForm>
   )
 }
 
@@ -242,7 +246,6 @@ export function useLinked(kind: GoogleRef['kind'], id: string) {
  */
 export function InDevflow({ from, notes: notesFor, task: taskFor }: { from: GoogleRef; notes: () => { title: string; body: string }; task: () => { title: string; description: string } }) {
   const linked = useLinked(from.kind, from.id)
-  const [tasking, setTasking] = useState(false)
   const inProjects = linked?.projects ?? []
   const first = inProjects[0]?.id
   const put = (projectId: string, remove = false) => putInProject(from, projectId, remove)
@@ -255,7 +258,7 @@ export function InDevflow({ from, notes: notesFor, task: taskFor }: { from: Goog
       <div className="g-devflow-actions">
         <Button size="s" icon={<FolderPlus size={13} />} onClick={addToProject}>Add to project</Button>
         <Button size="s" icon={<NotebookPen size={13} />} onClick={takeNotes}>Take notes</Button>
-        <TaskMenu from={from} onNew={() => setTasking(true)} />
+        <TaskMenu from={from} onNew={() => makeTask({ from, projectId: first, ...taskFor() })} />
       </div>
       {!nothing && linked && (
         <ul className="g-devflow-list">
@@ -288,7 +291,6 @@ export function InDevflow({ from, notes: notesFor, task: taskFor }: { from: Goog
           ))}
         </ul>
       )}
-      <ModalPresence>{tasking && <MakeTask from={from} projectId={first} {...taskFor()} onClose={() => setTasking(false)} />}</ModalPresence>
     </section>
   )
 }

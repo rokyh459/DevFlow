@@ -6,7 +6,7 @@ import type { Issue, Pull } from '../../core/github/repo'
 import type { Project } from '../../core/model/schemas'
 import { act, repoAct, useBusy, useRecord, useSnapshot, useTasks } from '../../app/hooks'
 import { ago, plural } from '../../app/format'
-import { Avatar, Button, ButtonLink, Modal, ModalPresence, Pill, RadioGroup, SheetContent, Skeleton } from '../../ui'
+import { Avatar, Button, ButtonLink, Modal, ModalPresence, Pill, RadioGroup, WindowPanel, Skeleton } from '../../ui'
 import { Markdown } from '../../ui/Markdown'
 import '../tasks/detail.css'
 import { TaskRow } from '../tasks/TaskRow'
@@ -35,14 +35,14 @@ export function GitHubDetail({ projectId, kind, number }: { projectId: string; k
   }
   useEffect(() => { if (project?.repo) load().catch(e => setError((e as Error).message)) }, [project?.repo, number])
   if (!project || !tasks) return null
-  if (!item) return <SheetContent label="GitHub details"><p className="muted">#{number} isn’t among the repo’s recent {kind === 'pr' ? 'pull requests' : 'issues'}. <a href={`https://github.com/${project.repo}/issues/${number}`} target="_blank" rel="noreferrer">Open it on GitHub</a></p></SheetContent>
+  if (!item) return <WindowPanel label="GitHub details"><p className="muted">#{number} isn’t among the repo’s recent {kind === 'pr' ? 'pull requests' : 'issues'}. <a href={`https://github.com/${project.repo}/issues/${number}`} target="_blank" rel="noreferrer">Open it on GitHub</a></p></WindowPanel>
   const linked = linkedTasks(tasks.list, project, kind, number)
   const open = item.state === 'open'
   const base = { projectId: project.id, number }
   const makeTask = () => act('task.create', issue ? issueTask(project, issue) : { projectId: project.id, title: item.title, status: 'In Review', links: [{ kind: 'pr', repo: project.repo, ref: String(number) }] })
 
   return (
-    <SheetContent label={kind === 'pr' ? 'Pull request details' : 'Issue details'} header={<span className="detail-crumb">{pull ? <PullIcon pull={pull} /> : <IssueIcon issue={issue!} />}<span className="key">#{number}</span><span className="faint">{item.author} · {ago(item.createdAt)}</span></span>}>
+    <WindowPanel label={kind === 'pr' ? 'Pull request details' : 'Issue details'} name={`#${number} ${item.title}`} header={<span className="detail-crumb">{pull ? <PullIcon pull={pull} /> : <IssueIcon issue={issue!} />}<span className="key">#{number}</span><span className="faint">{item.author} · {ago(item.createdAt)}</span></span>}>
       <h2 className="detail-title">{item.title}</h2>
       {pull && <div className="pr-facts">
         <p className="mono"><GitBranch size={13} />{pull.head} → {pull.base}</p>
@@ -69,7 +69,7 @@ export function GitHubDetail({ projectId, kind, number }: { projectId: string; k
         </form>
       </section>
       <ModalPresence>{merging && pull && <MergeModal project={project} pull={pull} onClose={() => setMerging(false)} />}</ModalPresence>
-    </SheetContent>
+    </WindowPanel>
   )
 }
 

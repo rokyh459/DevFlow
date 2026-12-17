@@ -12,6 +12,7 @@ import { Page } from '../../app/Shell'
 import { Button, ButtonLink, EmptyState, IconButton, Select, Skeleton } from '../../ui'
 import { loadFromGoogle } from '../../core/google/files'
 import { fromPhotos, useAddPhotos } from '../docs/Docs'
+import { projectOptions } from '../../app/options'
 
 const STEP = 60
 const isPicture = (d: Doc) => d.format === 'file' && /^(image|video)\//.test(d.file?.mime ?? '')
@@ -36,7 +37,7 @@ export function PhotosPage() {
   return (
     <Page title="Photos" icon={Image} count={shown?.length || undefined}
       actions={<><ButtonLink variant="ghost" href="https://photos.google.com/" target="_blank" rel="noreferrer" icon={<ArrowUpRight size={13} />}>Open Google Photos</ButtonLink>
-        {!!projects?.length && <Select size="s" icon={<FolderKanban size={13} />} label="Project" prefix={only ? undefined : 'Project'} allowEmpty="All" value={only} options={[{ value: 'none', label: 'Unsorted' }, ...projects.map(p => ({ value: p.id, label: p.name }))]} onChange={setOnly} />}
+        {!!projects?.length && <Select size="s" icon={<FolderKanban size={13} />} label="Project" prefix={only ? undefined : 'Project'} allowEmpty="All" value={only} options={[{ value: 'none', label: 'Unsorted' }, ...projectOptions(projects)]} onChange={setOnly} />}
         {!!shown?.length && <>{upload}{button}</>}{add.picker}</>}>
       {!shown ? <Skeleton /> : !shown.length ? (
         <EmptyState art="docs" title={only ? 'No photos here yet' : 'No photos in DevFlow yet'} actions={<>{button}{upload}</>}>Google lets apps have only the photos you pick, not your whole library. Pick some in Google’s window, and they show up here{name ? ` and in ${name}’s docs` : ''}.</EmptyState>

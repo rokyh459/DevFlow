@@ -229,3 +229,25 @@ export function AudioPlayer({ src, data, title, onDownload }: { src: string; dat
     </div>
   )
 }
+
+/** A picture, centred on a stage that fills the page's height, with a full-screen button. F or a double click toggles it. */
+export function ImageViewer({ src, title, onDownload }: { src: string; title: string; onDownload?: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [full, setFull] = useState(false)
+  useEffect(() => {
+    const on = () => setFull(document.fullscreenElement === box.current)
+    document.addEventListener('fullscreenchange', on)
+    return () => document.removeEventListener('fullscreenchange', on)
+  }, [])
+  const fullscreen = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void box.current?.requestFullscreen() }
+  return (
+    <div ref={box} className={cx('img-stage', full && 'full')} tabIndex={0} aria-label={title}
+      onKeyDown={e => { if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); fullscreen() } }}>
+      <img src={src} alt={title} onDoubleClick={fullscreen} />
+      <div className="img-tools">
+        {onDownload && <IconButton small label="Download" onClick={onDownload}><Download size={16} /></IconButton>}
+        <IconButton small label={full ? 'Exit full screen' : 'Full screen'} onClick={fullscreen}>{full ? <Minimize size={16} /> : <Maximize size={16} />}</IconButton>
+      </div>
+    </div>
+  )
+}

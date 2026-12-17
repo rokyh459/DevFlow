@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { BookText, Copy, ChevronDown, HardDrive, Github, Image, FileText, Globe, FolderKanban, LayoutTemplate, MapPin, MoreHorizontal, Paperclip, Pencil, Trash2, Upload } from 'lucide-react'
+import { BookText, Copy, ChevronDown, HardDrive, Github, Image, FileText, Globe, FolderKanban, MapPin, MoreHorizontal, Paperclip, Pencil, Trash2, Upload } from 'lucide-react'
 import { bytesToBase64 } from '../../core/github/client'
 import { pageStarter, starter, TEMPLATES, type Template } from '../../core/docs/templates'
 import { MAX_FILE_BYTES, MAX_MEDIA_BYTES } from '../../core/actions/entities'
@@ -11,14 +11,16 @@ import { kindOf } from '../google/Files'
 import { connectServices, useGoogle } from '../../app/google'
 import { openForm } from '../../app/FormDialog'
 import { addsPhotos, getGoogle, type GoogleAccount, type GoogleError } from '../../core/google/auth'
-import { DOC_TEMPLATE, type Doc, type Project } from '../../core/model/schemas'
+import { type Doc, type Project } from '../../core/model/schemas'
 import { act, copyLocation, inScope, placeHref, type Scope, useBusy, useProjects, useRecords } from '../../app/hooks'
-import { ago, fileSize } from '../../app/format'
+import { ago, fileSize, useAuth } from '../../app/format'
 import { href, navigate } from '../../app/router'
 import { PutInProject } from '../projects/PutInProject'
+import { TemplatePicker } from './TemplatePicker'
 import { useUi } from '../../app/state'
 import { backUpFiles, Sending } from '../../app/uploads'
-import { Button, DataTable, EmptyState, IconButton, Menu, Select, Skeleton, type TableColumn, type TableFilter } from '../../ui'
+import { Button, DataTable, EmptyState, IconButton, Menu, Select, Skeleton, pageViewKey, type TableColumn, type TableFilter } from '../../ui'
+import { projectOptions } from '../../app/options'
 
 export const FORMAT_ICON = { md: FileText, page: Globe, file: Paperclip }
 
@@ -45,12 +47,12 @@ export async function attachFiles(projectId: string | null, files: File[], to?: 
         // Everything attached goes to GitHub or Drive, so audio and video are made small first.
         if (f.size > 1024 * 1024 * 1024) { toast({ text: `${f.name} is ${fileSize(f.size)}, too big to compress here.`, tone: 'error' }); continue }
         row.to('compressing')
-        const result = await compressMedia(f, row.progress, row.signal)
+        const result = await compressMedia(f, MAX_MEDIA_BYTES, row.progress, row.signal)
         file = result.file
         if (file.size > MAX_MEDIA_BYTES) {
           toast({ text: result.compressed
             ? `${f.name} is still ${fileSize(file.size)} compressed. Audio and video can be up to 20 MB: trim it and try again.`
-            : `${f.name} (${fileSize(f.size)}) wasn’t attached: ${result.problem ?? 'it couldn’t be compressed'}. Audio and video can be up to 20 MB.`, tone: 'error' })
+            : `${f.name} (${fileSize(f.size)}) wasn’t attached: ${result.problem ?? 'it couldn’t be made smaller'}. Audio and video can be up to 20 MB.`, tone: 'error' })
           continue
         }
         if (result.compressed) toast({ text: `${f.name}: ${fileSize(f.size)} → ${fileSize(file.size)}` })
@@ -88,12 +90,14 @@ export function ProjectDocs({ project, scope = 'all' }: { project: Project | nul
   const projectId = project?.id ?? null
   const docs = useRecords('doc', d => (projectId ? d.projectId === projectId : inScope(scope, d.projectId)), [projectId, scope])
   const projects = useProjects()
+  const me = useAuth()
   const columns = useMemo<TableColumn<Doc>[]>(() => {
-    if (project || scope === 'none') return COLUMNS
+    const all = docColumns(!project, me?.login)
+    if (project) return all
     const name = (d: Doc) => projects?.find(p => p.id === d.projectId)?.name
-    const [title, type, ...rest] = COLUMNS
-    return [title, type, { id: 'project', header: 'Project', width: '10rem', card: 'meta', sortValue: name, searchValue: d => name(d) ?? '', cardCell: name, cell: d => name(d) ?? <span className="faint">None</span> }, ...rest]
-  }, [project, projects, scope])
+    const [title, type, ...rest] = all
+    return [title, type, { id: 'project', header: 'Project', width: '10rem', card: 'meta', sortValue: name, searchValue: d => name(d) ?? '', cardCell: d => name(d) ?? <PutInProject inline type="doc" id={d.id} title={d.title} />, cell: d => name(d) ?? <PutInProject type="doc" id={d.id} title={d.title} /> }, ...rest]
+  }, [project, projects, me?.login])
   // What was written first, then the files, each in its own order.
   const rows = useMemo(() => [...(docs ?? [])].sort((a, b) => Number(a.format === 'file') - Number(b.format === 'file') || a.order - b.order), [docs])
   // Listed even before there are any, so it's clear photos are told apart.
@@ -115,8 +119,8 @@ export function ProjectDocs({ project, scope = 'all' }: { project: Project | nul
         {add}
         <EmptyState art="docs" title="No docs yet">{project ? 'Plans, specs and decisions, all in one format. Name one above, drop a file here, or ask your agent for one.' : scope === 'project' ? 'The docs in your projects show up here.' : 'Name one above or drop a file here. It belongs to no project until you put it in one.'}</EmptyState>
       </> : (
-        <DataTable label="Docs" noun={['doc', 'docs']} data={rows} columns={columns} filters={filters} getRowId={d => d.id} searchPlaceholder="Find a doc…" persistKey="docs" pageKey={scope}
-          selectable={false} cardIcon={iconOf} defaultState={{ pageSize: 25 }} top={add} onRowOpen={d => navigate(placeHref(d.projectId, 'docs', d.id))} rowActions={d => <DocActions doc={d} />} />
+        <DataTable label="Docs" noun={['doc', 'docs']} data={rows} columns={columns} filters={filters} getRowId={d => d.id} searchPlaceholder="Find a doc…" persistKey={pageViewKey('docs', projectId)} pageKey={scope}
+          selectable={false} cardIcon={iconOf} defaultState={{ pageSize: 25 }} top={add} onRowOpen={d => navigate(openHref(d, !project))} rowActions={d => <DocActions doc={d} />} />
       )}
     </div>
   )
@@ -130,12 +134,16 @@ const iconOf = (d: Doc) => {
   const kind = kindOf({ mimeType: d.file.mime, name: d.file.name })
   return { icon: <kind.icon size={18} />, tone: kind.tone }
 }
-const COLUMNS: TableColumn<Doc>[] = [
+/** A project's docs open in the project; on the page of all docs they open in place, beside every doc it lists. */
+const openHref = (d: Doc, all: boolean) => (all ? `inbox/docs/${d.id}` : placeHref(d.projectId, 'docs', d.id))
+const docColumns = (all: boolean, me?: string): TableColumn<Doc>[] => [
   { id: 'title', header: 'Doc', hideable: false, card: 'title', sortValue: d => d.title, searchValue: d => `${d.title} ${d.file?.name ?? ''}`,
-    cell: d => <a className="cell-open" href={href(placeHref(d.projectId, 'docs', d.id))} aria-label={`Open ${d.title}`}>{React.createElement(FORMAT_ICON[d.format], { size: 15, className: 'faint' })}{d.title}{d.file?.store === 'drive' && <HardDrive size={13} className="faint in-drive" aria-label="Kept in Google Drive" />}{d.file?.store === 'photos' && <Image size={13} className="faint in-drive" aria-label="Kept in Google Photos" />}</a> },
+    cell: d => <a className="cell-open" href={href(openHref(d, all))} aria-label={`Open ${d.title}`}>{React.createElement(FORMAT_ICON[d.format], { size: 15, className: 'faint' })}<span className="cell-name" title={d.title}>{d.title}</span>{d.file?.store === 'drive' && <HardDrive size={13} className="faint in-drive" aria-label="Kept in Google Drive" />}{d.file?.store === 'photos' && <Image size={13} className="faint in-drive" aria-label="Kept in Google Photos" />}</a> },
   { id: 'type', header: 'Type', width: '8rem', card: 'subtitle', sortValue: typeOf, cell: typeOf },
   { id: 'size', header: 'Size', width: '6rem', align: 'end', card: 'meta', cardCell: d => d.file && d.file.size > 0 && fileSize(d.file.size), sortValue: d => d.file?.size, cell: d => (d.file ? fileSize(d.file.size) : <span className="faint">—</span>) },
-  { id: 'by', header: 'Changed by', width: '9rem', card: 'meta', sortValue: d => d.updatedBy ?? 'You', cell: d => d.updatedBy ?? 'You' },
+  { id: 'by', header: 'Changed by', width: '9rem', card: 'meta', sortValue: d => d.updatedBy ?? 'You',
+    // Your own name on every card says nothing; an agent's or a teammate's does.
+    cardCell: d => d.updatedBy !== me && d.updatedBy, cell: d => d.updatedBy ?? 'You' },
   { id: 'updated', header: 'Changed', width: '8rem', align: 'end', card: 'meta', sortValue: d => new Date(d.updatedAt), cell: d => <span className="muted">{ago(d.updatedAt)}</span> },
 ]
 
@@ -183,7 +191,6 @@ function DocActions({ doc }: { doc: Doc }) {
     else act('doc.delete', { id: doc.id })
   }
   return <>
-    {!doc.projectId && <PutInProject type="doc" id={doc.id} title={doc.title} />}
     <Menu label={`More for “${doc.title}”`} placement="bottom-end" onPick={more} items={[
       ...(doc.format === 'file' ? [] : [{ value: 'edit', label: 'Edit', icon: <Pencil size={14} /> }]),
       { value: 'copy', label: 'Copy title', icon: <Copy size={14} /> },
@@ -332,14 +339,13 @@ function AddDoc({ project, autoFocus }: { project: Project | null; autoFocus?: b
         <Button small type="submit" variant={title.trim() ? 'primary' : undefined} loading={busy}>Create doc</Button>
       </div>
       <div className="task-options">
-        {format !== 'page' && <Select size="s" searchable={false} icon={<LayoutTemplate size={13} />} label="Template" value={template} onChange={v => v && setTemplate(v as Template)}
-          options={DOC_TEMPLATE.map(t => ({ value: t, label: TEMPLATES[t].label, description: TEMPLATES[t].use }))} />}
+        {format !== 'page' && <TemplatePicker value={template} onChange={setTemplate} />}
         <Select size="s" searchable={false} icon={React.createElement(FORMAT_ICON[format], { size: 13 })} label="Format" value={format} onChange={v => v && setFormat(v as 'md' | 'page')} options={[
           { value: 'md', label: 'Markdown', description: 'Docs: callouts, steps, tabs, diagrams and the live roadmap' },
           { value: 'page', label: 'Web page', description: 'Interactive work: any HTML, CSS and JavaScript, run in a sandbox' },
         ]} />
         {!project && !!projects?.length && <Select size="s" icon={<FolderKanban size={13} />} label="Project" prefix={into ? undefined : 'Project'} allowEmpty="Unsorted" value={into}
-          options={projects.map(p => ({ value: p.id, label: p.name }))} onChange={setInto} />}
+          options={projectOptions(projects)} onChange={setInto} />}
         <AttachFiles projectId={home?.id ?? null} />
       </div>
     </form>

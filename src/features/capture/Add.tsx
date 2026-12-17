@@ -8,6 +8,7 @@ import { act, projectHref, useBusy, useProjects, useTasks } from '../../app/hook
 import { navigate, useRoute } from '../../app/router'
 import { Button, Dropdown, EmptyState, Field, Input, RadioGroup, Skeleton } from '../../ui'
 import { newProjectFrom } from '../projects/NewProject'
+import { projectOptions } from '../../app/options'
 
 const NAME = { issue: 'issue', pr: 'pull request', branch: 'branch', commit: 'commit', repo: 'repo' }
 
@@ -69,7 +70,7 @@ export function AddPage() {
         <RadioGroup legend="Add as" hideLegend variant="cards" columns={2} value={how} onChange={setHow} options={[{ value: 'new', label: 'A new task' }, { value: 'link', label: 'A link on a task' }]} />
         {how === 'new' ? <>
           <Field label="Title" required><Input value={title} onChange={e => setTitle(e.target.value)} autoFocus /></Field>
-          <Field label="Project"><Dropdown value={projectId} allowEmpty="Unsorted" options={projects.map(p => ({ value: p.id, label: p.name }))} onChange={setProjectId} /></Field>
+          <Field label="Project"><Dropdown value={projectId} allowEmpty="Unsorted" options={projectOptions(projects)} onChange={setProjectId} /></Field>
         </> : <Field label="Task"><Dropdown searchable placeholder="Choose a task" value={taskId} onChange={setTaskId}
           options={tasks.list.filter(t => t.projectId && t.status !== 'Cancelled').sort((a, b) => Number(b.projectId === known?.id) - Number(a.projectId === known?.id) || b.updatedAt.localeCompare(a.updatedAt)).slice(0, 200)
             .map(t => ({ value: t.id, label: t.title, group: projects.find(p => p.id === t.projectId)?.name }))} /></Field>}

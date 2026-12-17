@@ -95,7 +95,7 @@ function AccountPanel() {
 
 function ConnectionsPanel() {
   return (
-    <SetSection id="connections" title="Google" description="Use Drive, Docs, Calendar, Gmail and Photos inside DevFlow. Agents can use them too, and ask before they change anything.">
+    <SetSection id="connections" title="Google" description="Use Drive, Docs, Calendar, Gmail, Photos, Contacts and Forms inside DevFlow. Agents can use them too, and ask before they change anything.">
       <Connections />
     </SetSection>
   )

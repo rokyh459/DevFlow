@@ -89,9 +89,9 @@ export function GitHubTab({ project }: { project: Project }) {
       {view === 'summary' ? <Summary project={project} tasks={tasks} snap={snap} failed={!!problem} />
         : view === 'pulls' ? (snap.pulls.length ? <Pulls items={snap.pulls} project={project} tasks={tasks} /> : none('pull requests'))
           : view === 'issues' ? (snap.issues.length ? <Issues items={snap.issues} project={project} tasks={tasks} actions={<Button small icon={<Plus size={14} />} onClick={newIssue}>New issue</Button>} /> : none('issues'))
-            : view === 'commits' ? (snap.commits.length ? <Commits items={snap.commits} details={details} /> : none('commits'))
-              : view === 'branches' ? (snap.branches.length ? <Branches snap={snap} /> : none('branches'))
-                : view === 'releases' ? (details ? (details.releases.length ? <Releases items={details.releases} /> : none('releases')) : !problem ? <Skeleton rows={4} />
+            : view === 'commits' ? (snap.commits.length ? <Commits projectId={project.id} items={snap.commits} details={details} /> : none('commits'))
+              : view === 'branches' ? (snap.branches.length ? <Branches projectId={project.id} snap={snap} /> : none('branches'))
+                : view === 'releases' ? (details ? (details.releases.length ? <Releases projectId={project.id} items={details.releases} /> : none('releases')) : !problem ? <Skeleton rows={4} />
                   : <EmptyState art="repo" title="Releases couldn’t be read" actions={<Button icon={<RefreshCw size={14} />} loading={busy} onClick={() => run(() => refreshRepo(project).catch(() => {}))}>Try again</Button>}>They are still on GitHub; DevFlow just didn’t get an answer.</EmptyState>)
                   : <Readme repo={snap.repo} branch={snap.defaultBranch} isPrivate={snap.private} fallback={snap.readme} />}
     </div>

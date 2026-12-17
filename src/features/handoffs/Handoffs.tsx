@@ -7,7 +7,7 @@ import { openForm } from '../../app/FormDialog'
 import { ago } from '../../app/format'
 import { act, useRecords, useTasks } from '../../app/hooks'
 import { setParam, setParams } from '../../app/router'
-import { Button, DataTable, EmptyState, IconButton, Menu, Pill, Skeleton, type TableColumn, type TableFilter } from '../../ui'
+import { Button, DataTable, EmptyState, IconButton, Menu, Pill, Skeleton, pageViewKey, type TableColumn, type TableFilter } from '../../ui'
 import { Markdown } from '../../ui/Markdown'
 import { previewOf } from '../notes/NoteItem'
 import { StatusLabel } from '../statuses/status'
@@ -67,7 +67,7 @@ export function Handoffs({ project }: { project: Project }) {
       When an agent stops before a task is finished, it leaves what is done and what comes next. It shows up here, and the next one picks up from it.</EmptyState>
   }
   return (
-    <DataTable label="Handoffs" noun={['handoff', 'handoffs']} data={list} columns={columns} filters={filters} getRowId={h => h.note.id} searchPlaceholder="Find a handoff…" persistKey="handoffs"
+    <DataTable label="Handoffs" noun={['handoff', 'handoffs']} data={list} columns={columns} filters={filters} getRowId={h => h.note.id} searchPlaceholder="Find a handoff…" persistKey={pageViewKey('handoffs', project.id)}
       selectable={false} defaultView="cards" defaultState={{ filters: { state: ['waiting'] } }} actions={button} onRowOpen={h => setParam('note', h.note.id)}
       empty={{ art: 'clear' }} cardsClassName="handoff-list" renderCard={h => <HandoffCard item={h} project={project} />}
       rowActions={h => <HandoffMenu item={h} />} />

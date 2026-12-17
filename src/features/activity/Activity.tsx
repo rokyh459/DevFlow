@@ -7,7 +7,8 @@ import { Page, Section } from '../../app/Shell'
 import { ago, plural } from '../../app/format'
 import { act, undo, useProjects } from '../../app/hooks'
 import { confirmAction } from '../../app/FormDialog'
-import { Avatar, Button, DataTable, EmptyState, Skeleton, type TableColumn, type TableFilter } from '../../ui'
+import { Avatar, Button, DataTable, EmptyState, Skeleton, pageViewKey, type TableColumn, type TableFilter } from '../../ui'
+import { projectOptions } from '../../app/options'
 
 /** Who did it: a person, an agent, GitHub, or an edit in the backup repo. */
 export function ActorMark({ via, actor }: { via: Via; actor: string | null }) {
@@ -49,14 +50,14 @@ export function ActivityFeed({ projectId }: { projectId?: string }) {
   const filters = useMemo<TableFilter<Entry>[]>(() => [
     { id: 'via', label: 'Who', options: [{ value: 'ui', label: 'People' }, { value: 'agent', label: 'Agents' }, { value: 'github', label: 'GitHub' }, { value: 'repo', label: 'Backup' }], value: a => (a.via === 'system' ? 'repo' : a.via) },
     { id: 'about', label: 'About', options: [...new Set((data ?? []).map(aboutOf))].map(value => ({ value, label: ABOUT[value] })).sort((a, b) => a.label.localeCompare(b.label)), value: aboutOf },
-    ...(projectId ? [] : [{ id: 'project', label: 'Project', options: (projects ?? []).map(p => ({ value: p.id, label: p.name })), value: (a: Entry) => a.projectId }]),
+    ...(projectId ? [] : [{ id: 'project', label: 'Project', options: projectOptions(projects ?? []), value: (a: Entry) => a.projectId }]),
     { kind: 'date-range', id: 'at', label: 'When', value: a => new Date(a.at) },
   ], [data, projectId, projects])
   if (!data) return <Skeleton />
   if (!data.length) return <EmptyState art="history" title="Nothing has happened yet">Every change shows up here, yours, your agents’ and GitHub’s, with Undo.</EmptyState>
   const undoButton = (a: Entry) => a.undoable && <Button small variant="quiet" className="feed-undo" icon={<Undo2 size={12} />} onClick={() => undo([a.id])}>Undo</Button>
   return (
-    <DataTable label="Activity" noun={['change', 'changes']} data={data} columns={columns} filters={filters} getRowId={a => a.id} searchPlaceholder="Find a change…" persistKey="activity"
+    <DataTable label="Activity" noun={['change', 'changes']} data={data} columns={columns} filters={filters} getRowId={a => a.id} searchPlaceholder="Find a change…" persistKey={pageViewKey('activity', projectId)}
       selectable={false} cards={false} defaultView="list" pageSizes={[25, 50, 100]} defaultState={{ pageSize: 50 }} rowActions={undoButton}
       views={[{ id: 'list', label: 'By day', icon: <List size={14} />, paged: true, render: shown => <Days entries={shown} undo={undoButton} nameOf={projectId ? undefined : nameOf} /> }]} />
   )

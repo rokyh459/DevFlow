@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Archive, ArrowLeft, ArrowUpRight, CheckSquare, FolderKanban, FolderPlus, Forward, Inbox, Mail as MailIcon, ImageOff, MapPin, MailOpen, Maximize2, Minimize2, MoreHorizontal, NotebookPen, Paperclip, Pencil, Reply, ReplyAll, RotateCcw, Star, Tag, Trash2, X } from 'lucide-react'
 import { draftOf, mailFile, mailLabels, mailThread, mailThreads, type Mail, type MailFile, type MailThread } from '../../core/google/api'
@@ -10,13 +10,12 @@ import { href, navigate, setParam, useRoute } from '../../app/router'
 import { Page, ProjectMark } from '../../app/Shell'
 import type { Project } from '../../core/model/schemas'
 import { useUi } from '../../app/state'
-import { Button, EmptyState, IconButton, Menu, ModalPresence, ScrollArea, SearchField, Select, SheetContent, Skeleton, TabNav, type ArtName } from '../../ui'
-import { CloseSheet } from '../../ui/Sheet'
+import { Button, EmptyState, IconButton, Menu, ScrollArea, SearchField, Select, WindowPanel, Skeleton, TabNav, type ArtName, useWindow } from '../../ui'
 import { PageFrame } from '../docs/PageFrame'
 import { isoDay } from './calendar-time'
-import { Compose, type ComposeStart } from './Compose'
+import { compose, type ComposeStart } from './Compose'
 import { AgentNote, Reload, Trouble } from './Google'
-import { InDevflow, MakeTask, addToProjectOf, takeNotesOn, useInProjects } from './links-ui'
+import { InDevflow, makeTask, addToProjectOf, takeNotesOn, useInProjects } from './links-ui'
 import { taskKey } from '../../core/model/plan'
 import { copyGoogleLocation, placeHref } from '../../app/hooks'
 import { isDesigned, originalHtml, readingHtml, textHtml } from './mailHtml'
@@ -43,9 +42,8 @@ export function MailPage({ google }: { google: GoogleAccount }) {
   const own = (labels.data ?? []).filter(l => l.type === 'user').sort((a, b) => a.name.localeCompare(b.name))
   const box = BOXES.find(b => b.id === boxId) ?? { id: boxId, label: own.find(l => l.id === boxId)?.name ?? 'Label', google: boxId, empty: 'Nothing has this label' }
   const list = useGooglePages<MailThread>('gmail', `mail:${box.id}:${text}`, page => mailThreads({ label: text ? undefined : box.google, text: text || undefined, page }).then(r => ({ items: r.threads, next: r.nextPageToken })))
-  const [writing, setWriting] = useState<ComposeStart | null>(null)
   const inProjects = useInProjects('mail')
-  const [tasking, setTasking] = useState<MailThread | null>(null)
+  const taskFrom = (t: MailThread) => makeTask({ from: { kind: 'mail', id: t.id, title: (t.subject || '(no subject)').slice(0, 300) }, title: (t.subject || '(no subject)').replace(/^((re|fwd?|aw|sv):\s*)+/i, ''), description: `From ${t.people.join(', ')} by email:\n\n> ${t.snippet}` })
   const [query, setQuery] = useState(text)
   useEffect(() => setQuery(text), [text])
   useEffect(() => {
@@ -74,7 +72,7 @@ export function MailPage({ google }: { google: GoogleAccount }) {
   return (
     <Page title="Gmail" icon={MailIcon} meta={<AgentNote google={google} service="gmail" />}
       tabs={<div className="g-mail-tabs"><TabNav label="Mail" items={BOXES.map(b => ({ label: b.label, href: href(`google/gmail/${b.id}`), current: b.id === boxId }))} />{pickLabel}</div>}
-      actions={<><Reload loading={list.loading} onClick={() => { list.reload(); labels.reload() }} /><Button variant="primary" icon={<Pencil size={13} />} onClick={() => setWriting({})}>Write</Button></>}>
+      actions={<><Reload loading={list.loading} onClick={() => { list.reload(); labels.reload() }} /><Button variant="primary" icon={<Pencil size={13} />} onClick={() => compose()}>Write</Button></>}>
       <div className="g-mail" data-open={openId ? true : undefined}>
         <section className="g-mail-list" aria-label={text ? 'Search results' : box.label}>
           <SearchField size="s" value={query} onChange={setQuery} placeholder="Search mail, like from:ana newer_than:7d" aria-label="Search mail" />
@@ -82,17 +80,15 @@ export function MailPage({ google }: { google: GoogleAccount }) {
           <ScrollArea className="g-mail-scroll" focusable={false}>
             {!list.items ? !list.error && <Skeleton rows={9} /> : !list.items.length
               ? <EmptyState art={text ? 'search' : box.art ?? 'notes'} title={text ? `Nothing found for “${text}”` : box.empty}>{text ? 'Gmail’s own search words work here too: from:, subject:, has:attachment, older_than:1y.' : undefined}</EmptyState>
-              : <ul>{list.items.map(t => <ThreadRow key={t.id} t={t} onTask={() => setTasking(t)} projects={inProjects.get(t.id)} current={t.id === openId} inTrash={inTrash} onOpen={() => go(t.id)} onMark={as => mark(t, as, as !== 'archive')} onBin={() => bin(t)} />)}</ul>}
+              : <ul>{list.items.map(t => <ThreadRow key={t.id} t={t} onTask={() => taskFrom(t)} projects={inProjects.get(t.id)} current={t.id === openId} inTrash={inTrash} onOpen={() => go(t.id)} onMark={as => mark(t, as, as !== 'archive')} onBin={() => bin(t)} />)}</ul>}
             {list.more && <div className="g-more"><Button size="s" loading={list.loading} onClick={list.more}>Show older mail</Button></div>}
           </ScrollArea>
         </section>
         <section className="g-mail-read" aria-label="Conversation">
-          {openId ? <Conversation key={openId} id={openId} google={google} inTrash={inTrash} onBack={() => go()} onMark={mark} onBin={() => bin({ id: openId })} onWrite={setWriting} />
+          {openId ? <Conversation key={openId} id={openId} google={google} inTrash={inTrash} onBack={() => go()} onMark={mark} onBin={() => bin({ id: openId })} onWrite={compose} />
             : <div className="g-mail-none"><MailOpen size={28} strokeWidth={1.4} /><p>Pick a conversation to read it here.</p></div>}
         </section>
       </div>
-      <ModalPresence>{writing && <Compose start={writing} onClose={() => setWriting(null)} />}</ModalPresence>
-      <ModalPresence>{tasking && <MakeTask from={{ kind: 'mail', id: tasking.id, title: (tasking.subject || '(no subject)').slice(0, 300) }} title={(tasking.subject || '(no subject)').replace(/^((re|fwd?|aw|sv):\s*)+/i, '')} description={`From ${tasking.people.join(', ')} by email:\n\n> ${tasking.snippet}`} onClose={() => setTasking(null)} />}</ModalPresence>
     </Page>
   )
 }
@@ -225,15 +221,13 @@ function Conversation({ id, google, inTrash, onBack, onClose, onMark, onBin, onW
 /** A conversation in the side sheet, anywhere in DevFlow (?mail=<thread>): read it, answer it, file it, without leaving the page. */
 export function MailDetail({ id }: { id: string }) {
   const google = useGoogle()
-  const close = useContext(CloseSheet)
-  const [writing, setWriting] = useState<ComposeStart | null>(null)
-  if (!google?.services.includes('gmail')) return <SheetContent label="Conversation"><p className="muted">Connect Gmail in <a href={href('settings/connections')}>Settings → Connections</a> to read this conversation.</p></SheetContent>
+  const { close } = useWindow()
+  if (!google?.services.includes('gmail')) return <WindowPanel label="Conversation"><p className="muted">Connect Gmail in <a href={href('settings/connections')}>Settings → Connections</a> to read this conversation.</p></WindowPanel>
   const mark = async (t: { id: string }, as: Mark, quiet = true) => { await googleAct('gmail.mark', { threadIds: [t.id], as }, { quiet, still: true }) }
   return (
     <aside className="sheet-content g-mail-sheet" aria-label="Conversation">
-      <Conversation id={id} google={google} inTrash={false} onBack={close} onClose={close} onMark={mark} onWrite={setWriting}
+      <Conversation id={id} google={google} inTrash={false} onBack={close} onClose={close} onMark={mark} onWrite={compose}
         onBin={async () => { if (await googleAct('gmail.trash', { threadIds: [id] }, { still: true })) close() }} />
-      <ModalPresence>{writing && <Compose start={writing} onClose={() => setWriting(null)} />}</ModalPresence>
     </aside>
   )
 }

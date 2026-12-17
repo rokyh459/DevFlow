@@ -17,7 +17,7 @@ import { connectServices, useGoogle } from '../../app/google'
 import { addsPhotos } from '../../core/google/auth'
 import { loadFromGoogle } from '../../core/google/files'
 import { LinkedFile } from '../google/LinkedFile'
-import { AudioPlayer, VideoPlayer } from './MediaPlayer'
+import { AudioPlayer, ImageViewer, VideoPlayer } from './MediaPlayer'
 import { db } from '../../database/db'
 
 const COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>'
@@ -87,7 +87,7 @@ export function FileContents({ data, name, mime, title, projectId = null, onDown
     setUrl(u)
     return () => URL.revokeObjectURL(u)
   }, [data, mime])
-  if (isImage) return url ? <img className="file-image" src={url} alt={title} /> : null
+  if (isImage) return url ? <ImageViewer src={url} title={title} onDownload={onDownload} /> : null
   if (mime === 'application/pdf' || /\.pdf$/i.test(name)) return <PdfView data={data} title={title} onDownload={onDownload} />
   if (isMedia) return url ? (mime.startsWith('audio/') ? <AudioPlayer src={url} data={data} title={name} onDownload={onDownload} /> : <VideoPlayer src={url} title={title} onDownload={onDownload} />) : null
   if (/\.xls[xm]$/i.test(name) || mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') return <ExcelView data={data} title={title} />

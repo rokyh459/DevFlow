@@ -6,7 +6,7 @@ import { act, useBusy, usePlan, useProjects, useTasks } from '../../app/hooks'
 import { day, dueLabel, plural, todayIso } from '../../app/format'
 import { openForm } from '../../app/FormDialog'
 import { setParam, useRoute } from '../../app/router'
-import { Button, DataTable, EmptyState, IconButton, Menu, Paged, Pill, ScrollArea, Skeleton, type TableColumn, type TableFilter, Fold, FoldToggle, useFolded } from '../../ui'
+import { Button, DataTable, EmptyState, IconButton, Menu, Paged, Pill, ScrollArea, Skeleton, pageViewKey, type TableColumn, type TableFilter, Fold, FoldToggle, useFolded } from '../../ui'
 import { Section } from '../../app/Shell'
 import { Progress } from '../projects/Projects'
 import { TaskActions } from '../tasks/TaskActions'
@@ -61,7 +61,7 @@ export function Roadmap({ project }: { project: Project }) {
   /** The plan with only what the search and filters leave. */
   const only = (shown: Row[]) => { const ids = new Set(shown.map(r => r.milestone.id)); return plan.map(p => ({ ...p, milestones: p.milestones.filter(m => ids.has(m.milestone.id)) })).filter(p => p.milestones.length) }
   return (
-    <DataTable label="Milestones" noun={['milestone', 'milestones']} data={rows} columns={COLUMNS} filters={filters} getRowId={r => r.milestone.id} searchPlaceholder="Find a milestone…" persistKey="roadmap"
+    <DataTable label="Milestones" noun={['milestone', 'milestones']} data={rows} columns={COLUMNS} filters={filters} getRowId={r => r.milestone.id} searchPlaceholder="Find a milestone…" persistKey={pageViewKey('roadmap', project.id)}
       selectable={false} defaultView="list" actions={newPhase} onRowOpen={r => setParam('milestone', r.milestone.id)}
       views={[
         { id: 'list', label: 'List', icon: <List size={14} />, sortable: false, render: (shown, { narrowed }) => (narrowed ? <Phases plan={only(shown)} project={project} byId={all.byId} found /> : everything) },

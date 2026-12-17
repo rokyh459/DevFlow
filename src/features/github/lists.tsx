@@ -5,14 +5,14 @@ import type { Branch, Commit, Issue, Pull, RepoSnapshot } from '../../core/githu
 import type { Project, Task } from '../../core/model/schemas'
 import { ago, plural } from '../../app/format'
 import { setParam } from '../../app/router'
-import { DataTable, Pill, type CardTone, type TableColumn, type TableFilter } from '../../ui'
+import { DataTable, Pill, pageViewKey, type CardTone, type TableColumn, type TableFilter } from '../../ui'
 import { BranchRow, ChecksMark, CommitRow, IssueIcon, IssueRow, linkedTasks, PullIcon, PullRow, ReleasePill, ReleaseRow, REVIEW } from './rows'
 
 /* The full lists of the GitHub tab: each as rows, a table or cards, with its own filters. */
 
-interface ListProps<T> { id: string; noun: readonly [string, string]; items: T[]; columns: TableColumn<T>[]; filters: TableFilter<T>[]; rowId: (item: T) => string; row: (item: T) => React.ReactNode; open: (item: T) => void; actions?: React.ReactNode; openFirst?: boolean; icon: (item: T) => { icon: React.ReactNode; tone?: CardTone } }
-function GhList<T>({ id, noun, items, columns, filters, rowId, row, open, actions, openFirst, icon }: ListProps<T>) {
-  return <DataTable label={noun[1]} noun={noun} data={items} columns={columns} filters={filters} getRowId={rowId} searchPlaceholder="Find…" persistKey={`github-${id}`} actions={actions}
+interface ListProps<T> { id: string; projectId: string; noun: readonly [string, string]; items: T[]; columns: TableColumn<T>[]; filters: TableFilter<T>[]; rowId: (item: T) => string; row: (item: T) => React.ReactNode; open: (item: T) => void; actions?: React.ReactNode; openFirst?: boolean; icon: (item: T) => { icon: React.ReactNode; tone?: CardTone } }
+function GhList<T>({ id, projectId, noun, items, columns, filters, rowId, row, open, actions, openFirst, icon }: ListProps<T>) {
+  return <DataTable label={noun[1]} noun={noun} data={items} columns={columns} filters={filters} getRowId={rowId} searchPlaceholder="Find…" persistKey={pageViewKey(`github-${id}`, projectId)} actions={actions}
     selectable={false} cardIcon={icon} defaultView="list" defaultState={{ pageSize: 25, ...(openFirst ? { filters: { state: ['open'] } } : {}) }} onRowOpen={open}
     views={[{ id: 'list', label: 'List', icon: <List size={14} />, paged: true, render: shown => <div className="rows">{shown.map(row)}</div> }]} />
 }
@@ -42,7 +42,7 @@ export function Pulls({ items, project, tasks }: { items: Pull[]; project: Proje
     { id: 'label', label: 'Label', options: choices(items.flatMap(p => (p.labels ?? []).map(l => l.name))), value: p => (p.labels ?? []).map(l => l.name) },
     { id: 'checks', label: 'Checks', options: [{ value: 'passing', label: 'Passing' }, { value: 'failing', label: 'Failing' }, { value: 'running', label: 'Running' }], value: p => p.checks },
   ], [items])
-  return <GhList id="pulls" noun={['pull request', 'pull requests']} items={items} columns={columns} filters={filters} openFirst rowId={p => String(p.number)} open={p => setParam('pr', String(p.number))}
+  return <GhList id="pulls" projectId={project.id} noun={['pull request', 'pull requests']} items={items} columns={columns} filters={filters} openFirst rowId={p => String(p.number)} open={p => setParam('pr', String(p.number))}
     icon={p => ({ icon: <PullIcon pull={p} size={18} /> })} row={p => <PullRow key={p.number} pull={p} project={project} tasks={tasks} />} />
 }
 
@@ -62,11 +62,11 @@ export function Issues({ items, project, tasks, actions }: { items: Issue[]; pro
     { id: 'assignee', label: 'Assigned to', options: [...choices(items.flatMap(i => i.assignees)), { value: NOBODY, label: 'Nobody' }], value: i => (i.assignees.length ? i.assignees : [NOBODY]) },
     { id: 'label', label: 'Label', options: choices(items.flatMap(i => i.labels.map(l => l.name))), value: i => i.labels.map(l => l.name) },
   ], [items])
-  return <GhList id="issues" noun={['issue', 'issues']} items={items} columns={columns} filters={filters} actions={actions} openFirst rowId={i => String(i.number)} open={i => setParam('issue', String(i.number))}
+  return <GhList id="issues" projectId={project.id} noun={['issue', 'issues']} items={items} columns={columns} filters={filters} actions={actions} openFirst rowId={i => String(i.number)} open={i => setParam('issue', String(i.number))}
     icon={i => ({ icon: <IssueIcon issue={i} size={18} /> })} row={i => <IssueRow key={i.number} issue={i} project={project} tasks={tasks} />} />
 }
 
-export function Commits({ items, details }: { items: Commit[]; details?: RepoDetails | null }) {
+export function Commits({ items, details, projectId }: { projectId: string; items: Commit[]; details?: RepoDetails | null }) {
   const columns = useMemo<TableColumn<Commit>[]>(() => [
     { id: 'message', header: 'Commit', hideable: false, card: 'title', sortValue: c => c.message, cell: c => outside(c.url, c.message.split('\n')[0]) },
     { id: 'sha', header: 'Id', width: '6rem', card: 'subtitle', searchValue: c => c.sha, cell: c => <span className="key">{c.sha.slice(0, 7)}</span> },
@@ -78,10 +78,10 @@ export function Commits({ items, details }: { items: Commit[]; details?: RepoDet
     { id: 'author', label: 'Author', options: choices(items.map(c => c.author)), value: c => c.author },
     { kind: 'date-range', id: 'date', label: 'When', value: c => day(c.date) },
   ], [items])
-  return <GhList id="commits" noun={['commit', 'commits']} items={items} columns={columns} filters={filters} rowId={c => c.sha} open={c => visit(c.url)} icon={() => ({ icon: <GitCommitHorizontal size={18} /> })} row={c => <CommitRow key={c.sha} commit={c} details={details} />} />
+  return <GhList id="commits" projectId={projectId} noun={['commit', 'commits']} items={items} columns={columns} filters={filters} rowId={c => c.sha} open={c => visit(c.url)} icon={() => ({ icon: <GitCommitHorizontal size={18} /> })} row={c => <CommitRow key={c.sha} commit={c} details={details} />} />
 }
 
-export function Branches({ snap }: { snap: RepoSnapshot }) {
+export function Branches({ snap, projectId }: { projectId: string; snap: RepoSnapshot }) {
   const url = (b: Branch) => `${snap.url}/tree/${b.name.split('/').map(encodeURIComponent).join('/')}`
   // The default branch first, then the ones worked on last.
   const items = useMemo(() => [...snap.branches].sort((a, b) => Number(b.name === snap.defaultBranch) - Number(a.name === snap.defaultBranch) || b.date.localeCompare(a.date)), [snap])
@@ -96,7 +96,7 @@ export function Branches({ snap }: { snap: RepoSnapshot }) {
     { id: 'pull', label: 'Pull request', options: [{ value: 'yes', label: 'With one open' }, { value: 'no', label: 'Without' }], value: b => (pullOf(b) ? 'yes' : 'no') },
     { kind: 'date-range', id: 'date', label: 'When', value: b => day(b.date) },
   ], [snap])
-  return <GhList id="branches" noun={['branch', 'branches']} items={items} columns={columns} filters={filters} rowId={b => b.name} open={b => visit(url(b))} icon={b => ({ icon: <GitBranch size={18} />, tone: b.name === snap.defaultBranch ? 'accent' : undefined })} row={b => <BranchRow key={b.name} branch={b} snap={snap} />} />
+  return <GhList id="branches" projectId={projectId} noun={['branch', 'branches']} items={items} columns={columns} filters={filters} rowId={b => b.name} open={b => visit(url(b))} icon={b => ({ icon: <GitBranch size={18} />, tone: b.name === snap.defaultBranch ? 'accent' : undefined })} row={b => <BranchRow key={b.name} branch={b} snap={snap} />} />
 }
 
 const RELEASE_COLUMNS: TableColumn<Release>[] = [
@@ -110,5 +110,5 @@ const RELEASE_FILTERS: TableFilter<Release>[] = [
   { id: 'kind', label: 'Kind', options: [{ value: 'release', label: 'Release' }, { value: 'pre', label: 'Pre-release' }, { value: 'draft', label: 'Draft' }], value: r => (r.draft ? 'draft' : r.prerelease ? 'pre' : 'release') },
   { kind: 'date-range', id: 'at', label: 'When', value: r => day(r.at) },
 ]
-export const Releases = ({ items }: { items: Release[] }) =>
-  <GhList id="releases" noun={['release', 'releases']} items={items} columns={RELEASE_COLUMNS} filters={RELEASE_FILTERS} rowId={r => r.url} open={r => visit(r.url)} icon={() => ({ icon: <Tag size={18} /> })} row={r => <ReleaseRow key={r.url} release={r} />} />
+export const Releases = ({ items, projectId }: { projectId: string; items: Release[] }) =>
+  <GhList id="releases" projectId={projectId} noun={['release', 'releases']} items={items} columns={RELEASE_COLUMNS} filters={RELEASE_FILTERS} rowId={r => r.url} open={r => visit(r.url)} icon={() => ({ icon: <Tag size={18} /> })} row={r => <ReleaseRow key={r.url} release={r} />} />

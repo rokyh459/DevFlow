@@ -5,7 +5,7 @@ import { type Note, type Project } from '../../core/model/schemas'
 import { inScope, useProjects, useRecords, useTasks, type Scope } from '../../app/hooks'
 import { ago } from '../../app/format'
 import { setParam } from '../../app/router'
-import { DataTable, EmptyState, Skeleton, type TableColumn, type TableFilter } from '../../ui'
+import { DataTable, EmptyState, Skeleton, pageViewKey, type TableColumn, type TableFilter } from '../../ui'
 import { AddNote, KIND, NOTE_KINDS, NoteItem, NoteMenu, previewOf } from './NoteItem'
 
 /** A project's notes (or, with null, those of every project and of none, as `scope` says): its own, and what was written on its tasks. Pinned first. Handoffs have their own tab. */
@@ -40,7 +40,7 @@ export function ProjectNotes({ project, scope = 'all' }: { project: Project | nu
   const add = <div className="rows"><AddNote projectId={projectId} listed={id => inScope(scope, id)} autoFocus={!notes.length} /></div>
   if (!notes.length) return <div className="stack">{add}<EmptyState art="notes" title="No notes yet">{project ? 'Keep what you learn and decide here. Agents read pinned notes before they start on a task.' : scope === 'project' ? 'Notes in your projects, and on their tasks, show up here.' : 'For anything that belongs to no project. You can put a note in one later.'}</EmptyState></div>
   return (
-    <DataTable label="Notes" noun={['note', 'notes']} data={rows} columns={columns} filters={filters} getRowId={n => n.id} searchPlaceholder="Find a note…" persistKey="notes" pageKey={scope}
+    <DataTable label="Notes" noun={['note', 'notes']} data={rows} columns={columns} filters={filters} getRowId={n => n.id} searchPlaceholder="Find a note…" persistKey={pageViewKey('notes', projectId)} pageKey={scope}
       selectable={false} defaultView="cards" pageSizes={[12, 24, 48]} defaultState={{ pageSize: 12 }} top={add} onRowOpen={n => setParam('note', n.id)} rowActions={n => <NoteMenu note={n} />}
       cardsClassName="note-list" renderCard={n => <NoteItem note={n} project={projectOf(n)} showProject={!project} task={n.taskId ? tasks.byId.get(n.taskId) : null} />} />
   )

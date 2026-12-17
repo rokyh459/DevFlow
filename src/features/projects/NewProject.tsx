@@ -1,22 +1,20 @@
 import React, { useEffect, useState } from 'react'
-import { create } from 'zustand'
-import { CircleDashed, FolderPlus, GitBranch, Github, Lock } from 'lucide-react'
+import { CircleDashed, CircleDot, FolderPlus, GitBranch, Github, Lock } from 'lucide-react'
 import { github, parseRepo } from '../../core/github/client'
 import { refreshRepo } from '../../core/github/automation'
 import { db } from '../../database/db'
 import { keyFromName } from '../../core/model/ids'
 import type { Project } from '../../core/model/schemas'
 import type { Issue } from '../../core/github/repo'
-import { Button, Checkbox, Dropdown, Field, Input, Modal, ModalPresence, RadioGroup, ScrollArea } from '../../ui'
+import { Button, Checkbox, Dropdown, Field, Input, RadioGroup, ScrollArea, WindowForm, openWindow } from '../../ui'
 import { act, actMany, projectHref, repoAct, useBusy, useRecords } from '../../app/hooks'
 import { plural, useAuth } from '../../app/format'
 import { navigate } from '../../app/router'
 
-interface Dialogs { creating: { repo?: string } | null; importing: { project: Project; issues: Issue[] } | null; connecting: Project | null }
-const useDialogs = create<Dialogs>(() => ({ creating: null, importing: null, connecting: null }))
-export const newProject = () => useDialogs.setState({ creating: {} })
-export const newProjectFrom = (repo: string) => useDialogs.setState({ creating: { repo } })
-export const connectRepo = (project: Project) => useDialogs.setState({ connecting: project })
+const icon = <FolderPlus size={16} />
+export const newProject = () => newProjectFrom()
+export const newProjectFrom = (repo?: string) => { openWindow(close => <CreateDialog repo={repo} close={close} />, { id: `new-project:${repo ?? ''}`, icon }) }
+export const connectRepo = (project: Project) => { openWindow(close => <ConnectDialog project={project} close={close} />, { id: `connect:${project.id}`, icon: <Github size={16} /> }) }
 
 type RepoItem = Awaited<ReturnType<Awaited<ReturnType<typeof github>>['listRepos']>>[number]
 
@@ -45,17 +43,6 @@ function RepoField({ value, onChange }: { value: string | null; onChange: (repo:
   )
 }
 
-export function NewProjectHost() {
-  const { creating, importing, connecting } = useDialogs()
-  return (
-    <>
-      <ModalPresence>{creating && <CreateDialog repo={creating.repo} />}</ModalPresence>
-      <ModalPresence>{connecting && <ConnectDialog project={connecting} />}</ModalPresence>
-      <ModalPresence>{importing && <ImportDialog {...importing} />}</ModalPresence>
-    </>
-  )
-}
-
 /** Reads the repo once, then offers its open issues as tasks. */
 async function afterConnect(id: string) {
   const project = (await db.projects.get(id))!
@@ -63,10 +50,10 @@ async function afterConnect(id: string) {
   const snap = await refreshRepo(project)
   const linked = new Set((await db.tasks.where('projectId').equals(id).toArray()).flatMap(t => t.links.filter(l => l.kind === 'issue').map(l => l.ref)))
   const issues = snap.issues.filter(i => i.state === 'open' && !linked.has(String(i.number)))
-  if (issues.length) useDialogs.setState({ importing: { project, issues } })
+  if (issues.length) openWindow(close => <ImportDialog project={project} issues={issues} close={close} />, { id: `import:${id}`, icon: <CircleDot size={16} /> })
 }
 
-function CreateDialog({ repo: given }: { repo?: string }) {
+function CreateDialog({ repo: given, close }: { repo?: string; close: () => void }) {
   const [where, setWhere] = useState<'existing' | 'new' | 'none'>('existing')
   const [repo, setRepo] = useState<string | null>(given ?? null)
   const [name, setName] = useState(given?.split('/')[1] ?? '')
@@ -74,7 +61,6 @@ function CreateDialog({ repo: given }: { repo?: string }) {
   const [key, setKey] = useState('')
   const [named, setNamed] = useState(false)
   const [busy, run] = useBusy()
-  const close = () => useDialogs.setState({ creating: null })
   const auth = useAuth()
   const autoKey = keyFromName(name || 'Project')
   const slug = name.trim().toLowerCase().replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '')
@@ -92,7 +78,7 @@ function CreateDialog({ repo: given }: { repo?: string }) {
     })
   }
   return (
-    <Modal open onClose={close} size="l" title="New project" onSubmit={submit}
+    <WindowForm size="l" name={name} title="New project" onSubmit={submit}
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button type="submit" variant="primary" loading={busy} disabled={!name.trim() || (where === 'existing' && !repo)}>Create project</Button></>}>
       <div className="form-grid">
         <RadioGroup legend="Where’s the code?" variant="cards" columns={3} value={where} onChange={setWhere} options={[
@@ -102,26 +88,29 @@ function CreateDialog({ repo: given }: { repo?: string }) {
         ]} />
         {/* Always one row here, the same height for each choice, so the dialog doesn't jump when it changes. */}
         {where === 'existing' ? <RepoField value={repo} onChange={r => { setRepo(r); if (r && !named) setName(r.split('/')[1]) }} />
-          : <div className="field">
-            <span className="field-label">{where === 'new' ? 'Repository' : 'Without a repo'}</span>
-            <p className="repo-preview">{where === 'new' ? <><Lock size={14} /><span>{auth?.login}/<strong>{slug || 'project-name'}</strong></span></> : <span>Tasks, notes and docs all work. Issues and PRs appear once you connect one.</span>}</p>
-          </div>}
+          : where === 'new' ? (
+            <Field label="Repository">
+              <output className="control repo-preview">
+                <span className="repo-path">{auth?.login}/{slug ? <strong>{slug}</strong> : 'your-project'}</span>
+                <span className="repo-private"><Lock size={13} aria-hidden="true" />Private</span>
+              </output>
+            </Field>
+          ) : <p className="repo-none">Tasks, notes and docs all work without one. Issues and pull requests appear once you connect a repo.</p>}
         <div className="project-identity">
           <Field label="Name" required><Input value={name} placeholder="What you call it" onChange={e => { setName(e.target.value); setNamed(true) }} /></Field>
           <Field label="Key" info={<>Tasks become {key || autoKey}-1. It can’t change later.</>}><Input className="mono" value={key} placeholder={autoKey} maxLength={5} onChange={e => setKey(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} /></Field>
         </div>
         <Field label="Goal" info="Agents read this first."><Input value={goal} onChange={e => setGoal(e.target.value)} placeholder="In one sentence, what is true when it has succeeded?" /></Field>
       </div>
-    </Modal>
+    </WindowForm>
   )
 }
 
-function ConnectDialog({ project }: { project: Project }) {
+function ConnectDialog({ project, close }: { project: Project; close: () => void }) {
   const [where, setWhere] = useState<'existing' | 'new'>('existing')
   const [repo, setRepo] = useState<string | null>(null)
   const [name, setName] = useState(project.name.toLowerCase().replace(/[^\w.-]+/g, '-'))
   const [busy, run] = useBusy()
-  const close = () => useDialogs.setState({ connecting: null })
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     run(async () => {
@@ -130,22 +119,21 @@ function ConnectDialog({ project }: { project: Project }) {
     })
   }
   return (
-    <Modal open onClose={close} title={`Connect ${project.name} to GitHub`} onSubmit={submit}
+    <WindowForm title={`Connect ${project.name} to GitHub`} onSubmit={submit}
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button type="submit" variant="primary" loading={busy} disabled={where === 'existing' ? !repo : !name}>{where === 'existing' ? 'Connect repo' : 'Create repo'}</Button></>}>
       <div className="form-grid">
         <RadioGroup legend="Repo" hideLegend variant="cards" columns={2} value={where} onChange={setWhere} options={[{ value: 'existing', label: 'A repo I have' }, { value: 'new', label: 'A new private repo' }]} />
         {where === 'existing' ? <RepoField value={repo} onChange={setRepo} />
           : <Field label="Repo name"><Input value={name} onChange={e => setName(e.target.value.replace(/[^\w.-]+/g, '-'))} /></Field>}
       </div>
-    </Modal>
+    </WindowForm>
   )
 }
 
 /** Which of the repo's open issues become tasks. */
-function ImportDialog({ project, issues }: { project: Project; issues: Issue[] }) {
+function ImportDialog({ project, issues, close }: { project: Project; issues: Issue[]; close: () => void }) {
   const [picked, setPicked] = useState(() => new Set(issues.map(i => i.number)))
   const [busy, run] = useBusy()
-  const close = () => useDialogs.setState({ importing: null })
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     run(async () => {
@@ -154,14 +142,14 @@ function ImportDialog({ project, issues }: { project: Project; issues: Issue[] }
     })
   }
   return (
-    <Modal open onClose={close} title="Make tasks from open issues?" description={`${project.repo} has ${plural(issues.length, 'open issue')}. Each task stays linked to its issue and is done when the issue is closed.`} onSubmit={submit}
+    <WindowForm title="Make tasks from open issues?" description={`${project.repo} has ${plural(issues.length, 'open issue')}. Each task stays linked to its issue and is done when the issue is closed.`} onSubmit={submit}
       footer={<><Button variant="ghost" onClick={close}>Not now</Button><Button type="submit" variant="primary" loading={busy} disabled={!picked.size}>{picked.size ? `Add ${plural(picked.size, 'task')}` : 'Add tasks'}</Button></>}>
       <Checkbox checked={picked.size === issues.length} indeterminate={picked.size > 0 && picked.size < issues.length} label="All of them" onChange={all => setPicked(new Set(all ? issues.map(i => i.number) : []))} />
       <ScrollArea className="import-list" innerClassName="import-list-inner">
         {issues.map(i => <Checkbox key={i.number} checked={picked.has(i.number)} label={<><span className="key">#{i.number}</span> {i.title}</>}
           onChange={on => setPicked(s => { const n = new Set(s); if (on) n.add(i.number); else n.delete(i.number); return n })} />)}
       </ScrollArea>
-    </Modal>
+    </WindowForm>
   )
 }
 export const issueTask = (project: Project, i: Issue) => ({

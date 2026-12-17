@@ -12,17 +12,21 @@ import { confirmAction } from '../../app/FormDialog'
 import { todayIso, useNow } from '../../app/format'
 import { googleAct, useGoogleData } from '../../app/google'
 import { act, copyGoogleLocation, placeHref, projectHref, useMedia, useProjects } from '../../app/hooks'
-import { detailShown, href, setParams, useRoute } from '../../app/router'
+import { href, setParams, useRoute } from '../../app/router'
 import { useUi } from '../../app/state'
 import { Page } from '../../app/Shell'
-import { Button, ButtonLink, Calendar, Checkbox, DateField, EmptyState, Field, IconButton, Input, Modal, ModalPresence, Pill, Popover, ScrollArea, Segmented, Select, SheetContent, Skeleton, TextArea } from '../../ui'
+import { Button, ButtonLink, Calendar, Checkbox, DateField, TimeField, EmptyState, Field, IconButton, Input, Pill, Popover, ScrollArea, Segmented, Select, WindowPanel, Skeleton, TextArea, WindowForm, openWindow, useWindow } from '../../ui'
 import { clock, daysFrom, isoDay, lanes, monthDays, noon, onDay, plusDays, plusMonths, startOfWeek, time, toEntry, whenText, type Entry } from './calendar-time'
 import { AgentNote, Reload, Trouble } from './Google'
 import { readingHtml, textHtml } from './mailHtml'
+import { PeopleInput } from './PeopleInput'
 import { DeadlineSwitch, InDevflow, useDeadlineCalendarId, usePlannable } from './links-ui'
 
 type View = 'month' | 'week' | 'list'
 const HIDDEN_KEY = 'devflow-google-calendars'
+const VIEW_KEY = 'devflow-calendar-view'
+const VIEWS: View[] = ['month', 'week', 'list']
+const asView = (v: string | null) => VIEWS.find(x => x === v)
 const readHidden = (): Record<string, boolean> => { try { return JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '{}') } catch { return {} } }
 const nameOf = (c: Cal) => c.summaryOverride ?? c.summary
 const canWrite = (c: Cal) => c.accessRole === 'owner' || c.accessRole === 'writer'
@@ -53,7 +57,7 @@ type Draft = { day: string; hour?: number }
 export function CalendarPage({ google }: { google: GoogleAccount }) {
   const { params } = useRoute()
   const narrow = useMedia('(max-width: 56rem)')
-  const view = (params.get('view') as View | null) ?? (narrow ? 'list' : 'month')
+  const view = asView(params.get('view')) ?? asView(localStorage.getItem(VIEW_KEY)) ?? (narrow ? 'list' : 'month')
   const on = /^\d{4}-\d{2}-\d{2}$/.test(params.get('on') ?? '') ? params.get('on')! : todayIso()
   const show = (next: { view?: View; on?: string }) => setParams({ view: next.view ?? view, on: next.on ?? on, event: null, cal: null })
   const all = useCalendars()
@@ -77,9 +81,7 @@ export function CalendarPage({ google }: { google: GoogleAccount }) {
   if (events.data) kept.current = events.data.list
   const deadlines = useDeadlines(from, to, choice[DEVFLOW] ?? true)
   const list = useMemo(() => [...(events.data?.list ?? kept.current.filter(e => shownIds.includes(e.calendarId))), ...deadlines], [events.data, deadlines])
-  const [adding, setAdding] = useState<Draft | null>(null)
-  // With an event open in the sheet, a click on an empty day or hour only closes it.
-  const addAt = (draft: Draft) => { if (!detailShown()) setAdding(draft) }
+  const addAt = (draft: Draft) => { if (cals.data) eventForm({ draft, calendars: cals.data }) }
   const step = (n: number) => show({ on: view === 'month' ? plusMonths(`${on.slice(0, 8)}01`, n) : plusDays(on, n * (view === 'list' ? 30 : narrow ? 3 : 7)) })
   const label = view === 'month' ? noon(on).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
     : `${noon(from).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${noon(days[days.length - 1]).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`
@@ -89,10 +91,10 @@ export function CalendarPage({ google }: { google: GoogleAccount }) {
 
   return (
     <Page title="Calendar" icon={CalendarDays} meta={<AgentNote google={google} service="calendar" />}
-      views={<Segmented<View> size="s" label="View" value={view} onChange={v => show({ view: v })} options={[{ value: 'month', label: 'Month' }, { value: 'week', label: narrow ? '3 days' : 'Week' }, { value: 'list', label: 'List' }]} />}
+      views={<Segmented<View> size="s" label="View" value={view} onChange={v => { localStorage.setItem(VIEW_KEY, v); show({ view: v }) }} options={[{ value: 'month', label: 'Month' }, { value: 'week', label: narrow ? '3 days' : 'Week' }, { value: 'list', label: 'List' }]} />}
       actions={<><Reload loading={cals.loading || events.loading} onClick={retry} />
         <span className="g-cal-pop"><Popover label="Calendars" trigger={p => <Button icon={<ListFilter size={13} />} {...p}>Calendars</Button>}>{picker || <Skeleton rows={3} />}</Popover></span>
-        <Button variant="primary" icon={<Plus size={14} />} disabled={!cals.data} onClick={() => setAdding({ day: on })}>New event</Button></>}>
+        <Button variant="primary" icon={<Plus size={14} />} disabled={!cals.data} onClick={() => addAt({ day: on })}>New event</Button></>}>
       {error && <Trouble error={error} service="calendar" retry={retry} />}
       {!!events.data?.failed.length && <p className="notice amber">Couldn’t read {new Intl.ListFormat('en').format(events.data.failed)}. The other calendars are shown.</p>}
       <div className="g-cal">
@@ -111,11 +113,10 @@ export function CalendarPage({ google }: { google: GoogleAccount }) {
           {!cals.data && !error ? <Skeleton rows={8} />
             : view === 'month' ? <Month days={days} month={on.slice(0, 7)} list={list} narrow={narrow} onAdd={day => addAt({ day })} onOpen={day => show({ view: narrow ? 'list' : 'week', on: day })} />
               : view === 'week' ? <Week days={days} list={list} onAdd={(day, hour) => addAt({ day, hour })} planning={!narrow} />
-                : <Agenda days={days} list={list} ready={!!events.data} onAdd={() => setAdding({ day: on })} />}
+                : <Agenda days={days} list={list} ready={!!events.data} onAdd={() => addAt({ day: on })} />}
           </ScrollArea>
         </div>
       </div>
-      <ModalPresence>{adding && cals.data && <EventForm draft={adding} calendars={cals.data} onClose={() => setAdding(null)} />}</ModalPresence>
     </Page>
   )
 }
@@ -259,7 +260,6 @@ function Agenda({ days, list, ready, onAdd }: { days: string[]; list: Entry[]; r
 
 const ANSWERS = [{ value: 'accepted', label: 'Yes', icon: <Check size={13} /> }, { value: 'tentative', label: 'Maybe', icon: <HelpCircle size={13} /> }, { value: 'declined', label: 'No', icon: <X size={13} /> }] as const
 const STATUS: Record<string, { label: string; tone?: 'green' | 'amber' | 'red' }> = { accepted: { label: 'Yes', tone: 'green' }, tentative: { label: 'Maybe', tone: 'amber' }, declined: { label: 'No', tone: 'red' }, needsAction: { label: 'No answer' } }
-const closeEvent = () => setParams({ event: null, cal: null })
 const webUrl = (s: string) => (/^https?:\/\/\S+$/i.test(s.trim()) ? s.trim() : null)
 /** A web address as people say it: the site and the start of the path, not the whole tracking string. */
 export function shortUrl(u: string, max = 36) {
@@ -293,14 +293,14 @@ const minutes = (a: Date, b: Date) => { const m = Math.round((b.getTime() - a.ge
 
 /** An event in the side sheet: when, where, who, and what can be done with it. */
 export function EventDetail({ calendarId, id }: { calendarId: string; id: string }) {
+  const { close } = useWindow()
   const { data: e, error, reload, patch } = useGoogleData<CalEvent>('calendar', `event:${calendarId}:${id}`, () => eventGet(calendarId, id))
   const cals = useCalendars().data
-  const [editing, setEditing] = useState(false)
   const [answering, setAnswering] = useState<string | null>(null)
   const marks = e?.extendedProperties?.private ?? {}
   const forTask = useLiveQuery(async () => (marks[EVENT_TASK] ? (await db.tasks.get(marks[EVENT_TASK])) ?? null : null), [marks[EVENT_TASK]])
   const about = useMemo(() => (e?.description ? tidyLinks(/<[a-z][^>]*>/i.test(e.description) ? readingHtml(e.description).html : textHtml(e.description)) : ''), [e?.description])
-  if (!e) return <SheetContent label="Event" header={<span className="muted">Event</span>}>{error ? <Trouble error={error} service="calendar" retry={reload} /> : <Skeleton rows={5} />}</SheetContent>
+  if (!e) return <WindowPanel label="Event" header={<span className="muted">Event</span>}>{error ? <Trouble error={error} service="calendar" retry={reload} /> : <Skeleton rows={5} />}</WindowPanel>
   const cal = cals?.find(c => c.id === calendarId || (calendarId === 'primary' && c.primary))
   const entry = toEntry(e, { id: calendarId, backgroundColor: cal?.backgroundColor })
   const mine = !!cal && canWrite(cal)
@@ -313,7 +313,7 @@ export function EventDetail({ calendarId, id }: { calendarId: string; id: string
     if (await googleAct('calendar.event.respond', { calendarId, eventId: id, response })) patch(d => ({ ...d, attendees: d.attendees?.map(a => (a.self ? { ...a, responseStatus: response } : a)) }))
     setAnswering(null)
   }
-  const remove = () => confirmAction(`Delete “${entry.title}”?`, [e.recurringEventId ? 'Only this one is deleted, not the others it repeats with.' : 'It goes to the trash in Google Calendar, where it can be brought back for 30 days.', others.length ? 'The guests get an email.' : ''].join(' '), 'Delete event', async () => { if (await googleAct('calendar.event.delete', { calendarId, eventId: id })) closeEvent() })
+  const remove = () => confirmAction(`Delete “${entry.title}”?`, [e.recurringEventId ? 'Only this one is deleted, not the others it repeats with.' : 'It goes to the trash in Google Calendar, where it can be brought back for 30 days.', others.length ? 'The guests get an email.' : ''].join(' '), 'Delete event', async () => { if (await googleAct('calendar.event.delete', { calendarId, eventId: id })) close() })
   const notes = () => {
     const day = entry.start.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
     const who = e.attendees?.map(a => (a.self ? 'me' : a.displayName ?? a.email)) ?? []
@@ -325,8 +325,8 @@ export function EventDetail({ calendarId, id }: { calendarId: string; id: string
   const place = e.location && (placeUrl ?? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.location)}`)
   const showPlace = !!e.location && placeUrl !== join
   return (
-    <SheetContent label={entry.title} header={<><span className="g-cal-dot" style={color(entry)} /><span className="muted g-name">{cal ? nameOf(cal) : 'Event'}</span><span className="page-spacer" />
-      {canEdit && <IconButton small label="Edit" onClick={() => setEditing(true)}><Pencil size={15} /></IconButton>}
+    <WindowPanel label={entry.title} header={<><span className="g-cal-dot" style={color(entry)} /><span className="muted g-name">{cal ? nameOf(cal) : 'Event'}</span><span className="page-spacer" />
+      {canEdit && <IconButton small label="Edit" onClick={() => cals && eventForm({ event: e, calendarId, calendars: cals })}><Pencil size={15} /></IconButton>}
       {mine && <IconButton small label="Delete" onClick={remove}><Trash2 size={15} /></IconButton>}
       <IconButton small label="Copy location for AI" onClick={() => void copyGoogleLocation({ kind: 'event', id, calendarId, calendar: cal ? nameOf(cal) : undefined, title: entry.title, start: e.start.dateTime ?? e.start.date ?? '', end: e.end.dateTime ?? e.end.date ?? '', url: e.htmlLink })}><MapPinned size={15} /></IconButton>
       {e.htmlLink && <ButtonLink size="s" variant="ghost" className="icon" href={e.htmlLink} target="_blank" rel="noreferrer" aria-label="Open in Google Calendar" title="Open in Google Calendar" icon={<ArrowUpRight size={15} />} />}</>}>
@@ -348,14 +348,16 @@ export function EventDetail({ calendarId, id }: { calendarId: string; id: string
           <ul>{e.attendees!.map(a => { const s = STATUS[a.responseStatus ?? 'needsAction']; return <li key={a.email}><span className="g-name" title={a.email}>{a.self ? 'You' : a.displayName ?? a.email}{a.organizer && <span className="faint"> · organiser</span>}</span><Pill tone={s?.tone} outline={!s?.tone}>{s?.label}</Pill></li> })}</ul></section>
       )}
       {about && <section className="g-about"><h3 className="label">Description</h3><div className="mail-read" dangerouslySetInnerHTML={{ __html: about }} /></section>}
-      <ModalPresence>{editing && cals && <EventForm event={e} calendarId={calendarId} calendars={cals} onClose={() => setEditing(false)} />}</ModalPresence>
-    </SheetContent>
+    </WindowPanel>
   )
 }
 
 const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/
-/** New event, or a change to one. */
-function EventForm({ draft, event, calendarId, calendars: all, onClose }: { draft?: Draft; event?: CalEvent; calendarId?: string; calendars: Cal[]; onClose: () => void }) {
+interface EventStart { draft?: Draft; event?: CalEvent; calendarId?: string; calendars: Cal[] }
+/** New event, or a change to one, in a window. */
+const eventForm = (start: EventStart) => { openWindow(close => <EventForm {...start} onClose={close} />, { icon: <CalendarDays size={16} />, ...(start.event ? { id: `edit-event:${start.event.id}` } : {}) }) }
+
+function EventForm({ draft, event, calendarId, calendars: all, onClose }: EventStart & { onClose: () => void }) {
   const was = event && toEntry(event, { id: calendarId! })
   const writable = all.filter(canWrite)
   const hour = draft?.hour ?? (draft?.day === todayIso() ? Math.min(22, new Date().getHours() + 1) : 10)
@@ -364,7 +366,7 @@ function EventForm({ draft, event, calendarId, calendars: all, onClose }: { draf
     from: was?.from ?? draft!.day, to: was?.to ?? draft!.day,
     start: was && !was.allDay ? clock(was.start) : `${String(hour).padStart(2, '0')}:00`, end: was && !was.allDay ? clock(was.end) : `${String(Math.min(23, hour + 1)).padStart(2, '0')}:${hour >= 23 ? '30' : '00'}`,
     calendar: calendarId ?? (writable.find(c => c.primary) ?? writable[0])?.id ?? 'primary',
-    place: event?.location ?? '', guests: event?.attendees?.filter(a => !a.self).map(a => a.email).join(', ') ?? '', about: event?.description ?? '',
+    place: event?.location ?? '', guests: event?.attendees?.filter(a => !a.self).map(a => a.email).join(', ') ?? '', about: event?.description ?? '', meet: !!event?.hangoutLink,
   }))
   const first = useRef(v)
   const set = (p: Partial<typeof v>) => setV(x => ({ ...x, ...p }))
@@ -392,35 +394,37 @@ function EventForm({ draft, event, calendarId, calendars: all, onClose }: { draf
     const ok = event
       ? await googleAct('calendar.event.update', {
         calendarId, eventId: event.id, ...(v.title.trim() !== f.title ? { title: v.title.trim() } : {}), ...(timeChanged ? when : {}),
-        ...(v.place !== f.place ? { location: v.place } : {}), ...(v.about !== f.about ? { description: v.about } : {}), ...(v.guests !== f.guests ? { attendees: [...meToo, ...guests] } : {}),
+        ...(v.place !== f.place ? { location: v.place } : {}), ...(v.about !== f.about ? { description: v.about } : {}), ...(v.guests !== f.guests ? { attendees: [...meToo, ...guests] } : {}), ...(v.meet !== f.meet ? { meet: v.meet } : {}),
         notifyGuests: !!event.attendees?.some(a => !a.self),
       })
-      : await googleAct('calendar.event.create', { calendarId: v.calendar, title: v.title.trim(), ...when, attendees: guests, ...(v.place ? { location: v.place } : {}), ...(v.about ? { description: v.about } : {}) })
+      : await googleAct('calendar.event.create', { calendarId: v.calendar, title: v.title.trim(), ...when, attendees: guests, ...(v.place ? { location: v.place } : {}), ...(v.about ? { description: v.about } : {}), ...(v.meet ? { meet: true } : {}) })
     setBusy(false)
     if (ok) onClose()
     else setProblem({ field: 'all', text: 'Google didn’t save it. Nothing you typed is lost: try again.' })
   }
   const html = !!event?.description && /<[a-z][^>]*>/i.test(event.description)
   return (
-    <Modal open onClose={onClose} title={event ? 'Change event' : 'New event'} description={event?.recurringEventId ? 'It repeats. Only this one changes.' : undefined} onSubmit={save}
+    <WindowForm name={v.title} title={event ? 'Change event' : 'New event'} description={event?.recurringEventId ? 'It repeats. Only this one changes.' : undefined} onSubmit={save}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" loading={busy}>{event ? 'Save event' : v.guests.trim() ? 'Save and invite' : 'Save event'}</Button></>}>
       <div className="form-grid">
         <Field label="Title" required error={error('title')}><Input value={v.title} onChange={e => set({ title: e.target.value })} data-autofocus /></Field>
-        <Field label="Starts" error={error('when')}><div className="g-when"><DateField label="Start day" value={v.from} onChange={d => d && set({ from: d, to: plusDays(d, Math.max(0, Math.round((noon(v.to).getTime() - noon(v.from).getTime()) / 86_400_000))) })} />{!v.allDay && <Input type="time" aria-label="Start time" value={v.start} required onChange={e => {
+        <Field label="Starts" error={error('when')}><div className="g-when"><DateField label="Start day" value={v.from} onChange={d => d && set({ from: d, to: plusDays(d, Math.max(0, Math.round((noon(v.to).getTime() - noon(v.from).getTime()) / 86_400_000))) })} />{!v.allDay && <TimeField size="m" label="Start time" value={v.start} onChange={start => {
+          if (!start) return  // an event that isn't all day always has a start
           // Moving the start keeps the length, when it stays on the same day.
           const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
-          const end = mins(v.end) + mins(e.target.value || v.start) - mins(v.start)
-          set({ start: e.target.value, ...(e.target.value && v.from === v.to && end > 0 && end < 1440 ? { end: `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}` } : {}) })
+          const end = mins(v.end) + mins(start) - mins(v.start)
+          set({ start, ...(v.from === v.to && end > 0 && end < 1440 ? { end: `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}` } : {}) })
         }} />}</div></Field>
-        <Field label="Ends"><div className="g-when"><DateField label="End day" value={v.to} min={v.from} onChange={d => d && set({ to: d })} />{!v.allDay && <Input type="time" aria-label="End time" value={v.end} required onChange={e => set({ end: e.target.value })} />}</div></Field>
+        <Field label="Ends"><div className="g-when"><DateField label="End day" value={v.to} min={v.from} onChange={d => d && set({ to: d })} />{!v.allDay && <TimeField size="m" label="End time" value={v.end} onChange={end => end && set({ end })} />}</div></Field>
         <div className="g-allday"><Checkbox checked={v.allDay} onChange={allDay => set({ allDay })} label="All day" /></div>
-        {!event && writable.length > 1 && <Field label="Calendar"><Select value={v.calendar} options={writable.map(c => ({ value: c.id, label: nameOf(c) }))} onChange={c => c && set({ calendar: c })} label="Calendar" /></Field>}
+        {!event && writable.length > 1 && <Field label="Calendar"><Select value={v.calendar} options={writable.map(c => ({ value: c.id, label: nameOf(c), icon: <span className="g-cal-dot" style={{ '--cal': c.backgroundColor } as React.CSSProperties} /> }))} onChange={c => c && set({ calendar: c })} label="Calendar" /></Field>}
         <Field label="Where"><Input value={v.place} onChange={e => set({ place: e.target.value })} placeholder="A place or a link" /></Field>
-        <Field label="Guests" error={error('guests')} hint="Google emails each guest an invitation, and again when something changes."><Input value={v.guests} inputMode="email" onChange={e => set({ guests: e.target.value })} placeholder="ana@example.com, bo@example.com" /></Field>
+        <div className="g-allday"><Checkbox checked={v.meet} onChange={meet => set({ meet })} label="Google Meet link" /></div>
+        <Field label="Guests" error={error('guests')} hint="Google emails each guest an invitation, and again when something changes."><PeopleInput bare value={v.guests} onValue={guests => set({ guests })} placeholder="ana@example.com, bo@example.com" /></Field>
         {html ? <p className="hint-line"><span>The description is formatted. Change it in Google Calendar, so its formatting stays.</span></p>
           : <Field label="Description"><TextArea rows={3} autosize value={v.about} onChange={e => set({ about: e.target.value })} /></Field>}
         {error('all') && <p className="notice red" role="alert">{error('all')}</p>}
       </div>
-    </Modal>
+    </WindowForm>
   )
 }

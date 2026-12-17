@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, ChevronRight, Download, File, FileImage, FileInput, FolderKanban, FileSpreadsheet, FileText, FileVideo, Folder, FolderInput, FolderPlus, HardDrive, MapPin, MoreHorizontal, Pencil, Plus, Presentation, RotateCcw, Star, TextCursorInput, Trash2, Upload, type LucideIcon } from 'lucide-react'
-import { DRIVE_TYPE, driveBrowse, driveDownload, driveExport, drivePath, driveUpload, type DriveFile, type DriveView } from '../../core/google/api'
+import { DRIVE_TYPE, OFFICE_TYPE, driveBrowse, driveDownload, driveExport, drivePath, driveUpload, type DriveFile, type DriveView } from '../../core/google/api'
 import { seesWholeDrive, type GoogleAccount } from '../../core/google/auth'
 import type { GoogleService } from '../../core/google/config'
 import { confirmAction, openForm } from '../../app/FormDialog'
@@ -32,6 +32,9 @@ export function kindOf(f: Pick<DriveFile, 'mimeType' | 'name'>): { label: string
   if (m === DRIVE_TYPE.sheet) return { label: 'Google Sheet', icon: FileSpreadsheet, tone: 'green' }
   if (m === DRIVE_TYPE.slides) return { label: 'Google Slides', icon: Presentation, tone: 'amber' }
   if (m.startsWith('application/vnd.google-apps.')) return { label: 'Google file', icon: File }
+  if (OFFICE_TYPE.doc.includes(m)) return { label: 'Word document', icon: FileText, tone: 'blue' }
+  if (OFFICE_TYPE.sheet.includes(m)) return { label: 'Excel sheet', icon: FileSpreadsheet, tone: 'green' }
+  if (OFFICE_TYPE.slides.includes(m)) return { label: 'PowerPoint', icon: Presentation, tone: 'amber' }
   if (m.startsWith('image/')) return { label: 'Image', icon: FileImage, tone: 'violet' }
   if (m.startsWith('video/')) return { label: 'Video', icon: FileVideo, tone: 'violet' }
   if (m === 'application/pdf') return { label: 'PDF', icon: FileText, tone: 'red' }
@@ -44,7 +47,9 @@ const VIEWS: { id: DriveView; label: string; whole?: boolean }[] = [
   { id: 'folder', label: 'My Drive' }, { id: 'recent', label: 'Recent' }, { id: 'starred', label: 'Starred' },
   { id: 'shared', label: 'Shared with me', whole: true }, { id: 'trash', label: 'Trash' },
 ]
-const DOC_TYPES = { all: [DRIVE_TYPE.doc, DRIVE_TYPE.sheet, DRIVE_TYPE.slides], docs: [DRIVE_TYPE.doc], sheets: [DRIVE_TYPE.sheet], slides: [DRIVE_TYPE.slides] }
+/** What each kind covers: Google's own files, and the Office files Google opens in the same editor. */
+const DOC_KINDS = { docs: [DRIVE_TYPE.doc, ...OFFICE_TYPE.doc], sheets: [DRIVE_TYPE.sheet, ...OFFICE_TYPE.sheet], slides: [DRIVE_TYPE.slides, ...OFFICE_TYPE.slides] }
+const DOC_TYPES = { all: Object.values(DOC_KINDS).flat(), ...DOC_KINDS }
 
 const EMPTY: Record<DriveView, { title: string; body?: string }> = {
   folder: { title: 'This folder is empty', body: 'Drop files here, or use New.' }, recent: { title: 'No files yet' },
@@ -149,9 +154,14 @@ function FileList({ service, google, folder, view, text }: { service: Service; g
         onDragOver={e => { if (service === 'drive' && view !== 'trash' && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={() => setOver(false)}
         onDrop={e => { if (!over) return; e.preventDefault(); setOver(false); void send([...e.dataTransfer.files]) }}>
         {!whole && (
-          <div className="notice g-scope"><HardDrive size={15} />
-            <p><strong>You see the files DevFlow made.</strong> To see everything, let DevFlow into your whole Drive. Agents you gave access to {service === 'docs' ? 'Docs and Sheets' : 'Drive'} can then read all of it too; every change still asks you.</p>
-            <Connect size="s" variant="secondary" services={[service]} wholeDrive>Show my whole Drive</Connect></div>
+          <div className="notice g-scope">
+            <span className="g-scope-icon"><HardDrive size={16} aria-hidden="true" /></span>
+            <div className="g-scope-text">
+              <strong>Only files made with DevFlow are shown</strong>
+              <p>Open your whole Drive to see the rest. Agents with access to {service === 'docs' ? 'Docs and Sheets' : 'Drive'} can then read all of it too, but every change still asks you.</p>
+            </div>
+            <Connect size="s" variant="secondary" services={[service]} wholeDrive>Show my whole Drive</Connect>
+          </div>
         )}
         {inFolder && (
           <nav className="g-path" aria-label="Folder"><a href={href('google/drive')}>My Drive</a>

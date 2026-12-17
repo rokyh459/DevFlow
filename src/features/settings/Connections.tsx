@@ -1,16 +1,17 @@
 import React, { useEffect, useState } from 'react'
-import { CalendarCheck, CalendarDays, Copy, FileSpreadsheet, FolderSearch, HardDrive, Image, Link2, LogOut, Mail, MoreHorizontal, Paperclip, Plug, Power } from 'lucide-react'
+import { CalendarCheck, CalendarDays, ClipboardList, Contact, Copy, FileSpreadsheet, FolderSearch, HardDrive, Image, Link2, LogOut, Mail, MoreHorizontal, Paperclip, Plug, Power } from 'lucide-react'
 import { DeadlineSwitch } from '../google/links-ui'
 import { agentAccess, disconnectGoogle, getClientId, leaveWholeDrive, needsMoreAccess, redirectUrl, seesWholeDrive, setAgentAccess, setClientId } from '../../core/google/auth'
 import { GOOGLE_CLIENT_ID, SERVICES, SERVICE_IDS, type AgentAccess, type GoogleService } from '../../core/google/config'
 import { setFileStore } from '../../core/google/files'
 import { connectServices, forgetGoogle, touch, useGoogle, useFileStore } from '../../app/google'
+import { GOOGLE } from '../../app/nav'
 import { href } from '../../app/router'
 import { confirmAction } from '../../app/FormDialog'
 import { Avatar, Button, ButtonLink, IconButton, Menu, Segmented, Select } from '../../ui'
 import { SetGroup, SetNote, SetRow } from './parts'
 
-const ICONS: Record<GoogleService, React.ComponentType<{ size?: number }>> = { drive: HardDrive, docs: FileSpreadsheet, calendar: CalendarDays, gmail: Mail, photos: Image }
+const ICONS: Record<GoogleService, React.ComponentType<{ size?: number }>> = { drive: HardDrive, docs: FileSpreadsheet, calendar: CalendarDays, gmail: Mail, photos: Image, contacts: Contact, forms: ClipboardList }
 const ACCESS: { value: AgentAccess; label: string; description: string }[] = [
   { value: 'ask', label: 'Read, ask before changes', description: 'Reading just works; every change waits for you in Approvals' },
   { value: 'read', label: 'Read only', description: 'Agents can look but never change anything' },
@@ -58,13 +59,13 @@ export function Connections() {
               below={on && s !== 'photos' && (
                 <div className="set-agents">
                   <span>Agents</span>
-                  <Select size="s" searchable={false} label={`What agents may do with ${SERVICES[s].label}`} value={access} options={ACCESS} onChange={v => v && setAgentAccess(s, v as AgentAccess)} />
+                  <Select size="s" searchable={false} label={`What agents may do with ${SERVICES[s].label}`} value={access} options={SERVICES[s].readOnly ? ACCESS.filter(a => a.value !== 'ask') : ACCESS} onChange={v => v && setAgentAccess(s, v as AgentAccess)} />
                   <span className="set-agents-what">{access === 'off' ? 'Nothing.' : access === 'read' ? `They can ${SERVICES[s].agents.read}.` : `They can ${SERVICES[s].agents.read}; ${SERVICES[s].agents.write} after you allow it.`}</span>
                 </div>
               )}>
               {on
                 ? <>
-                  {needsMoreAccess(google, s) ? <Button size="s" variant="primary" loading={busy === s} disabled={!!busy} onClick={() => connect([s])}>Allow more</Button> : <ButtonLink size="s" href={href(`google/${s}`)}>Open</ButtonLink>}
+                  {needsMoreAccess(google, s) ? <Button size="s" variant="primary" loading={busy === s} disabled={!!busy} onClick={() => connect([s])}>Allow more</Button> : GOOGLE.some(g => g.path === `google/${s}`) && <ButtonLink size="s" href={href(`google/${s}`)}>Open</ButtonLink>}
                   <Menu label={`More for ${SERVICES[s].label}`} placement="bottom-end" onPick={() => disconnectGoogle(s)} items={[{ value: 'off', label: `Turn off ${SERVICES[s].label}`, icon: <Power size={14} /> }]}
                     trigger={p => <IconButton small label={`More for ${SERVICES[s].label}`} {...p}><MoreHorizontal size={16} /></IconButton>} />
                 </>

@@ -3,7 +3,7 @@ import { Columns3, List } from 'lucide-react'
 import { isClosed, isReady, taskKey } from '../../core/model/plan'
 import { PRIORITY, SIZE, type Milestone, type Project, type Task } from '../../core/model/schemas'
 import { customStatusOf } from '../../core/model/status'
-import { Button, DataTable, EmptyState, Paged, Skeleton, TaskCheck, type TableColumn, type TableFilter } from '../../ui'
+import { Button, DataTable, EmptyState, Paged, Skeleton, pageViewKey, TaskCheck, type TableColumn, type TableFilter } from '../../ui'
 import { Section } from '../../app/Shell'
 import { act, inScope, usePlan, useProjects, useTasks, type Scope } from '../../app/hooks'
 import { setParam } from '../../app/router'
@@ -12,6 +12,7 @@ import { Board, TaskCard } from './Board'
 import { TaskActions } from './TaskActions'
 import { TaskOptions } from './TaskOptions'
 import { AddTask, TaskRow, toggleDone } from './TaskRow'
+import { priorityOptions } from '../../app/options'
 
 /** What is worked on first, then what can be, then the rest. */
 const ORDER = ['In Progress', 'In Review', 'Todo', 'Backlog', 'Done', 'Cancelled']
@@ -36,7 +37,7 @@ export function TaskTable({ project, scope = 'all', tasks, milestones = [], empt
     || (isClosed(a) ? (b.completedAt ?? b.updatedAt).localeCompare(a.completedAt ?? a.updatedAt) : project ? a.order - b.order : b.id.localeCompare(a.id))), [tasks, project])
   const columns = useMemo<TableColumn<Task>[]>(() => {
     const update = (t: Task, patch: object) => act('task.update', { id: t.id, ...patch }, { quiet: true })
-    const option = (only: 'priority' | 'size' | 'dueDate') => (t: Task) => <TaskOptions only={only} value={t} of={` of “${t.title}”`} variant="ghost" onPick={(field, v) => update(t, { [field]: v })} />
+    const option = (only: 'priority' | 'size' | 'dueDate') => (t: Task) => <TaskOptions only={only} value={t} of={` of “${t.title}”`} variant="ghost" onPick={patch => update(t, patch)} />
     const place = (t: Task) => choices.findIndex(c => c.value === statusValue(t, mine))
     const milestone = (t: Task) => milestones.find(m => m.id === t.milestoneId)?.title
     return [
@@ -62,7 +63,7 @@ export function TaskTable({ project, scope = 'all', tasks, milestones = [], empt
           return ['open', ...(ready ? ['ready'] : t.status === 'Todo' || t.status === 'Backlog' ? ['blocked'] : [])]
         } },
       { id: 'status', label: 'Status', options: choices.map(c => ({ value: c.value, label: c.label })), value: t => statusValue(t, mine) },
-      { id: 'priority', label: 'Priority', options: PRIORITY.filter(p => p !== 'None').reverse().map(p => ({ value: p, label: p })), value: t => t.priority },
+      { id: 'priority', label: 'Priority', options: priorityOptions({ none: false, highestFirst: true }), value: t => t.priority },
       ...(milestones.length ? [{ id: 'milestone', label: 'Milestone', options: [...milestones.map(m => ({ value: m.id, label: m.title })), { value: 'none', label: 'No milestone' }], value: (t: Task) => t.milestoneId ?? 'none' }] : []),
       ...(labels.length ? [{ id: 'label', label: 'Label', options: labels.map(l => ({ value: l, label: l })), value: (t: Task) => t.labels }] : []),
     ]
@@ -73,7 +74,7 @@ export function TaskTable({ project, scope = 'all', tasks, milestones = [], empt
   if (!tasks.length) return <div className="stack">{add}<EmptyState art="tasks" title="No tasks yet">{empty}</EmptyState></div>
   const actions = (t: Task, menuOnly = false) => <TaskActions task={t} project={projectOf(t)} projects={projects} milestones={milestones} menuOnly={menuOnly} />
   return (
-    <DataTable label="Tasks" noun={NOUN} data={rows} columns={columns} filters={filters} getRowId={t => t.id} searchPlaceholder="Find a task…" persistKey={project ? 'tasks' : 'loose-tasks'} pageKey={scope}
+    <DataTable label="Tasks" noun={NOUN} data={rows} columns={columns} filters={filters} getRowId={t => t.id} searchPlaceholder="Find a task…" persistKey={project ? pageViewKey('tasks', project.id) : 'loose-tasks'} pageKey={scope}
       selectable={false} defaultView="list" defaultState={{ pageSize: 25 }} top={add} onRowOpen={t => setParam('task', t.id)} rowActions={t => actions(t, true)}
       renderCard={t => <TaskCard task={t} project={projectOf(t)} byId={all.byId} showStatus />} cardsClassName="task-cards"
       views={[

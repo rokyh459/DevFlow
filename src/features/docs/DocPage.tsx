@@ -10,7 +10,7 @@ import { DOC_ICONS, type DocIcon } from '../../core/docs/markdown'
 import { db } from '../../database/db'
 import { Page } from '../../app/Shell'
 import { ago, download } from '../../app/format'
-import { act, copyLocation, placeHref, projectHref, repoAct, useBusy, useRecord, useRecords } from '../../app/hooks'
+import { act, copyLocation, inScope, placeHref, projectHref, repoAct, useBusy, useRecord, useRecords, type Scope } from '../../app/hooks'
 import { PutInProject } from '../projects/PutInProject'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { href, navigate, setParam, useRoute } from '../../app/router'
@@ -22,14 +22,18 @@ import { googleAct, useGoogle } from '../../app/google'
 import { driveFindMarked } from '../../core/google/api'
 import { moveToPhotos, moveDocFile, placeItems } from './Docs'
 
-export function DocPage({ project, id }: { project: Project | null; id: string }) {
+/** Where the doc is shown: in its project, or with `scope` on the page of all docs, beside every doc that page lists. */
+export function DocPage({ project, id, scope }: { project: Project | null; id: string; scope?: Scope }) {
   const doc = useRecord('doc', id)
-  const siblings = useRecords('doc', d => d.projectId === (project?.id ?? null), [project?.id])?.sort((a, b) => a.order - b.order)
+  const siblings = useRecords('doc', d => (scope ? inScope(scope, d.projectId) : d.projectId === (project?.id ?? null)), [project?.id, scope])
+    // As the docs list orders them: what was written first, then the files.
+    ?.sort((a, b) => (scope ? Number(a.format === 'file') - Number(b.format === 'file') : 0) || a.order - b.order)
+  const docsHref = (docId = '') => (scope ? ['inbox/docs', docId].filter(Boolean).join('/') : placeHref(project?.id ?? null, 'docs', docId))
   const page = useRef<PageFrameHandle>(null)
   const editing = useRoute().params.get('edit') === '1'
   const [history, setHistory] = useState(false)
   const google = useGoogle()
-  const crumbs = [...(project ? [{ label: project.name, href: href(projectHref(project)) }] : []), { label: 'Docs', href: href(placeHref(project?.id ?? null, 'docs')) }]
+  const crumbs = [...(project && !scope ? [{ label: project.name, href: href(projectHref(project)) }] : []), { label: 'Docs', href: href(docsHref()) }]
   if (doc === undefined) return null
   if (!doc || doc.deletedAt) return <Page title="Doc" crumbs={crumbs}><EmptyState art={doc ? 'trash' : 'missing'} title={doc ? `“${doc.title}” is in Trash` : 'This doc doesn’t exist'} actions={doc && <Button icon={<RotateCcw size={14} />} onClick={() => act('doc.restore', { id })}>Restore it</Button>} /></Page>
   if (editing && doc.format !== 'file') return <Editor doc={doc} crumbs={crumbs} />
@@ -37,9 +41,9 @@ export function DocPage({ project, id }: { project: Project | null; id: string }
   const slug = doc.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'doc'
   const asHtml = async () => (doc.format === 'page' ? withKit(doc.body) : exportMarkdownDoc(doc))
   const at = siblings?.findIndex(d => d.id === id) ?? -1
-  const link = (d: Doc | undefined) => d && { title: d.title, href: href(placeHref(project?.id ?? null, 'docs', d.id)) }
+  const link = (d: Doc | undefined) => d && { title: d.title, href: href(docsHref(d.id)) }
   const pager = at >= 0 ? { prev: link(siblings![at - 1]), next: link(siblings![at + 1]) } : undefined
-  const nav = siblings && { title: project?.name ?? 'No project', heading: 'Docs', items: siblings.map(d => ({ ...link(d)!, current: d.id === id, icon: docIcon(d) })) }
+  const nav = siblings && { title: scope ? 'All docs' : project?.name ?? 'No project', heading: 'Docs', items: siblings.map(d => ({ ...link(d)!, current: d.id === id, icon: docIcon(d) })) }
   const meta = `${doc.updatedBy ?? 'You'} · ${ago(doc.updatedAt)}`
   const saveFile = async () => {
     if (doc.format === 'file') { const row = await db.files.get(doc.id); if (row) download(doc.file!.name, base64ToBytes(row.data) as BlobPart, doc.file!.mime) }
@@ -84,11 +88,11 @@ export function DocPage({ project, id }: { project: Project | null; id: string }
       fields: [{ key: 'path', label: 'File', required: true, initial: `docs/${doc.format === 'file' ? doc.file!.name : `${slug}.${doc.format}`}` }],
       onSubmit: async ({ path }) => { await repoAct('doc.publish', { projectId: project!.id, docId: id, path }) },
     })
-    else if (v === 'trash') act('doc.delete', { id }).then(ok => { if (ok) navigate(placeHref(project?.id ?? null, 'docs')) })
+    else if (v === 'trash') act('doc.delete', { id }).then(ok => { if (ok) navigate(docsHref()) })
   }
   return (
     <Page title={doc.title} crumbs={crumbs} meta={`${doc.updatedBy ?? 'You'} · ${ago(doc.updatedAt)}`} actions={<>
-      {!doc.projectId && <PutInProject type="doc" id={id} title={doc.title} onMoved={p => navigate(placeHref(p, 'docs', id))} />}
+      {!doc.projectId && <PutInProject type="doc" id={id} title={doc.title} onMoved={p => { if (!scope) navigate(placeHref(p, 'docs', id)) }} />}
       {doc.format !== 'file' && <Button icon={<Pencil size={13} />} onClick={() => setParam('edit', '1')}>Edit</Button>}
       <Menu label="Doc actions" placement="bottom-end" onPick={pick} items={[
         { value: 'rename', label: doc.format === 'md' ? 'Title and description' : 'Rename', icon: <Pencil size={14} /> },
