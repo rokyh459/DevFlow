@@ -1,19 +1,29 @@
-import React, { useEffect, useState } from 'react'
-import { ExternalLink, GitBranch, GitMerge, Plus, RotateCcw, TriangleAlert, X } from 'lucide-react'
+import React, { useEffect, useState, type ReactNode } from 'react'
+import { ArrowLeftRight, ArrowRightLeft, ChevronDown, CircleCheck, CircleDashed, CircleX, CircleSlash, Copy, ExternalLink, GitBranch, GitMerge, GitPullRequestDraft, Lock, LockOpen, MoreHorizontal, Pencil, Pin, PinOff, Plus, RefreshCw, RotateCcw, TriangleAlert, UserPlus, X } from 'lucide-react'
 import { github } from '../../core/github/client'
 import { previewRepoAction } from '../../core/actions/repoActions'
 import type { Issue, Pull } from '../../core/github/repo'
 import type { Project } from '../../core/model/schemas'
 import { act, repoAct, useBusy, useRecord, useSnapshot, useTasks } from '../../app/hooks'
 import { ago, plural } from '../../app/format'
-import { Avatar, Button, ButtonLink, Modal, ModalPresence, Pill, RadioGroup, WindowPanel, Skeleton } from '../../ui'
+import { Avatar, Button, ButtonLink, IconButton, Menu, Modal, ModalPresence, Pill, RadioGroup, Segmented, WindowPanel, Skeleton } from '../../ui'
+import { issueComments, issueExtra, pullCommits, readKey, type IssueComment } from '../../core/github/reads'
+import type { RepoSnapshot } from '../../core/github/repo'
+import { confirmAction, openForm } from '../../app/FormDialog'
+import { setParam, setParams } from '../../app/router'
+import { CommentItem, Reactions } from './Conversation'
+import { IssueFacts } from './IssueFacts'
+import { PullReview, Reviewers } from './Review'
+import { useAuth } from '../../app/format'
+import { editPull } from './forms'
+import { useRead } from './useRead'
 import { Markdown } from '../../ui/Markdown'
 import '../tasks/detail.css'
 import { TaskRow } from '../tasks/TaskRow'
 import { issueTask } from '../projects/NewProject'
-import { ChecksMark, IssueIcon, linkedTasks, PullIcon, REVIEW } from './rows'
+import { ChecksMark, CommitLine, IssueIcon, linkedTasks, PullIcon, REVIEW } from './rows'
 
-interface Comment { id: number; author: string | null; body: string; at: string }
+type Tab = 'conversation' | 'commits' | 'files'
 
 /** An issue or pull request, with its conversation and what you can do about it. */
 export function GitHubDetail({ projectId, kind, number }: { projectId: string; kind: 'issue' | 'pr'; number: number }) {
@@ -23,17 +33,16 @@ export function GitHubDetail({ projectId, kind, number }: { projectId: string; k
   const pull = kind === 'pr' ? snap?.pulls.find(p => p.number === number) : undefined
   const issue = kind === 'issue' ? snap?.issues.find(i => i.number === number) : undefined
   const item: Pull | Issue | undefined = pull ?? issue
-  const [comments, setComments] = useState<Comment[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const auth = useAuth()
+  const thread = useRead(project?.repo ? readKey(project.repo, 'comments', number) : null, () => issueComments(project!.repo!, number))
+  const extra = useRead(project?.repo ? readKey(project.repo, 'issue-extra', number) : null, () => issueExtra(project!.repo!, number))
+  const comments: IssueComment[] | null = thread.data ?? null
+  const error = thread.error ?? null
   const [text, setText] = useState('')
   const [merging, setMerging] = useState(false)
+  const [tab, setTab] = useState<Tab>('conversation')
   const [busy, run] = useBusy()
-  const load = async () => {
-    const gh = await github()
-    const list = (await gh.call<any[]>('GET', `/repos/${project!.repo}/issues/${number}/comments?per_page=100`)) ?? []
-    setComments(list.map(c => ({ id: c.id, author: c.user?.login ?? null, body: c.body ?? '', at: c.created_at })))
-  }
-  useEffect(() => { if (project?.repo) load().catch(e => setError((e as Error).message)) }, [project?.repo, number])
+  const load = async () => thread.reload()
   if (!project || !tasks) return null
   if (!item) return <WindowPanel label="GitHub details"><p className="muted">#{number} isn’t among the repo’s recent {kind === 'pr' ? 'pull requests' : 'issues'}. <a href={`https://github.com/${project.repo}/issues/${number}`} target="_blank" rel="noreferrer">Open it on GitHub</a></p></WindowPanel>
   const linked = linkedTasks(tasks.list, project, kind, number)
@@ -42,32 +51,46 @@ export function GitHubDetail({ projectId, kind, number }: { projectId: string; k
   const makeTask = () => act('task.create', issue ? issueTask(project, issue) : { projectId: project.id, title: item.title, status: 'In Review', links: [{ kind: 'pr', repo: project.repo, ref: String(number) }] })
 
   return (
-    <WindowPanel label={kind === 'pr' ? 'Pull request details' : 'Issue details'} name={`#${number} ${item.title}`} header={<span className="detail-crumb">{pull ? <PullIcon pull={pull} /> : <IssueIcon issue={issue!} />}<span className="key">#{number}</span><span className="faint">{item.author} · {ago(item.createdAt)}</span></span>}>
+    <WindowPanel width={kind === 'pr' ? 880 : undefined} label={kind === 'pr' ? 'Pull request details' : 'Issue details'} name={`#${number} ${item.title}`} header={<span className="detail-crumb">{pull ? <PullIcon pull={pull} /> : <IssueIcon issue={issue!} />}<span className="key">#{number}</span><span className="faint">{item.author} · {ago(item.createdAt)}</span></span>}>
       <h2 className="detail-title">{item.title}</h2>
-      {pull && <div className="pr-facts">
-        <p className="mono"><GitBranch size={13} />{pull.head} → {pull.base}</p>
-        <p className="muted">{plural(pull.files, 'file')}, <span className="add">+{pull.additions}</span> <span className="del">−{pull.deletions}</span></p>
-        {open && <p><ChecksMark checks={pull.checks} />{pull.review && <Pill tone={REVIEW[pull.review].tone}>{REVIEW[pull.review].text}</Pill>}{pull.mergeable === false && <Pill tone="red">Has conflicts</Pill>}</p>}
-      </div>}
-      {issue && issue.labels.length > 0 && <p className="labels">{issue.labels.map(l => <span key={l.name} className="gh-label"><i style={{ background: `#${l.color}` }} />{l.name}</span>)}</p>}
+      {pull && <p className="pr-status">
+        <Pill tone={PR_STATE[pullState(pull)].tone}>{PR_STATE[pullState(pull)].text}</Pill>
+        <span><strong>{pull.author ?? 'Someone'}</strong> {pull.state === 'merged' ? 'merged' : 'wants to merge'} <code>{pull.head}</code> into <code>{pull.base}</code></span>
+        <span className="muted">{plural(pull.files, 'file')} <span className="add">+{pull.additions}</span> <span className="del">−{pull.deletions}</span></span>
+      </p>}
+      {issue && extra.data?.locked && <p className="notice"><Lock size={14} />The conversation is locked: only people with push access can comment.</p>}
       <div className="button-row">
         <ButtonLink size="s" href={item.url} target="_blank" rel="noreferrer" icon={<ExternalLink size={13} />}>GitHub</ButtonLink>
-        {!linked.length && <Button small icon={<Plus size={13} />} onClick={makeTask}>Make a task</Button>}
-        {open ? <Button small icon={<X size={13} />} disabled={busy} onClick={() => run(() => repoAct('issue.close', base))}>Close</Button> : item.state === 'closed' && <Button small icon={<RotateCcw size={13} />} disabled={busy} onClick={() => run(() => repoAct('issue.reopen', base))}>Reopen</Button>}
-        {pull && open && !pull.draft && <Button small variant="primary" icon={<GitMerge size={13} />} onClick={() => setMerging(true)}>Merge…</Button>}
+        {issue && !linked.length && <Button small icon={<Plus size={13} />} onClick={makeTask}>Make a task</Button>}
+        {issue && (open ? <CloseButton base={base} /> : <Button small icon={<RotateCcw size={13} />} disabled={busy} onClick={() => run(() => repoAct('issue.reopen', base))}>Reopen</Button>)}
+        {pull && snap && <PullMenu project={project} snap={snap} pull={pull} locked={!!extra.data?.locked} onLocked={extra.reload} linked={linked.length > 0} onMakeTask={makeTask} />}
+        {issue && snap?.canPush && <IssueMenu project={project} issue={issue} locked={!!extra.data?.locked} onChanged={extra.reload} />}
       </div>
+      {pull && open && snap && <MergeBox project={project} snap={snap} pull={pull} onMerge={() => setMerging(true)} />}
+      {pull && <Reviewers repo={project.repo!} pull={pull} />}
+      {pull && <Segmented<Tab> size="s" label="Show" value={tab} onChange={setTab} options={[
+        { value: 'conversation', label: <>Conversation{!!comments?.length && <span className="tab-count">{comments.length}</span>}</> },
+        { value: 'commits', label: 'Commits' },
+        { value: 'files', label: <>Files changed<span className="tab-count">{pull.files}</span></> },
+      ]} />}
+      {pull && tab === 'commits' && <PullCommits repo={project.repo!} pull={pull} />}
+      {pull && tab === 'files' && <PullReview project={project} snap={snap!} pull={pull} />}
+      {(!pull || tab === 'conversation') && <>
       {linked.length > 0 && <section className="section"><div className="section-head"><h2>Tasks</h2></div><div className="rows">{linked.map(t => <TaskRow key={t.id} task={t} project={project} byId={tasks.byId} />)}</div></section>}
+      <IssueFacts project={project} item={item} kind={kind} canPush={!!snap?.canPush} />
       {item.body ? <Markdown source={item.body} /> : <p className="faint">No description.</p>}
+      {extra.data && <Reactions counts={extra.data.reactions} onReact={r => run(async () => { if (await repoAct('issue.react', { ...base, content: r })) extra.reload() })} />}
       <section className="section">
         <div className="section-head"><h2>Conversation {!!comments?.length && <span className="count">{comments.length}</span>}</h2></div>
         {error ? <p className="notice amber">{error}</p> : !comments ? <Skeleton rows={2} /> : comments.map(c => (
-          <article key={c.id} className="gh-comment"><header><Avatar login={c.author} /><strong>{c.author}</strong><span className="faint">{ago(c.at)}</span></header><Markdown source={c.body} /></article>
+          <CommentItem key={c.id} comment={c} mine={!!auth && c.author === auth.login} projectId={project.id} number={number} onChanged={thread.reload} />
         ))}
         <form className="note-composer" onSubmit={e => { e.preventDefault(); if (text.trim()) run(async () => { if (await repoAct('issue.comment', { ...base, body: text.trim() })) { setText(''); await load() } }) }}>
           <textarea value={text} onChange={e => setText(e.target.value)} rows={3} placeholder={`Comment on GitHub as yourself`} aria-label="Comment" />
           <footer><span className="page-spacer" /><Button small type="submit" variant="primary" loading={busy} disabled={!text.trim()}>Comment</Button></footer>
         </form>
       </section>
+      </>}
       <ModalPresence>{merging && pull && <MergeModal project={project} pull={pull} onClose={() => setMerging(false)} />}</ModalPresence>
     </WindowPanel>
   )
@@ -89,5 +112,162 @@ function MergeModal({ project, pull, onClose }: { project: Project; pull: Pull; 
         <RadioGroup legend="How" value={method} onChange={setMethod} options={[{ value: 'squash', label: 'Squash into one commit' }, { value: 'merge', label: 'Merge commit' }, { value: 'rebase', label: 'Rebase' }]} />
       </div>
     </Modal>
+  )
+}
+
+/** The less frequent things to do with a pull request. */
+function PullMenu({ project, snap, pull, locked, onLocked, linked, onMakeTask }: { project: Project; snap: RepoSnapshot; pull: Pull; locked: boolean; onLocked: () => void; linked: boolean; onMakeTask: () => void }) {
+  const base = { projectId: project.id, number: pull.number }
+  const open = pull.state === 'open'
+  type Pick = 'edit' | 'draft' | 'update' | 'reviewers' | 'compare' | 'branch' | 'lock' | 'task' | 'close' | 'reopen'
+  const pick = (v: Pick) => {
+    if (v === 'lock') return void lockForm(project.id, pull.number, locked, onLocked)
+    if (v === 'task') return onMakeTask()
+    if (v === 'close') return confirmAction(`Close #${pull.number} without merging?`, 'It can be reopened later.', 'Close pull request', () => repoAct('issue.close', base))
+    if (v === 'reopen') return void repoAct('issue.reopen', base)
+    if (v === 'edit') editPull(project, snap, pull)
+    else if (v === 'draft') void repoAct('pr.draft', { ...base, draft: !pull.draft })
+    else if (v === 'update') void repoAct('pr.update', { ...base, sha: pull.headSha })
+    else if (v === 'reviewers') void reviewersForm(project, snap, pull)
+    else if (v === 'compare') setParam('compare', `${pull.base}...${pull.head}`)
+    else setParam('show', 'code')
+  }
+  return <Menu<Pick> label={`More for #${pull.number}`} placement="bottom-end" onPick={pick} items={[
+    ...(!linked ? [{ value: 'task' as const, label: 'Make a task', icon: <Plus size={14} /> }] : []),
+    { value: 'compare', label: 'Compare the branches', icon: <ArrowLeftRight size={14} /> },
+    ...(snap.canPush ? [
+      { value: 'edit' as const, label: 'Edit title, text or base…', icon: <Pencil size={14} /> },
+      ...(open ? [
+        { value: 'reviewers' as const, label: 'Ask for reviews…', icon: <UserPlus size={14} /> },
+        { value: 'draft' as const, label: pull.draft ? 'Ready for review' : 'Turn into a draft', icon: <GitPullRequestDraft size={14} /> },
+      ] : []),
+      'divider' as const,
+      { value: 'lock' as const, label: locked ? 'Unlock the conversation' : 'Lock the conversation…', icon: locked ? <LockOpen size={14} /> : <Lock size={14} /> },
+      ...(open ? [{ value: 'close' as const, label: 'Close without merging…', icon: <X size={14} />, danger: true }]
+        : pull.state === 'closed' ? [{ value: 'reopen' as const, label: 'Reopen', icon: <RotateCcw size={14} /> }] : []),
+    ] : []),
+  ]} trigger={p => <IconButton small label={`More for #${pull.number}`} {...p}><MoreHorizontal size={16} /></IconButton>} />
+}
+
+/** Who may review: the repo's collaborators (when the sign-in may see them), and whoever is asked already. */
+async function reviewersForm(project: Project, snap: RepoSnapshot, pull: Pull) {
+  const gh = await github()
+  const people: string[] = ((await gh.call<any[]>('GET', `/repos/${project.repo}/collaborators?per_page=100`).catch(() => null)) ?? []).map(c => c.login)
+  const logins = [...new Set([...people, ...pull.reviewers])].filter(l => l !== pull.author)
+  openForm({
+    title: `Reviews on #${pull.number}`, description: 'Everyone chosen is asked to review; anyone taken off isn’t any more.', submitLabel: 'Save', icon: <UserPlus size={16} />,
+    fields: logins.length
+      ? [{ key: 'who', label: 'Reviewers', type: 'multiselect', initial: pull.reviewers.join(','), options: logins.map(l => ({ value: l, label: l, icon: <Avatar login={l} /> })) }]
+      : [{ key: 'who', label: 'Reviewers', initial: pull.reviewers.join(', '), hint: 'GitHub logins, separated by commas.' }],
+    onSubmit: async v => {
+      const now = v.who.split(',').map(x => x.trim()).filter(Boolean)
+      const add = now.filter(l => !pull.reviewers.includes(l)), remove = pull.reviewers.filter(l => !now.includes(l))
+      if (!add.length && !remove.length) return
+      if (!(await repoAct('pr.reviewers', { projectId: project.id, number: pull.number, add, remove }))) return 'GitHub didn’t accept it.'
+    },
+  })
+}
+
+function PullCommits({ repo, pull }: { repo: string; pull: Pull }) {
+  const c = useRead(readKey(repo, 'pull-commits', pull.number, pull.headSha), () => pullCommits(repo, pull.number))
+  if (c.error) return <p className="notice amber">{c.error}</p>
+  if (!c.data) return <Skeleton rows={4} />
+  return (
+    <div className="rows">{c.data.map(x => <CommitLine key={x.sha} commit={x} />)}</div>
+  )
+}
+
+/** Close an issue as done, not planned or a duplicate. */
+function CloseButton({ base }: { base: { projectId: string; number: number } }) {
+  const [busy, run] = useBusy()
+  const close = (reason: 'completed' | 'not_planned' | 'duplicate') => run(() => repoAct('issue.close', { ...base, reason }))
+  return (
+    <span className="split-button">
+      <Button small icon={<CircleCheck size={13} />} disabled={busy} onClick={() => close('completed')}>Close as done</Button>
+      <Menu<'not_planned' | 'duplicate'> label="Other ways to close" placement="bottom-end" onPick={close} items={[
+        { value: 'not_planned', label: 'Close as not planned', icon: <CircleSlash size={14} />, hint: 'Won’t fix, can’t repeat, stale' },
+        { value: 'duplicate', label: 'Close as a duplicate', icon: <Copy size={14} />, hint: 'Another issue covers it' },
+      ]} trigger={p => <IconButton small label="Other ways to close" disabled={busy} {...p}><ChevronDown size={14} /></IconButton>} />
+    </span>
+  )
+}
+
+function lockForm(projectId: string, number: number, locked: boolean, onDone: () => void) {
+  if (locked) return void repoAct('issue.lock', { projectId, number, locked: false }).then(ok => ok && onDone())
+  openForm({
+    title: `Lock the conversation on #${number}?`, description: 'Only people with push access can comment until it is unlocked.', submitLabel: 'Lock', icon: <Lock size={16} />,
+    fields: [{ key: 'reason', label: 'Reason', type: 'select', initial: '', options: [{ value: 'off-topic', label: 'Off-topic' }, { value: 'too heated', label: 'Too heated' }, { value: 'resolved', label: 'Resolved' }, { value: 'spam', label: 'Spam' }] }],
+    onSubmit: async v => { if (!(await repoAct('issue.lock', { projectId, number, locked: true, ...(v.reason ? { reason: v.reason } : {}) }))) return 'GitHub didn’t accept it.'; onDone() },
+  })
+}
+
+/** The less frequent things to do with an issue. */
+function IssueMenu({ project, issue, locked, onChanged }: { project: Project; issue: Issue; locked: boolean; onChanged: () => void }) {
+  const base = { projectId: project.id, number: issue.number }
+  type Pick = 'edit' | 'pin' | 'unpin' | 'lock' | 'transfer'
+  const pick = (v: Pick) => {
+    if (v === 'edit') openForm({
+      title: `Edit #${issue.number}`, submitLabel: 'Save', icon: <Pencil size={16} />,
+      fields: [{ key: 'title', label: 'Title', initial: issue.title, required: true }, { key: 'body', label: 'Text', type: 'textarea', initial: issue.body ?? '' }],
+      onSubmit: async x => { if (!(await repoAct('issue.edit', { ...base, ...(x.title !== issue.title ? { title: x.title } : {}), ...(x.body !== (issue.body ?? '') ? { body: x.body } : {}) }))) return 'GitHub didn’t accept it.' },
+    })
+    else if (v === 'pin' || v === 'unpin') void repoAct('issue.pin', { ...base, pinned: v === 'pin' })
+    else if (v === 'lock') lockForm(project.id, issue.number, locked, onChanged)
+    else openForm({
+      title: `Move #${issue.number} to another repo`, description: `A repo of ${project.repo!.split('/')[0]}. Labels and the milestone stay behind when the other repo doesn’t have them.`, submitLabel: 'Move', icon: <ArrowRightLeft size={16} />,
+      fields: [{ key: 'to', label: 'Repo', required: true, placeholder: `${project.repo!.split('/')[0]}/other` }],
+      onSubmit: async x => { if (!(await repoAct('issue.transfer', { ...base, to: x.to.trim() }))) return 'GitHub didn’t accept it.'; setParam('issue', null) },
+    })
+  }
+  return <Menu<Pick> label={`More for #${issue.number}`} placement="bottom-end" onPick={pick} items={[
+    { value: 'edit', label: 'Edit title or text…', icon: <Pencil size={14} /> },
+    { value: 'pin', label: 'Pin to the repo’s issues', icon: <Pin size={14} /> },
+    { value: 'unpin', label: 'Unpin', icon: <PinOff size={14} /> },
+    { value: 'lock', label: locked ? 'Unlock the conversation' : 'Lock the conversation…', icon: locked ? <LockOpen size={14} /> : <Lock size={14} /> },
+    'divider',
+    { value: 'transfer', label: 'Move to another repo…', icon: <ArrowRightLeft size={14} />, danger: true },
+  ]} trigger={p => <IconButton small label={`More for #${issue.number}`} {...p}><MoreHorizontal size={16} /></IconButton>} />
+}
+
+type PullState = 'open' | 'draft' | 'merged' | 'closed'
+const pullState = (p: Pull): PullState => (p.state === 'open' ? (p.draft ? 'draft' : 'open') : p.state === 'merged' ? 'merged' : 'closed')
+const PR_STATE: Record<PullState, { text: string; tone: 'green' | 'violet' | 'red' | undefined }> = {
+  open: { text: 'Open', tone: 'green' }, draft: { text: 'Draft', tone: undefined }, merged: { text: 'Merged', tone: 'violet' }, closed: { text: 'Closed', tone: 'red' },
+}
+
+/**
+ * Whether it can be merged, as a short list: review, checks, conflicts, how far behind its base. Each line that
+ * blocks says how to fix it, and the merge button is at the end.
+ */
+function MergeBox({ project, snap, pull, onMerge }: { project: Project; snap: RepoSnapshot; pull: Pull; onMerge: () => void }) {
+  const [busy, run] = useBusy()
+  const base = { projectId: project.id, number: pull.number }
+  const behind = snap.details?.branches[pull.head]?.behind ?? null
+  type Line = { ok: boolean | null; text: string; action?: ReactNode }
+  const lines: Line[] = [
+    pull.review === 'approved' ? { ok: true, text: 'Approved' }
+      : pull.review === 'changes' ? { ok: false, text: 'Changes were asked for' }
+        : { ok: null, text: pull.reviewers.length ? `Waiting for ${pull.reviewers.join(', ')}` : 'No review yet', action: snap.canPush && <Button small variant="ghost" icon={<UserPlus size={13} />} onClick={() => void reviewersForm(project, snap, pull)}>Ask</Button> },
+    pull.checks === 'passing' ? { ok: true, text: 'Checks pass' }
+      : pull.checks === 'failing' ? { ok: false, text: 'Checks fail', action: <Button small variant="ghost" onClick={() => setParams({ show: 'actions', ref: pull.head, pr: null })}>See runs</Button> }
+        : pull.checks ? { ok: null, text: 'Checks are running' } : { ok: true, text: 'No checks' },
+    pull.mergeable === false ? { ok: false, text: `Conflicts with ${pull.base}`, action: <ButtonLink size="s" variant="ghost" href={`${pull.url}/conflicts`} target="_blank" rel="noreferrer">Resolve on GitHub</ButtonLink> }
+      : { ok: pull.mergeable === null ? null : true, text: pull.mergeable === null ? 'Checking for conflicts…' : 'No conflicts' },
+    ...(behind ? [{ ok: null, text: `${plural(behind, 'commit')} behind ${pull.base}`, action: snap.canPush && <Button small variant="ghost" icon={<RefreshCw size={13} />} disabled={busy} onClick={() => run(() => repoAct('pr.update', { ...base, sha: pull.headSha }))}>Update branch</Button> } as Line] : []),
+  ]
+  const blocked = pull.draft || pull.mergeable === false
+  return (
+    <section className="merge-box" aria-label="Merging">
+      <ul>{lines.map(l => (
+        <li key={l.text} data-ok={l.ok === null ? 'wait' : String(l.ok)}>
+          {l.ok === true ? <CircleCheck size={15} /> : l.ok === false ? <CircleX size={15} /> : <CircleDashed size={15} />}
+          <span>{l.text}</span>{l.action}
+        </li>))}</ul>
+      {snap.canPush && <footer>
+        {pull.draft
+          ? <><span className="muted">A draft can’t be merged.</span><Button small variant="primary" icon={<GitPullRequestDraft size={13} />} disabled={busy} onClick={() => run(() => repoAct('pr.draft', { ...base, draft: false }))}>Ready for review</Button></>
+          : <><span className="muted">{lines.every(l => l.ok !== false) ? 'Ready to merge.' : 'Merging now skips what isn’t ready.'}</span><Button small variant="primary" icon={<GitMerge size={13} />} disabled={blocked} onClick={onMerge}>Merge…</Button></>}
+      </footer>}
+    </section>
   )
 }

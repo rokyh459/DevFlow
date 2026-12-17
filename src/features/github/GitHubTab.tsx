@@ -1,23 +1,36 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ExternalLink, GitBranch, Plus, RefreshCw, TriangleAlert } from 'lucide-react'
+import { ExternalLink, GitBranch, Plus, RefreshCw, Rocket, Tag, TriangleAlert } from 'lucide-react'
 import { refreshRepo } from '../../core/github/automation'
 import { refreshDetails } from '../../core/github/details'
 import type { RepoSnapshot } from '../../core/github/repo'
 import type { Project } from '../../core/model/schemas'
 import { ago, useNow } from '../../app/format'
-import { repoAct, useBusy, useTasks } from '../../app/hooks'
-import { openForm } from '../../app/FormDialog'
+import { useBusy, useTasks } from '../../app/hooks'
 import { setParam, useRoute } from '../../app/router'
 import { Button, EmptyState, IconButton, Segmented, Skeleton } from '../../ui'
 import { connectRepo } from '../projects/NewProject'
 import { useFreshRepo } from '../projects/Overview'
-import { Readme } from './Readme'
-import { Branches, Commits, Issues, Pulls, Releases } from './lists'
+import { Branches, Issues, Pulls, Releases, Tags } from './lists'
+import { Code } from './Code'
+import { BranchPicker } from './BranchPicker'
+import { CommitGraph } from './CommitGraph'
+import { Insights } from './Insights'
+import { BranchBanner } from './Summary'
+import { Actions } from './Actions'
+import { Labels } from './Labels'
+import { newRelease } from './details'
+import { newIssue as openNewIssue } from './forms'
+import { newPull } from './NewPull'
 import { Summary } from './Summary'
 import './github.css'
 
-type View = 'summary' | 'pulls' | 'issues' | 'commits' | 'branches' | 'releases' | 'readme'
-const VIEWS: View[] = ['summary', 'pulls', 'issues', 'commits', 'branches', 'releases', 'readme']
+type View = 'summary' | 'code' | 'commits' | 'pulls' | 'issues' | 'actions' | 'releases' | 'insights' | 'branches' | 'tags' | 'labels'
+const VIEWS: View[] = ['summary', 'code', 'commits', 'pulls', 'issues', 'actions', 'releases', 'insights', 'branches', 'tags', 'labels']
+/** Views reached from another one: its tab stays lit. Old links to the README open the code, which shows it. */
+const UNDER: Partial<Record<View, View>> = { tags: 'releases', labels: 'issues' }
+const OLD: Record<string, View> = { readme: 'code' }
+/** Views that show the branch picked at the top. */
+const ON_BRANCH = new Set<View>(['summary', 'code', 'commits', 'pulls', 'actions', 'insights', 'branches'])
 
 /** Reads the repo's details when they are missing or older than the snapshot. Says what went wrong, or null. */
 function useDetails(snap: RepoSnapshot | null | undefined) {
@@ -38,7 +51,9 @@ export function GitHubTab({ project }: { project: Project }) {
   const all = useTasks()
   const tasks = useMemo(() => all?.list.filter(t => t.projectId === project.id) ?? [], [all, project.id])
   const route = useRoute()
-  const view = VIEWS.find(v => v === route.params.get('show')) ?? 'summary'
+  const asked = route.params.get('show') ?? ''
+  const view = VIEWS.find(v => v === asked) ?? OLD[asked] ?? 'summary'
+  const tab = UNDER[view] ?? view
   const [busy, run] = useBusy()
   useNow(60_000)
   // On a narrow screen the views scroll: keep the open one in sight, also when a link leads to it.
@@ -55,45 +70,60 @@ export function GitHubTab({ project }: { project: Project }) {
   if (snap === undefined) return null
   if (!snap) return <Skeleton rows={6} />
   const details = snap.details
-  const newIssue = () => openForm({
-    title: 'New issue', description: `Opens on ${project.repo} right away.`, submitLabel: 'Open issue',
-    fields: [{ key: 'title', label: 'Title', required: true }, { key: 'body', label: 'Description', type: 'textarea' }],
-    onSubmit: async v => { if (!(await repoAct('issue.open', { projectId: project.id, title: v.title, body: v.body }))) return 'GitHub didn’t accept it.' },
-  })
-  const viewUrl = `${snap.url}${{ summary: '', pulls: '/pulls', issues: '/issues', commits: '/commits', branches: '/branches', releases: '/releases', readme: '#readme' }[view]}`
-  // GitHub sends the latest of a long list: say so, or a search that finds nothing looks like an answer.
-  const part = { commits: [snap.commits.length, details?.totalCommits], branches: [snap.branches.length, details?.totalBranches], releases: [details?.releases.length, details?.totalReleases] }[view as 'commits']
+  const newIssue = () => void openNewIssue(project, snap)
+  const branch = route.params.get('ref') || snap.defaultBranch || 'main'
+  const onDefault = branch === snap.defaultBranch
+  const releaseSwitch = <Segmented size="s" label="Show" value={view === 'tags' ? 'tags' : 'releases'} onChange={v => setParam('show', v)} options={[{ value: 'releases', label: 'Releases' }, { value: 'tags', label: 'Tags' }]} />
+  const issueActions = <><Button small variant="ghost" icon={<Tag size={14} />} onClick={() => setParam('show', 'labels')}>Labels</Button><Button small icon={<Plus size={14} />} onClick={newIssue}>New issue</Button></>
+  const viewUrl = `${snap.url}${{ summary: '', code: '', pulls: '/pulls', issues: '/issues', actions: '/actions', labels: '/labels', insights: '/graphs/contributors', commits: '/commits', branches: '/branches', tags: '/tags', releases: '/releases' }[view]}`
   const WHY: Record<string, string> = {
-    'pull requests': 'Push a branch and open one on GitHub. It shows up here with its checks and review, and moves the task it names.',
+    'pull requests': 'Push a branch and open one here or on GitHub. It shows up with its checks and review, and moves the task it names.',
     issues: 'Nothing is waiting on GitHub. A task can be published as an issue from its menu.',
-    commits: 'Commits on the default branch show up here.', branches: 'Branches show up here as they are pushed.', releases: 'Releases published on GitHub show up here.',
+    commits: 'Commits on the default branch show up here.', branches: 'Branches show up here as they are pushed.', releases: 'Publish one from a branch: GitHub can write its notes from what was merged.',
   }
-  const none = (what: string) => <EmptyState art="repo" title={`No ${what}`} actions={what === 'issues' && <Button variant="primary" icon={<Plus size={14} />} onClick={newIssue}>New issue</Button>}>{WHY[what]}</EmptyState>
+  const create: Record<string, React.ReactNode> = {
+    issues: <Button variant="primary" icon={<Plus size={14} />} onClick={newIssue}>New issue</Button>,
+    'pull requests': snap.canPush && snap.branches.length > 1 && <Button variant="primary" icon={<Plus size={14} />} onClick={() => newPull(project, snap, { head: branch })}>New pull request</Button>,
+    releases: snap.canPush && snap.commits.length > 0 && <Button variant="primary" icon={<Rocket size={14} />} onClick={() => newRelease(project, snap)}>New release</Button>,
+  }
+  const none = (what: string) => <EmptyState art="repo" title={`No ${what}`} actions={create[what]}>{WHY[what]}</EmptyState>
 
   return (
-    <div className="stack">
+    <div className="stack gh-tab">
       {(snap.error || problem) && <p className="notice amber"><TriangleAlert size={15} /><span>{snap.error ? 'GitHub couldn’t be read just now, so this may be out of date.' : details ? 'Some of this may be out of date.' : 'GitHub didn’t answer everything, so some of it is missing here.'} {snap.error || problem}</span></p>}
       <div className="toolbar gh-oneline">
+        <span className={`gh-branch-pick${ON_BRANCH.has(view) ? '' : ' off'}`} title={ON_BRANCH.has(view) ? undefined : 'This view is the same on every branch'}>
+          <BranchPicker snap={snap} value={branch} withTags={false} label="Branch" onChange={r => setParam('ref', r === snap.defaultBranch ? null : r)} />
+          <IconButton small label={`All ${snap.branches.length} branches`} aria-pressed={view === 'branches'} onClick={() => setParam('show', view === 'branches' ? 'code' : 'branches')}><GitBranch size={14} /></IconButton>
+        </span>
         <div ref={views} className="gh-views">
-          <Segmented<View> size="s" label="Show" value={view} onChange={v => setParam('show', v)} options={[
-            { value: 'summary', label: 'Summary' },
+          <Segmented<View> size="s" label="Show" value={tab} onChange={v => setParam('show', v === 'summary' ? null : v)} options={[
+            { value: 'summary', label: 'Overview' },
+            { value: 'code', label: 'Code' },
+            { value: 'commits', label: 'Commits' },
             { value: 'pulls', label: <>Pull requests{!!snap.openPulls && <span className="tab-count">{snap.openPulls}</span>}</> },
             { value: 'issues', label: <>Issues{!!snap.openIssues && <span className="tab-count">{snap.openIssues}</span>}</> },
-            { value: 'commits', label: 'Commits' }, { value: 'branches', label: 'Branches' }, { value: 'releases', label: 'Releases' }, { value: 'readme', label: 'README' }]} />
+            { value: 'actions', label: 'Actions' },
+            { value: 'releases', label: 'Releases' },
+            { value: 'insights', label: 'Insights' }]} />
         </div>
-        {part && part[0] !== undefined && part[1] !== undefined && part[1] > part[0] && <span className="toolbar-note">{part[0]} of {part[1].toLocaleString()}</span>}
         <span className="page-spacer" />
         <IconButton small label={`Open ${snap.repo} on GitHub · checked ${ago(snap.at)}`} onClick={() => window.open(viewUrl, '_blank', 'noopener')}><ExternalLink size={14} /></IconButton>
       </div>
+      {view !== 'branches' && <BranchBanner project={project} snap={snap} branch={branch} />}
 
       {view === 'summary' ? <Summary project={project} tasks={tasks} snap={snap} failed={!!problem} />
-        : view === 'pulls' ? (snap.pulls.length ? <Pulls items={snap.pulls} project={project} tasks={tasks} /> : none('pull requests'))
-          : view === 'issues' ? (snap.issues.length ? <Issues items={snap.issues} project={project} tasks={tasks} actions={<Button small icon={<Plus size={14} />} onClick={newIssue}>New issue</Button>} /> : none('issues'))
-            : view === 'commits' ? (snap.commits.length ? <Commits projectId={project.id} items={snap.commits} details={details} /> : none('commits'))
-              : view === 'branches' ? (snap.branches.length ? <Branches projectId={project.id} snap={snap} /> : none('branches'))
-                : view === 'releases' ? (details ? (details.releases.length ? <Releases projectId={project.id} items={details.releases} /> : none('releases')) : !problem ? <Skeleton rows={4} />
-                  : <EmptyState art="repo" title="Releases couldn’t be read" actions={<Button icon={<RefreshCw size={14} />} loading={busy} onClick={() => run(() => refreshRepo(project).catch(() => {}))}>Try again</Button>}>They are still on GitHub; DevFlow just didn’t get an answer.</EmptyState>)
-                  : <Readme repo={snap.repo} branch={snap.defaultBranch} isPrivate={snap.private} fallback={snap.readme} />}
+        : view === 'code' ? <Code project={project} snap={snap} />
+          : view === 'commits' ? <CommitGraph snap={snap} branch={branch} details={details} />
+            : view === 'pulls' ? (snap.pulls.length ? <Pulls items={snap.pulls} project={project} tasks={tasks} snap={snap} branch={branch} /> : none('pull requests'))
+              : view === 'issues' ? (snap.issues.length ? <Issues items={snap.issues} project={project} tasks={tasks} snap={snap} actions={issueActions} /> : none('issues'))
+                : view === 'labels' ? <Labels project={project} snap={snap} />
+                  : view === 'actions' ? <Actions project={project} snap={snap} branch={onDefault ? undefined : branch} />
+                    : view === 'insights' ? <Insights snap={snap} branch={branch} />
+                      : view === 'branches' ? (snap.branches.length ? <Branches project={project} snap={snap} /> : none('branches'))
+                        : view === 'tags' ? <Tags project={project} snap={snap} releases={details?.releases ?? []} lead={releaseSwitch} />
+                          : details ? (details.releases.length ? <Releases project={project} snap={snap} items={details.releases} total={details.totalReleases} lead={releaseSwitch} /> : none('releases')) : !problem ? <Skeleton rows={4} />
+                            : <EmptyState art="repo" title="Releases couldn’t be read" actions={<Button icon={<RefreshCw size={14} />} loading={busy} onClick={() => run(() => refreshRepo(project).catch(() => {}))}>Try again</Button>}>They are still on GitHub; DevFlow just didn’t get an answer.</EmptyState>}
     </div>
   )
 }

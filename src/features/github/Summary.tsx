@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Activity, CircleCheck, CircleMinus, CircleX, ExternalLink, Eye, GitFork, GitCommitHorizontal, GitMerge, Link2, LoaderCircle, Lock, Scale, Star, Tag, Users, BookMarked } from 'lucide-react'
+import { ArrowLeftRight, GitBranch, GitPullRequest, X, Activity, CircleCheck, CircleMinus, CircleX, ExternalLink, Eye, GitFork, GitCommitHorizontal, GitMerge, Link2, LoaderCircle, Lock, Scale, Star, Tag, Users, BookMarked } from 'lucide-react'
 import type { ContributionDay } from '../../core/github/contributions'
 import type { Check, RepoDetails } from '../../core/github/details'
 import { cachedOlder, olderDays, readOlder } from '../../core/github/history'
@@ -9,10 +9,11 @@ import type { Project, Task } from '../../core/model/schemas'
 import { Section } from '../../app/Shell'
 import { ago, day, plural } from '../../app/format'
 import { projectHref } from '../../app/hooks'
-import { href } from '../../app/router'
-import { Avatar, Button, ButtonLink, Card, CardHeader, Pill, Skeleton, StatCard } from '../../ui'
+import { href, setParam } from '../../app/router'
+import { newPull } from './NewPull'
+import { Avatar, Button, ButtonLink, IconButton, Card, CardHeader, Pill, Skeleton, StatCard } from '../../ui'
 import { Heatmap, HeatStats } from './Heatmap'
-import { CommitRow, IssueRow, PullRow, ReleasePill } from './rows'
+import { ChecksMark, CommitRow, IssueRow, PullRow, ReleasePill } from './rows'
 
 const SHOWN = 5
 
@@ -168,5 +169,45 @@ function Commits({ snap, details, days }: { snap: RepoSnapshot; details: RepoDet
       ]} />
       {problem && <p className="notice amber"><span style={{ flex: 1 }}>Earlier commits couldn’t be read. {problem}</span><Button small onClick={() => setProblem(null)}>Try again</Button></p>}
     </Card>
+  )
+}
+
+/**
+ * The branch the tab shows: its latest commit and checks, and for a branch other than the default how far it is
+ * from it, its pull request (or a way to open one) and a way back.
+ */
+export function BranchBanner({ project, snap, branch }: { project: Project; snap: RepoSnapshot; branch: string }) {
+  const info = snap.details?.branches[branch]
+  const b = snap.branches.find(x => x.name === branch)
+  const base = snap.defaultBranch ?? 'main'
+  const isDefault = branch === base
+  const pull = isDefault ? undefined : snap.pulls.find(p => p.head === branch && p.state === 'open') ?? snap.pulls.find(p => p.head === branch)
+  const ahead = info?.ahead ?? null, behind = info?.behind ?? null
+  return (
+    <div className="gh-branch-banner">
+      <span className="gh-branch-id">
+        <GitBranch size={15} aria-hidden="true" />
+        <span className="gh-branch-name mono">{branch}</span>
+        {isDefault && <Pill>default</Pill>}
+      </span>
+      {b && <button type="button" className="gh-branch-last" onClick={() => setParam('commit', b.sha)}>
+        <span className="gh-branch-msg">{b.message.split('\n')[0]}</span><span className="faint">{ago(b.date)}</span>
+      </button>}
+      {info?.checks && <ChecksMark compact checks={info.checks} />}
+      <span className="page-spacer" />
+      {!isDefault && ahead !== null && behind !== null && (
+        <span className="gh-branch-diverge" title={`${ahead} ahead of ${base}, ${behind} behind`}>
+          <span className="gh-diverge-bar"><i className="behind" style={{ width: `${Math.min(100, behind * 8)}%` }} /></span>
+          <span className="num">{behind}</span><span className="faint">|</span><span className="num">{ahead}</span>
+          <span className="gh-diverge-bar"><i className="ahead" style={{ width: `${Math.min(100, ahead * 8)}%` }} /></span>
+          <span className="faint">vs {base}</span>
+        </span>
+      )}
+      {!isDefault && (pull
+        ? <Button small variant="ghost" icon={<GitPullRequest size={13} />} onClick={() => setParam('pr', String(pull.number))}>#{pull.number}{pull.state === 'open' ? '' : ` · ${pull.state}`}</Button>
+        : b && snap.canPush && !!ahead && <Button small icon={<GitPullRequest size={13} />} onClick={() => void newPull(project, snap, { head: branch })}>Open pull request</Button>)}
+      {!isDefault && b && <IconButton small label={`Compare with ${base}`} onClick={() => setParam('compare', `${base}...${branch}`)}><ArrowLeftRight size={14} /></IconButton>}
+      {!isDefault && <IconButton small label={`Back to ${base}`} onClick={() => setParam('ref', null)}><X size={14} /></IconButton>}
+    </div>
   )
 }
