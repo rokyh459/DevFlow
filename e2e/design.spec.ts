@@ -176,7 +176,7 @@ test('the sidebar has an edit mode: rename, hide, move, add and remove groups, a
   const sidebar = app.getByRole('complementary', { name: 'Sidebar' })
   const groups = () => app.locator('.nav-group').evaluateAll(els => els.map(g => [g.querySelector('.nav-label span')?.textContent ?? '', ...[...g.querySelectorAll('.nav-link .nav-text')].map(t => t.textContent)]))
   await addProjects(app, ['Alpha', 'Beta', 'Gamma'])
-  expect(await groups()).toEqual([['', 'Home', 'Projects', 'Snippets'], ['Everything', 'Tasks', 'Docs', 'Notes'], ['Your projects', 'Alpha', 'Beta', 'Gamma']])
+  expect(await groups()).toEqual([['', 'Home', 'Projects', 'Snippets', 'GitHub'], ['Everything', 'Tasks', 'Docs', 'Notes'], ['Your projects', 'Alpha', 'Beta', 'Gamma']])
 
   // Outside edit mode, right-click to hide.
   for (const name of ['Snippets', 'Beta']) {
@@ -211,7 +211,7 @@ test('the sidebar has an edit mode: rename, hide, move, add and remove groups, a
   await hidden.filter({ hasText: 'Beta' }).getByRole('button', { name: 'Show' }).click()
   await app.getByRole('button', { name: 'Done' }).click()
 
-  const expected = [['', 'Home', 'Projects'], ['Everything', 'Tasks', 'Papers', 'Notes', 'Alpha'], ['Your projects', 'Beta'], ['Clients', 'Gamma']]
+  const expected = [['', 'Home', 'Projects', 'GitHub'], ['Everything', 'Tasks', 'Papers', 'Notes', 'Alpha'], ['Your projects', 'Beta'], ['Clients', 'Gamma']]
   expect(await groups()).toEqual(expected)
   await app.reload()
   await expect(app.locator('#snapshot')).toHaveCount(0) // the pre-reload picture has been swapped out
@@ -227,19 +227,19 @@ test('the sidebar has an edit mode: rename, hide, move, add and remove groups, a
   await app.evaluate(() => { location.hash = '#/projects' })
   await app.getByRole('heading', { level: 1, name: 'Projects' }).waitFor()
   await addProjects(app, ['Delta'])
-  await expect.poll(groups).toEqual([['', 'Home', 'Projects'], ['Everything', 'Tasks', 'Papers', 'Notes', 'Alpha', 'Beta'], ['Clients', 'Gamma', 'Delta']])
+  await expect.poll(groups).toEqual([['', 'Home', 'Projects', 'GitHub'], ['Everything', 'Tasks', 'Papers', 'Notes', 'Alpha', 'Beta'], ['Clients', 'Gamma', 'Delta']])
 
   // Reset goes back to the start.
   await app.getByRole('button', { name: 'Edit sidebar' }).click()
   await app.getByRole('button', { name: 'Reset' }).click()
   await app.getByRole('button', { name: 'Done' }).click()
-  await expect.poll(groups).toEqual([['', 'Home', 'Projects', 'Snippets'], ['Everything', 'Tasks', 'Docs', 'Notes'], ['Your projects', 'Alpha', 'Beta', 'Gamma', 'Delta']])
+  await expect.poll(groups).toEqual([['', 'Home', 'Projects', 'Snippets', 'GitHub'], ['Everything', 'Tasks', 'Docs', 'Notes'], ['Your projects', 'Alpha', 'Beta', 'Gamma', 'Delta']])
 })
 
 test('dragging in edit mode reorders live, and Esc cancels the drag', async ({ app }) => {
   await app.getByRole('button', { name: 'Edit sidebar' }).click()
   const order = () => app.locator('[data-section="top"] [data-edit-path]').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.editPath))
-  const start = ['home', 'projects', 'snippets'], moved = ['home', 'snippets', 'projects']
+  const start = ['home', 'projects', 'snippets', 'github'], moved = ['home', 'snippets', 'projects', 'github']
   expect(await order()).toEqual(start)
   const handle = (await app.getByRole('button', { name: /^Move Snippets/ }).boundingBox())!
   const above = (await app.locator('[data-edit-path="projects"]').boundingBox())!
@@ -269,7 +269,7 @@ test('a sidebar arranged before v3 starts over, keeping the names of pages that 
   await app.evaluate(() => localStorage.setItem('devflow-nav', JSON.stringify({ version: 2, sections: [{ id: 'track', name: 'Track', items: ['time', 'inbox'] }], labels: { inbox: 'Triage', time: 'Hours' }, hidden: ['bugs'], folded: [] })))
   await app.reload()
   await expect(app.locator('#snapshot')).toHaveCount(0)
-  await expect(app.locator('.nav-link .nav-text')).toHaveText(['Home', 'Projects', 'Snippets', 'Tasks', 'Docs', 'Notes'])
+  await expect(app.locator('.nav-link .nav-text')).toHaveText(['Home', 'Projects', 'Snippets', 'GitHub', 'Tasks', 'Docs', 'Notes'])
   await expect(app.locator('.nav-label span')).toContainText(['Triage'])
 })
 
@@ -287,6 +287,6 @@ test('a sidebar from when Unsorted was one page gets it as a group, with its nam
   await app.evaluate(() => localStorage.setItem('devflow-nav', JSON.stringify({ version: 3, sections: [{ id: 'top', name: '', items: ['snippets', 'inbox', 'home', 'projects'] }, { id: 'projects', name: 'Mine', items: [] }], labels: { inbox: 'Triage' }, hidden: [], folded: [] })))
   await app.reload()
   await expect(app.locator('#snapshot')).toHaveCount(0)
-  await expect(app.locator('.nav-link .nav-text')).toHaveText(['Snippets', 'Home', 'Projects', 'Tasks', 'Docs', 'Notes'])
+  await expect(app.locator('.nav-link .nav-text')).toHaveText(['Snippets', 'Home', 'Projects', 'GitHub', 'Tasks', 'Docs', 'Notes'])
   await expect(app.locator('.nav-label span').first()).toHaveText('Triage')
 })

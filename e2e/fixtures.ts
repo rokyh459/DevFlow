@@ -56,7 +56,7 @@ export const test = base.extend<{ github: FakeGitHub; context: BrowserContext; e
       let body = ''
       for await (const chunk of req) body += chunk
       const parsed = !body ? undefined : /json/.test(req.headers['content-type'] ?? '') || body.startsWith('{') ? JSON.parse(body) : Object.fromEntries(new URLSearchParams(body))
-      const r = await gh.handle(req.method!, req.url!, parsed)
+      const r = await gh.respond(req.method!, req.url!, parsed, String(req.headers.accept ?? ''))
       res.writeHead(r.status, { 'Content-Type': r.text !== undefined ? 'text/html' : 'application/json' })
       res.end(r.status === 204 ? undefined : r.text !== undefined ? r.text : JSON.stringify(r.body ?? {}))
     })

@@ -49,7 +49,7 @@ test('Home is a dashboard: numbers, charts, and everything can be made from it',
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.keyboard.press('Escape')
   await page.locator('.home-project', { hasText: 'Relay' }).getByRole('link').click()
-  await page.getByRole('link', { name: /^GitHub/ }).click()
+  await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: /^GitHub/ }).click()
   await expect(page.locator('.gh-activity')).toContainText(/Commits on main\d+ since .*Streak.*Busiest day/)
   await expect(page.locator('.gh-activity .heat i')).toHaveCount(365)
 
