@@ -61,7 +61,7 @@ async function datedItems(): Promise<DeadlineItem[]> {
     ...tasks.map(t => {
       const p = t.projectId ? projects.get(t.projectId) : undefined
       const key = p ? taskKey(t, p) : null
-      return { key: `task:${t.id}`, date: t.dueDate!, changedAt: t.updatedAt, title: `✓ ${key ? `${key} ` : ''}${t.title}`, description: `Due in DevFlow${p ? `, ${p.name}` : ''}.\n${pageUrl(`${p ? `projects/${p.id}/tasks` : 'inbox'}?task=${t.id}`)}` }
+      return { key: `task:${t.id}`, date: t.dueDate!, changedAt: t.updatedAt, title: `✓ ${key ? `${key} ` : ''}${t.title}`, description: `Due${t.dueTime ? ` at ${t.dueTime}` : ''} in DevFlow${p ? `, ${p.name}` : ''}.\n${pageUrl(`${p ? `projects/${p.id}/tasks` : 'inbox'}?task=${t.id}`)}` }
     }),
     ...milestones.map(m => ({ key: `milestone:${m.id}`, date: m.targetDate!, from: m.startDate && m.startDate < m.targetDate! ? m.startDate : null, changedAt: m.updatedAt, title: `◆ ${m.title}`, description: `Milestone in DevFlow, ${projects.get(m.projectId)!.name}.${m.finishLine ? `\nFinished when: ${m.finishLine}` : ''}\n${pageUrl(`projects/${m.projectId}/roadmap?milestone=${m.id}`)}` })),
   ]

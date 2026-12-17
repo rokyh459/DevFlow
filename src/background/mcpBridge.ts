@@ -35,7 +35,25 @@ const getTools = () => (tools ??= agentTools({ openPage: page => { openPage(page
 
 const MAX_REPLY = 900_000 // Chrome caps extension → helper messages at 1 MB
 
-async function onMessage(message: any) {
+/** Requests over 1 MB (an uploaded file) come from the helper in parts: base64 pieces of the JSON. */
+const parts = new Map<string, string[]>()
+function joinPart(message: { id: string; index: number; count: number; data: string }) {
+  const got = parts.get(message.id) ?? Array<string>(message.count)
+  got[message.index] = message.data
+  parts.set(message.id, got)
+  if (got.filter(p => p !== undefined).length < message.count) return null
+  parts.delete(message.id)
+  const bytes = got.map(p => Uint8Array.from(atob(p), c => c.charCodeAt(0)))
+  const all = new Uint8Array(bytes.reduce((n, b) => n + b.length, 0))
+  bytes.reduce((at, b) => { all.set(b, at); return at + b.length }, 0)
+  return JSON.parse(new TextDecoder().decode(all))
+}
+
+async function onMessage(message: any): Promise<unknown> {
+  if (message?.type === 'part') {
+    const whole = joinPart(message)
+    return whole ? onMessage(whole) : undefined
+  }
   if (message?.type === 'clients') {
     setStatus({ agents: message.count })
     return
@@ -84,6 +102,7 @@ export async function connectBridge() {
   p.onDisconnect.addListener(() => {
     const error = chrome.runtime.lastError?.message ?? null
     if (port === p) port = null
+    parts.clear()
     const missing = !!error && /not found|forbidden|not allowed/i.test(error)
     setStatus({ state: missing ? 'not-installed' : 'disconnected', agents: 0, error })
   })

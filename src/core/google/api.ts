@@ -2,6 +2,8 @@ import { bytesToBase64 } from '../github/client'
 import { dropToken, forgetPhotosAdd, getGoogle, googleToken, GoogleError, seesWholeDrive } from './auth'
 import { adoptOldIds, googleIds, rememberGoogleId, shortHash } from './ids'
 import type { GoogleService } from './config'
+import { columnName } from '../docs/xlsx'
+import { excelText, parseRange, powerpointText, readExcel, wordText, writeExcel, type CellChange, type CellValue } from '../docs/office'
 
 /* Google's REST APIs, only the parts DevFlow uses. Every call renews the token once if Google refuses it. */
 
@@ -67,6 +69,13 @@ const FIELDS = 'id,name,mimeType,size,modifiedTime,webViewLink,parents,starred,t
 export const DRIVE_TYPE = {
   folder: 'application/vnd.google-apps.folder', doc: 'application/vnd.google-apps.document',
   sheet: 'application/vnd.google-apps.spreadsheet', slides: 'application/vnd.google-apps.presentation',
+}
+const OFFICE = 'application/vnd.openxmlformats-officedocument.'
+/** Word, Excel and PowerPoint files, old and new. Google opens them in the editor of the same kind. */
+export const OFFICE_TYPE = {
+  doc: [`${OFFICE}wordprocessingml.document`, 'application/msword'],
+  sheet: [`${OFFICE}spreadsheetml.sheet`, 'application/vnd.ms-excel'],
+  slides: [`${OFFICE}presentationml.presentation`, 'application/vnd.ms-powerpoint'],
 }
 
 const FOLDER_MARK = 'devflowFolder'
@@ -177,9 +186,53 @@ export const isTextFile = (f: { mimeType: string; name: string }) => /^text\/|js
 export async function driveText(service: GoogleService, id: string, limit = 200_000): Promise<string> {
   const f = await driveGet(service, id)
   const exportAs = f.mimeType === 'application/vnd.google-apps.document' ? 'text/markdown' : f.mimeType === 'application/vnd.google-apps.spreadsheet' ? 'text/csv' : f.mimeType === 'application/vnd.google-apps.presentation' ? 'text/plain' : null
+  const office = !exportAs && officeText(f.mimeType)
+  if (office) return (await office(await officeBytes(service, f))).slice(0, limit)
   const res = await call<Response>(service, exportAs ? `${DRIVE}/files/${id}/export?mimeType=${encodeURIComponent(exportAs)}` : `${DRIVE}/files/${id}?alt=media`, { raw: true })
   if (!exportAs && !isTextFile(f)) throw new GoogleError(`“${f.name}” isn’t text (${f.mimeType}).`)
   return (await res.text()).slice(0, limit)
+}
+
+/* Office files: Google's Docs, Sheets and Slides APIs refuse them, so DevFlow reads and changes the file itself. */
+const MAX_OFFICE = 25 * 1024 * 1024
+export const isExcel = (f: { mimeType: string }) => OFFICE_TYPE.sheet.includes(f.mimeType)
+const officeText = (mime: string) => (OFFICE_TYPE.sheet.includes(mime) ? excelText : OFFICE_TYPE.doc.includes(mime) ? wordText : OFFICE_TYPE.slides.includes(mime) ? powerpointText : null)
+async function officeBytes(service: GoogleService, f: DriveFile) {
+  if (Number(f.size ?? 0) > MAX_OFFICE) throw new GoogleError(`“${f.name}” is too big to read here (over ${MAX_OFFICE / 1024 / 1024} MB).`)
+  return driveDownload(f.id, service)
+}
+async function excelFile(id: string) {
+  const f = await driveGet('docs', id)
+  if (!isExcel(f)) throw new GoogleError(`“${f.name}” isn’t an Excel file (${f.mimeType}).`)
+  return f
+}
+export const excelRead = async (id: string, range?: string) => readExcel(await officeBytes('docs', await excelFile(id)), range)
+export interface ExcelWrite { range: string; rows: CellValue[][] }
+export type ExcelChange = CellChange & { sheet: string }
+async function changeExcel(bytes: Uint8Array, writes: ExcelWrite[]) {
+  const changes: ExcelChange[] = []
+  for (const w of writes) { const out = await writeExcel(bytes, w.range, w.rows); bytes = out.bytes; changes.push(...out.changes.map(c => ({ ...c, sheet: out.sheet }))) }
+  return { bytes, changes }
+}
+/** What writing would change, without changing it. */
+export async function excelTry(id: string, writes: ExcelWrite[]): Promise<{ file: DriveFile; changes: ExcelChange[] }> {
+  const file = await excelFile(id)
+  if (file.capabilities?.canEdit === false) throw new GoogleError(`You can only read “${file.name}”, not change it.`)
+  return { file, changes: (await changeExcel(await officeBytes('docs', file), writes)).changes }
+}
+/** The file is sent back whole, so it starts from the newest one again when somebody saved in the meantime. */
+export async function excelWrite(id: string, writes: ExcelWrite[]): Promise<{ file: DriveFile; changes: ExcelChange[] }> {
+  const version = () => call<{ headRevisionId?: string; modifiedTime?: string }>('docs', `${DRIVE}/files/${id}?fields=headRevisionId,modifiedTime`).then(v => v.headRevisionId ?? v.modifiedTime)
+  for (let tries = 0; tries < 3; tries++) {
+    const file = await excelFile(id), before = await version()
+    const out = await changeExcel(await officeBytes('docs', file), writes)
+    if (out.changes.length) {
+      if (await version() !== before) continue
+      await driveReplace('docs', id, file.mimeType, out.bytes)
+    }
+    return { file, changes: out.changes }
+  }
+  throw new GoogleError('Somebody is changing this file right now, so nothing was written. Try again in a minute.')
 }
 
 /** Files DevFlow marked with one of its own notes (appProperties): which Doc came from which DevFlow doc, which Sheet is a project's export. */
@@ -214,7 +267,11 @@ export async function sheetCreate(title: string, rows?: unknown[][]) {
   return { id: s.spreadsheetId, url: `https://docs.google.com/spreadsheets/d/${s.spreadsheetId}/edit` }
 }
 export const sheetRead = (id: string, range: string) =>
-  call<{ values?: unknown[][] }>('docs', `https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(range)}`).then(r => r.values ?? [])
+  call<{ range?: string; values?: unknown[][] }>('docs', `https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(range)}`).then(r => {
+    // Google says which cells it read, also when only a sheet's name was asked for.
+    const at = parseRange(r.range ?? range)
+    return { ...(at.sheet ? { sheet: at.sheet } : {}), firstRow: at.top + 1, firstColumn: columnName(at.left), rows: (r.values ?? []).map(row => row.map(v => String(v ?? ''))) }
+  })
 export interface SheetTab { id: number; title: string; rows: number; columns: number }
 export const sheetTabs = (id: string) =>
   call<{ properties: { title: string }; sheets: { properties: { sheetId: number; title: string; sheetType?: string; gridProperties?: { rowCount: number; columnCount: number } } }[] }>('docs', `https://sheets.googleapis.com/v4/spreadsheets/${id}?fields=properties.title,sheets.properties`)
@@ -255,10 +312,129 @@ export async function sheetFill(id: string | null, title: string, tabs: { title:
 export const sheetAppend = (id: string, range: string, rows: unknown[][]) =>
   call('docs', `https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${encodeURIComponent(range)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`, { method: 'POST', json: { values: rows } })
 
+/* ── Slides ── */
+
+const SLIDES = 'https://slides.googleapis.com/v1/presentations'
+interface SlideElement { objectId: string; shape?: { shapeType?: string; placeholder?: { type?: string }; text?: SlideText }; table?: { tableRows?: { tableCells?: { text?: SlideText }[] }[] }; elementGroup?: { children?: SlideElement[] }; image?: object }
+interface SlideText { textElements?: { textRun?: { content?: string }; autoText?: { content?: string } }[] }
+interface SlidePage { objectId: string; pageElements?: SlideElement[]; slideProperties?: { notesPage?: { notesProperties?: { speakerNotesObjectId?: string }; pageElements?: SlideElement[] } } }
+const slideText = (t?: SlideText) => (t?.textElements ?? []).map(e => e.textRun?.content ?? e.autoText?.content ?? '').join('').replace(/\v/g, '\n').replace(/\n$/, '')
+export interface SlideBox { id: string; kind: string; text: string }
+export interface Slide { id: string; number: number; boxes: SlideBox[]; notes?: string }
+export async function slidesRead(id: string): Promise<{ title: string; slides: Slide[] }> {
+  const p = await call<{ title?: string; slides?: SlidePage[] }>('docs', `${SLIDES}/${id}`)
+  const boxes = (els: SlideElement[] = []): SlideBox[] => els.flatMap(e =>
+    e.elementGroup ? boxes(e.elementGroup.children)
+      : e.table ? [{ id: e.objectId, kind: 'table', text: (e.table.tableRows ?? []).map(r => (r.tableCells ?? []).map(c => slideText(c.text)).join(' | ')).join('\n') }]
+        : e.shape && (e.shape.text || e.shape.placeholder) ? [{ id: e.objectId, kind: (e.shape.placeholder?.type ?? 'text').toLowerCase(), text: slideText(e.shape.text) }]
+          : e.image ? [{ id: e.objectId, kind: 'image', text: '' }] : [])
+  return {
+    title: p.title ?? '',
+    slides: (p.slides ?? []).map((s, i) => {
+      const notes = s.slideProperties?.notesPage, said = boxes(notes?.pageElements).find(b => b.id === notes?.notesProperties?.speakerNotesObjectId)?.text
+      return { id: s.objectId, number: i + 1, boxes: boxes(s.pageElements), ...(said ? { notes: said } : {}) }
+    }),
+  }
+}
+const slidesChange = (id: string, requests: object[]) => call<{ replies?: any[] }>('docs', `${SLIDES}/${id}:batchUpdate`, { method: 'POST', json: { requests } })
+export interface NewSlide { title: string; body?: string }
+/** Slides with a title and, when there is a body, a text under it, in the presentation's own layouts. */
+export async function slidesAdd(id: string, slides: NewSlide[], at?: number) {
+  const made = slides.map(s => ({ ...s, id: `devflow_${crypto.randomUUID().replace(/-/g, '')}` }))
+  await slidesChange(id, made.flatMap((s, i) => [
+    { createSlide: {
+      objectId: s.id, ...(at === undefined ? {} : { insertionIndex: at + i }), slideLayoutReference: { predefinedLayout: s.body ? 'TITLE_AND_BODY' : 'TITLE_ONLY' },
+      placeholderIdMappings: [{ layoutPlaceholder: { type: 'TITLE', index: 0 }, objectId: `${s.id}_t` }, ...(s.body ? [{ layoutPlaceholder: { type: 'BODY', index: 0 }, objectId: `${s.id}_b` }] : [])],
+    } },
+    { insertText: { objectId: `${s.id}_t`, text: s.title } }, ...(s.body ? [{ insertText: { objectId: `${s.id}_b`, text: s.body } }] : []),
+  ]))
+  return made.map(s => s.id)
+}
+export async function slidesCreate(title: string, slides: NewSlide[] = []) {
+  const p = await call<{ presentationId: string; slides?: SlidePage[] }>('docs', SLIDES, { method: 'POST', json: { title } })
+  if (slides.length) {
+    await slidesAdd(p.presentationId, slides)
+    // Google starts a presentation with an empty slide.
+    if (p.slides?.[0]) await slidesChange(p.presentationId, [{ deleteObject: { objectId: p.slides[0].objectId } }])
+  }
+  return { id: p.presentationId, url: `https://docs.google.com/presentation/d/${p.presentationId}/edit` }
+}
+export async function slidesReplace(id: string, find: string, replace: string): Promise<number> {
+  const r = await slidesChange(id, [{ replaceAllText: { containsText: { text: find, matchCase: true }, replaceText: replace } }])
+  return r.replies?.[0]?.replaceAllText?.occurrencesChanged ?? 0
+}
+/** Google refuses to delete the text of a box that has none. */
+export const slidesWrite = (id: string, box: SlideBox, text: string) =>
+  slidesChange(id, [...(box.text ? [{ deleteText: { objectId: box.id, textRange: { type: 'ALL' } } }] : []), ...(text ? [{ insertText: { objectId: box.id, text } }] : [])])
+export const slidesDelete = (id: string, slideId: string) => slidesChange(id, [{ deleteObject: { objectId: slideId } }])
+
+/* ── Forms ── */
+
+const FORMS = 'https://forms.googleapis.com/v1/forms'
+interface FormQuestion { questionId: string; required?: boolean; choiceQuestion?: { type?: string; options?: { value?: string; isOther?: boolean }[] }; textQuestion?: object; scaleQuestion?: { low?: number; high?: number }; dateQuestion?: object; timeQuestion?: object; fileUploadQuestion?: object; ratingQuestion?: object; rowQuestion?: { title?: string } }
+interface FormItem { title?: string; description?: string; questionItem?: { question: FormQuestion }; questionGroupItem?: { questions?: FormQuestion[]; grid?: { columns?: { options?: { value?: string }[] } } } }
+const questionKind = (x: FormQuestion) => (x.choiceQuestion ? (x.choiceQuestion.type ?? 'choice').toLowerCase() : x.textQuestion ? 'text' : x.scaleQuestion ? 'scale' : x.dateQuestion ? 'date' : x.timeQuestion ? 'time' : x.fileUploadQuestion ? 'files' : x.ratingQuestion ? 'rating' : 'other')
+export interface FormAnswers { at: string; email?: string; answers: Record<string, string> }
+/** A form's questions, and its answers by question, newest first. */
+export async function formRead(id: string, limit: number) {
+  const form = await call<{ info?: { title?: string; documentTitle?: string; description?: string }; responderUri?: string; linkedSheetId?: string; items?: FormItem[] }>('forms', `${FORMS}/${encodeURIComponent(id)}`)
+  const questions = (form.items ?? []).flatMap(item => {
+    const grid = item.questionGroupItem, options = grid?.grid?.columns?.options
+    return [...(item.questionItem ? [item.questionItem.question] : []), ...(grid?.questions ?? [])].map(x => ({
+      id: x.questionId, question: [item.title, x.rowQuestion?.title].filter(Boolean).join(': ') || '(no title)', kind: grid ? 'grid' : questionKind(x), required: !!x.required,
+      ...(x.choiceQuestion || options ? { options: (x.choiceQuestion?.options ?? options ?? []).map(o => ('isOther' in o && o.isOther ? 'Other…' : o.value ?? '')) } : {}),
+    }))
+  })
+  // Google gives the answers in no order it promises, so all are read before the newest are picked.
+  const all: { lastSubmittedTime: string; respondentEmail?: string; answers?: Record<string, { textAnswers?: { answers?: { value?: string }[] }; fileUploadAnswers?: { answers?: { fileName?: string }[] } }> }[] = []
+  let page: string | undefined, more = false
+  if (limit) do {
+    const r = await call<{ responses?: typeof all; nextPageToken?: string }>('forms', `${FORMS}/${encodeURIComponent(id)}/responses?${q({ pageSize: 1000, pageToken: page })}`)
+    all.push(...(r.responses ?? []))
+    page = r.nextPageToken
+    more = !!page && all.length >= 10_000
+  } while (page && !more)
+  // Two questions may ask the same thing in the same words.
+  const name = new Map(questions.map(x => [x.id, questions.filter(y => y.question === x.question).length > 1 ? `${x.question} [${x.id}]` : x.question]))
+  const responses: FormAnswers[] = all.sort((a, b) => b.lastSubmittedTime.localeCompare(a.lastSubmittedTime)).slice(0, limit).map(r => ({
+    at: r.lastSubmittedTime, ...(r.respondentEmail ? { email: r.respondentEmail } : {}),
+    answers: Object.fromEntries(Object.entries(r.answers ?? {}).map(([k, a]) => [name.get(k) ?? k, [...(a.textAnswers?.answers ?? []).map(x => x.value ?? ''), ...(a.fileUploadAnswers?.answers ?? []).map(x => x.fileName ?? '')].join(', ')])),
+  }))
+  return { title: form.info?.title ?? form.info?.documentTitle ?? '', ...(form.info?.description ? { description: form.info.description } : {}), answerAt: form.responderUri, ...(form.linkedSheetId ? { spreadsheetId: form.linkedSheetId } : {}), questions, ...(limit ? { responseCount: all.length, ...(more ? { countCut: true } : {}), responses } : {}) }
+}
+
+/* ── Contacts ── */
+
+const PEOPLE = 'https://people.googleapis.com/v1'
+export interface Contact { name: string; emails: string[]; phones?: string[]; company?: string }
+interface PersonResult { person?: { names?: { displayName?: string }[]; emailAddresses?: { value?: string }[]; phoneNumbers?: { value?: string }[]; organizations?: { name?: string }[] } }
+let warm: Promise<unknown> | null = null
+/** Saved contacts first, then people written to before. Google matches the start of words in names and addresses. */
+export async function contactsSearch(text: string, limit = 10): Promise<Contact[]> {
+  const ask = (path: string, query: string, readMask: string) => call<{ results?: PersonResult[] }>('contacts', `${PEOPLE}/${path}?${new URLSearchParams({ query, readMask, pageSize: String(Math.min(30, limit)) })}`).then(r => r.results ?? [])
+  const both = (query: string) => Promise.all([ask('people:searchContacts', query, 'names,emailAddresses,phoneNumbers,organizations'), ask('otherContacts:search', query, 'names,emailAddresses,phoneNumbers')])
+  // Google wants one empty search first, so that it has the newest contacts at hand.
+  await (warm ??= both('').catch(e => { warm = null; throw e }))
+  const seen = new Set<string>(), out: Contact[] = []
+  for (const { person: p } of (await both(text.trim())).flat()) {
+    const of = (list?: { value?: string }[]) => [...new Set((list ?? []).flatMap(x => x.value ?? []))]
+    const emails = of(p?.emailAddresses), phones = of(p?.phoneNumbers), name = p?.names?.[0]?.displayName ?? '', company = p?.organizations?.[0]?.name
+    const key = emails[0]?.toLowerCase() ?? `${name}|${phones[0] ?? ''}`
+    if ((!emails.length && !phones.length) || seen.has(key)) continue
+    seen.add(key)
+    out.push({ name, emails, ...(phones.length ? { phones } : {}), ...(company ? { company } : {}) })
+  }
+  return out.slice(0, limit)
+}
+
 /* ── Calendar ── */
 
 const CAL = 'https://www.googleapis.com/calendar/v3'
-export interface CalEvent { id: string; updated?: string; extendedProperties?: { private?: Record<string, string> }; summary?: string; description?: string; location?: string; start: { date?: string; dateTime?: string; timeZone?: string }; end: { date?: string; dateTime?: string; timeZone?: string }; htmlLink?: string; attendees?: { email: string; displayName?: string; self?: boolean; organizer?: boolean; responseStatus?: string }[]; status?: string; hangoutLink?: string; recurringEventId?: string; organizer?: { email?: string; displayName?: string; self?: boolean }; guestsCanModify?: boolean }
+export interface CalEvent { id: string; updated?: string; extendedProperties?: { private?: Record<string, string> }; summary?: string; description?: string; location?: string; start: { date?: string; dateTime?: string; timeZone?: string }; end: { date?: string; dateTime?: string; timeZone?: string }; htmlLink?: string; attendees?: { email: string; displayName?: string; self?: boolean; organizer?: boolean; responseStatus?: string }[]; status?: string; hangoutLink?: string; recurringEventId?: string; organizer?: { email?: string; displayName?: string; self?: boolean }; guestsCanModify?: boolean; conferenceData?: { createRequest?: { requestId: string; conferenceSolutionKey: { type: 'hangoutsMeet' } } } | null }
+/** Asks Google for a new Meet link on an event. */
+export const newMeet = (): Pick<CalEvent, 'conferenceData'> => ({ conferenceData: { createRequest: { requestId: crypto.randomUUID(), conferenceSolutionKey: { type: 'hangoutsMeet' } } } })
+/** Without this Google leaves an event's video link as it was. */
+const withMeet = (body: Partial<CalEvent>) => ('conferenceData' in body ? '&conferenceDataVersion=1' : '')
 export interface Cal { id: string; summary: string; description?: string; summaryOverride?: string; primary?: boolean; selected?: boolean; accessRole: string; timeZone?: string; backgroundColor?: string }
 export const calendars = () =>
   call<{ items: Cal[] }>('calendar', `${CAL}/users/me/calendarList?minAccessRole=reader`).then(r => r.items)
@@ -299,15 +475,20 @@ export const eventPut = (calendarId: string, body: Partial<CalEvent>, id?: strin
 export const eventRemove = (calendarId: string, id: string) => call('calendar', `${CAL}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(id)}?sendUpdates=none`, { method: 'DELETE' })
 export const eventGet = (calendarId: string, id: string) => call<CalEvent>('calendar', `${CAL}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(id)}`)
 /** Guests get Google's invitation and update emails, as they would from Google Calendar. */
-export const eventCreate = (calendarId: string, body: Partial<CalEvent>) => call<CalEvent>('calendar', `${CAL}/calendars/${encodeURIComponent(calendarId)}/events?sendUpdates=all`, { method: 'POST', json: body })
+export const eventCreate = (calendarId: string, body: Partial<CalEvent>) => call<CalEvent>('calendar', `${CAL}/calendars/${encodeURIComponent(calendarId)}/events?sendUpdates=all${withMeet(body)}`, { method: 'POST', json: body })
 /** `notify` sends the guests an email about it. */
-export const eventUpdate = (calendarId: string, id: string, body: Partial<CalEvent>, notify = false) => call<CalEvent>('calendar', `${CAL}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(id)}?sendUpdates=${notify ? 'all' : 'none'}`, { method: 'PATCH', json: body })
+export const eventUpdate = (calendarId: string, id: string, body: Partial<CalEvent>, notify = false) => call<CalEvent>('calendar', `${CAL}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(id)}?sendUpdates=${notify ? 'all' : 'none'}${withMeet(body)}`, { method: 'PATCH', json: body })
 export const eventDelete = (calendarId: string, id: string) => call('calendar', `${CAL}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(id)}?sendUpdates=all`, { method: 'DELETE' })
 
 /* ── Gmail ── */
 
 /** Who a list of addresses names that can't be one: "Ana <ana@example.com>, bo@example.com" is fine. */
 export const badAddress = (list: string) => list.replace(/"[^"]*"/g, '').split(',').map(s => s.trim()).filter(Boolean).find(s => !/^[^<>]*<[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+>$|^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(s))
+
+/** Where the address being typed starts: after the last comma that isn't inside quotes. */
+export const lastPerson = (list: string) => { let quoted = false, at = 0; [...list].forEach((c, i) => { if (c === '"') quoted = !quoted; else if (!quoted && /[,;\n]/.test(c)) at = i + 1 }); return at }
+/** "Ana Reyes <ana@example.com>", with quotes where the name would be read as two people. */
+export const address = (p: { name: string; email: string }) => (p.name ? `${/[",;<>@()]/.test(p.name) ? `"${p.name.replace(/["\\]/g, '')}"` : p.name} <${p.email}>` : p.email)
 
 const GM = 'https://gmail.googleapis.com/gmail/v1/users/me'
 export interface Mail { id: string; threadId: string; from: string; to: string; cc?: string; subject: string; date: string; snippet: string; text?: string; labels: string[]
@@ -461,7 +642,7 @@ export async function photosAdd(file: { name: string; mime: string; bytes: Uint8
     headers: { 'Content-Type': 'application/octet-stream', 'X-Goog-Upload-Content-Type': file.mime, 'X-Goog-Upload-Protocol': 'raw' },
   }).catch(async (e: GoogleError) => { throw e.status === 401 || e.status === 403 ? await whyNoPhotos(e) : e })
   const uploadToken = await sent.text()
-  const r = await call<{ newMediaItemResults?: { status?: { code?: number; message?: string }; mediaItem?: { id: string } }[] }>('photos', `${LIBRARY}/mediaItems:batchCreate`, {
+  const r = await call<{ newMediaItemResults?: { status?: { code?: number; message?: string }; mediaItem?: { id: string; productUrl?: string } }[] }>('photos', `${LIBRARY}/mediaItems:batchCreate`, {
     method: 'POST', json: { newMediaItems: [{ simpleMediaItem: { fileName: file.name, uploadToken } }] },
   })
   // The answer is fine as a whole even when the photo was refused.

@@ -109,6 +109,7 @@ export const taskSchema = record({
   acceptance: z.array(acceptanceSchema).default([]).describe('Checklist of what must be true when done'),
   startDate: dayDate.nullable().default(null),
   dueDate: dayDate.nullable().default(null),
+  dueTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM').nullable().default(null).describe('Time of day it is due, HH:MM in 24 hours; needs dueDate'),
   links: z.array(linkSchema).default([]).describe('Linked GitHub issues, PRs, branches and commits'),
   google: z.array(googleRefSchema).default([]).describe('Linked Gmail conversations, Calendar events and Drive files'),
   claim: claimSchema.nullable().default(null).describe('The agent working on it. Managed by task_start'),

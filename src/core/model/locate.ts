@@ -24,6 +24,7 @@ export type GoogleLocatable =
   | { kind: 'event'; id: string; calendarId: string; calendar?: string; title: string; start: string; end: string; url?: string | null }
   | { kind: 'mail'; threadId: string; messageId: string; subject: string; people: string[]; url?: string | null }
 
+const SHEETS = ['application/vnd.google-apps.spreadsheet', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']
 /** Where something in Google is, said so that an agent can read it with DevFlow's own Google tools. */
 export function googleLocationPrompt(item: GoogleLocatable): string {
   const lines = (...l: (string | false | null | undefined)[]) => l.filter(Boolean).join('\n')
@@ -33,7 +34,7 @@ export function googleLocationPrompt(item: GoogleLocatable): string {
       `This is about a ${folder ? 'folder' : 'file'} in Google Drive:`,
       lines(`Name: “${item.name}”`, `Type: ${item.mime}`, item.url && `Link: ${item.url}`, `File id: ${item.id}`),
       folder ? `List what is in it with the DevFlow tool drive_files: { "folderId": "${item.id}" }`
-        : item.mime === 'application/vnd.google-apps.spreadsheet' ? `Read it with the DevFlow tool sheets_read: { "spreadsheetId": "${item.id}" } (or drive_read: { "fileId": "${item.id}" })`
+        : SHEETS.includes(item.mime) ? `Read it with the DevFlow tool sheets_read: { "spreadsheetId": "${item.id}" } (or drive_read: { "fileId": "${item.id}" })`
           : `Read it with the DevFlow tool drive_read: { "fileId": "${item.id}" }`,
     ].join('\n\n')
   }

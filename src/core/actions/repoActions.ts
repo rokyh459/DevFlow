@@ -403,10 +403,14 @@ export async function decideApproval(id: string, decision: 'once' | 'hour' | 'de
     const before = summaries.length ? ` Already done: ${summaries.join('; ')}.` : ''
     Object.assign(approval, { status: 'failed', error: `${(error as Error).message}${before}`, result: { results } })
   }
+  // An uploaded file's contents were needed only to run it; the request is kept for a week.
+  approval.items = approval.items.map(i => (isUpload(i.input) ? { ...i, input: { ...i.input, data: '' } } : i))
   await db.approvals.put(approval)
   emitChange('approvals')
   return approval
 }
+
+const isUpload = (input: unknown): input is { data: string } => typeof (input as { data?: unknown })?.data === 'string' && (input as { data: string }).data.length > 4096
 
 /** Wait for an answer, up to `ms`. */
 export async function waitForApproval(id: string, ms: number): Promise<Approval> {
