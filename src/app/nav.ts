@@ -1,4 +1,4 @@
-import { CalendarDays, Code2, FileSpreadsheet, FileText, FolderKanban, HardDrive, Home, Image, ListTodo, Mail, Settings, ShieldCheck, StickyNote, type LucideIcon } from 'lucide-react'
+import { CalendarDays, Code2, FileSpreadsheet, FileText, FolderKanban, Github, HardDrive, Home, Image, ListTodo, Mail, Settings, ShieldCheck, StickyNote, type LucideIcon } from 'lucide-react'
 
 export interface NavItem { path: string; label: string; icon: LucideIcon }
 /** All tasks, docs and notes, in a project or not: a group of its own in the sidebar, one page each. */
@@ -19,6 +19,7 @@ export const NAV: NavItem[] = [
   { path: 'home', label: 'Home', icon: Home },
   { path: 'projects', label: 'Projects', icon: FolderKanban },
   { path: 'snippets', label: 'Snippets', icon: Code2 },
+  { path: 'github', label: 'GitHub', icon: Github },
   ...UNSORTED,
   ...GOOGLE,
 ]

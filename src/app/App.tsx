@@ -23,12 +23,13 @@ import { Approvals } from '../features/approvals/Approvals'
 import { AddPage } from '../features/capture/Add'
 import { Settings } from '../features/settings/Settings'
 import { Google } from '../features/google/Google'
+import { AccountPage } from '../features/account/AccountPage'
 
 const Sandbox = React.lazy(() => import('../features/design/Sandbox').then(m => ({ default: m.Sandbox })))
 
 const PAGES: Record<string, () => React.ReactElement | null> = {
   home: Home, inbox: InboxPage, projects: Projects, snippets: Snippets, activity: ActivityPage, trash: Trash,
-  approvals: Approvals, add: AddPage, settings: Settings, google: Google,
+  approvals: Approvals, add: AddPage, settings: Settings, google: Google, github: AccountPage,
 }
 
 export function App() {

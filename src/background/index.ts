@@ -1,6 +1,7 @@
 import { bootstrap } from '../core/bootstrap'
 import { execute } from '../core/actions/registry'
 import { decideApproval, tidyApprovals } from '../core/actions/repoActions'
+import '../core/actions/account' // and changes to the person's own GitHub account
 import '../core/google/actions' // Google changes go through the same gate as repo changes
 import { BACKED_UP, onChange } from '../core/events'
 import { refreshDue } from '../core/github/automation'

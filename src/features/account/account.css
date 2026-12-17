@@ -1,0 +1,42 @@
+/* The person's own GitHub account: who they are beside what they made, then lists in the GitHub tab's rows. */
+.acc-overview { display: grid; grid-template-columns: 17rem minmax(0, 1fr); align-items: start; gap: var(--s-6); }
+.acc-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); }
+.acc-card { display: grid; gap: var(--s-4); padding: var(--s-5); border: 1px solid var(--border-muted); border-radius: var(--r-popover); background: var(--bg-raised); }
+.acc-id { display: flex; align-items: center; gap: var(--s-3); min-width: 0; }
+.acc-id > div { min-width: 0; }
+.acc-id .avatar { width: 3.5rem; height: 3.5rem; flex: none; }
+.acc-id h2 { font: 600 var(--fs-l)/1.3 var(--ff); overflow-wrap: anywhere; }
+.acc-id p { font: var(--t-meta); overflow-wrap: anywhere; }
+.acc-status { display: flex; align-items: center; gap: var(--s-2); min-height: 2.25rem; padding: var(--s-1) var(--s-3); border: 1px solid var(--border-muted); border-radius: var(--r-popover); background: var(--bg-sunk); color: var(--text-muted); font: var(--t-meta); text-align: left; cursor: pointer; }
+.acc-status > svg { flex: none; }
+.acc-status-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+@media (hover: hover) { .acc-status:hover { background: var(--bg-hover); color: var(--text); } }
+.acc-bio { text-wrap: pretty; overflow-wrap: anywhere; }
+.acc-follow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); font: var(--t-meta); color: var(--text-muted); }
+.acc-follow a { color: inherit; text-decoration: none; } .acc-follow a:hover { text-decoration: underline; } .acc-follow b { color: var(--text); font-weight: 600; }
+.acc-facts { display: grid; gap: var(--s-2); margin: 0; padding: 0; list-style: none; font: var(--t-meta); }
+.acc-facts li { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.acc-facts li > :last-child { min-width: 0; overflow-wrap: anywhere; }
+.acc-facts svg { flex: none; color: var(--text-muted); }
+.acc-buttons { display: flex; gap: var(--s-2); } .acc-buttons > .btn:first-child { flex: 1; }
+.acc-pins { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap: var(--s-3); }
+.acc-pin { position: relative; display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; padding: var(--s-4); }
+.acc-pin h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font: 600 var(--fs-m)/1.4 var(--ff); overflow-wrap: anywhere; }
+.acc-pin h3 a { color: var(--text); text-decoration: none; }
+.acc-pin .stretched::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.acc-pin p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text-muted); font: var(--t-meta); }
+.acc-pin footer { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); margin-top: auto; font: var(--t-meta); color: var(--text-muted); }
+.acc-pin footer span { display: inline-flex; align-items: center; gap: 4px; }
+.acc-lang { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.acc-lang i { width: 0.625rem; height: 0.625rem; border-radius: 50%; box-shadow: inset 0 0 0 1px oklch(0.5 0 0 / 0.35); }
+.acc-row .gh-main { flex: 1; min-width: 0; }
+.acc-row .row-title { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s-2); overflow-wrap: anywhere; }
+.acc-about { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-row .row-meta { flex: none; }
+.acc-when { min-width: 5rem; text-align: right; }
+.acc-settings { display: grid; gap: var(--s-5); max-width: 46rem; }
+.gist-file { display: grid; gap: var(--s-4); min-width: 0; margin: 0; padding: var(--s-4); border: 1px solid var(--border-muted); border-radius: var(--r-popover); }
+.gist-file-head { display: flex; align-items: center; gap: var(--s-2); } .gist-file-head > .field { flex: 1; }
+@media (max-width: 64rem) { .acc-overview { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 40rem) { .acc-row .row-meta > :not(.icon-btn, .btn) { display: none; } }
+.acc-note { color: var(--text-muted); font: var(--t-meta); text-wrap: pretty; }

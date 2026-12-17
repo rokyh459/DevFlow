@@ -34,7 +34,7 @@ export function Approvals() {
   return (
     <Page title="Approvals" icon={ShieldCheck} narrow>
       {sorted.length ? sorted.map(a => <ApprovalCard key={a.id} approval={a} />) : (
-        <EmptyState art="approvals" title="Nothing is waiting">When an agent wants to change a project’s GitHub repo or a connected Google service, it asks here first.</EmptyState>
+        <EmptyState art="approvals" title="Nothing is waiting">When an agent wants to change a project’s GitHub repo, your GitHub account or a connected Google service, it asks here first.</EmptyState>
       )}
       {past.length > 0 && (
         <Section title="Earlier">
