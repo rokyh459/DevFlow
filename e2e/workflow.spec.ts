@@ -100,6 +100,7 @@ test('a second browser restores everything from the backup', async ({ app, githu
 
 test('details sit beside the page, resize, stay while the page is used, minimize, and keep a draft', async ({ app }) => {
   await app.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Tasks/ }).click()
+  await expect(app.locator('.main .skel')).toHaveCount(0) // a skeleton takes no input
   await app.getByLabel(/Write down anything/).fill('Sort the photos !high')
   await app.getByRole('combobox', { name: 'Size' }).click()
   await app.getByRole('option', { name: 'S', exact: true }).click()
@@ -512,4 +513,77 @@ test('each page remembers its own view, and an order can be picked in all of the
   await expect(view('Table')).toHaveAttribute('aria-pressed', 'true')
   await app.reload()
   await expect(view('Table')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('beside the list of docs each side scrolls by itself, and a picture fits its frame', async ({ app }) => {
+  await app.setViewportSize({ width: 1280, height: 700 })
+  await app.evaluate(() => { location.hash = '#/inbox/docs' })
+  await app.getByRole('heading', { level: 1, name: 'Docs' }).waitFor()
+  await expect(app.locator('.main .skel')).toHaveCount(0) // a skeleton takes no input
+  // A picture much taller than the screen, a long text, and enough docs for a long list.
+  const png = await app.evaluate(() => { const c = document.createElement('canvas'); c.width = 1200; c.height = 2400; const x = c.getContext('2d')!; x.fillStyle = '#335'; x.fillRect(0, 0, 1200, 2400); return c.toDataURL('image/png').split(',')[1] })
+  const long = Array.from({ length: 120 }, (_, i) => `Line ${i}\n\n`).join('')
+  await app.locator('input[type="file"]').first().setInputFiles([
+    { name: 'tall.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') }, { name: 'long.md', mimeType: 'text/markdown', buffer: Buffer.from(long) },
+    { name: 'rows.csv', mimeType: 'text/csv', buffer: Buffer.from(['Name,Size', ...Array.from({ length: 45 }, (_, i) => `Row ${i},${i}`)].join('\n')) },
+    ...Array.from({ length: 24 }, (_, i) => ({ name: `note-${i}.txt`, mimeType: 'text/plain', buffer: Buffer.from(`note ${i}`) })),
+  ])
+  const side = app.getByRole('navigation', { name: 'Docs', exact: true })
+  const open = async (name: string) => app.evaluate(async name => {
+    const docs = await new Promise<any[]>(ok => { const r = indexedDB.open('devflow-v3'); r.onsuccess = () => { const q = r.result.transaction('docs').objectStore('docs').getAll(); q.onsuccess = () => ok(q.result) } })
+    const id = docs.find(d => (d.file?.name ?? d.title) === name || d.title === name.replace(/\.md$/, ''))?.id
+    if (id) location.hash = `#/inbox/docs/${id}`
+    return !!id
+  }, name)
+  const tops = () => app.evaluate(() => ['.main', '.doc-side-list', '.doc-scroll'].map(s => Math.round(document.querySelector(`${s} .scroll-area-inner`)!.scrollTop)))
+
+  await expect.poll(() => open('note-23.txt'), { timeout: 20_000 }).toBe(true) // the last of them is in
+  await expect.poll(() => open('tall.png')).toBe(true)
+  const frame = app.locator('.img-stage'), picture = frame.locator('img')
+  await expect(picture).toBeVisible()
+  const f = (await frame.boundingBox())!, p = (await picture.boundingBox())!
+  expect(p.y).toBeGreaterThan(f.y)
+  expect(p.y + p.height).toBeLessThan(f.y + f.height)
+  expect(f.y + f.height).toBeLessThanOrEqual(700)
+
+  await expect.poll(() => open('long.md')).toBe(true)
+  await expect(app.getByText('Line 3', { exact: true })).toBeVisible()
+  const before = (await tops())[1]
+  await app.mouse.move(800, 400)
+  await app.mouse.wheel(0, 300)
+  await expect.poll(async () => (await tops())[2]).toBeGreaterThan(200)
+  expect((await tops()).slice(0, 2)).toEqual([0, before])
+  const read = (await tops())[2]
+  await side.hover()
+  await app.mouse.wheel(0, before ? -5000 : 5000)
+  await expect.poll(async () => (await tops())[1]).not.toBe(before)
+  await app.waitForTimeout(300)
+  expect([(await tops())[0], (await tops())[2]]).toEqual([0, read])
+  // Out of list to scroll: the doc still stays where it was.
+  await app.mouse.wheel(0, before ? -5000 : 5000)
+  await app.waitForTimeout(300)
+  expect([(await tops())[0], (await tops())[2]]).toEqual([0, read])
+
+  // The wheel over a table moves the doc too.
+  await open('rows.csv')
+  await expect(app.getByRole('cell', { name: 'Row 3', exact: true })).toBeVisible()
+  await app.mouse.move(800, 400)
+  await app.mouse.wheel(0, 400)
+  await expect.poll(async () => (await tops())[2]).toBeGreaterThan(200)
+
+  // Another doc changes only the doc: the header and the list are the same ones, and nothing of them loads.
+  await app.evaluate(() => {
+    const keep = ['.page-head', '.doc-side', '.doc-side-list .scroll-area-inner'].map(s => document.querySelector(s)!)
+    const w = window as any
+    w.broken = []
+    const look = () => { if (keep.some(el => !el.isConnected)) w.broken.push('rebuilt'); if (document.querySelector('.page-head .skel, .doc-side .skel, .page > .skel')) w.broken.push('loading'); w.looking = requestAnimationFrame(look) }
+    look()
+  })
+  for (const name of ['note-3.txt', 'tall.png', 'rows.csv']) { await side.getByRole('link', { name }).click(); await expect(app.getByRole('heading', { level: 1 })).toContainText(name.split('.')[0]); await app.waitForTimeout(700) }
+  expect(await app.evaluate(() => { cancelAnimationFrame((window as any).looking); return (window as any).broken })).toEqual([])
+  if (process.env.OUT) {
+    for (const [n, name, w] of [['img', 'tall.png', 1280], ['md', 'long.md', 1280], ['txt', 'note-3.txt', 1280], ['csv', 'rows.csv', 1280], ['img-narrow', 'tall.png', 420], ['md-narrow', 'long.md', 420]] as const) {
+      await app.setViewportSize({ width: w, height: 700 }); await open(name); await app.waitForTimeout(900); await app.screenshot({ path: `${process.env.OUT}/doc-${n}.png` })
+    }
+  }
 })

@@ -35,6 +35,11 @@ export class FakeGitHub {
   blobs = new Map<string, Buffer>()
   repos = new Map<string, FakeRepo>()
   calls: string[] = []
+  private query = ''
+  /** What a repo has beside its code, by its name: alerts, people, rules, variables, discussions. */
+  extra: Record<string, { alerts: Record<string, any[]>; people: any[]; asked: any[]; rules: Record<string, any>; variables: any[]; secrets: any[]; discussions: any[]; autoMerge: Record<string, string> }> = {}
+  more(name: string) { return (this.extra[name] ??= { alerts: {}, people: [{ login: this.login, role_name: 'admin' }], asked: [], rules: {}, variables: [], secrets: [], discussions: [], autoMerge: {} }) }
+  boards: Record<string, { title: string; items: any[] }> = {}
   /** Run before a ref is moved, to play "someone else pushed first". */
   beforePush: (() => void) | null = null
   /** Run when a blob is downloaded, to play "edited meanwhile". */
@@ -105,7 +110,7 @@ export class FakeGitHub {
     const u = new URL(String(url))
     const r = await this.respond(init?.method ?? 'GET', u.pathname + u.search, init?.body ? JSON.parse(String(init.body)) : undefined, new Headers(init?.headers).get('Accept') ?? '')
     if (r.text !== undefined) return new Response(r.text, { status: r.status, headers: { 'Content-Type': 'text/html' } })
-    return new Response(r.status === 204 ? null : JSON.stringify(r.body ?? {}), { status: r.status, headers: { 'Content-Type': 'application/json' } })
+    return new Response(r.status === 204 || r.status === 205 ? null : JSON.stringify(r.body ?? {}), { status: r.status, headers: { 'Content-Type': 'application/json' } })
   }
 
   /** `handle`, with what the Accept header changes: a Markdown file asked for as HTML is rendered, roughly as GitHub would. */
@@ -122,6 +127,7 @@ export class FakeGitHub {
     const [pathname, query = ''] = url.split('?')
     const q = new URLSearchParams(query)
     this.calls.push(`${method} ${pathname}`)
+    this.query = q.get('q') ?? ''
     const ok = (b: any, status = 200): { status: number; body?: any; text?: string } => ({ status, body: b })
     const no = (status: number, message = 'Not Found'): { status: number; body?: any; text?: string } => ({ status, body: { message } })
     const info = (r: FakeRepo) => ({ full_name: r.name, owner: { login: r.name.split('/')[0], type: r.name.split('/')[0] === this.login ? 'User' : 'Organization' }, default_branch: r.branch, private: r.private, permissions: { push: r.canPush, admin: r.canPush }, description: null, pushed_at: this.now(), ...this.me.settings[r.name.toLowerCase()] })
@@ -145,6 +151,48 @@ export class FakeGitHub {
     if (!repo) return no(404)
     const rest = decodeURIComponent(m![2] ?? '')
     if (!rest) return ok(info(repo))
+    const side = this.more(repo.name)
+    let y: RegExpExecArray | null
+    if ((y = /^\/(dependabot|code-scanning|secret-scanning)\/alerts(?:\/(\d+))?$/.exec(rest))) {
+      const list = side.alerts[y[1]]
+      if (!list) return no(403, `${y[1]} is disabled for this repository.`)
+      if (!y[2]) return ok(list)
+      const a = list.find(a => a.number === Number(y![2]))
+      if (method === 'PATCH') Object.assign(a, body)
+      return ok(a)
+    }
+    if (rest === '/vulnerability-alerts') { side.alerts.dependabot = []; return { status: 204 } }
+    if (rest === '/automated-security-fixes') return { status: 204 }
+    if (rest === '/collaborators') return ok(side.people)
+    if (rest === '/invitations') return ok(side.asked)
+    if ((y = /^\/invitations\/(\d+)$/.exec(rest))) { const i = side.asked.find(i => i.id === Number(y![1])); if (method === 'PATCH') Object.assign(i, body); else side.asked = side.asked.filter(o => o !== i); return method === 'PATCH' ? ok(i) : { status: 204 } }
+    if ((y = /^\/collaborators\/(.+)$/.exec(rest))) {
+      const p = side.people.find(p => p.login === y![1])
+      if (method === 'DELETE') { side.people = side.people.filter(o => o !== p); return { status: 204 } }
+      if (p) { p.role_name = body.permission; return { status: 204 } }
+      const i = { id: ++this.n, invitee: { login: y[1] }, permissions: body.permission }
+      side.asked.push(i)
+      return ok(i, 201)
+    }
+    if ((y = /^\/branches\/(.+)\/protection$/.exec(rest))) {
+      if (method === 'DELETE') { delete side.rules[y[1]]; return { status: 204 } }
+      if (method === 'PUT') side.rules[y[1]] = body
+      const r = side.rules[y[1]]
+      if (!r) return no(404, 'Branch not protected')
+      const on = (enabled: boolean) => ({ enabled: !!enabled })
+      return ok({ required_status_checks: r.required_status_checks && { ...r.required_status_checks, contexts: r.required_status_checks.checks.map((c: any) => c.context) }, enforce_admins: on(r.enforce_admins), required_pull_request_reviews: r.required_pull_request_reviews, restrictions: r.restrictions,
+        required_linear_history: on(r.required_linear_history), allow_force_pushes: on(r.allow_force_pushes), allow_deletions: on(r.allow_deletions), required_conversation_resolution: on(r.required_conversation_resolution), block_creations: on(r.block_creations), lock_branch: on(r.lock_branch), allow_fork_syncing: on(r.allow_fork_syncing) })
+    }
+    if ((y = /^\/actions\/(variables|secrets)(?:\/(.+))?$/.exec(rest))) {
+      const kind = y[1] as 'variables' | 'secrets', it = side[kind].find(v => v.name === y![2])
+      if (method === 'POST') { side[kind].push({ ...body, updated_at: this.now() }); return ok({}, 201) }
+      if (!y[2]) return ok({ total_count: side[kind].length, [kind]: side[kind] })
+      if (!it) return no(404)
+      if (method === 'DELETE') side[kind] = side[kind].filter(o => o !== it); else if (method === 'PATCH') Object.assign(it, body)
+      return method === 'GET' ? ok(it) : { status: 204 }
+    }
+    if (/^\/pulls\/\d+\/files$/.test(rest)) return ok([{ filename: 'src/cart.ts', status: 'modified', additions: 1, deletions: 1, sha: 's', patch: '@@ -1,1 +1,1 @@\n-old\n+new' }])
+    if ((y = /^\/traffic\/(.+)$/.exec(rest))) return ok(y[1] === 'views' ? { count: 40, uniques: 8, views: [] } : y[1] === 'clones' ? { count: 5, uniques: 2, clones: [] } : y[1] === 'popular/referrers' ? [{ referrer: 'news.example', count: 12 }] : [])
     if (rest === '/readme') {
       const md = repo.refs.size ? this.files(repo.name)['README.md'] : undefined
       return md ? { status: 200, text: `<article class="markdown-body">${md.split(/\n{2,}/).map(b => b.startsWith('# ') ? `<h1>${b.slice(2)}</h1>` : `<p>${b}</p>`).join('')}</article>` } : no(404)
@@ -367,7 +415,8 @@ export class FakeGitHub {
   /** The signed-in person's own account. */
   me = {
     profile: {} as Record<string, any>, status: null as any, socials: [] as string[], starred: new Set<string>(), followers: ['ana', 'marisol-k'], following: new Set(['ana']),
-    gists: [] as any[], orgs: [] as any[], publicOrgs: [] as any[], boards: [] as any[], packages: [] as any[], pins: [] as any[], emails: [{ email: 'octo@example.com', primary: true, verified: true, visibility: 'private' }], settings: {} as Record<string, any>,
+    notifications: [] as any[], muted: [] as string[], searched: [] as string[], found: {} as Record<string, any[]>, watching: {} as Record<string, any>,
+    gists: [] as any[], repoInvites: [] as any[], orgInvites: [] as any[], orgs: [] as any[], publicOrgs: [] as any[], boards: [] as any[], packages: [] as any[], pins: [] as any[], emails: [{ email: 'octo@example.com', primary: true, verified: true, visibility: 'private' }], settings: {} as Record<string, any>,
   }
   private account(method: string, path: string, body: any): { status: number; body?: any } | null {
     const ok = (b: any = null, status = b === null ? 204 : 200) => ({ status, body: b }), me = this.me
@@ -381,12 +430,37 @@ export class FakeGitHub {
     if (path === '/user/emails') return ok(me.emails)
     if (path === '/user/email/visibility') { me.emails[0].visibility = body.visibility; return ok(me.emails) }
     if (path === '/user/starred') return ok([...me.starred].map(full_name => ({ full_name, language: 'Go', stargazers_count: 42, pushed_at: this.now() })))
-    if ((x = /^\/user\/starred\/(.+)$/.exec(path))) { method === 'PUT' ? me.starred.add(x[1]) : me.starred.delete(x[1]); return ok() }
+    if ((x = /^\/user\/starred\/(.+)$/.exec(path))) { if (method === 'GET') return me.starred.has(x[1]) ? ok() : { status: 404, body: {} }; method === 'PUT' ? me.starred.add(x[1]) : me.starred.delete(x[1]); return ok() }
     if (path === '/user/followers') return ok(me.followers.map(login => ({ login })))
     if (path === '/user/following') return ok([...me.following].map(login => ({ login })))
     if ((x = /^\/user\/following\/(.+)$/.exec(path))) { method === 'PUT' ? me.following.add(x[1]) : me.following.delete(x[1]); return ok() }
     if (path === '/user/orgs') return ok(me.orgs)
     if (path === `/users/${this.login}/orgs`) return ok(me.publicOrgs)
+    if (path === '/user/memberships/orgs') return ok(me.orgInvites)
+    if (path === '/user/repository_invitations') return ok(me.repoInvites)
+    if ((x = /^\/user\/repository_invitations\/(\d+)$/.exec(path))) {
+      const it = me.repoInvites.find(i => i.id === Number(x![1]))
+      if (!it) return { status: 404, body: { message: 'Not Found' } }
+      me.repoInvites = me.repoInvites.filter(i => i !== it)
+      if (method === 'PATCH') this.addRepo(it.repository.full_name, { files: { 'README.md': '# Joined' } })
+      return ok()
+    }
+    if (path === '/notifications' && method === 'GET') return ok(me.notifications)
+    if (path === '/notifications' && method === 'PUT') { me.notifications = []; return { status: 205 } }
+    if ((x = /^\/notifications\/threads\/(\d+)(\/subscription)?$/.exec(path))) {
+      const n = me.notifications.find(n => n.id === x![1])
+      if (x[2]) { me.muted.push(x[1]); return ok({ ignored: body.ignored }) }
+      if (method === 'GET') return n ? ok(n) : { status: 404, body: {} }
+      me.notifications = me.notifications.filter(o => o !== n)
+      return { status: method === 'PATCH' ? 205 : 204 }
+    }
+    if ((x = /^\/search\/(\w+)$/.exec(path))) { me.searched.push(this.query); return ok({ total_count: (me.found[x[1]] ?? []).length, items: me.found[x[1]] ?? [] }) }
+    if ((x = /^\/repos\/([^/]+\/[^/]+)\/forks$/.exec(path))) { const name = `${this.login}/${body.name ?? x[1].split('/')[1]}`; this.addRepo(name); return ok({ full_name: name, html_url: `https://github.com/${name}` }) }
+    if ((x = /^\/repos\/([^/]+\/[^/]+)\/subscription$/.exec(path))) {
+      if (method === 'GET') return me.watching[x[1]] ? ok(me.watching[x[1]]) : { status: 404, body: {} }
+      if (method === 'PUT') me.watching[x[1]] = body; else delete me.watching[x[1]]
+      return ok({})
+    }
     if (path === '/user/packages') return ok(me.packages.splice(0))
     if (path === '/gists' && method === 'GET') return ok(me.gists.map(g => ({ ...g, files: Object.fromEntries(Object.entries<any>(g.files).map(([k, { content: _, ...f }]) => [k, f])) })))
     const fileOf = (filename: string, content: string) => ({ filename, language: /\.md$/.test(filename) ? 'Markdown' : 'TypeScript', size: content.length, content })
@@ -418,6 +492,45 @@ export class FakeGitHub {
   }
 
   private graphql({ query, variables }: any) {
+    const data = (d: any) => ({ status: 200, body: { data: d } })
+    if (/AutoMerge\(/.test(query)) { for (const r of this.repos.values()) if (/enable/.test(query)) this.more(r.name).autoMerge[variables.id] = variables.method; else delete this.more(r.name).autoMerge[variables.id]; return data({ ok: {} }) }
+    // Discussions
+    const said = (list: any[]) => list.map(c => ({ createdAt: this.now(), isAnswer: false, viewerCanMarkAsAnswer: true, author: { login: this.login }, ...c, replies: { nodes: (c.replies ?? []).map((r: any) => ({ createdAt: this.now(), author: { login: this.login }, ...r })) } }))
+    const every = Object.values(this.extra).flatMap(e => e.discussions)
+    if (/discussions\(first|discussion\(number/.test(query)) {
+      const e = this.more(`${variables.owner}/${variables.name}`)
+      const full = (d: any) => ({ id: `D_${d.number}`, closed: false, isAnswered: d.thread.some((c: any) => c.isAnswer), upvoteCount: 0, url: '', updatedAt: this.now(), createdAt: this.now(), author: { login: this.login }, ...d, category: { name: d.category, isAnswerable: d.category === 'Q&A' }, comments: { totalCount: d.thread.length }, thread: { nodes: said(d.thread) } })
+      if (variables.number) { const d = e.discussions.find(d => d.number === variables.number); return data({ repository: { discussion: d ? full(d) : null } }) }
+      return data({ repository: { id: 'R_1', hasDiscussionsEnabled: true, discussionCategories: { nodes: ['General', 'Q&A'].map(name => ({ id: `C_${name}`, name, isAnswerable: name === 'Q&A' })) }, discussions: { pageInfo: { hasNextPage: false }, nodes: e.discussions.map(full) } } })
+    }
+    if (/createDiscussion\(/.test(query)) { const i = variables.input, e = Object.values(this.extra).at(-1)!; const d = { number: 100 + every.length, title: i.title, body: i.body, category: i.categoryId.slice(2), thread: [] }; e.discussions.unshift(d); return data({ createDiscussion: { discussion: { number: d.number, url: '' } } }) }
+    if (/addDiscussionComment\(/.test(query)) {
+      const i = variables.input, d = every.find(d => `D_${d.number}` === i.discussionId), c = { id: `DC_${++this.n}`, body: i.body }
+      if (i.replyToId) (d.thread.find((c: any) => c.id === i.replyToId).replies ??= []).push(c); else d.thread.push(c)
+      return data({ addDiscussionComment: { comment: { id: c.id, url: '' } } })
+    }
+    if (/arkDiscussionCommentAsAnswer/.test(query)) { for (const c of every.flatMap(d => d.thread)) if (c.id === variables.id) c.isAnswer = /\{mark/.test(query); return data({ ok: {} }) }
+    if (/(close|reopen)Discussion\(/.test(query)) { every.find(d => `D_${d.number}` === variables.id).closed = /closeDiscussion/.test(query); return data({ ok: {} }) }
+    // Boards: one field with choices, one with text.
+    const fields = { nodes: [{ id: 'F_title', name: 'Title', dataType: 'TITLE' }, { id: 'F_status', name: 'Status', dataType: 'SINGLE_SELECT', options: ['Todo', 'In Progress', 'Done'].map(name => ({ id: `O_${name}`, name, color: 'GRAY' })) }, { id: 'F_note', name: 'Note', dataType: 'TEXT' }] }
+    const itemOf = (id: string) => Object.entries(this.boards).flatMap(([b, v]) => v.items.map(i => ({ b, i }))).find(x => x.i.id === id)
+    if (/ProjectV2Item\{id project/.test(query)) { const x = itemOf(variables.id); return data({ node: x ? { id: x.i.id, project: { id: x.b, title: this.boards[x.b].title, fields }, content: { title: x.i.title } } : null }) }
+    if (/\.\.\. on ProjectV2\{/.test(query)) {
+      const b = this.boards[variables.id]
+      return data({ node: b ? { id: variables.id, title: b.title, url: '', closed: false, viewerCanUpdate: true, fields, items: { totalCount: b.items.length, pageInfo: { hasNextPage: false }, nodes: b.items.map(i => ({ id: i.id, isArchived: false,
+        content: i.repo ? { __typename: 'Issue', title: i.title, number: i.number, url: `https://github.com/${i.repo}/issues/${i.number}`, state: 'OPEN', repository: { nameWithOwner: i.repo }, assignees: { nodes: [] } } : { __typename: 'DraftIssue', title: i.title },
+        fieldValues: { nodes: [...(i.status ? [{ name: i.status, field: { name: 'Status' } }] : []), ...(i.note ? [{ text: i.note, field: { name: 'Note' } }] : [])] } })) } } : null })
+    }
+    if (/updateProjectV2ItemFieldValue|clearProjectV2ItemFieldValue/.test(query)) { const i = variables.input, it = itemOf(i.itemId)!.i; if (i.fieldId === 'F_status') it.status = i.value?.singleSelectOptionId.slice(2); else it.note = i.value?.text; return data({ ok: {} }) }
+    if (/addProjectV2DraftIssue|addProjectV2ItemById/.test(query)) {
+      const id = `PVTI_${++this.n}`
+      this.boards[variables.board].items.push({ id, ...(variables.title ? { title: variables.title } : { title: `#${variables.content}`, repo: 'octo/app', number: 1 }) })
+      return data({ addProjectV2DraftIssue: { projectItem: { id } }, addProjectV2ItemById: { item: { id } } })
+    }
+    if (/deleteProjectV2Item/.test(query)) { const b = this.boards[variables.board]; b.items = b.items.filter(i => i.id !== variables.item); return data({ ok: {} }) }
+    if (/viewer\{id\}/.test(query)) return data({ viewer: { id: 'U_1' } })
+    if (/createProjectV2\(/.test(query)) { const id = `PVT_${++this.n}`; this.boards[id] = { title: variables.title, items: [] }; this.me.boards.push({ id, number: 1, title: variables.title, url: '', closed: false, public: false, updatedAt: this.now(), items: { totalCount: 0 } }); return data({ createProjectV2: { projectV2: { id, url: '' } } }) }
+    if (/updateProjectV2\(/.test(query)) { const i = variables.input; if (i.title) this.boards[i.projectId].title = i.title; return data({ ok: {} }) }
     if (/changeUserStatus/.test(query)) { const i = variables.input; this.me.status = i.emoji || i.message || i.limitedAvailability ? { emoji: i.emoji, emojiHTML: `<div>${i.emoji ?? ''}</div>`, message: i.message, indicatesLimitedAvailability: i.limitedAvailability, expiresAt: i.expiresAt } : null; return { status: 200, body: { data: { changeUserStatus: { status: this.me.status } } } } }
     if (/viewer\{status/.test(query)) return { status: 200, body: { data: { viewer: { status: this.me.status } } } }
     if (/viewer\{projectsV2/.test(query)) return { status: 200, body: { data: { viewer: { projectsV2: { nodes: this.me.boards } } } } }

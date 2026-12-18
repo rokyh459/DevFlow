@@ -39,16 +39,22 @@ test('the sidebar collapses, resizes and keeps both after a reload', async ({ ap
   await expect.poll(width).toBe(272)
 })
 
-test('a question traps focus, closes with Escape and returns focus', async ({ app }) => {
+test('a question starts on Cancel, moves like any window, closes with Escape and returns focus', async ({ app }) => {
   await app.evaluate(() => { location.hash = '#/design' })
   const opener = app.getByRole('button', { name: 'Open a confirmation' })
   await opener.click()
   const dialog = app.getByRole('dialog', { name: /Delete/ })
   await expect(dialog).toBeVisible()
-  for (let i = 0; i < 6; i++) {
-    await app.keyboard.press('Tab')
-    expect(await app.evaluate(() => !!document.activeElement?.closest('dialog[open]'))).toBe(true)
-  }
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  for (const name of ['Put at the side', 'Minimize', 'Close']) await expect(dialog.getByRole('button', { name, exact: true })).toBeVisible()
+  await settled(app)
+  const bar = (await dialog.locator('.win-bar').boundingBox())!
+  await app.mouse.move(bar.x + 60, bar.y + 20)
+  await app.mouse.down()
+  await app.mouse.move(bar.x + 160, bar.y + 70, { steps: 4 })
+  await app.mouse.up()
+  const moved = (await dialog.locator('.win-bar').boundingBox())!
+  expect([Math.round(moved.x - bar.x), Math.round(moved.y - bar.y)]).toEqual([100, 50])
   await app.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   await expect(opener).toBeFocused()
@@ -175,8 +181,9 @@ const addProjects = async (app: Page, names: string[]) => {
 test('the sidebar has an edit mode: rename, hide, move, add and remove groups, and it survives a reload', async ({ app }) => {
   const sidebar = app.getByRole('complementary', { name: 'Sidebar' })
   const groups = () => app.locator('.nav-group').evaluateAll(els => els.map(g => [g.querySelector('.nav-label span')?.textContent ?? '', ...[...g.querySelectorAll('.nav-link .nav-text')].map(t => t.textContent)]))
+  const account = ['GitHub', 'Profile', 'Notifications', 'Pull requests', 'Issues', 'Search GitHub', 'Repositories', 'Stars', 'Gists', 'Project boards', 'Packages', 'Organizations', 'People', 'Account']
   await addProjects(app, ['Alpha', 'Beta', 'Gamma'])
-  expect(await groups()).toEqual([['', 'Home', 'Projects', 'Snippets', 'GitHub'], ['Everything', 'Tasks', 'Docs', 'Notes'], ['Your projects', 'Alpha', 'Beta', 'Gamma']])
+  expect(await groups()).toEqual([['', 'Home', 'Projects', 'Snippets'], ['Everything', 'Tasks', 'Docs', 'Notes'], ['Your projects', 'Alpha', 'Beta', 'Gamma'], account])
 
   // Outside edit mode, right-click to hide.
   for (const name of ['Snippets', 'Beta']) {
@@ -211,7 +218,7 @@ test('the sidebar has an edit mode: rename, hide, move, add and remove groups, a
   await hidden.filter({ hasText: 'Beta' }).getByRole('button', { name: 'Show' }).click()
   await app.getByRole('button', { name: 'Done' }).click()
 
-  const expected = [['', 'Home', 'Projects', 'GitHub'], ['Everything', 'Tasks', 'Papers', 'Notes', 'Alpha'], ['Your projects', 'Beta'], ['Clients', 'Gamma']]
+  const expected = [['', 'Home', 'Projects'], ['Everything', 'Tasks', 'Papers', 'Notes', 'Alpha'], ['Your projects', 'Beta'], account, ['Clients', 'Gamma']]
   expect(await groups()).toEqual(expected)
   await app.reload()
   await expect(app.locator('#snapshot')).toHaveCount(0) // the pre-reload picture has been swapped out
@@ -227,19 +234,19 @@ test('the sidebar has an edit mode: rename, hide, move, add and remove groups, a
   await app.evaluate(() => { location.hash = '#/projects' })
   await app.getByRole('heading', { level: 1, name: 'Projects' }).waitFor()
   await addProjects(app, ['Delta'])
-  await expect.poll(groups).toEqual([['', 'Home', 'Projects', 'GitHub'], ['Everything', 'Tasks', 'Papers', 'Notes', 'Alpha', 'Beta'], ['Clients', 'Gamma', 'Delta']])
+  await expect.poll(groups).toEqual([['', 'Home', 'Projects'], ['Everything', 'Tasks', 'Papers', 'Notes', 'Alpha', 'Beta'], account, ['Clients', 'Gamma', 'Delta']])
 
   // Reset goes back to the start.
   await app.getByRole('button', { name: 'Edit sidebar' }).click()
   await app.getByRole('button', { name: 'Reset' }).click()
   await app.getByRole('button', { name: 'Done' }).click()
-  await expect.poll(groups).toEqual([['', 'Home', 'Projects', 'Snippets', 'GitHub'], ['Everything', 'Tasks', 'Docs', 'Notes'], ['Your projects', 'Alpha', 'Beta', 'Gamma', 'Delta']])
+  await expect.poll(groups).toEqual([['', 'Home', 'Projects', 'Snippets'], ['Everything', 'Tasks', 'Docs', 'Notes'], ['Your projects', 'Alpha', 'Beta', 'Gamma', 'Delta'], account])
 })
 
 test('dragging in edit mode reorders live, and Esc cancels the drag', async ({ app }) => {
   await app.getByRole('button', { name: 'Edit sidebar' }).click()
   const order = () => app.locator('[data-section="top"] [data-edit-path]').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.editPath))
-  const start = ['home', 'projects', 'snippets', 'github'], moved = ['home', 'snippets', 'projects', 'github']
+  const start = ['home', 'projects', 'snippets'], moved = ['home', 'snippets', 'projects']
   expect(await order()).toEqual(start)
   const handle = (await app.getByRole('button', { name: /^Move Snippets/ }).boundingBox())!
   const above = (await app.locator('[data-edit-path="projects"]').boundingBox())!
@@ -269,7 +276,7 @@ test('a sidebar arranged before v3 starts over, keeping the names of pages that 
   await app.evaluate(() => localStorage.setItem('devflow-nav', JSON.stringify({ version: 2, sections: [{ id: 'track', name: 'Track', items: ['time', 'inbox'] }], labels: { inbox: 'Triage', time: 'Hours' }, hidden: ['bugs'], folded: [] })))
   await app.reload()
   await expect(app.locator('#snapshot')).toHaveCount(0)
-  await expect(app.locator('.nav-link .nav-text')).toHaveText(['Home', 'Projects', 'Snippets', 'GitHub', 'Tasks', 'Docs', 'Notes'])
+  await expect(app.locator('.nav-link .nav-text')).toHaveText(['Home', 'Projects', 'Snippets', 'Tasks', 'Docs', 'Notes', 'Profile', 'Notifications', 'Pull requests', 'Issues', 'Search GitHub', 'Repositories', 'Stars', 'Gists', 'Project boards', 'Packages', 'Organizations', 'People', 'Account'])
   await expect(app.locator('.nav-label span')).toContainText(['Triage'])
 })
 
@@ -280,13 +287,78 @@ test('a sidebar with Google above the projects gets it below them, and Unsorted 
   await expect(app.locator('.nav-label span').first()).toHaveText('Everything')
   await app.getByRole('button', { name: 'Edit sidebar' }).click()
   await app.getByRole('textbox', { name: 'Name for Notes' }).fill('Jots') // any edit saves the layout
-  expect(await app.evaluate(() => JSON.parse(localStorage.getItem('devflow-nav')!).sections.map((s: { id: string }) => s.id))).toEqual(['top', 'unsorted', 'projects', 'google'])
+  expect(await app.evaluate(() => JSON.parse(localStorage.getItem('devflow-nav')!).sections.map((s: { id: string }) => s.id))).toEqual(['top', 'unsorted', 'projects', 'github', 'google'])
+})
+
+test('a sidebar from when the GitHub account was one page gets it as a group below the projects, hidden if it was', async ({ app }) => {
+  const before = (hidden: string[]) => app.evaluate(hidden => localStorage.setItem('devflow-nav', JSON.stringify({ version: 6, sections: [{ id: 'top', name: '', items: ['home', 'projects', 'snippets', 'github'].filter(p => !hidden.includes(p)) }, { id: 'projects', name: 'Your projects', items: [] }, { id: 'unsorted', name: 'Everything', items: ['inbox', 'inbox/docs', 'inbox/notes'] }], labels: { github: 'Mine' }, hidden, folded: [] })), hidden)
+  await before([])
+  await app.reload()
+  await expect(app.locator('#snapshot')).toHaveCount(0)
+  await expect(app.locator('[data-section="projects"] + [data-section="github"] .nav-label span')).toHaveText('Mine')
+  await expect(app.locator('[data-section="github"] .nav-link')).toHaveCount(13)
+  await before(['github'])
+  await app.reload()
+  await expect(app.locator('#snapshot')).toHaveCount(0)
+  await expect(app.locator('[data-section="unsorted"]')).toBeVisible()
+  await expect(app.locator('[data-section="github"]')).toHaveCount(0)
+})
+
+test('pages added to the GitHub group go under the profile, where the person moved it, and stay hidden with the rest', async ({ app }) => {
+  const old = ['github', 'github/repositories', 'github/stars', 'github/gists', 'github/projects', 'github/packages', 'github/organizations', 'github/people', 'github/settings']
+  const before = (items: string[], hidden: string[]) => app.evaluate(([items, hidden]) => localStorage.setItem('devflow-nav', JSON.stringify({ version: 7, sections: [{ id: 'top', name: '', items: ['home', 'projects', 'snippets'] }, { id: 'mine', name: 'Mine', items }, { id: 'projects', name: 'Your projects', items: [] }], labels: {}, hidden, folded: [] })), [items, hidden])
+  await before(['github/stars', 'github', ...old.slice(3)], ['github/repositories'])
+  await app.reload()
+  await expect(app.locator('#snapshot')).toHaveCount(0)
+  await expect(app.locator('[data-section="mine"] .nav-text')).toContainText(['Stars', 'Profile', 'Notifications', 'Pull requests', 'Issues', 'Search GitHub', 'Gists'])
+  await before([], old)
+  await app.reload()
+  await expect(app.locator('#snapshot')).toHaveCount(0)
+  await expect(app.locator('.nav-link', { hasText: 'Home' })).toBeVisible()
+  await expect(app.locator('.nav-link', { hasText: 'Notifications' })).toHaveCount(0)
 })
 
 test('a sidebar from when Unsorted was one page gets it as a group, with its name', async ({ app }) => {
   await app.evaluate(() => localStorage.setItem('devflow-nav', JSON.stringify({ version: 3, sections: [{ id: 'top', name: '', items: ['snippets', 'inbox', 'home', 'projects'] }, { id: 'projects', name: 'Mine', items: [] }], labels: { inbox: 'Triage' }, hidden: [], folded: [] })))
   await app.reload()
   await expect(app.locator('#snapshot')).toHaveCount(0)
-  await expect(app.locator('.nav-link .nav-text')).toHaveText(['Snippets', 'Home', 'Projects', 'GitHub', 'Tasks', 'Docs', 'Notes'])
+  await expect(app.locator('.nav-link .nav-text')).toHaveText(['Snippets', 'Home', 'Projects', 'Tasks', 'Docs', 'Notes', 'Profile', 'Notifications', 'Pull requests', 'Issues', 'Search GitHub', 'Repositories', 'Stars', 'Gists', 'Project boards', 'Packages', 'Organizations', 'People', 'Account'])
   await expect(app.locator('.nav-label span').first()).toHaveText('Triage')
+})
+
+test('the list of settings sections sticks, follows the scroll, and a click slides to its section', async ({ app }) => {
+  await app.setViewportSize({ width: 1280, height: 800 })
+  await app.evaluate(() => { location.hash = '#/settings' })
+  const nav = app.getByRole('navigation', { name: 'Settings sections' }), current = nav.locator('[aria-current]')
+  await expect(current).toHaveText('GitHub')
+  await expect(app.locator('.set-section')).toHaveCount(7)
+  // Gone if the page were built again.
+  await app.locator('.set-main').evaluate(el => { el.dataset.same = '' })
+  const topOf = (id: string) => app.evaluate(id => Math.round(document.getElementById(`settings-${id}`)!.getBoundingClientRect().top - document.querySelector('.set-nav')!.getBoundingClientRect().top), id)
+  for (const [name, id] of [['Statuses', 'statuses'], ['Google', 'connections'], ['Your data', 'data'], ['Appearance', 'appearance'], ['Backup', 'backup']]) {
+    // Every section the highlight passes on the way: only the one that was clicked.
+    const seen = app.evaluate(async () => {
+      const out = new Set<string>(), end = performance.now() + 1500
+      while (performance.now() < end) { out.add(document.querySelector('.set-nav [aria-current]')?.textContent ?? ''); await new Promise(requestAnimationFrame) }
+      return [...out]
+    })
+    await nav.getByRole('link', { name }).click()
+    expect((await seen).slice(-1)).toEqual([name])
+    expect((await seen).length).toBeLessThanOrEqual(2)
+    expect(Math.abs(await topOf(id))).toBeLessThanOrEqual(2)
+  }
+  await expect(app.locator('.set-main[data-same]')).toHaveCount(1)
+  // Scrolling by hand: every section gets its turn, in order.
+  await nav.getByRole('link', { name: 'GitHub' }).click()
+  await app.waitForTimeout(1000)
+  await app.mouse.move(800, 400)
+  const order: string[] = []
+  for (let i = 0; i < 60; i++) {
+    await app.mouse.wheel(0, 60)
+    await app.waitForTimeout(60)
+    const now = (await current.textContent())!
+    if (order.at(-1) !== now) order.push(now)
+  }
+  expect(order).toEqual(['GitHub', 'Google', 'Backup', 'AI agents', 'Statuses', 'Appearance', 'Your data'])
+  await expect(nav).toBeInViewport()
 })

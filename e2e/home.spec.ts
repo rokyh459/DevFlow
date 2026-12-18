@@ -2,6 +2,7 @@ import { test, expect, signIn } from './fixtures'
 import { seed } from './seed'
 
 test('Home is a dashboard: numbers, charts, and everything can be made from it', async ({ blank: page, github, extensionId }) => {
+  test.setTimeout(150_000) // the charts draw slowly without a graphics card
   await page.setViewportSize({ width: 1440, height: 1000 })
   await seed(github)
   await signIn(page, extensionId)

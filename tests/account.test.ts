@@ -36,6 +36,16 @@ describe('the GitHub account', () => {
     await act('account.star', { repo: 'golang/go', on: false }); await act('account.follow', { login: 'ana', on: false })
     expect([ctx.gh.me.starred.size, [...ctx.gh.me.following]]).toEqual([0, ['marisol-k']])
   })
+  it('lists open invitations and answers the one to the repo that was named', async () => {
+    const invite = (id: number, full_name: string, more = {}) => ({ id, repository: { full_name, private: true, owner: {} }, inviter: { login: 'ana' }, permissions: 'write', created_at: `2026-01-0${id}T00:00:00Z`, expired: false, ...more })
+    ctx.gh.me.repoInvites = [invite(1, 'ana/shop'), invite(2, 'ana/site'), invite(3, 'ana/old', { expired: true })]
+    ctx.gh.me.orgInvites = [{ state: 'pending', role: 'member', organization: { login: 'relay-labs' } }]
+    expect((await account.invitations(client())).map(i => [i.kind, i.name])).toEqual([['org', 'relay-labs'], ['repo', 'ana/site'], ['repo', 'ana/shop']])
+    await act('account.invitation.answer', { repo: 'Ana/Shop', accept: true }); await act('account.invitation.answer', { repo: 'ana/site', accept: false })
+    expect(ctx.gh.me.repoInvites.map(i => i.id)).toEqual([3])
+    expect((await account.repos(client())).map(r => r.fullName)).toContain('ana/shop')
+    await expect(act('account.invitation.answer', { repo: 'ana/old', accept: true })).rejects.toThrow(/no open invitation/)
+  })
   it('makes, changes and deletes a gist', async () => {
     const { result } = await act('account.gist.create', { files: [{ name: 'a.md', content: 'A' }, { name: 'b.md', content: 'B' }] }) as any
     await act('account.gist.edit', { id: result.id, description: 'Two', files: [{ name: 'a.md', rename: 'c.md' }, { name: 'b.md', content: null }, { name: 'd.md', content: 'D' }] })
