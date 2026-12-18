@@ -1,5 +1,5 @@
 import React, { useEffect, useState, type ReactNode } from 'react'
-import { ArrowLeftRight, ArrowRightLeft, ChevronDown, CircleCheck, CircleDashed, CircleX, CircleSlash, Copy, ExternalLink, GitBranch, GitMerge, GitPullRequestDraft, Lock, LockOpen, MoreHorizontal, Pencil, Pin, PinOff, Plus, RefreshCw, RotateCcw, TriangleAlert, UserPlus, X } from 'lucide-react'
+import { ArrowLeftRight, ArrowRightLeft, ChevronDown, CircleCheck, CircleDashed, CircleX, CircleSlash, CircleMinus, Copy, ExternalLink, GitBranch, GitMerge, GitPullRequestDraft, Lock, LockOpen, MoreHorizontal, Pencil, Pin, PinOff, Plus, RefreshCw, RotateCcw, TriangleAlert, UserPlus, X } from 'lucide-react'
 import { github } from '../../core/github/client'
 import { previewRepoAction } from '../../core/actions/repoActions'
 import type { Issue, Pull } from '../../core/github/repo'
@@ -59,7 +59,7 @@ export function GitHubDetail({ projectId, kind, number }: { projectId: string; k
       {pull && <p className="pr-status">
         <Pill tone={PR_STATE[pullState(pull)].tone}>{PR_STATE[pullState(pull)].text}</Pill>
         <span><strong>{pull.author ?? 'Someone'}</strong> {pull.state === 'merged' ? 'merged' : 'wants to merge'} <code>{pull.head}</code> into <code>{pull.base}</code></span>
-        <span className="muted">{plural(pull.files, 'file')} <span className="add">+{pull.additions}</span> <span className="del">−{pull.deletions}</span></span>
+        <span className="pr-size">{plural(pull.files, 'file')} <span className="add">+{pull.additions.toLocaleString('en-US')}</span> <span className="del">−{pull.deletions.toLocaleString('en-US')}</span></span>
       </p>}
       {issue && extra.data?.locked && <p className="notice"><Lock size={14} />The conversation is locked: only people with push access can comment.</p>}
       <div className="button-row">
@@ -247,33 +247,53 @@ function MergeBox({ project, snap, pull, onMerge }: { project: Project; snap: Re
   const [busy, run] = useBusy()
   const base = { projectId: project.id, number: pull.number }
   const behind = snap.details?.branches[pull.head]?.behind ?? null
-  type Line = { ok: boolean | null; text: string; action?: ReactNode }
+  // ok: true passes, false blocks, null is still coming, 'none' is nothing to wait for (no checks, no review asked for).
+  type Ok = boolean | null | 'none'
+  type Line = { ok: Ok; text: string; action?: ReactNode }
+  const ask = snap.canPush && <Button small variant="ghost" icon={<UserPlus size={13} />} onClick={() => void reviewersForm(project, snap, pull)}>Ask</Button>
   const lines: Line[] = [
     pull.review === 'approved' ? { ok: true, text: 'Approved' }
       : pull.review === 'changes' ? { ok: false, text: 'Changes were asked for' }
-        : { ok: null, text: pull.reviewers.length ? `Waiting for ${pull.reviewers.join(', ')}` : 'No review yet', action: snap.canPush && <Button small variant="ghost" icon={<UserPlus size={13} />} onClick={() => void reviewersForm(project, snap, pull)}>Ask</Button> },
+        : pull.reviewers.length ? { ok: null, text: `Waiting for ${pull.reviewers.join(', ')}` }
+          : pull.review === 'required' ? { ok: null, text: 'Needs a review', action: ask } : { ok: 'none', text: 'No review', action: ask },
     pull.checks === 'passing' ? { ok: true, text: 'Checks pass' }
       : pull.checks === 'failing' ? { ok: false, text: 'Checks fail', action: <Button small variant="ghost" onClick={() => setParams({ show: 'actions', ref: pull.head, pr: null })}>See runs</Button> }
-        : pull.checks ? { ok: null, text: 'Checks are running' } : { ok: true, text: 'No checks' },
+        : pull.checks ? { ok: null, text: 'Checks are running' } : { ok: 'none', text: 'No checks' },
     pull.mergeable === false ? { ok: false, text: `Conflicts with ${pull.base}`, action: <ButtonLink size="s" variant="ghost" href={`${pull.url}/conflicts`} target="_blank" rel="noreferrer">Resolve on GitHub</ButtonLink> }
       : { ok: pull.mergeable === null ? null : true, text: pull.mergeable === null ? 'Checking for conflicts…' : 'No conflicts' },
-    ...(behind ? [{ ok: null, text: `${plural(behind, 'commit')} behind ${pull.base}`, action: snap.canPush && <Button small variant="ghost" icon={<RefreshCw size={13} />} disabled={busy} onClick={() => run(() => repoAct('pr.update', { ...base, sha: pull.headSha }))}>Update branch</Button> } as Line] : []),
+    ...(behind ? [{ ok: 'none', text: `${plural(behind, 'commit')} behind ${pull.base}`, action: snap.canPush && <Button small variant="ghost" icon={<RefreshCw size={13} />} disabled={busy} onClick={() => run(() => repoAct('pr.update', { ...base, sha: pull.headSha }))}>Update branch</Button> } as Line] : []),
   ]
   const auto = useRead(pull.draft ? null : readKey(snap.repo, 'automerge', pull.number, pull.headSha), async () => !!(await (await github()).call('GET', `/repos/${snap.repo}/pulls/${pull.number}`))?.auto_merge)
   const setAuto = (on: boolean) => run(async () => { if (await repoAct('pr.automerge', { ...base, on })) auto.reload() })
-  const waiting = lines.some(l => l.ok !== true && !/conflict|behind/i.test(l.text))
   const blocked = pull.draft || pull.mergeable === false
+  const failing = lines.some(l => l.ok === false), waiting = lines.some(l => l.ok === null)
+  // One sentence for the whole box, so nobody has to add the lines up.
+  const verdict: { tone: 'ready' | 'wait' | 'stop' | 'none'; title: string; note: string } =
+    pull.draft ? { tone: 'none', title: 'Draft', note: 'A draft can’t be merged until it is ready for review.' }
+      : auto.data ? { tone: 'wait', title: 'Merges when ready', note: 'GitHub merges it once the needed reviews and checks pass.' }
+        : pull.mergeable === false ? { tone: 'stop', title: 'Can’t be merged', note: `It conflicts with ${pull.base}.` }
+          : failing ? { tone: 'stop', title: 'Not ready', note: 'Merging now goes around what isn’t ready, if the repo allows it.' }
+            : waiting ? { tone: 'wait', title: 'Waiting', note: 'It can be merged as soon as the rest is in.' }
+              : { tone: 'ready', title: 'Ready to merge', note: lines.some(l => l.ok === true) ? 'Nothing stands in the way.' : 'No reviews or checks are needed.' }
   return (
     <section className="merge-box" aria-label="Merging">
+      <header data-tone={verdict.tone}>
+        <span className="merge-mark" aria-hidden="true">{pull.draft ? <GitPullRequestDraft size={16} /> : <GitMerge size={16} />}</span>
+        <span className="merge-verdict"><strong>{verdict.title}</strong><span>{verdict.note}</span></span>
+      </header>
       <ul>{lines.map(l => (
         <li key={l.text} data-ok={l.ok === null ? 'wait' : String(l.ok)}>
-          {l.ok === true ? <CircleCheck size={15} /> : l.ok === false ? <CircleX size={15} /> : <CircleDashed size={15} />}
+          {l.ok === true ? <CircleCheck size={15} /> : l.ok === false ? <CircleX size={15} /> : l.ok === 'none' ? <CircleMinus size={15} /> : <CircleDashed size={15} />}
           <span>{l.text}</span>{l.action}
         </li>))}</ul>
       {snap.canPush && <footer>
         {pull.draft
-          ? <><span className="muted">A draft can’t be merged.</span><Button small variant="primary" icon={<GitPullRequestDraft size={13} />} disabled={busy} onClick={() => run(() => repoAct('pr.draft', { ...base, draft: false }))}>Ready for review</Button></>
-          : <><span className="muted">{auto.data ? 'GitHub merges it once the needed reviews and checks pass.' : lines.every(l => l.ok !== false) ? 'Ready to merge.' : 'Merging now skips what isn’t ready.'}</span>{auto.data ? <Button small disabled={busy} onClick={() => setAuto(false)}>Don’t merge by itself</Button> : waiting && auto.data === false && <Button small disabled={busy} onClick={() => confirmAction(`Merge #${pull.number} once it is ready?`, `GitHub squashes it into ${pull.base} by itself as soon as the needed reviews and checks pass.`, 'Merge when ready', () => setAuto(true))}>Merge when ready…</Button>}<Button small variant="primary" icon={<GitMerge size={13} />} disabled={blocked} onClick={onMerge}>Merge…</Button></>}
+          ? <Button small variant="primary" icon={<GitPullRequestDraft size={13} />} disabled={busy} onClick={() => run(() => repoAct('pr.draft', { ...base, draft: false }))}>Ready for review</Button>
+          : <>
+            {auto.data ? <Button small disabled={busy} onClick={() => setAuto(false)}>Don’t merge by itself</Button>
+              : (waiting || failing) && !blocked && auto.data === false && <Button small disabled={busy} onClick={() => confirmAction(`Merge #${pull.number} once it is ready?`, `GitHub squashes it into ${pull.base} by itself as soon as the needed reviews and checks pass.`, 'Merge when ready', () => setAuto(true))}>Merge when ready…</Button>}
+            <Button small variant={verdict.tone === 'ready' ? 'primary' : undefined} icon={<GitMerge size={13} />} disabled={blocked} onClick={onMerge}>{verdict.tone === 'ready' ? 'Merge…' : 'Merge anyway…'}</Button>
+          </>}
       </footer>}
     </section>
   )

@@ -58,9 +58,9 @@
 .gh-scope { align-items: center; } .gh-scope > span { flex: 1; }
 
 /* The issue / pull request window: its facts, reactions, reviewers and review threads. */
-:is(.sheet-body, .sheet-body > .load) > :is(.gh-facts, .gh-reactions, .review-bar, .notice) { margin-inline: var(--in); }
+:is(.sheet-body, .sheet-body > .load) > :is(.gh-reactions, .review-bar, .notice) { margin-inline: var(--in); }
 .gh-label-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1px oklch(0.5 0 0 / 0.25); }
-.gh-facts { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--s-2) var(--s-3); margin-block: 0; padding: var(--s-3); border: 1px solid var(--border-muted); border-radius: var(--r-popover); font: var(--t-meta); }
+.gh-facts { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--s-2) var(--s-3); margin-block: 0; padding: var(--s-3) var(--in); border: 1px solid var(--border-muted); border-radius: var(--r-popover); font: var(--t-meta); }
 .gh-facts dt { display: flex; align-items: center; gap: var(--s-1); min-height: 1.5rem; color: var(--text-muted); }
 .gh-facts dt .icon-btn { opacity: 0; transition: opacity var(--dur-2); }
 .gh-facts dt:hover .icon-btn, .gh-facts dt .icon-btn:focus-visible { opacity: 1; }
@@ -134,18 +134,30 @@
 .gh-branch-name { font-weight: 600; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 
 /* The pull request's status line and what stands between it and merging. */
-.sheet-body > :is(.pr-status, .merge-box, .gh-reviewers) { margin-inline: var(--in); }
+.sheet-body > .gh-reviewers { margin-inline: var(--in); }
 .pr-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); font: var(--t-meta); }
 .pr-status code { padding: 1px 6px; border-radius: 6px; background: color-mix(in oklch, var(--accent) 10%, transparent); color: var(--accent); font: var(--t-mono); font-size: 0.75rem; }
-.merge-box { border: 1px solid var(--border-muted); border-radius: var(--r-popover); overflow: clip; }
+.pr-size { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.pr-size .add { color: var(--green); } .pr-size .del { color: var(--red); }
+
+/* The verdict on top, what it is made of under it, and the buttons at the end. */
+.merge-box { border: 1px solid var(--border-muted); border-radius: var(--r-popover); overflow: clip; background: color-mix(in oklch, var(--text) 2.5%, transparent); }
+.merge-box > header { --tone: var(--text-muted); display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--in); border-bottom: 1px solid var(--border-muted); }
+.merge-box > header[data-tone='ready'] { --tone: var(--green); }
+.merge-box > header[data-tone='wait'] { --tone: var(--amber); }
+.merge-box > header[data-tone='stop'] { --tone: var(--red); }
+.merge-mark { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: color-mix(in oklch, var(--tone) 14%, transparent); color: var(--tone); }
+.merge-verdict { display: grid; gap: 1px; min-width: 0; }
+.merge-verdict strong { font: var(--t-strong); }
+.merge-verdict span { font: var(--t-meta); color: var(--text-muted); }
 .merge-box ul { display: grid; margin: 0; padding: var(--s-1) 0; list-style: none; }
-.merge-box li { display: flex; align-items: center; gap: var(--s-2); min-height: 2rem; padding: 0 var(--s-3); font: var(--t-meta); }
+.merge-box li { display: flex; align-items: center; gap: var(--s-2); min-height: 2rem; padding: 0 calc(var(--in) - var(--s-1)) 0 var(--in); font: var(--t-meta); }
 .merge-box li > span { flex: 1; min-width: 0; }
-.merge-box li > svg { flex: none; }
+.merge-box li > svg { flex: none; color: var(--text-faint); }
 .merge-box li[data-ok='true'] > svg { color: var(--green); }
 .merge-box li[data-ok='false'] > svg { color: var(--red); }
 .merge-box li[data-ok='wait'] > svg { color: var(--amber); }
-.merge-box footer { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding: var(--s-2) var(--s-3); border-top: 1px solid var(--border-muted); background: var(--bg-sunk); font: var(--t-meta); }
+.merge-box footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); padding: var(--s-2) var(--in); border-top: 1px solid var(--border-muted); background: var(--bg-sunk); }
 .gh-branch-pick .icon-btn[aria-pressed='true'] { background: var(--bg-hover); color: var(--accent); }
 
 /* Every GitHub view: the tabs, the branch, then the view's own toolbar, at one even spacing. */
