@@ -7,13 +7,16 @@ import { isLive } from '../../core/model/plan'
 import type { Doc } from '../../core/model/schemas'
 import { act, copyLocation, placeHref, useProjects } from '../../app/hooks'
 import { day, plural } from '../../app/format'
+import { STAND_IN } from '../../app/samples'
 import { href } from '../../app/router'
 import { Page } from '../../app/Shell'
-import { Button, ButtonLink, EmptyState, IconButton, Select, Skeleton } from '../../ui'
+import { Button, ButtonLink, EmptyState, Ghost, IconButton, Select, useGhosted } from '../../ui'
 import { loadFromGoogle } from '../../core/google/files'
 import { fromPhotos, useAddPhotos } from '../docs/Docs'
+import { projectOptions } from '../../app/options'
 
 const STEP = 60
+const PHOTOS: Doc[] = STAND_IN.doc.map(d => ({ ...d, format: 'file', file: { name: 'photo.jpg', mime: 'image/jpeg', size: 1 } }))
 const isPicture = (d: Doc) => d.format === 'file' && /^(image|video)\//.test(d.file?.mime ?? '')
 
 /**
@@ -32,26 +35,27 @@ export function PhotosPage() {
   const pick = async () => { setBusy(true); await fromPhotos(into); setBusy(false) }
   const add = useAddPhotos(into)
   const upload = <Button icon={<Upload size={14} />} loading={add.busy} onClick={() => void add.choose()}>Add from this computer</Button>
-  const button = <Button variant="primary" icon={<Plus size={14} />} loading={busy} onClick={pick}>{name ? `Pick for ${name}` : 'Pick from Google Photos'}</Button>
+  const button = <Button variant="primary" icon={<Plus size={14} />} loading={busy} onClick={pick}>Pick from Google Photos</Button>
   return (
     <Page title="Photos" icon={Image} count={shown?.length || undefined}
       actions={<><ButtonLink variant="ghost" href="https://photos.google.com/" target="_blank" rel="noreferrer" icon={<ArrowUpRight size={13} />}>Open Google Photos</ButtonLink>
-        {!!projects?.length && <Select size="s" icon={<FolderKanban size={13} />} label="Project" prefix={only ? undefined : 'Project'} allowEmpty="All" value={only} options={[{ value: 'none', label: 'Unsorted' }, ...projects.map(p => ({ value: p.id, label: p.name }))]} onChange={setOnly} />}
-        {!!shown?.length && <>{upload}{button}</>}{add.picker}</>}>
-      {!shown ? <Skeleton /> : !shown.length ? (
-        <EmptyState art="docs" title={only ? 'No photos here yet' : 'No photos in DevFlow yet'} actions={<>{button}{upload}</>}>Google lets apps have only the photos you pick, not your whole library. Pick some in Google’s window, and they show up here{name ? ` and in ${name}’s docs` : ''}.</EmptyState>
+        {!!projects?.length && <Select size="s" icon={<FolderKanban size={13} />} label="Project" prefix={only ? undefined : 'Project'} allowEmpty="All" value={only} options={[{ value: 'none', label: 'Unsorted' }, ...projectOptions(projects)]} onChange={setOnly} />}
+        {/* Always here and always as wide: the project picker must not move when the project it picks has no photos. */}
+        {upload}{button}{add.picker}</>}>
+      <Ghost on={!shown}>{shown && !shown.length ? (
+        <EmptyState art="docs" title={only ? 'No photos here yet' : 'No photos in DevFlow yet'}>Google lets apps have only the photos you pick, not your whole library. Pick some in Google’s window, and they show up here{name ? ` and in ${name}’s docs` : ''}.</EmptyState>
       ) : <>
         <p className="faint g-note">Photos and videos you brought into DevFlow. Google doesn’t let apps list the rest of your library.</p>
-        <ul className="g-photos">{shown.slice(0, limit).map(d => <Photo key={d.id} doc={d} project={projects?.find(p => p.id === d.projectId)?.name ?? 'Unsorted'} />)}</ul>
-        {shown.length > limit && <div className="g-more"><Button size="s" onClick={() => setLimit(limit + STEP)}>Show {plural(Math.min(STEP, shown.length - limit), 'more')}</Button></div>}
-      </>}
+        <ul className="g-photos">{(shown ?? PHOTOS).slice(0, limit).map(d => <Photo key={d.id} doc={d} project={projects?.find(p => p.id === d.projectId)?.name ?? 'Unsorted'} />)}</ul>
+        {shown && shown.length > limit && <div className="g-more"><Button size="s" onClick={() => setLimit(limit + STEP)}>Show {plural(Math.min(STEP, shown.length - limit), 'more')}</Button></div>}
+      </>}</Ghost>
     </Page>
   )
 }
 
 function Photo({ doc, project }: { doc: Doc; project: string }) {
   const box = useRef<HTMLLIElement>(null)
-  const [near, setNear] = useState(false)
+  const [near, setNear] = useState(false), ghosted = useGhosted()
   const [url, setUrl] = useState<string | null>(null)
   const video = doc.file!.mime.startsWith('video/')
   // Read from the database only when it is about to be seen: a hundred photos at once would be a lot of memory.
@@ -61,7 +65,7 @@ function Photo({ doc, project }: { doc: Doc; project: string }) {
     return () => io.disconnect()
   }, [])
   useEffect(() => {
-    if (!near) return
+    if (!near || ghosted) return
     let live = true, made: string | null = null
     void (async () => {
       const data = (await db.files.get(doc.id))?.data ?? ((doc.file!.store ?? 'github') !== 'github' ? await loadFromGoogle(doc).catch(() => null) : null)

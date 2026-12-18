@@ -9,6 +9,7 @@ import {
 import { bytesToBase64 } from '../github/client'
 import { checkDoc } from '../docs/validate'
 import { ActionError, defineAction, type ActionContext } from './registry'
+import { base64Size, fileFields, fileOf } from './localFile'
 
 const unwrapDefault = (t: z.ZodType): z.ZodType => (t instanceof z.ZodDefault ? unwrapDefault(t.unwrap() as z.ZodType) : t)
 
@@ -109,6 +110,12 @@ async function placeTask(ctx: ActionContext, given: Record<string, any>, before?
 
   // Moving to another project leaves the milestone behind unless a new one was given.
   if (before && projectId !== before.projectId && !patch.milestoneId) patch.milestoneId = null
+
+  // A due time belongs to a due day: without one it goes too.
+  if (!next.dueDate && next.dueTime) {
+    if (input.dueTime) throw new ActionError('A due time needs a due date: give dueDate too.')
+    patch.dueTime = null
+  }
 
   if (input.blockedBy) {
     const ids = [...new Set(input.blockedBy as string[])]
@@ -301,7 +308,7 @@ for (const type of ENTITY_TYPES) {
 const FIELD_NAMES: Record<string, string> = {
   customStatus: 'status',
   projectId: 'project', milestoneId: 'milestone', parentId: 'parent', phaseId: 'phase', taskId: 'task', blockedBy: 'dependencies',
-  dueDate: 'due date', startDate: 'start date', targetDate: 'target date', finishLine: 'finish line', acceptance: 'acceptance list', body: 'text',
+  dueDate: 'due date', dueTime: 'due time', startDate: 'start date', targetDate: 'target date', finishLine: 'finish line', acceptance: 'acceptance list', body: 'text',
 }
 
 /** Subtasks follow their parent to another project or milestone, and notes follow their task. */
@@ -437,21 +444,20 @@ export const MAX_MEDIA_BYTES = 20 * 1024 * 1024
 defineAction({
   name: 'doc.attach',
   title: 'Attach a file',
-  description: 'Add a file (image, PDF, CSV, JSON, text, audio, video) to a project’s docs, up to 5 MB (audio and video up to 20 MB; compress them first). Leave projectId out to keep it in Unsorted.',
+  description: 'Add a file (image, PDF, CSV, JSON, text, audio, video) to a project’s docs, up to 5 MB (audio and video up to 20 MB; compress them first). Give localPath for a file on this computer, or data (base64) with name and mime. Leave projectId out to keep it in Unsorted.',
   input: z.object({
-    projectId: z.string().nullable().default(null), name: z.string().min(1), mime: z.string().default('application/octet-stream'),
-    data: z.string().describe('File contents, base64'),
+    projectId: z.string().nullable().default(null), ...fileFields, mime: z.string().default('application/octet-stream'),
     store: z.enum(['github', 'drive', 'photos']).optional().describe('Left out: kept in the GitHub backup'),
     driveId: z.string().optional().describe('With store "drive": the Google Drive file it was uploaded as (DevFlow uploads it first)'),
     photosId: z.string().optional().describe('With store "photos": the Google Photos item it was added as (DevFlow adds it first)'),
     from: z.enum(['photos']).optional().describe('"photos" when it was picked from Google Photos'),
   }).strict(),
-  async run(ctx, { projectId, name, mime, data, store, driveId, photosId, from }) {
+  async run(ctx, { projectId, mime, store, driveId, photosId, from, ...file }) {
+    const { name, data } = fileOf(file)
     if (store === 'photos' && !photosId) throw new ActionError('A file kept in Google Photos needs its photosId.')
     if (store === 'drive' && !driveId) throw new ActionError('A file kept in Google Drive needs its driveId.')
     if (projectId) await ctx.need('project', projectId)
-    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(data)) throw new ActionError('data has to be base64.')
-    const size = Math.floor((data.length * 3) / 4) - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0)
+    const size = base64Size(data)
     const media = /^(audio|video)\//.test(mime) || store === 'photos'
     if (size > (media ? MAX_MEDIA_BYTES : MAX_FILE_BYTES)) throw new ActionError(media ? 'Audio, video and files in Google Photos can be up to 20 MB.' : 'Files can be up to 5 MB.')
     const doc = await ctx.create('doc', {

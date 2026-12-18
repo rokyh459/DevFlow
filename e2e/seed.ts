@@ -4,6 +4,7 @@ import '../src/core/actions/work'
 import '../src/core/github/automation'
 import { execute } from '../src/core/actions/registry'
 import { GitHub, setGitHubFactory } from '../src/core/github/client'
+import { db as records } from '../src/database/db'
 import { setAuth } from '../src/core/session'
 import { setUpBackup } from '../src/core/sync/backup'
 import { syncBackup } from '../src/core/sync/engine'
@@ -13,6 +14,8 @@ const on = (days: number) => new Date(Date.now() + days * 86_400_000).toISOStrin
 
 /** Fills the fake account with two real-looking projects, by working in DevFlow "on another computer" first. */
 export async function seed(gh: FakeGitHub) {
+  // Several specs in one worker share this database.
+  await Promise.all(records.tables.map(t => t.clear()))
   await setAuth({ token: 't', login: gh.login, name: null, avatarUrl: null, method: 'token' })
   const client = new GitHub('t', gh.fetch)
   setGitHubFactory(() => client)

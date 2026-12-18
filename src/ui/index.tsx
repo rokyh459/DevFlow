@@ -1,6 +1,7 @@
 import React, { useState, type ReactNode } from 'react'
 import { Check } from 'lucide-react'
 import { Art, type ArtName } from './Art'
+import { useGhosted } from './Ghost'
 
 /*
  * DevFlow's design system. Every screen builds from these; see the Sandbox page (#/sandbox) for each
@@ -9,14 +10,17 @@ import { Art, type ArtName } from './Art'
 export { Art, type ArtName } from './Art'
 export { cx, Portal, PortalProvider, usePresence } from './core'
 export { Button, ButtonLink, IconButton, type ButtonProps, type ButtonVariant } from './Button'
-export { Tooltip, type TooltipSide } from './Tooltip'
-export { Modal, ModalPresence, Dialog, ConfirmModal, type ModalProps } from './Modal'
-export { Sheet, SheetContent, type SheetProps } from './Sheet'
+export { Tooltip, AutoTooltips, type TooltipSide } from './Tooltip'
+export { Modal, Dialog, type ModalProps } from './Modal'
+export { WindowForm, WindowPanel, Windows, openWindow, refreshWindow, closeWindow, useWindows, restoreWindows, useWindow, windowKind } from './Windows'
 export { Dropdown, Select, type DropdownOption, type DropdownProps } from './Dropdown'
 export { Menu, type MenuItem } from './Menu'
 export { Calendar, DateField, RangeCalendar } from './Calendar'
+export { TimeField, parseTime, timeText } from './TimeField'
 export { ColorPicker } from './ColorPicker'
 export { TabNav, type TabItem } from './TabNav'
+export { SlideRows } from './SlideRows'
+export { Ghost, readSeen, useGhosted, writeSeen } from './Ghost'
 export { Popover } from './Popover'
 export { Fold, FoldToggle, useFolded } from './Fold'
 export { Paged, Pager, DataTable, type DataTableProps, type CardTone, type TableCustomView, type TableColumn, type TableFilter, type BulkAction } from './DataTable'
@@ -36,8 +40,8 @@ export const Pill = ({ tone, children, outline, title }: { tone?: Tone; children
 export const Kbd = ({ children }: { children: ReactNode }) => <kbd className="kbd">{children}</kbd>
 
 export function Avatar({ login, url, size, name }: { login: string | null; url?: string | null; size?: 'l'; /** For someone without a GitHub login. */ name?: string }) {
-  const [failed, setFailed] = useState(false)
-  const src = url ?? (login && !failed ? `https://github.com/${login}.png?size=56` : null)
+  const [failed, setFailed] = useState(false), ghosted = useGhosted()
+  const src = ghosted ? null : url ?? (login && !failed ? `https://github.com/${login}.png?size=56` : null)
   return (
     <span className={`avatar ${size ?? ''}`} title={login ? `@${login}` : name ?? 'You'}>
       {/* Initials always render underneath, so a slow or blocked image never leaves an empty circle. */}
@@ -71,10 +75,4 @@ export function EmptyState({ art, title, children, actions, compact }: { art: Ar
     </div>
   )
 }
-
-export const Skeleton = ({ rows = 4 }: { rows?: number }) => (
-  <div className="rows" aria-busy="true" aria-label="Loading">
-    {Array.from({ length: rows }, (_, i) => <div key={i} className="skeleton" style={{ height: '1.25rem', margin: '0.5rem 0.75rem', width: `${70 - i * 9}%` }} />)}
-  </div>
-)
 

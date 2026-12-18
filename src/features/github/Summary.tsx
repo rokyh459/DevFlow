@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Activity, CircleCheck, CircleMinus, CircleX, ExternalLink, Eye, GitFork, GitCommitHorizontal, GitMerge, Link2, LoaderCircle, Lock, Scale, Star, Tag, Users, BookMarked } from 'lucide-react'
+import { ArrowLeftRight, GitBranch, GitPullRequest, X, Activity, CircleCheck, CircleMinus, CircleX, ExternalLink, Eye, GitFork, GitCommitHorizontal, GitMerge, Link2, LoaderCircle, Lock, Scale, Star, Tag, Users, BookMarked } from 'lucide-react'
 import type { ContributionDay } from '../../core/github/contributions'
 import type { Check, RepoDetails } from '../../core/github/details'
 import { cachedOlder, olderDays, readOlder } from '../../core/github/history'
@@ -9,16 +9,20 @@ import type { Project, Task } from '../../core/model/schemas'
 import { Section } from '../../app/Shell'
 import { ago, day, plural } from '../../app/format'
 import { projectHref } from '../../app/hooks'
-import { href } from '../../app/router'
-import { Avatar, Button, ButtonLink, Card, CardHeader, Pill, Skeleton, StatCard } from '../../ui'
+import { SNAP } from '../../app/samples'
+import { href, setParam } from '../../app/router'
+import { newPull } from './NewPull'
+import { Avatar, Button, ButtonLink, Ghost, IconButton, Card, CardHeader, Pill, StatCard, useGhosted } from '../../ui'
 import { Heatmap, HeatStats } from './Heatmap'
-import { CommitRow, IssueRow, PullRow, ReleasePill } from './rows'
+import { ChecksMark, CommitRow, IssueRow, PullRow, ReleasePill } from './rows'
 
 const SHOWN = 5
 
 /** How the repo is doing: what waits, how much happens, whether the default branch is healthy. */
 export function Summary({ project, tasks, snap, failed }: { project: Project; tasks: Task[]; snap: RepoSnapshot; failed: boolean }) {
   const d = snap.details
+  // Until GitHub has answered, what it will say is drawn as a skeleton in the same places.
+  const counts = d?.days !== undefined, seen = d ?? SNAP.details!
   const branch = snap.defaultBranch ?? 'the default branch'
   const to = (show: string) => href(projectHref(project, 'github'), { show })
   const all = (show: string, label: string) => <ButtonLink size="s" variant="quiet" href={to(show)}>{label}</ButtonLink>
@@ -46,21 +50,22 @@ export function Summary({ project, tasks, snap, failed }: { project: Project; ta
 
       <div className="gh-columns">
         <div className="stack">
-          {d && d.days !== undefined ? d.days && <Commits key={snap.repo} snap={snap} details={d} days={d.days} /> : !failed && <Card className="gh-activity"><Skeleton rows={5} /></Card>}
+          {(counts ? d!.days : !failed) && <Ghost on={!counts}>{counts ? <Commits key={snap.repo} snap={snap} details={d!} days={d!.days!} /> : <Commits snap={SNAP} details={seen} days={seen.days!} />}</Ghost>}
           {pulls.length > 0 && <Section title={open.length ? 'Open pull requests' : 'Latest pull requests'} actions={all('pulls', 'All pull requests')}><div className="rows">{pulls.map(p => <PullRow key={p.number} pull={p} project={project} tasks={tasks} />)}</div></Section>}
           {issues.length > 0 && <Section title="Open issues" actions={all('issues', 'All issues')}><div className="rows">{issues.map(i => <IssueRow key={i.number} issue={i} project={project} tasks={tasks} />)}</div></Section>}
           {snap.commits.length > 0 && <Section title="Latest commits" actions={all('commits', 'All commits')}><div className="rows">{snap.commits.slice(0, SHOWN).map(c => <CommitRow key={c.sha} commit={c} details={d} />)}</div></Section>}
         </div>
         <aside className="stack" aria-label="About the repo">
-          <About snap={snap} />
-          {!d && !failed && <section className="card side-card"><Skeleton rows={4} /></section>}
-          {d && d.checks.length > 0 && <Checks details={d} snap={snap} />}
-          {d && <LatestRelease details={d} all={to('releases')} />}
-          {d && d.contributors.length > 0 && <section className="card side-card">
+          <Ghost on={!d && !failed}><About snap={d || failed ? snap : { ...snap, details: seen }} /></Ghost>
+          {(d || !failed) && <Ghost on={!d}>
+          {seen.checks.length > 0 && <Checks details={seen} snap={snap} />}
+          <LatestRelease details={seen} all={to('releases')} />
+          {seen.contributors.length > 0 && <section className="card side-card">
             <header className="side-head"><Users size={15} aria-hidden="true" /><h2>Contributors</h2></header>
-            <ul className="gh-list">{d.contributors.slice(0, SHOWN).map(c => <li key={c.login}><a href={c.url} target="_blank" rel="noreferrer">
+            <ul className="gh-list">{seen.contributors.slice(0, SHOWN).map(c => <li key={c.login}><a href={c.url} target="_blank" rel="noreferrer">
               <Avatar login={c.login} url={c.avatarUrl} /><span className="gh-list-name">{c.login}</span><span className="gh-list-value">{plural(c.commits, 'commit')}</span></a></li>)}</ul>
           </section>}
+          </Ghost>}
         </aside>
       </div>
     </div>
@@ -153,7 +158,8 @@ function Commits({ snap, details, days }: { snap: RepoSnapshot; details: RepoDet
   const total = details.totalCommits, inYear = days.reduce((sum, d) => sum + d.count, 0)
   const whole = past.done || total <= inYear, first = all.find(d => d.count)
   const earlier = () => { if (older !== undefined && !whole && !problem) readOlder(snap.repo, snap.defaultBranch).catch(e => setProblem((e as Error).message)) }
-  useEffect(() => { if (total <= READ_ALL) earlier() }, [older, whole, problem, total])
+  const ghosted = useGhosted()
+  useEffect(() => { if (total <= READ_ALL && !ghosted) earlier() }, [older, whole, problem, total])
   const year = `${inYear.toLocaleString()} in the last year`
   return (
     <Card className="gh-activity">
@@ -168,5 +174,45 @@ function Commits({ snap, details, days }: { snap: RepoSnapshot; details: RepoDet
       ]} />
       {problem && <p className="notice amber"><span style={{ flex: 1 }}>Earlier commits couldn’t be read. {problem}</span><Button small onClick={() => setProblem(null)}>Try again</Button></p>}
     </Card>
+  )
+}
+
+/**
+ * The branch the tab shows: its latest commit and checks, and for a branch other than the default how far it is
+ * from it, its pull request (or a way to open one) and a way back.
+ */
+export function BranchBanner({ project, snap, branch }: { project: Project; snap: RepoSnapshot; branch: string }) {
+  const info = snap.details?.branches[branch]
+  const b = snap.branches.find(x => x.name === branch)
+  const base = snap.defaultBranch ?? 'main'
+  const isDefault = branch === base
+  const pull = isDefault ? undefined : snap.pulls.find(p => p.head === branch && p.state === 'open') ?? snap.pulls.find(p => p.head === branch)
+  const ahead = info?.ahead ?? null, behind = info?.behind ?? null
+  return (
+    <div className="gh-branch-banner">
+      <span className="gh-branch-id">
+        <GitBranch size={15} aria-hidden="true" />
+        <span className="gh-branch-name mono">{branch}</span>
+        {isDefault && <Pill>default</Pill>}
+      </span>
+      {b && <button type="button" className="gh-branch-last" onClick={() => setParam('commit', b.sha)}>
+        <span className="gh-branch-msg">{b.message.split('\n')[0]}</span><span className="faint">{ago(b.date)}</span>
+      </button>}
+      {info?.checks && <ChecksMark compact checks={info.checks} />}
+      <span className="page-spacer" />
+      {!isDefault && ahead !== null && behind !== null && (
+        <span className="gh-branch-diverge" title={`${ahead} ahead of ${base}, ${behind} behind`}>
+          <span className="gh-diverge-bar"><i className="behind" style={{ width: `${Math.min(100, behind * 8)}%` }} /></span>
+          <span className="num">{behind}</span><span className="faint">|</span><span className="num">{ahead}</span>
+          <span className="gh-diverge-bar"><i className="ahead" style={{ width: `${Math.min(100, ahead * 8)}%` }} /></span>
+          <span className="faint">vs {base}</span>
+        </span>
+      )}
+      {!isDefault && (pull
+        ? <Button small variant="ghost" icon={<GitPullRequest size={13} />} onClick={() => setParam('pr', String(pull.number))}>#{pull.number}{pull.state === 'open' ? '' : ` · ${pull.state}`}</Button>
+        : b && snap.canPush && !!ahead && <Button small icon={<GitPullRequest size={13} />} onClick={() => void newPull(project, snap, { head: branch })}>Open pull request</Button>)}
+      {!isDefault && b && <IconButton small label={`Compare with ${base}`} onClick={() => setParam('compare', `${base}...${branch}`)}><ArrowLeftRight size={14} /></IconButton>}
+      {!isDefault && <IconButton small label={`Back to ${base}`} onClick={() => setParam('ref', null)}><X size={14} /></IconButton>}
+    </div>
   )
 }

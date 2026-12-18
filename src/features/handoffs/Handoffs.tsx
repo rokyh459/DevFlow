@@ -7,7 +7,7 @@ import { openForm } from '../../app/FormDialog'
 import { ago } from '../../app/format'
 import { act, useRecords, useTasks } from '../../app/hooks'
 import { setParam, setParams } from '../../app/router'
-import { Button, DataTable, EmptyState, IconButton, Menu, Pill, Skeleton, type TableColumn, type TableFilter } from '../../ui'
+import { Button, DataTable, EmptyState, Ghost, IconButton, Menu, Pill, pageViewKey, type TableColumn, type TableFilter } from '../../ui'
 import { Markdown } from '../../ui/Markdown'
 import { previewOf } from '../notes/NoteItem'
 import { StatusLabel } from '../statuses/status'
@@ -42,7 +42,7 @@ export function Handoffs({ project }: { project: Project }) {
     { id: 'by', label: 'By', options: [...new Set((list ?? []).map(h => h.note.createdBy ?? 'You'))].sort().map(v => ({ value: v, label: v })), value: h => h.note.createdBy ?? 'You' },
     { kind: 'date-range', id: 'written', label: 'Written', value: h => new Date(h.note.createdAt) },
   ], [list])
-  if (!list || !tasks) return <Skeleton />
+  if (!list || !tasks) return <Ghost><Handoffs project={project} /></Ghost>
 
   const write = () => openForm({
     title: 'Write a handoff', description: 'For whoever continues, with none of your context: an agent, or you next week.', submitLabel: 'Hand off',
@@ -63,14 +63,14 @@ export function Handoffs({ project }: { project: Project }) {
   const button = <Button small icon={<Plus size={14} />} onClick={write}>Write a handoff</Button>
 
   if (!list.length) {
-    return <EmptyState art="notes" title="Nothing handed off yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={write}>Write a handoff</Button>}>
-      When an agent stops before a task is finished, it leaves what is done and what comes next. It shows up here, and the next one picks up from it.</EmptyState>
+    return <Ghost on={false}><EmptyState art="notes" title="Nothing handed off yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={write}>Write a handoff</Button>}>
+      When an agent stops before a task is finished, it leaves what is done and what comes next. It shows up here, and the next one picks up from it.</EmptyState></Ghost>
   }
   return (
-    <DataTable label="Handoffs" noun={['handoff', 'handoffs']} data={list} columns={columns} filters={filters} getRowId={h => h.note.id} searchPlaceholder="Find a handoff…" persistKey="handoffs"
+    <Ghost on={false}><DataTable label="Handoffs" noun={['handoff', 'handoffs']} data={list} columns={columns} filters={filters} getRowId={h => h.note.id} searchPlaceholder="Find a handoff…" persistKey={pageViewKey('handoffs', project.id)}
       selectable={false} defaultView="cards" defaultState={{ filters: { state: ['waiting'] } }} actions={button} onRowOpen={h => setParam('note', h.note.id)}
       empty={{ art: 'clear' }} cardsClassName="handoff-list" renderCard={h => <HandoffCard item={h} project={project} />}
-      rowActions={h => <HandoffMenu item={h} />} />
+      rowActions={h => <HandoffMenu item={h} />} /></Ghost>
   )
 }
 

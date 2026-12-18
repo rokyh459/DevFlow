@@ -70,6 +70,8 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
 .scroll-area { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .scroll-area > .scroll-area-glass { flex: 1 1 auto; }
 .scroll-area-inner:focus-visible { outline-offset: -2px; }
+.scroll-area[data-draggable]:is([data-scroll-top='true'], [data-scroll-bottom='true'], [data-scroll-left='true'], [data-scroll-right='true']) .scroll-area-inner { cursor: grab; }
+.scroll-area[data-draggable] .scroll-area-inner[data-dragging] { cursor: grabbing; user-select: none; }
 /*
  * Scroll fades: an edge with more content beyond it fades the content out into whatever is behind it, so the
  * "shadow" is always the surface's own colour (page, sidebar, popover…), never a grey or black band.
@@ -123,9 +125,25 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
   94% { --edge-b: 20px; }
   100% { --edge-a: 20px; --edge-b: 0px; }
 }
+/*
+ * Cut-off text fades out where it is cut, never "…". Only when there is more: text that fits has nothing to scroll,
+ * so the fade never runs. One line: the two animation lines of .fade-end. Several lines: --lines with the
+ * max-height and animation of .clamp-2 (features.css). It's a mask, so put it on the text, not on a box with its own background or border.
+ * Fading to the other side: set --cut. A link or button with keyboard focus drops it: the mask would cut its focus ring too.
+ */
+@property --lines { syntax: '<integer>'; inherits: false; initial-value: 0; } /* Tooltip.tsx reads it too */
+.fade-end { min-width: 0; overflow: hidden; white-space: nowrap; animation: fade-end linear both; animation-timeline: scroll(self inline); }
+@keyframes fade-end { from, to { mask-image: var(--cut, linear-gradient(to right, #000 calc(100% - 2.5rem), transparent)); } }
+@keyframes fade-lines {
+  from, to {
+    mask: linear-gradient(#000 0 0) top / 100% calc(100% - 1lh) no-repeat,
+      linear-gradient(to right, #000 calc(100% - 5rem), transparent) bottom / 100% 1lh no-repeat;
+  }
+}
+:is(a, button):focus-visible { mask-image: none !important; }
 @media (prefers-reduced-motion: reduce) {
   /* Scroll-driven, not timed: keep them (the global reduced-motion rule would otherwise flatten them). */
-  :is(.menu, .edge-y, .tabs, .edge-x, .agent-steps .command code) { animation-duration: auto !important; }
+  :is(.menu, .edge-y, .tabs, .edge-x, .fade-end, .cell-name, .g-name, .agent-steps .command code) { animation-duration: auto !important; }
 }
 
 /* ════════════════════════════ Buttons ════════════════════════════ */
@@ -200,13 +218,14 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
 .popover {
   z-index: 70; background: var(--bg-float); border: 1px solid var(--border); border-radius: var(--r-popover); box-shadow: var(--shadow-float);
   --bg-hover: color-mix(in oklch, var(--text) 9%, transparent);  /* shows on this lighter surface too */
+  --border-muted: color-mix(in oklch, var(--text) 12%, transparent);  /* the page's border-muted is darker than this surface in dark mode */
 }
 
 .tooltip { z-index: 90; pointer-events: auto; }
 .tooltip-body {
   display: flex; align-items: center; gap: var(--s-2); width: max-content; max-width: min(17rem, calc(100vw - 16px)); padding: 5px var(--s-2);
   border: 1px solid var(--tooltip-border); border-radius: 7px; background: var(--tooltip-bg); color: var(--tooltip-text);
-  font: var(--t-meta); font-weight: 500; line-height: 1.4; text-wrap: pretty; box-shadow: var(--shadow-m);
+  font: var(--t-meta); font-weight: 500; line-height: 1.4; text-wrap: pretty; overflow-wrap: anywhere; box-shadow: var(--shadow-m);
 }
 .tooltip-body .kbd { flex: none; border-color: oklch(1 0 0 / 0.16); color: inherit; background: oklch(1 0 0 / 0.06); opacity: 0.8; }
 
@@ -227,10 +246,10 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
 .menu-item.danger { color: var(--red); }
 .menu-item[aria-disabled='true'] { opacity: 0.45; cursor: not-allowed; }
 .menu-icon { display: inline-grid; place-items: center; width: 1rem; color: var(--text-muted); }
-.menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-label { flex: 1; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .menu-hint { font: var(--t-mono); color: var(--text-faint); }
 .menu-tick { width: 14px; color: var(--accent-text); display: inline-grid; }
-.menu-heading { padding: var(--s-2) var(--s-3) var(--s-1); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
+.menu-heading { padding: var(--s-2) var(--s-3) var(--s-1); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); user-select: none; }
 .menu-sep { height: 1px; margin: var(--s-1) var(--s-2); background: var(--border-muted); }
 @media (hover: hover) { .menu-item:hover:not([aria-disabled='true']) { background: var(--bg-hover); } }
 
@@ -241,17 +260,15 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
   text-align: left; cursor: pointer; transition: border-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), background-color var(--dur-2);
 }
 .dropdown-trigger.small { height: var(--control-h-s); padding: 0 var(--s-2); font: var(--t-meta); border-radius: calc(var(--r-control) - 2px); }
-.dropdown-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dropdown-value { flex: 1; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .dropdown-trigger[data-placeholder] .dropdown-value { color: var(--text-faint); }
 .dropdown-lead { flex: none; display: grid; color: var(--text-faint); }
 .dropdown-chevron { flex: none; color: var(--text-muted); transition: transform var(--dur-3) var(--ease-spring); }
-.dropdown-trigger[aria-expanded='true'] { border-color: var(--focus); box-shadow: 0 0 0 3px var(--accent-soft); }
 .dropdown-trigger[aria-expanded='true'] .dropdown-chevron { transform: rotate(180deg); }
 .dropdown-trigger[aria-invalid='true'] { border-color: var(--red); }
 .dropdown-trigger:disabled { opacity: 0.5; cursor: not-allowed; }
 .dropdown-trigger.dropdown-ghost { border-color: transparent; background: transparent; box-shadow: none; }
 @media (hover: hover) {
-  .dropdown-trigger:not(:disabled):hover { border-color: var(--border-strong); }
   .dropdown-trigger.dropdown-ghost:not(:disabled):hover { background: var(--bg-hover); border-color: transparent; }
 }
 .dropdown-pop { display: flex; flex-direction: column; overflow: hidden; max-width: min(24rem, calc(100vw - 16px)); max-height: var(--dropdown-room, 420px); }
@@ -273,9 +290,14 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
 .dropdown-option.divided { position: relative; margin-top: calc(var(--s-1) * 2 + 1px); }
 .dropdown-option.divided::before { content: ''; position: absolute; inset: calc(-1 * var(--s-1) - 1px) 0 auto; height: 1px; background: var(--border-muted); }
 .dropdown-option.empty-choice { color: var(--text-muted); }
-.dropdown-icon { display: inline-grid; place-items: center; color: var(--text-muted); }
+/* One column for every option's icon, so labels line up whether or not an option has one. */
+.dropdown-icon { flex: none; display: inline-grid; place-items: center; width: 1.25rem; color: var(--text-muted); }
+.dropdown-icon .project-mark, .dropdown-lead .project-mark { width: 1.25rem; margin: 0; border-radius: 5px; }
+.dropdown-option.active .dropdown-icon, .dropdown-option[aria-selected='true'] .dropdown-icon { color: var(--text); }
+.dropdown-lead.chosen { color: var(--text-muted); }
+.dropdown-trigger.small .dropdown-lead .project-mark { width: 1.125rem; border-radius: 4px; font-size: 0.4375rem; }
 .dropdown-text { flex: 1; min-width: 0; display: grid; }
-.dropdown-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dropdown-label { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .dropdown-desc { font: var(--t-meta); color: var(--text-muted); }
 .dropdown-tick { color: var(--accent-text); flex: none; animation: pop-in var(--dur-2) var(--ease-spring); }
 .dropdown-check {
@@ -287,10 +309,14 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
 .dropdown-foot { display: flex; align-items: center; justify-content: space-between; padding: var(--s-2) var(--s-3); border-top: 1px solid var(--border-muted); font: var(--t-meta); }
 
 /* ════════════════════════════ Modal ════════════════════════════ */
+/* A question over the page, with the look of a window (windows.css): a frame that carries the title and the buttons,
+ * and the contents on a card set into it. With only a title and a line of text, that is the card. */
 .modal {
+  --modal-r: 18px; --modal-gap: 6px;
   width: min(32rem, calc(100vw - 2rem)); max-width: none; max-height: min(44rem, calc(100dvh - 2rem)); padding: 0; margin: auto;
-  border: 1px solid var(--border-muted); border-radius: var(--r-card); background: var(--bg-raised); color: var(--text);
-  box-shadow: var(--shadow-l); overflow: visible; display: none;
+  border: 0; border-radius: var(--modal-r); color: var(--text);
+  background: var(--window-frame); box-shadow: 0 0 0 1px var(--window-line), var(--modal-shadow);
+  overflow: visible; display: none;
 }
 /* Same motion as the popovers: rises a touch and grows from 20% opacity on the long soft curve; the backdrop
  * fades in alongside it, a beat longer. Leaving (Modal.tsx) is quick and settles the other way. */
@@ -298,26 +324,32 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
 .modal-s { width: min(26rem, calc(100vw - 2rem)); }
 .modal-l { width: min(48rem, calc(100vw - 2rem)); }
 .modal-xl { width: min(72rem, calc(100vw - 2rem)); height: min(50rem, calc(100dvh - 2rem)); max-height: none; }
-.modal::backdrop { background: var(--scrim); backdrop-filter: blur(3px); animation: fade-in 0.4s var(--ease-float); }
+.modal::backdrop { background: var(--scrim); backdrop-filter: blur(2px); animation: fade-in 0.4s var(--ease-float); }
 .modal[data-state='closing'] { pointer-events: none; }  /* the exit itself runs in Modal.tsx */
 @keyframes modal-in {
   from { opacity: 0.2; scale: 0.95; translate: 0 8px; }
   55% { opacity: 1; }
 }
 .modal-panel { display: flex; flex-direction: column; min-height: 0; width: 100%; border-radius: inherit; outline: none; }
-.modal-head { display: flex; align-items: flex-start; gap: var(--s-3); padding: var(--s-6) var(--s-6) var(--s-4); }
+.modal-head { display: flex; align-items: flex-start; gap: var(--s-3); padding: var(--s-4) var(--s-3) var(--s-4) var(--s-5); }
 .modal-titles { flex: 1; display: grid; gap: var(--s-1); min-width: 0; }
-.modal-titles h2 { font: var(--t-title); font-size: 1.125rem; }
-.modal-close { margin: calc(-1 * var(--s-1)) calc(-1 * var(--s-2)) 0 0; }
+.modal-titles h2 { font: var(--t-title); }
+.modal-titles p { max-width: 52ch; text-wrap: pretty; }
+.modal-close { margin: -3px 0 0; border-color: transparent; background: none; box-shadow: none; color: var(--text-muted); }
+@media (hover: hover) { .modal-close:hover { background: var(--bg-hover); color: var(--text); } }
 .modal-form { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .modal-scroll { flex: 1; min-height: 0; }
-.modal-body { display: grid; gap: var(--s-4); padding: var(--s-1) var(--s-6) var(--s-6); }
-.modal-foot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--s-2); padding: var(--s-4) var(--s-6); border-top: 1px solid var(--border-muted); background: color-mix(in oklch, var(--bg-sunk) 50%, transparent); border-radius: 0 0 var(--r-card) var(--r-card); }
-.modal-bare .modal-panel { overflow: hidden; }
+.modal-scroll, .modal:not(.modal-bare):not(:has(.modal-scroll)) .modal-head { margin: 0 var(--modal-gap); border-radius: calc(var(--modal-r) - var(--modal-gap)); background: var(--window-card); box-shadow: 0 0 0 1px var(--window-line); overflow: hidden; }
+.modal:not(.modal-bare):not(:has(.modal-scroll)) .modal-head { margin-top: var(--modal-gap); padding: var(--s-5) var(--s-3) var(--s-5) var(--s-5); }
+.modal-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--field-gap); padding: var(--s-5) var(--s-4); }
+.modal-foot { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--s-2); padding: var(--modal-gap); }
+.modal:not(:has(.modal-foot)) .modal-form { padding-bottom: var(--modal-gap); }
+.modal-foot .btn { border-radius: calc(var(--modal-r) - var(--modal-gap)); }
+.modal-bare .modal-panel { overflow: hidden; background: var(--bg-modal); }
 /* Old-style dialog content (forms that bring their own heading). */
 .modal form.dialog-form, .modal .dialog-body { display: grid; gap: var(--s-4); padding: var(--s-6); }
 .modal .dialog-actions { display: flex; justify-content: flex-end; gap: var(--s-2); padding-top: var(--s-2); }
-.modal .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
+.modal .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--field-gap) var(--s-4); }
 
 /* ════════════════════════════ Cards ════════════════════════════ */
 .card {
@@ -343,7 +375,7 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
 }
 .card-interactive:active, .card:has(a.stretched):active { transform: translateY(-1px) scale(0.995); transition-duration: var(--dur-1); }
 .card-head { display: flex; align-items: flex-start; gap: var(--s-3); }
-.card-head + * { margin-top: var(--s-4); }
+.card-head + *, .card-head + .load > :first-child { margin-top: var(--s-4); }
 .card-icon { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; flex: none; border-radius: 12px; background: var(--bg-sunk); color: var(--text-muted); }
 .card-feature .card-icon { background: oklch(1 0 0 / 0.1); color: inherit; }
 .card-titles { flex: 1; min-width: 0; display: grid; gap: 2px; }
@@ -399,7 +431,7 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
 .field-error { display: flex; align-items: center; gap: var(--s-1); font: var(--t-meta); color: var(--red); animation: rise-in var(--dur-2) var(--ease-out); }
 .field.has-error .control, .field.has-error .textarea, .field.has-error .dropdown-trigger { animation: shake 0.3s var(--ease-in-out); }
 
-/* The box every text control shares: sunk below the surface, lifting to raised when focused. */
+/* The box every text control shares. How it looks is under “The look of fields” below. */
 .control, .input, .textarea, .select {
   border: 1px solid var(--border); border-radius: var(--r-control); background: var(--field-bg); box-shadow: var(--inset);
   transition: border-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out);
@@ -420,14 +452,13 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
 }
 .control-btn:active { transform: scale(0.9); }
 @media (hover: hover) {
-  .control:not(.disabled):hover, .input:hover, .textarea:hover, .select:hover { border-color: var(--border-strong); }
+  .input:hover, .select:hover { border-color: var(--border-strong); }
   .control-btn:hover { background: var(--bg-hover); color: var(--text); }
 }
 .control:focus-within, .input:focus, .textarea:focus, .textarea-wrap:focus-within .textarea, .select:focus {
   border-color: var(--focus); background: var(--bg-raised); box-shadow: 0 0 0 3px var(--accent-soft); outline: none;
 }
 .control.invalid, .input[aria-invalid='true'], .textarea-wrap.invalid .textarea { border-color: var(--red); }
-.control.invalid:focus-within { box-shadow: 0 0 0 3px color-mix(in oklch, var(--red) 18%, transparent); }
 .control.disabled { opacity: 0.5; cursor: not-allowed; }
 .control.ghost:not(:focus-within) { background: transparent; border-color: transparent; box-shadow: none; }
 .control.number .control-input { font-variant-numeric: tabular-nums; }
@@ -508,7 +539,6 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 .radio-cards .radio-option:active:not(.disabled) { transform: scale(0.985); }
 .radio-cards .radio-option:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; box-shadow: none; }
 .radio-cards .radio-option input:focus-visible ~ .radio-dot { outline: none; }  /* the card already shows it */
-@media (hover: hover) { .radio-cards .radio-option:not(.checked):not(.disabled):hover { border-color: var(--border-strong); transform: translateY(-1px); } }
 
 /* Switch: a sunk track, a raised knob that springs across. */
 .switch { position: relative; display: inline-block; width: 2.5rem; height: 1.5rem; flex: none; }
@@ -567,7 +597,7 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 .dropzone.disabled { opacity: 0.5; }
 .file-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
 .file-list li { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3); border-radius: var(--r-control); background: var(--bg-sunk); font: var(--t-meta); animation: rise-in var(--dur-2) var(--ease-out); }
-.file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 500; }
+.file-name { flex: 1; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; color: var(--text); font-weight: 500; }
 
 /* Tags */
 .control.tags { height: auto; min-height: var(--control-h); flex-wrap: wrap; padding: 4px var(--s-2); gap: 4px; }
@@ -612,6 +642,173 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 .segmented button[aria-pressed='true'] .tab-count { background: var(--accent-soft); color: var(--accent-text); }
 .segmented.small button { height: calc(var(--control-h-s) - 6px); padding: 0 var(--s-2); font: var(--t-meta); font-weight: 500; }
 @media (hover: hover) { .segmented button:not([aria-pressed='true']):hover { color: var(--text); } }
+
+/* ════════════════════════════ The look of fields ════════════════════════════
+ * Every control is drawn from these values, so they always match. */
+:root {
+  --f-radius: var(--r-control);
+  --f-cap: max(var(--f-radius), 8px);        /* the line before the label's gap: never shorter than the corner */
+  --f-pad: calc(var(--f-cap) + 5px);         /* so the label and the value start on the same line */
+  --f-bg: transparent;
+  --f-bg-over: var(--f-bg);
+  --f-bg-on: transparent;
+  --f-line: var(--border-strong);
+  --f-line-over: var(--text-faint);
+  --f-line-on: var(--accent);
+  --f-hint: color-mix(in oklab, var(--text-muted) 70%, var(--text-faint));  /* placeholders: readable, still not a value */
+  --float: 0.28s cubic-bezier(0.3, 0, 0.1, 1);  /* the label: a soft start and a long settle */
+  --f-tone: color-mix(in oklab, var(--text) 7%, transparent);               /* chips, tracks, steppers */
+}
+/* ════════ The box: text, dropdowns, dates, tags and long text are one thing ════════ */
+:is(.control, .textarea, .dropdown-trigger) {
+  border: 1px solid var(--f-line); border-radius: var(--f-radius); background: var(--f-bg); box-shadow: none; outline: none;
+}
+:is(.control, .dropdown-trigger):not(.control-s, .small) { padding-inline: var(--f-pad); }
+/* In a toolbar or a row they're one of many: a lighter line. */
+:is(.control-s, .dropdown-trigger.small) { --f-line: var(--border); }
+:is(.control-s, .dropdown-trigger.small) { border-radius: max(4px, calc(var(--f-radius) - 2px)); }
+.textarea { padding: calc((var(--control-h) - 2px - 1.3125rem) / 2) var(--f-pad); min-height: 5.5rem; line-height: 1.5; }
+:is(.control-input, .textarea)::placeholder, .dropdown-trigger[data-placeholder] .dropdown-value { color: var(--f-hint); opacity: 1; }
+:is(.control.is-hover, .dropdown-trigger.is-hover) { border-color: var(--f-line-over); background: var(--f-bg-over); }
+@media (hover: hover) {
+  :is(.control, .textarea, .dropdown-trigger):where(:not(.disabled, :disabled)):hover {  /* :where: hover must not outrank focus below */
+    border-color: var(--f-line-over); background: var(--f-bg-over); }
+}
+/* Focus: one solid 2px edge, drawn inwards. Nothing glows, nothing moves, and it's the same on every control. */
+:is(.control:focus-within, .control.is-focus, .textarea:focus, .dropdown-trigger:focus-visible, .dropdown-trigger.is-focus, .dropdown-trigger[aria-expanded='true']) {
+  border-color: var(--f-line-on); background: var(--f-bg-on); box-shadow: inset 0 0 0 1px var(--f-line-on);
+}
+:is(.control, .textarea-wrap).invalid, .dropdown-trigger[aria-invalid='true'] { --f-line: var(--red); --f-line-over: var(--red); --f-line-on: var(--red); }
+/* Read only can still be selected and copied: a dashed edge. Disabled is out of use: no edge, quiet text. */
+:where(:not(.field)) > .control:not(:focus-within):has(> input:read-only:not(:disabled)) { border: 1px dashed var(--border-strong); background: none; }
+.control.disabled { opacity: 1; border-color: transparent; background: var(--f-tone); cursor: not-allowed; }
+.control.disabled .control-input { color: var(--text-faint); cursor: not-allowed; }
+
+.input:not(.bare), .select { border-color: var(--f-line); background-color: var(--f-bg); box-shadow: none; }
+.input:not(.bare):focus, .select:focus { border-color: var(--f-line-on); box-shadow: inset 0 0 0 1px var(--f-line-on); }
+
+/* ════════ Around the box ════════ */
+.field { --control-h: 2.75rem; gap: var(--s-2); }
+.field-label { font: var(--t-strong); color: var(--text); }
+.field-label-row { align-items: center; }
+:is(.field-opt, .field-aside, .field-hint, .control-unit, .slider-ends) { font: var(--t-meta); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.field-error { font-weight: 500; }
+.choice-group legend { margin-bottom: var(--s-3); }
+
+/* ════════ Inside the box ════════ */
+/* − / +: one quiet pair split by a line, instead of two raised buttons. */
+.stepper { gap: 1px; margin-left: var(--s-1); border-radius: max(3px, calc(var(--f-radius) - 5px)); overflow: hidden; }
+.stepper button { width: 1.75rem; height: 1.625rem; border-radius: 0; background: var(--f-tone); box-shadow: none; }
+.stepper button:active:not(:disabled) { transform: none; background: color-mix(in oklab, var(--text) 16%, transparent); }
+@media (hover: hover) { .stepper button:hover:not(:disabled) { background: color-mix(in oklab, var(--text) 12%, transparent); } }
+/* Tags are values, not links: neutral chips, squared like the field they sit in. */
+.control.tags { height: auto; min-height: var(--control-h); padding-block: 4px; gap: 5px; }
+.control.tags:has(.tag) { padding-left: 6px; }
+.tag { height: 1.625rem; padding-left: var(--s-2); border-radius: max(3px, calc(var(--f-radius) - 4px)); background: color-mix(in oklab, var(--text) 9%, transparent); color: var(--text); }
+.tag button { color: var(--text-muted); }
+.tag button:hover { background: color-mix(in oklab, var(--text) 14%, transparent); color: var(--text); }
+.control .kbd { border-width: 1px; background: none; }
+
+/* ════════ The other controls, from the same values ════════ */
+.segmented { border-radius: var(--f-radius); background: var(--f-tone); box-shadow: none; }
+:is(.segmented-pill, .segmented button) { border-radius: max(3px, calc(var(--f-radius) - 3px)); }
+.segmented-pill { box-shadow: 0 1px 2px oklch(0 0 0 / 0.16); }
+:root[data-theme='dark'] .segmented-pill { background: color-mix(in oklab, var(--text) 16%, var(--bg)); }
+
+.dropzone { padding: var(--s-6) var(--s-5); border: 1px dashed var(--border-strong); border-radius: var(--f-radius); background: var(--f-bg); }
+.dropzone.over { border: 1px solid var(--accent); background: var(--accent-soft); transform: none; }
+@media (hover: hover) { .dropzone:not(.disabled):hover { border-color: var(--text-faint); background: var(--f-bg-over); } }
+.file-list li { min-height: var(--control-h); padding-left: var(--f-pad); border-radius: var(--f-radius); background: var(--f-tone); }
+
+:is(.checkbox svg, .radio-dot) { border: 1px solid color-mix(in oklab, var(--text) 42%, transparent); background: none; }
+.checkbox svg { border-radius: 5px; }
+.radio-dot::after { inset: 4px; }
+:is(.checkbox input:checked + svg, .checkbox input:indeterminate + svg, .radio-option.checked .radio-dot) { border-color: var(--accent); background: var(--accent); }
+:is(.check-text label, .radio-label) { font-weight: 400; }
+
+/* Off has to look like a switch too: a solid grey track with a white knob. */
+.switch-track { border-color: transparent; background: color-mix(in oklab, var(--text) 30%, transparent); box-shadow: none; }
+.switch-thumb { background: oklch(1 0 0); box-shadow: 0 1px 2px oklch(0 0 0 / 0.3); }
+.switch input:checked + .switch-track { background: var(--accent); }
+
+.slider input::-webkit-slider-runnable-track { height: 4px; box-shadow: none; }
+.slider input::-webkit-slider-thumb { margin-top: calc((4px - var(--thumb)) / 2); border: 0; box-shadow: 0 0 0 1px oklch(0 0 0 / 0.12), 0 1px 4px oklch(0 0 0 / 0.3); }
+.slider input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--f-line-on); }
+
+/* Option cards: the chosen one gets the same 2px edge as a focused field and a tint. No gradient, no glow, no lift. */
+.radio-cards .radio-option { padding: 0.875rem; border: 1px solid var(--f-line); border-radius: calc(var(--f-radius) + 2px); background: var(--f-bg); box-shadow: none; transform: none; }
+.radio-cards .radio-label { font-weight: 500; }
+.radio-cards .radio-icon { width: auto; height: 1.3125rem; background: none; box-shadow: none; }
+.radio-cards .radio-option.checked { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+@media (hover: hover) { .radio-cards .radio-option:not(.checked, .disabled):hover { border-color: var(--f-line-over); background: var(--f-bg-over); } }
+
+
+/* ════════ The floating label ════════
+ * The label sits in a real gap in the line. The label row covers the box and draws the line in pieces: a left cap,
+ * the bottom under the label, and the rest. So nothing has to be painted behind the text, and it works on any
+ * surface. Only for controls that are a box; the others keep their label above.
+ */
+.field-label { font: 500 0.8125rem/1.25rem var(--ff); }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) { grid-template-columns: minmax(0, 1fr); row-gap: 6px; --edge: var(--f-line); --edge-w: 1px; --edge-s: solid; }
+.field > :is(.control, .dropdown-trigger, .textarea-wrap) { grid-area: 1 / 1; }
+.field > :is(.control, .dropdown-trigger), .field > .textarea-wrap > .textarea { border-color: transparent; box-shadow: none; }
+
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row { grid-area: 1 / 1; z-index: 1; display: flex; align-items: stretch; gap: 0; min-width: 0; pointer-events: none; }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row::before, .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row::after, .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > *, .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > .field-aside::after {
+  border: var(--edge-w) var(--edge-s) var(--edge); transition: border-color var(--dur-2) var(--ease-out);
+}
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row::before { content: ''; flex: none; width: var(--f-cap); border-right: 0; border-radius: var(--f-radius) 0 0 var(--f-radius); }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row::after { content: ''; flex: 1; min-width: var(--f-cap); border-left: 0; border-radius: 0 var(--f-radius) var(--f-radius) 0; }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > * { display: flex; align-items: flex-start; flex: none; padding: 0 6px; border-width: 0 0 var(--edge-w); }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > * > * { pointer-events: auto; }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row .field-label { margin-top: -0.625rem; color: var(--text); transition: color var(--dur-2) var(--ease-out), translate var(--dur-2) var(--ease-out); }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row .field-info { margin: -0.75rem 0 0; translate: calc(var(--gap, 0) * (var(--lead, 0px) + 3px)) var(--label-y, 0px); transition: translate var(--float), color var(--dur-2); }
+/* Something at the label's end (a counter) gets its own gap, with the right cap after it. */
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row:has(> .field-aside)::after { border-right: 0; border-radius: 0; }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > .field-aside { position: relative; order: 1; margin-right: var(--f-cap); line-height: 0; }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > .field-aside::after { content: ''; position: absolute; top: 0; bottom: calc(-1 * var(--edge-w)); left: 100%; width: var(--f-cap); border-left: 0; border-radius: 0 var(--f-radius) var(--f-radius) 0; }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > .field-aside > button { margin-top: -0.625rem; line-height: 1.25rem; }
+.field > .control.tags { padding-block: 11px 7px; }
+.field > .control.tags :is(.tag, .control-input) { height: 1.5rem; }
+.field > :is(.control, .dropdown-trigger, .textarea-wrap) ~ .field-msgs { padding-inline: calc(var(--f-pad) + 1px); }
+
+/* The whole line changes together, and the label with it. */
+@media (hover: hover) { .field:has(> :is(.control, .dropdown-trigger, .textarea-wrap):hover) { --edge: var(--f-line-over); } }
+.field:has(> .is-hover) { --edge: var(--f-line-over); }
+.field:has(> .control > input:read-only:not(:disabled)) { --edge-s: dashed; }
+.field:has(> :is(.control.disabled, .dropdown-trigger:disabled)) { --edge: var(--border); }
+.field > .control.disabled { background: none; }
+.field:has(> .control.disabled) { --label-tone: var(--text-faint); }
+.field:has(> :is(.control:focus-within, .control.is-focus, .textarea-wrap:focus-within, .dropdown-trigger:focus-visible, .dropdown-trigger.is-focus, .dropdown-trigger[aria-expanded='true'])) { --edge: var(--accent); --edge-w: 2px; --edge-s: solid; }
+.field:has(> :is(.control:focus-within, .control.is-focus, .textarea-wrap:focus-within, .dropdown-trigger:focus-visible, .dropdown-trigger.is-focus, .dropdown-trigger[aria-expanded='true'])) .field-label { color: var(--label-on, var(--accent-text)) !important; }
+.field.has-error { --edge: var(--red) !important; --label-on: var(--red); }
+.field.has-error .field-label { color: var(--red) !important; }
+
+/* An empty field shows its label where the value goes. When the field becomes active the label
+ * glides up to the line and shrinks a step, the gap opens from its middle, and the example text fades in after it.
+ * A resting field only sets values (--label-*, --gap); the parts below move to them, so both ways are one motion. */
+.field:has(
+  > .control:not(.is-focus) > .control-input:placeholder-shown:not(:focus),
+  > .textarea-wrap > .textarea:placeholder-shown:not(:focus),
+  > .dropdown-trigger[data-placeholder]:not([aria-expanded='true'], :focus-visible, .is-focus)
+):not(:has(> .control > .tag-list > .tag)) { --label-y: calc(var(--control-h) / 2); --label-size: 1.077; --gap: 1; --gap-float: 0.14s var(--ease-out) 0.14s; --label-tone: var(--f-hint); --example: 0; }
+.field:has(> .control > .control-adorn:first-child, > .dropdown-trigger > .dropdown-lead) { --lead: 1.4375rem; }
+
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row .field-label {
+  color: var(--label-tone, var(--text)); transform-origin: 0 50%; scale: var(--label-size, 1);
+  translate: calc(var(--gap, 0) * var(--lead, 0px)) var(--label-y, 0px);
+  transition: translate var(--float), scale var(--float), color var(--float);
+}
+/* The piece of line that closes the gap. It's out of the way before the label arrives, and back after it has left. */
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > .field-label-start { position: relative; }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > .field-label-start::before {
+  content: ''; position: absolute; inset: 0 0 auto; border-top: var(--edge-w) var(--edge-s) var(--edge);
+  scale: var(--gap, 0) 1; transition: scale var(--gap-float, 0.1s var(--ease-out)), border-color var(--dur-2) var(--ease-out);
+}
+.field :is(.control-input, .textarea)::placeholder { opacity: var(--example, 1); transition: opacity 0.16s linear 0.08s; }
+.field > .dropdown-trigger[data-placeholder] > .dropdown-value { opacity: var(--example, 1); transition: opacity 0.16s linear 0.08s; }
+/* Leaving: the example goes at once, so the label never lands on top of it. */
+.field :is(.control-input, .textarea):not(:focus)::placeholder, .field > .dropdown-trigger:not([aria-expanded='true'], :focus-visible) > .dropdown-value { transition: none; }
 
 /* ════════════════════════════ Pills, keys, avatars ════════════════════════════ */
 .pill {
@@ -686,7 +883,7 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 .row[data-selected='true']::before, .row[data-selected='true'] + .row::before { opacity: 0; }
 @media (hover: hover) { .row:hover::before, .row:hover + .row::before { opacity: 0; } }
 .row .row-main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--s-2); }
-.row .row-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .row-title { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .row .row-title.done { color: var(--text-faint); text-decoration: line-through; text-decoration-color: var(--border); }
 .row .row-meta { display: flex; align-items: center; gap: var(--s-2); flex: none; color: var(--text-muted); font: var(--t-meta); white-space: nowrap; }
 .row .row-open { position: absolute; inset: 0; border: 0; background: none; cursor: pointer; border-radius: inherit; }
@@ -712,6 +909,9 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 }
 .tabs [aria-current='page'], .tabs [aria-selected='true'] { color: var(--text); }
 .tabs [aria-current='page']::after, .tabs [aria-selected='true']::after { transform: scaleX(1); }
+/* Rows the mouse can slide (SlideRows.tsx). */
+[data-slides] { cursor: grab; }
+[data-sliding], [data-sliding] * { cursor: grabbing !important; user-select: none; }
 /* TabNav: one underline that slides under the open tab, and quiet counts. */
 .tab-nav a::after { display: none; }
 .tab-nav a { padding-inline: var(--s-3); }
@@ -752,7 +952,47 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 .empty h3 { font: var(--t-title); }
 .empty p { color: var(--text-muted); }
 .empty .empty-actions { display: flex; gap: var(--s-2); margin-top: var(--s-2); }
-.skeleton { border-radius: var(--r-xs); background: linear-gradient(90deg, var(--bg-sunk), var(--bg-hover), var(--bg-sunk)); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
+/* Ghost: the real component with its content painted over. Only paint changes here, never a size or a gap. */
+.skel { --bone: color-mix(in oklch, var(--text) 9%, var(--bg-raised)); }
+.load { display: contents; }
+/* Nothing for the first 120ms (Ghost.tsx), then it fades in. What arrives starts about as faint as the bars were, so there is no blink between them. */
+.skel > * { animation: fade-in 0.2s ease-out 0.12s backwards, pulse-soft 1.6s ease-in-out 0.5s infinite; }
+.skel.soon > * { animation: pulse-soft 1.6s ease-in-out infinite; }
+.skel .skel > * { animation: none; }
+.load[data-came] > * { animation: content-in 0.35s var(--ease-out); }
+@keyframes content-in { from { opacity: 0.25; } }
+@keyframes pulse-soft { 50% { opacity: 0.55; } }
+/* Text: a thick line through it is a bar as long as the words, on every line they wrap to. */
+.skel *, .skel *::placeholder {
+  color: transparent !important; text-shadow: none !important; transition: none !important;
+  text-decoration: line-through 0.7em var(--bone) !important; text-decoration-skip-ink: none !important;
+}
+/* Icons, pictures and dots: a block in their place. */
+.skel svg { border-radius: 4px; background: var(--bone); }
+.skel svg *, .skel img { visibility: hidden; }
+.skel :is(.avatar, .acc-lang i) { background: var(--bone) !important; }
+.skel :is(.home-sign, .set-icon) { background: none !important; box-shadow: none !important; }
+/* Controls and pills: one block each, with nothing inside. */
+.skel :is(.btn, .icon-btn, .control, .dropdown-trigger, .segmented, .pill, .tab-count, .acc-status) {
+  border-color: transparent !important; background: var(--bone) !important; box-shadow: none !important;
+}
+.skel :is(.btn, .icon-btn, .control, .dropdown-trigger, .segmented, .pill, .tab-count, .acc-status) * { visibility: hidden; }
+.skel :is(.btn, .icon-btn, .pill, .tab-count) { text-decoration: none !important; }
+.skel .icon-btn { background: none !important; }
+.skel .icon-btn svg { visibility: visible; }
+.skel .heat-scale i { background: var(--track) !important; }
+/* Bars, dots, marks and tinted surfaces that carry a colour of their own. */
+.skel :is(.ichart-bar, .insights-stack span, .insights-spark i, .insights-key i, .gh-language-bar i, .gh-languages li i, .gh-label i, .gh-label-dot, .gh-diverge-bar i, .project-bar span, .g-face, .project-mark, .check, .ai-badge) {
+  border-color: transparent !important; background: var(--bone) !important;
+}
+.skel .insights-legend [data-series]::before, .skel .g-thread-who::before, .skel .g-agenda-row::before, .skel .project-legend li::before, .skel .chart-legend > span::before, .skel .flow-band > span { background: var(--bone) !important; }
+.skel .diff-hunk td { background: none !important; }
+.skel .insights-bar i { background: var(--bone) !important; }
+.skel :is(.gh-label, .g-chip, .g-block, .gi-chip, .gi-date, .run-mark, .card-sign, .diff-code, .diff-num, .g-agenda-row, .note-kind, .notice, .claim) { border-color: transparent !important; background: none !important; box-shadow: none !important; }
+.skel :is(.g-chip, .g-block, .gi-date, .gh-label) { background: var(--bone) !important; }
+.skel :is(.g-chip, .g-block, .gi-date) * { visibility: hidden; }
+.skel progress { opacity: 0.4; filter: grayscale(1); }
+.skel :is(.check, .g-face, .avatar, .project-mark) { text-decoration: none !important; }
 .notice { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-3) var(--s-4); border-radius: 14px; background: color-mix(in oklch, var(--pill, var(--blue)) var(--tint), transparent); }
 .notice.red { --pill: var(--red); } .notice.amber { --pill: var(--amber); } .notice.green { --pill: var(--green); }
 .notice svg { color: var(--pill, var(--blue)); flex: none; margin-top: 2px; }
@@ -785,7 +1025,7 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 
 /* A row's title with a quiet second line. */
 .gh-main { flex: 1; min-width: 0; display: grid; }
-.gh-main > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-main > * { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .gh-main .faint { font: var(--t-meta); color: var(--text-muted); }
 .gh-main .mono { font-size: 0.8125rem; }
 

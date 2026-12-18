@@ -6,12 +6,14 @@ import { parseGitHubUrl } from '../core/github/repo'
 import { activeClaim, isClosed, isReady, progressOf, rankReady, taskKey } from '../core/model/plan'
 import type { Project, Task } from '../core/model/schemas'
 import { openPage } from '../background/pages'
-import { useBackup, ProjectMark } from '../app/Shell'
+import { useBackup } from '../app/Shell'
+import { ProjectMark, projectOptions } from '../app/options'
 import { act, projectHref, undo, useApprovals, useBusy, useProjects, useRecords, useTasks } from '../app/hooks'
 import { dueLabel, plural, useAuth } from '../app/format'
+import { STAND_IN, TASKS } from '../app/samples'
 import { useUi } from '../app/state'
 import { parseQuickAdd, toggleDone } from '../features/tasks/TaskRow'
-import { Button, Dropdown, EmptyState, IconButton, Input, Pill, ScrollArea, Skeleton, TaskCheck } from '../ui'
+import { Button, Dropdown, EmptyState, Ghost, IconButton, Input, Pill, ScrollArea, TaskCheck } from '../ui'
 import logo from '../image/logo-48.png'
 
 /** The toolbar popup: write something down, see what's next, and get to the right page. Everything else is in the app. */import { customStatusOf } from '../core/model/status'
@@ -54,7 +56,9 @@ function Body() {
         <Waiting />
         <Capture projects={projects ?? []} />
         <ScrollArea className="p-body" innerClassName="p-body-inner" focusable={false} key={tab}>
-          {!tasks || !projects ? <Skeleton /> : tab === 'home' ? <HomeTab tasks={tasks} projects={projects} /> : tab === 'inbox' ? <InboxTab items={inbox} projects={projects} /> : <ProjectsTab projects={projects} tasks={tasks.list} />}
+          {!tasks || !projects
+            ? <Ghost>{tab === 'home' ? <HomeTab tasks={{ list: TASKS, byId: new Map(TASKS.map(t => [t.id, t])) }} projects={STAND_IN.project} /> : tab === 'inbox' ? <InboxTab items={TASKS.filter(t => !t.projectId)} projects={STAND_IN.project} /> : <ProjectsTab projects={STAND_IN.project} tasks={TASKS} />}</Ghost>
+            : <Ghost on={false}>{tab === 'home' ? <HomeTab tasks={tasks} projects={projects} /> : tab === 'inbox' ? <InboxTab items={inbox} projects={projects} /> : <ProjectsTab projects={projects} tasks={tasks.list} />}</Ghost>}
         </ScrollArea>
       </main>
       <nav className="p-tabs" aria-label="Popup" style={{ '--i': index } as React.CSSProperties}>
@@ -129,7 +133,7 @@ function Capture({ projects }: { projects: Project[] }) {
       <Input ref={input} autoFocus size="l" wrapperClassName="p-capture-box" className="p-capture-input" value={text} onChange={e => setText(e.target.value)} placeholder="Write something down…" aria-label="New task"
         trailing={<>
           {page && <IconButton small type="button" label={withPage ? 'Don’t keep the page’s address' : 'Keep this page’s address with it'} className="p-attach" aria-pressed={withPage} onClick={() => setWithPage(w => !w)}><Link2 size={14} /></IconButton>}
-          <Dropdown variant="ghost" size="s" className="p-dest" label="Where it goes" value={project?.id ?? null} allowEmpty="Unsorted" options={projects.map(p => ({ value: p.id, label: p.name }))}
+          <Dropdown variant="ghost" size="s" className="p-dest" label="Where it goes" value={project?.id ?? null} allowEmpty="Unsorted" options={projectOptions(projects)}
             onChange={v => { setDestState(v); if (v) localStorage.setItem(DEST_KEY, v); else localStorage.removeItem(DEST_KEY) }} />
         </>} />
       {text ? <p className="p-capture-foot"><span className="p-parsed">{Object.values(parsed.fields).map(v => <span key={String(v)} className="p-token">{String(v)}</span>)}</span><span className="page-spacer" /><Button small type="submit" variant="primary" loading={busy}>Add</Button></p>
@@ -139,7 +143,7 @@ function Capture({ projects }: { projects: Project[] }) {
 }
 
 function Row({ task: t, project, trailing }: { task: Task; project?: Project; trailing?: React.ReactNode }) {
-  const due = dueLabel(t.dueDate)
+  const due = dueLabel(t.dueDate, false, t.dueTime)
   const claim = activeClaim(t)
   const custom = customStatusOf(t, useStatuses())
   return (
@@ -170,7 +174,7 @@ function HomeTab({ tasks, projects }: { tasks: { list: Task[]; byId: Map<string,
 function InboxTab({ items, projects }: { items: Task[]; projects: Project[] }) {
   if (!items.length) return <EmptyState art="tasks" title="Nothing to sort">What you write above lands here unless you pick a project.</EmptyState>
   return <div className="rows">{items.sort((a, b) => b.id.localeCompare(a.id)).map(t => <Row key={t.id} task={t} trailing={projects.length > 0 &&
-    <Dropdown variant="ghost" size="s" className="p-dest" label={`Put “${t.title}” in a project`} placeholder="Put in…" value={null} options={projects.map(p => ({ value: p.id, label: p.name }))} onChange={projectId => projectId && act('task.update', { id: t.id, projectId })} />} />)}</div>
+    <Dropdown variant="ghost" size="s" className="p-dest" label={`Put “${t.title}” in a project`} placeholder="Put in…" value={null} options={projectOptions(projects)} onChange={projectId => projectId && act('task.update', { id: t.id, projectId })} />} />)}</div>
 }
 
 function ProjectsTab({ projects, tasks }: { projects: Project[]; tasks: Task[] }) {

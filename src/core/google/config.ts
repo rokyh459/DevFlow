@@ -10,19 +10,19 @@
 
 export const GOOGLE_CLIENT_ID: string = import.meta.env?.VITE_GOOGLE_CLIENT_ID || '315825013303-4cj600cu8losbu65d82fu6623vcna4vb.apps.googleusercontent.com'
 
-export type GoogleService = 'drive' | 'docs' | 'calendar' | 'gmail' | 'photos'
+export type GoogleService = 'drive' | 'docs' | 'calendar' | 'gmail' | 'photos' | 'contacts' | 'forms'
 
 const G = 'https://www.googleapis.com/auth/'
-export const SERVICES: Record<GoogleService, { label: string; scopes: string[]; about: string; agents: { read: string; write: string } }> = {
+export const SERVICES: Record<GoogleService, { label: string; scopes: string[]; about: string; agents: { read: string; write: string }; /** DevFlow can only look: there is nothing to ask about. */ readOnly?: boolean }> = {
   drive: {
     label: 'Google Drive', scopes: [`${G}drive.file`],
     about: 'Browse and organise your files, and keep attachments there. DevFlow sees only its own files until you let it see your whole Drive.',
     agents: { read: 'list and read the files DevFlow can see', write: 'add, rename, move or delete files' },
   },
   docs: {
-    label: 'Google Docs and Sheets', scopes: [`${G}drive.file`],
-    about: 'Read and edit Docs and Sheets here. DevFlow sees only its own until you let it see your whole Drive.',
-    agents: { read: 'read the Docs and Sheets DevFlow can see', write: 'create and edit them' },
+    label: 'Google Docs, Sheets and Slides', scopes: [`${G}drive.file`],
+    about: 'Read and edit Docs, Sheets and Slides here, and Word and Excel files in your Drive. DevFlow sees only its own until you let it see your whole Drive.',
+    agents: { read: 'read the documents DevFlow can see', write: 'create and edit them' },
   },
   calendar: {
     label: 'Google Calendar', scopes: [`${G}calendar.events`, `${G}calendar.calendarlist.readonly`],
@@ -37,7 +37,17 @@ export const SERVICES: Record<GoogleService, { label: string; scopes: string[]; 
   photos: {
     label: 'Google Photos', scopes: [`${G}photospicker.mediaitems.readonly`],
     about: 'Add photos and videos you pick in Google Photos to a project. DevFlow sees only what you pick.',
-    agents: { read: 'nothing: only you pick photos', write: 'nothing' },
+    agents: { read: 'nothing: only you pick photos', write: 'add photos and videos' },
+  },
+  contacts: {
+    label: 'Google Contacts', scopes: [`${G}contacts.readonly`, `${G}contacts.other.readonly`], readOnly: true,
+    about: 'Suggests people as you write mail or invite guests: your contacts, and people you have written to. DevFlow never changes them.',
+    agents: { read: 'look up people’s addresses and phone numbers', write: 'nothing' },
+  },
+  forms: {
+    label: 'Google Forms', scopes: [`${G}forms.body.readonly`, `${G}forms.responses.readonly`], readOnly: true,
+    about: 'Lets agents read your forms and the answers people gave. DevFlow never changes a form.',
+    agents: { read: 'read forms and their answers', write: 'nothing' },
   },
 }
 export const SERVICE_IDS = Object.keys(SERVICES) as GoogleService[]
@@ -55,6 +65,7 @@ export const BASE_SCOPES = ['openid', 'email', 'profile']
 /** Hosts asked for when Google is first connected (optional permissions, so nobody else sees the prompt). */
 export const GOOGLE_ORIGINS = [
   'https://www.googleapis.com/*', 'https://gmail.googleapis.com/*', 'https://docs.googleapis.com/*', 'https://sheets.googleapis.com/*',
+  'https://slides.googleapis.com/*', 'https://forms.googleapis.com/*', 'https://people.googleapis.com/*',
   'https://photospicker.googleapis.com/*', 'https://openidconnect.googleapis.com/*', 'https://oauth2.googleapis.com/*', 'https://*.googleusercontent.com/*',
 ]
 

@@ -18,7 +18,7 @@ every task's number. When the repo has open issues, you can turn the ones you wa
 | Tasks | Everything to do, as a list or a board |
 | Notes | What you learned and decided. Pinned notes are read by agents before they start |
 | Docs | Plans, specs, decisions and attached files |
-| GitHub | Pull requests, issues, commits, branches and the README |
+| GitHub | Code, pull requests, issues, Actions, releases, discussions, security alerts, insights and the repo's settings |
 | Activity | Every change, with Undo |
 
 ## Tasks
@@ -53,6 +53,23 @@ saves once they are fixed. **Markdown** docs are plain text.
 
 From a doc's menu you can download it as one HTML file, print it or save it as PDF, bring back an earlier version, or
 publish it to the project's repo as a pull request. Other files (images, PDF, CSV, text, up to 5 MB) can be attached.
+
+## Your GitHub account
+
+**GitHub** in the sidebar, below your projects, is your own account, a page for each part: your
+notifications, the pull requests and issues that involve you in every repo, a search of all of GitHub, your profile with its pins and
+contributions, your repositories, stars, gists, project boards, packages, organizations, the people you follow, and
+**Account** for your details, emails and status. Hide the ones you don't need from their ⋯ menu. Edit your profile, status and links, write
+gists, change a repo's settings from its ⋯ menu, or turn a repo into a DevFlow project.
+
+A project board opens in DevFlow: drag a card to another column, or add an issue, a pull request or a draft to it.
+
+In a project's **GitHub** tab, **Security** lists vulnerable dependencies, code scanning and leaked secrets, **Discussions**
+opens them with their answers, and **Settings** has who may work in the repo, the rules of a branch, and Actions variables. A
+secret's value can only be set on GitHub. A pull request that still waits for checks can be set to merge when they pass.
+
+Pins, keys, password, billing and github.com's own preferences can only be changed on GitHub; **Account** links
+to each. If something says your sign-in doesn't allow it yet, sign in to GitHub again.
 
 ## Your sidebar
 

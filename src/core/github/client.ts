@@ -1,5 +1,6 @@
 import { GITHUB_API, GITHUB_CLIENT_ID, GITHUB_WEB } from './config'
 import { getAuth, setAuth, type GitHubAuth } from '../session'
+import { noteScopes } from './scopes'
 
 /** Requests to GitHub, and the git operations the backup needs. What happens in projects' repos is in repo.ts. */
 
@@ -59,9 +60,27 @@ export class GitHub {
     } catch {
       throw new GitHubError('Can’t reach GitHub. Check your connection.', 0)
     }
+    noteScopes(res.headers.get('x-oauth-scopes')).catch(() => {})
     if (allow.includes(res.status)) return null
     if (!res.ok) throw await this.explain(res, path)
-    return res.status === 204 ? (null as T) : ((await res.json()) as T)
+    return res.status === 204 || res.status === 205 ? (null as T) : ((await res.json()) as T)
+  }
+
+  /** One page of a REST list, and whether GitHub has another after it (its Link header). */
+  async page<T = any>(path: string, page = 1, perPage = 50): Promise<{ items: T[]; more: boolean }> {
+    const sep = path.includes('?') ? '&' : '?'
+    const url = `${path}${sep}per_page=${perPage}&page=${page}`
+    let res: Response
+    try {
+      res = await this.fetchImpl(`${GITHUB_API}${url}`, { headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${this.token}`, 'X-GitHub-Api-Version': '2022-11-28' }, cache: 'no-store' })
+    } catch { throw new GitHubError('Can’t reach GitHub. Check your connection.', 0) }
+    noteScopes(res.headers.get('x-oauth-scopes')).catch(() => {})
+    if (!res.ok) throw await this.explain(res, path)
+    const body = res.status === 204 ? [] : await res.json()
+    // Some lists come wrapped: { total_count, workflow_runs: [...] }.
+    const items: T[] = Array.isArray(body) ? body : (Object.values(body).find(Array.isArray) as T[] | undefined) ?? []
+    const link = res.headers.get('link')
+    return { items, more: link ? /rel="next"/.test(link) : items.length === perPage }
   }
 
   private async explain(res: Response, path: string) {
@@ -73,6 +92,7 @@ export class GitHub {
     else if ((res.status === 403 || res.status === 429) && res.headers.get('x-ratelimit-remaining') === '0') message = 'GitHub’s hourly limit is reached. DevFlow tries again later.'
     else if (/OAuth App access restrictions/i.test(message)) message = 'This organisation hasn’t approved DevFlow yet. An owner can approve it under the organisation’s Settings → Third-party access.'
     else if (res.status === 404) message = `GitHub can’t find ${path.replace(/^\/repos\//, '').split('?')[0]}, or your account can’t see it.`
+    else if (res.status === 403 && /scope|Resource not accessible by integration|must have admin/i.test(message)) message = `GitHub refused: ${message}. Your sign-in may not allow this: sign in again to grant it.`
     else if (res.status === 403) message = `GitHub refused: ${message}`
     return new GitHubError(message, res.status)
   }
@@ -91,6 +111,11 @@ export class GitHub {
   /** The README rendered by GitHub itself, exactly as github.com shows it. */
   async readmeHtml({ owner, repo }: RepoRef): Promise<string | null> {
     return (await this.fetchAs(`/repos/${owner}/${repo}/readme`, 'application/vnd.github.html+json'))?.text() ?? null
+  }
+
+  /** A Markdown file at a ref, rendered by GitHub the way github.com shows it. */
+  async fileHtml({ owner, repo }: RepoRef, path: string, ref?: string): Promise<string | null> {
+    return (await this.fetchAs(`/repos/${owner}/${repo}/contents/${enc(path)}${ref ? `?ref=${encodeURIComponent(ref)}` : ''}`, 'application/vnd.github.html+json'))?.text() ?? null
   }
 
   /** A file's bytes, for images in a private repo's README. */

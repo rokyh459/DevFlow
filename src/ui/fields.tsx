@@ -86,14 +86,15 @@ export interface InputProps extends Omit<React.InputHTMLAttributes<HTMLInputElem
 
 /** A text input in a box that can hold icons and buttons. Clicking the box focuses the input. */
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
-  { size = 'm', leading, trailing, invalid, ghost, className, wrapperClassName, type = 'text', ...rest }, ref) {
+  { size = 'm', leading, trailing, invalid, ghost, className, wrapperClassName, type = 'text', placeholder, ...rest }, ref) {
   const inner = useRef<HTMLInputElement>(null)
   const merged = useMergedRefs(ref, inner)
   return (
     <div className={cx('control', `control-${size}`, ghost && 'ghost', (invalid || rest['aria-invalid'] === true) && 'invalid', rest.disabled && 'disabled', wrapperClassName)}
       onPointerDown={e => { if (e.target === e.currentTarget) { e.preventDefault(); inner.current?.focus() } }}>
       {leading && <span className="control-adorn" aria-hidden="true">{leading}</span>}
-      <input ref={merged} type={type} className={cx('control-input', className)} aria-invalid={invalid || rest['aria-invalid'] || undefined} {...rest} />
+      {/* Never without a placeholder: a Field's label rests in the box while :placeholder-shown matches. */}
+      <input ref={merged} type={type} placeholder={placeholder || ' '} className={cx('control-input', className)} aria-invalid={invalid || rest['aria-invalid'] || undefined} {...rest} />
       {trailing && <span className="control-adorn end">{trailing}</span>}
     </div>
   )
@@ -185,7 +186,7 @@ export const NumberField = forwardRef<HTMLInputElement, Omit<InputProps, 'type' 
 /** Multi-line text. `autosize` grows with the content up to `maxRows`; `maxLength` shows a counter. */
 export const TextArea = forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement> & {
   autosize?: boolean; maxRows?: number; invalid?: boolean; showCount?: boolean
-}>(function TextArea({ autosize, maxRows = 16, invalid, showCount, className, ...rest }, ref) {
+}>(function TextArea({ autosize, maxRows = 16, invalid, showCount, className, placeholder, ...rest }, ref) {
   const inner = useRef<HTMLTextAreaElement>(null)
   const merged = useMergedRefs(ref, inner)
   useLayoutEffect(() => {
@@ -198,7 +199,7 @@ export const TextArea = forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttrib
   const length = typeof rest.value === 'string' ? rest.value.length : 0
   return (
     <div className={cx('textarea-wrap', (invalid || rest['aria-invalid'] === true) && 'invalid')}>
-      <textarea ref={merged} className={cx('textarea', className)} aria-invalid={invalid || rest['aria-invalid'] || undefined} {...rest} />
+      <textarea ref={merged} placeholder={placeholder || ' '} className={cx('textarea', className)} aria-invalid={invalid || rest['aria-invalid'] || undefined} {...rest} />
       {showCount && rest.maxLength && (
         <span className={cx('textarea-count', length > rest.maxLength * 0.9 && 'near')} aria-hidden="true">{length}/{rest.maxLength}</span>
       )}

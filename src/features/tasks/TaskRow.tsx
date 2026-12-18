@@ -37,7 +37,7 @@ export function TaskRow({ task, project, byId, showProject, showStatus = true, f
 }) {
   const selected = useRoute().params.get('task') === task.id
   const closed = isClosed(task)
-  const due = dueLabel(task.dueDate, closed)
+  const due = dueLabel(task.dueDate, closed, task.dueTime)
   const tone = !closed && priorityTone(task.priority)
   const waits = closed ? [] : openBlockers(task, byId)
   const claim = activeClaim(task)
@@ -102,9 +102,9 @@ export function AddTask({ defaults = {}, placeholder = 'Add a task…', autoFocu
   const parsed = useMemo(() => parseQuickAdd(value), [value])
   const fields = { ...picked, ...parsed.fields } as Record<string, string | null | undefined>
   // A choice made here replaces the same one typed in the text ("!high").
-  const pick = (field: string, v: string | null) => {
-    setPicked(p => ({ ...p, [field]: v }))
-    if (parsed.fields[field]) setValue(value.split(/\s+/).filter(w => readWord(w)?.[0] !== field).join(' '))
+  const pick = (patch: Record<string, string | null | undefined>) => {
+    setPicked(p => ({ ...p, ...patch }) as Record<string, string | null>)
+    if (Object.keys(patch).some(f => parsed.fields[f])) setValue(value.split(/\s+/).filter(w => { const f = readWord(w)?.[0]; return !(f && f in patch) }).join(' '))
   }
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()

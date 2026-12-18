@@ -1,5 +1,5 @@
 /**
- * npm run dev:extension: DevFlow with hot reload, as its own extension in dist-dev-extension/.
+ * npm run dev: DevFlow with hot reload, as its own extension in dist-dev-extension/.
  *
  * - The pages load from a Vite dev server on this computer, so an edit shows up in place (Chrome allows that for
  *   unpacked extensions only).
@@ -12,7 +12,7 @@ import { watch } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 import { build, createServer } from 'vite'
-import { DEV_KEY } from './extension-keys.mjs'
+import { DEV_ID, DEV_KEY } from './extension-keys.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const out = resolve(root, 'dist-dev-extension')
@@ -153,6 +153,9 @@ console.log(`
 
   The first time: chrome://extensions, Developer mode, Load unpacked, and choose
   ${out}
+  It shows up as "DevFlow (dev)", next to the normal DevFlow.
+
+  Field candidates: chrome-extension://${DEV_ID}/index.html#/sandbox/forms
 
   Keep this running while you work. Ctrl+C stops it.
 `)

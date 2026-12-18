@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { TaskGoogle } from '../google/TaskGoogle'
 import {
-  ArrowUpRight, Ban, Bot, CalendarDays, CircleDot, Copy, Flag, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Link2, Milestone as MilestoneIcon,
-  MoreHorizontal, Plus, RotateCcw, Ruler, Tag, Trash2, X, MapPin,
+  ArrowUpRight, Ban, Bot, CircleDot, Copy, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Link2, Milestone as MilestoneIcon, MoreHorizontal, Plus, ClipboardPaste, RotateCcw, Tag, Trash2, X, MapPin,
 } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../database/db'
@@ -12,8 +11,8 @@ import { linkUrl, parseGitHubUrl } from '../../core/github/repo'
 import { branchName } from '../../core/model/ids'
 import { customStatusOf } from '../../core/model/status'
 import { StatusSelect, useStatuses } from '../statuses/status'
-import { PRIORITY, SIZE, type Project, type Task, type TaskLink } from '../../core/model/schemas'
-import { Button, Checkbox, Dropdown, IconButton, Menu, Modal, Select, SheetContent, TagInput, TaskCheck } from '../../ui'
+import { SIZE, type Project, type Task, type TaskLink } from '../../core/model/schemas'
+import { Button, Checkbox, Dropdown, IconButton, Menu, Select, TagInput, TaskCheck, WindowForm, WindowPanel, openWindow, useWindow } from '../../ui'
 import { Markdown } from '../../ui/Markdown'
 import { act, copyLocation, projectHref, repoAct, useBusy, useProjects, useRecord, useRecords, useSnapshot, useTasks } from '../../app/hooks'
 import { ago } from '../../app/format'
@@ -26,16 +25,19 @@ import { newProject } from '../projects/NewProject'
 import { DayPicker } from './TaskOptions'
 import { QuickAdd, TaskRow, toggleDone } from './TaskRow'
 import './detail.css'
+import { DetailShape } from './DetailShape'
+import { priorityOptions, projectOptions } from '../../app/options'
 
 export function TaskDetail({ id }: { id: string }) {
   const task = useRecord('task', id)
   const project = useRecord('project', task?.projectId)
-  if (task === undefined || project === undefined) return null
-  if (!task) return <SheetContent label="Task details"><p className="muted">This task doesn’t exist. It may have been deleted on another device.</p></SheetContent>
+  if (task === undefined || project === undefined) return <DetailShape label="Task details" />
+  if (!task) return <WindowPanel label="Task details"><p className="muted">This task doesn’t exist. It may have been deleted on another device.</p></WindowPanel>
   return <TaskBody task={task} project={project} />
 }
 
 function TaskBody({ task, project }: { task: Task; project: Project | null }) {
+  const { close } = useWindow()
   const all = useTasks()
   const statuses = useStatuses()
   const projects = useProjects() ?? []
@@ -44,10 +46,9 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
   const inherited = parentTask?.milestoneId ? milestones.find(m => m.id === parentTask.milestoneId) : undefined
   const notes = useLiveQuery(() => db.notes.where('taskId').equals(task.id).toArray(), [task.id])?.filter(n => !n.deletedAt).sort((a, b) => b.id.localeCompare(a.id)) ?? []
   const handoffs = notes.filter(n => n.kind === 'handoff'), written = notes.filter(n => n.kind !== 'handoff')
-  const [publishing, setPublishing] = useState(false)
   const [busy, run] = useBusy()
   const snap = useSnapshot(project?.repo)
-  if (!all) return null
+  if (!all) return <DetailShape label="Task details" />
   const update = (patch: Partial<Task>) => act('task.update', { id: task.id, ...patch }, { quiet: true })
   const key = taskKey(task, project)
   const parent = task.parentId ? all.byId.get(task.parentId) : null
@@ -64,19 +65,18 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
     else if (v === 'copy-branch') copy(branch)
     else if (v === 'locate') copyLocation('task', task.id)
     else if (v === 'branch') run(() => repoAct('branch.create', { projectId: project!.id, taskId: task.id }))
-    else if (v === 'publish') setPublishing(true)
-    else if (v === 'trash') act('task.delete', { id: task.id }).then(ok => { if (ok) setParam('task', null) })
+    else if (v === 'publish') openWindow(close => <PublishForm id={task.id} onClose={close} />, { id: `publish-${task.id}`, icon: <CircleDot size={16} /> })
+    else if (v === 'trash') act('task.delete', { id: task.id }).then(ok => { if (ok) close() })
   }
 
-  // First for a task that still needs a project, further down once it has one.
   const place = !task.parentId && <>
     <dt><FolderKanban size={14} />Project</dt>
-    <dd>{projects.length || project ? <Select label="Project" value={task.projectId} placeholder="Choose a project" options={projects.map(p => ({ value: p.id, label: p.name }))} onChange={v => v && act('task.update', { id: task.id, projectId: v })} />
+    <dd>{projects.length || project ? <Select label="Project" value={task.projectId} placeholder="Choose a project" options={projectOptions(projects)} onChange={v => v && act('task.update', { id: task.id, projectId: v })} />
       : <Button small variant="quiet" onClick={newProject}>New project</Button>}</dd>
   </>
 
   return (
-    <SheetContent label="Task details" header={<>
+    <WindowPanel label="Task details" name={`${project ? `${key} ` : ''}${task.title}`} header={<>
       <span className="detail-crumb">
         {project ? <button type="button" className="key key-copy" title="Copy key" onClick={() => copy(key)}>{key}</button> : <span className="key">Unsorted</span>}
         {parent && <><span className="faint">in</span><button type="button" className="link-btn" onClick={() => setParam('task', parent.id)}>{parent.title}</button></>}
@@ -101,17 +101,20 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
 
       <div className="detail-split">
       <div className="detail-side">
+      {/* What's set on nearly every task, large enough to hit; what it belongs to, quieter under it. */}
+      <dl className="facts">
+        <div><dt>Status</dt>
+        <dd><StatusSelect record={task} of="task" onChange={update} /></dd></div>
+        <div><dt>Priority</dt>
+        <dd><Select label="Priority" placeholder="Not set" value={task.priority === 'None' ? null : task.priority} options={priorityOptions()} onChange={v => v && update({ priority: v })} /></dd></div>
+        <div><dt>Size</dt>
+        <dd><Select label="Size" value={task.size} allowEmpty="Not set" options={SIZE.map(s => ({ value: s, label: s, description: { XS: 'Under an hour', S: 'Half a day', M: 'A day or two', L: 'Most of a week', XL: 'Too big: split it' }[s] }))} onChange={v => update({ size: v })} /></dd></div>
+        <div><dt>Due</dt>
+        <dd><DayPicker label="Due date" value={task.dueDate} onChange={dueDate => update(dueDate ? { dueDate } : { dueDate: null, dueTime: null })}
+          time={task.dueTime} onTimeChange={(dueTime, dueDate) => update({ dueDate, dueTime })} /></dd></div>
+      </dl>
       <dl className="props">
-        {!project && place}
-        <dt><CircleDot size={14} />Status</dt>
-        <dd><StatusSelect record={task} of="task" onChange={update} /></dd>
-        <dt><Flag size={14} />Priority</dt>
-        <dd><Select label="Priority" placeholder="Not set" value={task.priority === 'None' ? null : task.priority} options={PRIORITY} onChange={v => v && update({ priority: v })} /></dd>
-        <dt><Ruler size={14} />Size</dt>
-        <dd><Select label="Size" value={task.size} allowEmpty="Not set" options={SIZE.map(s => ({ value: s, label: s, description: { XS: 'Under an hour', S: 'Half a day', M: 'A day or two', L: 'Most of a week', XL: 'Too big: split it' }[s] }))} onChange={v => update({ size: v })} /></dd>
-        <dt><CalendarDays size={14} />Due</dt>
-        <dd><DayPicker label="Due date" value={task.dueDate} onChange={dueDate => update({ dueDate })} /></dd>
-        {project && place}
+        {place}
         {project && <>
           <dt><MilestoneIcon size={14} />Milestone</dt>
           <dd className="prop-milestone">{task.parentId ? (inherited
@@ -179,8 +182,7 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
       <HistoryList targetId={task.id} />
       </div>
       </div>
-      {project && <PublishModal open={publishing} task={task} project={project} onClose={() => setPublishing(false)} />}
-    </SheetContent>
+    </WindowPanel>
   )
 }
 
@@ -249,23 +251,26 @@ function LinkPicker({ task, project, items }: { task: Task; project: Project; it
   }
   return (
     <>
-      <Dropdown variant="ghost" size="s" label="Link something from GitHub" placeholder="Link…" value={null} searchable searchPlaceholder="Issue, PR or branch…" emptyText="Nothing matches"
+      <Dropdown variant="ghost" size="s" className="link-add" label="Link something from GitHub" icon={task.links.length ? <Plus size={13} /> : undefined} placeholder={task.links.length ? 'Link' : 'Link a PR, issue or branch'} value={null} searchable searchPlaceholder="Issue, PR or branch…" emptyText="Nothing matches"
         options={free.slice(0, 120).map(i => ({ value: `${i.kind} ${i.ref}`, label: i.kind === 'branch' ? i.title : `#${i.ref} ${i.title}`, group: { pr: 'Pull requests', issue: 'Issues', branch: 'Branches', commit: 'Commits' }[i.kind], description: i.open ? undefined : 'Closed' }))}
         onChange={v => { if (!v) return; const at = v.indexOf(' '); act('task.link', { id: task.id, link: { kind: v.slice(0, at), repo: project.repo, ref: v.slice(at + 1) } }) }} />
-      <IconButton small label="Link the GitHub address you copied" onClick={paste}><Plus size={13} /></IconButton>
+      <IconButton small className="link-paste" label="Link the GitHub address you copied" onClick={paste}><ClipboardPaste size={13} /></IconButton>
     </>
   )
 }
 
-function PublishModal({ open, task, project, onClose }: { open: boolean; task: Task; project: Project; onClose: () => void }) {
+function PublishForm({ id, onClose }: { id: string; onClose: () => void }) {
+  const task = useRecord('task', id)
+  const project = useRecord('project', task?.projectId)
   const [busy, run] = useBusy()
+  if (!task || !project) return null
   const list = task.acceptance.map(a => `- [${a.done ? 'x' : ' '}] ${a.text}`).join('\n')
   return (
-    <Modal open={open} onClose={onClose} title="Open an issue from this task" description={<>In <strong>{project.repo}</strong>. Only what you see here is sent; notes stay in DevFlow.</>}
+    <WindowForm title="Open an issue from this task" name={`Issue: ${task.title}`} description={<>In <strong>{project.repo}</strong>. Only what you see here is sent; notes stay in DevFlow.</>}
       onSubmit={e => { e.preventDefault(); run(async () => { if (await repoAct('task.publish', { projectId: project.id, taskId: task.id })) onClose() }) }}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" loading={busy}>Open issue</Button></>}>
       <div className="issue-preview"><h3>{task.title}</h3><Markdown source={[task.description, list && `### Done when\n\n${list}`, `_${taskKey(task, project)}_`].filter(Boolean).join('\n\n')} /></div>
-    </Modal>
+    </WindowForm>
   )
 }
 

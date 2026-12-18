@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Archive, Bot, CircleDot, Download, ExternalLink, FileWarning, Github, History, LogOut, Palette, PanelLeft, Plug, RefreshCw, Settings as SettingsIcon, SunMoon, Trash2, TriangleAlert, X } from 'lucide-react'
 import { db, type Conflict } from '../../database/db'
@@ -26,51 +26,69 @@ const SECTIONS = [
   { id: 'data', label: 'Your data', icon: Download },
 ] as const
 
-/** #/settings/backup and the like scroll to that section. The list on the left follows the scroll. */
+/** The gap above a section that was scrolled to (.set-nav sticks at the same height). */
+const GAP = 24
+const sectionOf = (id: string) => document.getElementById(`settings-${id}`)
+
+/**
+ * #/settings/backup and the like scroll to that section, and the list on the left follows the scroll. A section that
+ * was picked stays picked, and in place while the ones above it load, until the person scrolls on.
+ */
 export function Settings() {
   const part = useRoute().path[1]
   const [current, setCurrent] = useState<string>(part ?? 'account')
+  const main = useRef<HTMLDivElement>(null), scroller = useRef<HTMLElement | null>(null)
+  const held = useRef<string | null>(null), shown = useRef(false)
+
+  const align = useCallback((smooth: boolean) => {
+    const box = scroller.current, section = held.current && sectionOf(held.current)
+    if (!box || !section) return
+    const top = box.scrollTop + section.getBoundingClientRect().top - box.getBoundingClientRect().top - GAP
+    if (Math.abs(top - box.scrollTop) > 1) box.scrollTo({ top, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' })
+  }, [])
+  const pick = useCallback((id: string, smooth: boolean) => { held.current = id; setCurrent(id); align(smooth) }, [align])
+
   useEffect(() => {
-    if (!part) return
-    setCurrent(part)
-    // The sections above it come in as their data loads: keep it in place until they have.
-    let tries = 0
-    const go = () => { document.getElementById(`settings-${part}`)?.scrollIntoView({ block: 'start' }); if (++tries < 8) timer = setTimeout(go, 150) }
-    let timer = setTimeout(go, 0)
-    const stop = () => { tries = 99 }
-    addEventListener('wheel', stop, { once: true, passive: true }); addEventListener('touchstart', stop, { once: true, passive: true })
-    return () => { clearTimeout(timer); removeEventListener('wheel', stop); removeEventListener('touchstart', stop) }
-  }, [part])
-  useEffect(() => {
-    // The section under the top of the page is the current one; at the very end, the last.
-    const main = document.querySelector('.set-main')
-    let box = main?.parentElement ?? null
+    let box = main.current?.parentElement ?? null
     while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement
     if (!box) return
-    const scroller = box
+    const el = scroller.current = box
     const follow = () => {
-      const top = scroller.getBoundingClientRect().top + scroller.clientHeight * 0.2
-      const shown = SECTIONS.filter(x => document.getElementById(`settings-${x.id}`))
-      const end = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4
-      const at = end ? shown[shown.length - 1] : [...shown].reverse().find(x => document.getElementById(`settings-${x.id}`)!.getBoundingClientRect().top <= top) ?? shown[0]
+      if (held.current) return
+      const line = el.getBoundingClientRect().top + Math.min(el.clientHeight * 0.2, 112)
+      const there = SECTIONS.filter(x => sectionOf(x.id))
+      const at = [...there].reverse().find(x => sectionOf(x.id)!.getBoundingClientRect().top <= line) ?? there[0]
       if (at) setCurrent(at.id)
     }
-    follow()
-    // Sections come in as their data loads, which moves the others: look again then too.
-    const grown = new ResizeObserver(follow)
-    if (main) grown.observe(main)
-    scroller.addEventListener('scroll', follow, { passive: true })
-    return () => { scroller.removeEventListener('scroll', follow); grown.disconnect() }
-  }, [])
+    const release = () => { held.current = null }
+    // Sections come in as their data loads, which moves the others.
+    const grown = new ResizeObserver(() => { align(false); follow() })
+    grown.observe(main.current!)
+    // And once the slide is over: what loaded during it may have moved where it was going.
+    const settle = () => align(false)
+    el.addEventListener('scrollend', settle)
+    const by = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const
+    by.forEach(e => el.addEventListener(e, release, { passive: true }))
+    el.addEventListener('scroll', follow, { passive: true })
+    return () => { grown.disconnect(); by.forEach(e => el.removeEventListener(e, release)); el.removeEventListener('scroll', follow); el.removeEventListener('scrollend', settle) }
+  }, [align])
+
+  useEffect(() => {
+    const first = !shown.current
+    shown.current = true
+    if (part && SECTIONS.some(x => x.id === part)) pick(part, !first)
+    else if (!first) pick('account', true)
+  }, [part, pick])
+
   return (
     <Page title="Settings" icon={SettingsIcon}>
       <div className="set-layout">
         <nav className="set-nav" aria-label="Settings sections">
           {SECTIONS.map(({ id, label, icon: Icon }) => (
-            <a key={id} href={href(`settings/${id}`)} aria-current={current === id ? 'true' : undefined}><Icon size={15} aria-hidden="true" />{label}</a>
+            <a key={id} href={href(`settings/${id}`)} onClick={() => { if (part === id) pick(id, true) }} aria-current={current === id ? 'true' : undefined}><Icon size={15} aria-hidden="true" />{label}</a>
           ))}
         </nav>
-        <div className="set-main">
+        <div className="set-main" ref={main}>
           <AccountPanel /><ConnectionsPanel /><BackupPanel /><AgentsPanel /><StatusesPanel /><AppearancePanel /><DataPanel />
         </div>
       </div>
@@ -95,7 +113,7 @@ function AccountPanel() {
 
 function ConnectionsPanel() {
   return (
-    <SetSection id="connections" title="Google" description="Use Drive, Docs, Calendar, Gmail and Photos inside DevFlow. Agents can use them too, and ask before they change anything.">
+    <SetSection id="connections" title="Google" description="Use Drive, Docs, Calendar, Gmail, Photos, Contacts and Forms inside DevFlow. Agents can use them too, and ask before they change anything.">
       <Connections />
     </SetSection>
   )

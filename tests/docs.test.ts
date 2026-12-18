@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { docProblems } from '../src/core/docs/validate'
 import { starter, TEMPLATES, type Template } from '../src/core/docs/templates'
+import { EXAMPLES } from '../src/core/docs/examples'
 import { renderDocMarkdown, readerHtml } from '../src/core/docs/markdown'
 import { execute, project } from './helpers'
 
@@ -10,6 +11,9 @@ describe('doc format', () => {
   it('every starter is valid', () => {
     for (const t of Object.keys(TEMPLATES) as Template[]) expect(docProblems({ format: 'md', template: t, body: starter(t) }), t).toEqual([])
     expect(starter('plan')).toContain('::roadmap')
+  })
+  it('the example of every template is a doc of that kind', () => {
+    for (const [t, e] of Object.entries(EXAMPLES)) expect(docProblems({ format: 'md', template: t as Template, body: e.body }), t).toEqual([])
   })
   it('wants a template’s sections, in order', async () => {
     const body = starter('decision')

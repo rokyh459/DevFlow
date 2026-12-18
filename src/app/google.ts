@@ -7,6 +7,7 @@ import { runRepoAction } from '../core/actions/repoActions'
 import '../core/google/actions'
 import { currentLogin } from '../core/session'
 import { useUi } from './state'
+import { useGhosted } from '../ui/Ghost'
 
 const storage = () => (typeof chrome !== 'undefined' ? chrome.storage : undefined)
 
@@ -75,8 +76,9 @@ export interface Pages<T> {
   /** Show a change at once, before Google has answered. */
   patch: (fn: (items: T[]) => T[]) => void
 }
-/** A list that comes in pages. `key` names what is asked for; null asks nothing. */
-export function useGooglePages<T>(area: GoogleArea, key: string | null, load: (page?: string) => Promise<{ items: T[]; next?: string }>): Pages<T> {
+/** A list that comes in pages. `key` names what is asked for; null asks nothing. In a skeleton it is `sample`. */
+export function useGooglePages<T>(area: GoogleArea, wanted: string | null, load: (page?: string) => Promise<{ items: T[]; next?: string }>, sample?: T[]): Pages<T> {
+  const ghosted = useGhosted(), key = ghosted ? null : wanted
   type State = { key: string | null; items?: T[]; next?: string; pages: number; error: Error | null; loading: boolean }
   const version = useVersions(v => v[area])
   const [again, setAgain] = useState(0)
@@ -85,18 +87,21 @@ export function useGooglePages<T>(area: GoogleArea, key: string | null, load: (p
   // Another list was asked for: never show the last one's rows under its name, not even for one frame.
   const state = held.key === key ? held : fresh()
   const asked = useRef(0)
+  // Changes made here while Google is still answering: what it answers may be from before them.
+  const since = useRef<((items: T[]) => T[])[]>([])
   const read = useRef(load)
   read.current = load
   const keep = (s: State) => { if (s.key) cache.set(s.key, { items: s.items, next: s.next, pages: s.pages }); return s }
   const run = useCallback(async (pages: number) => {
     const id = ++asked.current
+    since.current = []
     setState(s => ({ ...(s.key === key ? s : fresh()), loading: true, error: null }))
     try {
       const items: T[] = []
       let next: string | undefined
       let n = 0
       do { const r = await read.current(next); items.push(...r.items); next = r.next; n++ } while (next && n < pages)
-      if (id === asked.current) setState(keep({ key, items, next, pages: n, error: null, loading: false }))
+      if (id === asked.current) setState(keep({ key, items: since.current.reduce((list, fn) => fn(list), items), next, pages: n, error: null, loading: false }))
     } catch (e) { if (id === asked.current) setState(s => ({ ...s, error: e as Error, loading: false })) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
@@ -113,14 +118,14 @@ export function useGooglePages<T>(area: GoogleArea, key: string | null, load: (p
     } catch (e) { if (id === asked.current) setState(s => ({ ...s, error: e as Error, loading: false })) }
   }
   return {
-    items: state.items, error: state.error, loading: state.loading, more: state.next ? more : null,
-    reload: () => setAgain(n => n + 1), patch: fn => setState(s => (s.items ? keep({ ...s, items: fn(s.items) }) : s)),
+    items: ghosted ? sample : state.items, error: state.error, loading: state.loading, more: state.next ? more : null,
+    reload: () => setAgain(n => n + 1), patch: fn => { since.current.push(fn); setState(s => (s.items ? keep({ ...s, items: fn(s.items) }) : s)) },
   }
 }
 
 /** One thing from Google: a file, a conversation, a month of events. */
-export function useGoogleData<T>(area: GoogleArea, key: string | null, load: () => Promise<T>) {
-  const { items, error, loading, reload, patch } = useGooglePages<T>(area, key, async () => ({ items: [await load()] }))
+export function useGoogleData<T>(area: GoogleArea, key: string | null, load: () => Promise<T>, sample?: T) {
+  const { items, error, loading, reload, patch } = useGooglePages<T>(area, key, async () => ({ items: [await load()] }), sample === undefined ? undefined : [sample])
   return { data: items?.[0], error, loading, reload, patch: (fn: (data: T) => T) => patch(([d]) => [fn(d)]) }
 }
 

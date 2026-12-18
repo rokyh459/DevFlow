@@ -8,10 +8,10 @@ import { googleAct, useGoogleData } from '../../app/google'
 import { GOOGLE } from '../../app/nav'
 import { href, navigate, setParam, useRoute } from '../../app/router'
 import { Page } from '../../app/Shell'
-import { Button, ButtonLink, ModalPresence, Segmented, Skeleton } from '../../ui'
-import { DocView, FileContents } from '../docs/DocView'
+import { Button, ButtonLink, Ghost, Segmented } from '../../ui'
+import { DocView, FileContents, FileShape } from '../docs/DocView'
 import { PdfView } from '../docs/PdfView'
-import { FileMenu, MoveTo, isFolder, kindOf, saveDriveFile } from './Files'
+import { FileMenu, moveFiles, isFolder, kindOf, saveDriveFile } from './Files'
 import { editorUrl, GoogleEditor } from './GoogleEditor'
 import { useFilePlaces } from './links-ui'
 import { Reload, Trouble } from './Google'
@@ -29,7 +29,6 @@ export function FilePage({ id, service, google }: { id: string; service: 'drive'
   const meta = useGoogleData<DriveFile>('files', `file:${id}`, () => driveGet(service, id))
   const f = meta.data
   const places = useFilePlaces()
-  const [moving, setMoving] = useState(false)
   const sheet = f?.mimeType === DRIVE_TYPE.sheet
   const doc = f?.mimeType === DRIVE_TYPE.doc
   const other = !!f && f.mimeType.startsWith('application/vnd.google-apps.') && !sheet && !EXPORTED[f.mimeType]
@@ -47,20 +46,18 @@ export function FilePage({ id, service, google }: { id: string; service: 'drive'
 
   const error = meta.error ?? body.error
   const retry = () => { meta.reload(); body.reload() }
-  if (!f) return <Page title="File" crumbs={crumbs}>{error ? <Trouble error={error} service={service} retry={retry} /> : <Skeleton rows={6} />}</Page>
+  if (!f) return <Page title="File" crumbs={crumbs}>{error ? <Trouble error={error} service={service} retry={retry} /> : <Ghost><FileShape name="File" mime="" /></Ghost>}</Page>
   // Docs also needs its own permission here, for the agents' rules; a text file only needs Drive.
   const canEdit = f.capabilities?.canEdit !== false && !f.trashed && ((doc && google.services.includes('docs')) || (!doc && !EXPORTED[f.mimeType] && !sheet && !other && service === 'drive' && isTextFile(f)))
   const text = () => new TextDecoder().decode(body.data)
   const look = editor && <Segmented size="s" label="Show" value={inGoogle ? 'google' : 'plain'} onChange={v => setParam('view', v === 'plain' ? v : null)} options={[{ value: 'google', label: 'Document' }, { value: 'plain', label: 'Plain' }]} />
-  const menu = <FileMenu file={f} markdown={doc && canEdit} places={places.get(id)} service={service} onMove={() => setMoving(true)} onGone={() => navigate(back)} />
-  const move = <ModalPresence>{moving && <MoveTo files={[f]} service={service} onClose={() => setMoving(false)} />}</ModalPresence>
+  const menu = <FileMenu file={f} markdown={doc && canEdit} places={places.get(id)} service={service} onMove={() => moveFiles([f], service)} onGone={() => navigate(back)} />
   if (inGoogle) {
     return (
       <Page title={f.name} crumbs={crumbs} views={look} actions={<>
         <ButtonLink href={f.webViewLink ?? editor} target="_blank" rel="noreferrer" icon={<ArrowUpRight size={13} />}>Open in Google</ButtonLink>
         {menu}</>}>
         <GoogleEditor file={f} url={editor} />
-        {move}
       </Page>
     )
   }
@@ -75,10 +72,9 @@ export function FilePage({ id, service, google }: { id: string; service: 'drive'
       {error && <Trouble error={error} service={service} retry={retry} />}
       {sheet ? <SheetView id={id} canEdit={f.capabilities?.canEdit !== false && !f.trashed && google.services.includes('docs')} service={service} />
         : other || big ? <div className="card file-other"><p>{big ? `This file is ${fileSize(Number(f.size))}, too big to show here.` : 'DevFlow can’t show this kind of Google file.'}</p>{big ? <Button onClick={() => saveDriveFile(service, f)}>Download</Button> : <ButtonLink href={f.webViewLink} target="_blank" rel="noreferrer">Open it in Google</ButtonLink>}</div>
-          : !body.data ? !error && <Skeleton rows={8} />
+          : (body.data || !error) && <Ghost on={!body.data}>{!body.data ? <FileShape name={f.name} mime={EXPORTED[f.mimeType] ?? f.mimeType} />
             : doc ? <DocView doc={{ projectId: null, title: f.name, format: 'md', body: text() }} copyable />
-              : <Shown file={f} bytes={body.data} onDownload={() => saveDriveFile(service, f)} />}
-      {move}
+              : <Shown file={f} bytes={body.data} onDownload={() => saveDriveFile(service, f)} />}</Ghost>}
     </Page>
   )
 }

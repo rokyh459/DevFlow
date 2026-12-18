@@ -9,20 +9,21 @@ import { ago, dueLabel, plural } from '../../app/format'
 import { act, projectHref, usePlan, useRecords, useSnapshot, useTasks } from '../../app/hooks'
 import { confirmAction } from '../../app/FormDialog'
 import { href, setParam } from '../../app/router'
-import { Avatar, ButtonLink, Card, CardHeader, IconButton, Menu, DateField, EmptyState, Pill, Skeleton } from '../../ui'
+import { Avatar, ButtonLink, Card, CardHeader, Ghost, IconButton, Menu, DateField, EmptyState, Pill, useGhosted } from '../../ui'
 import { ListCard, ListItem } from '../home/cards'
 import { MarkdownField } from '../tasks/TaskDetail'
 import { TaskRow } from '../tasks/TaskRow'
 import { NoteItem } from '../notes/NoteItem'
 import { ProjectGoogle } from '../google/ProjectGoogle'
+import { SNAP } from '../../app/samples'
 
 export const COLORS = ['#4f6ef7', '#7c5ce0', '#c24fa0', '#d9534f', '#c9822b', '#2f9e6b', '#1f93a8', '#5c6675']
 
 /** Keep the repo fresh while someone looks at the project. */
 export function useFreshRepo(project: Project) {
-  const snap = useSnapshot(project.repo)
+  const snap = useSnapshot(project.repo), ghosted = useGhosted()
   useEffect(() => {
-    if (snap === undefined || !project.repo) return
+    if (snap === undefined || !project.repo || ghosted) return
     if (!snap || Date.now() - Date.parse(snap.at) > 5 * 60_000) refreshRepo(project).catch(() => {})
   }, [project.id, project.repo, snap === undefined])
   return snap
@@ -37,7 +38,7 @@ export function Overview({ project }: { project: Project }) {
   const all = useTasks()
   const pinned = useRecords('note', n => n.projectId === project.id && n.pinned && n.kind !== 'handoff', [project.id])
   const snap = useFreshRepo(project)
-  if (!data || !all) return <Skeleton />
+  if (!data || !all) return <Ghost><Overview project={project} /></Ghost>
   const update = (patch: Partial<Project>) => act('project.update', { id: project.id, ...patch }, { quiet: true })
   const doing = data.tasks.filter(t => t.status === 'In Progress' || t.status === 'In Review').sort((a, b) => a.status.localeCompare(b.status) || a.order - b.order)
   const parents = new Set(data.tasks.filter(t => !isClosed(t)).map(t => t.parentId))
@@ -49,7 +50,7 @@ export function Overview({ project }: { project: Project }) {
   const tasks = { label: 'All tasks', href: href(projectHref(project, 'tasks')) }
 
   return (
-    <div className="overview" data-aside={aside || undefined}>
+    <Ghost on={false}><div className="overview" data-aside={aside || undefined}>
       <div className="stack">
         <EditableText className="goal" value={project.goal} label="Goal" placeholder="Add a goal: what is this for, and when is it done?" onSave={goal => update({ goal })} />
         {empty ? (
@@ -77,7 +78,7 @@ export function Overview({ project }: { project: Project }) {
         {project.repo && <RepoCard project={project} repo={project.repo} snap={snap} update={update} />}
         {!!pinned?.length && <div className="note-list">{pinned.sort((a, b) => b.id.localeCompare(a.id)).map(n => <NoteItem key={n.id} note={n} project={project} task={n.taskId ? all.byId.get(n.taskId) : null} />)}</div>}
       </aside>}
-    </div>
+    </div></Ghost>
   )
 }
 
@@ -114,9 +115,10 @@ function Standing({ project, tasks, update }: { project: Project; tasks: Task[];
 }
 
 /** The repo in short: what waits there, and the last thing that happened. */
-function RepoCard({ project, repo, snap, update }: { project: Project; repo: string; snap: ReturnType<typeof useSnapshot>; update: Update }) {
-  const failing = snap?.pulls.some(p => p.state === 'open' && p.checks === 'failing')
-  const commit = snap?.commits[0]
+function RepoCard({ project, repo, snap: read, update }: { project: Project; repo: string; snap: ReturnType<typeof useSnapshot>; update: Update }) {
+  const snap = read ?? SNAP
+  const failing = snap.pulls.some(p => p.state === 'open' && p.checks === 'failing')
+  const commit = snap.commits[0]
   const pick = (v: string) => (v === 'open' ? window.open(`https://github.com/${repo}`, '_blank', 'noopener') : v === 'read' ? refreshRepo(project) : v === 'follow' ? update({ automation: !project.automation })
     : confirmAction(`Disconnect ${repo}?`, 'Tasks keep their links, but stop following the repo. Nothing changes on GitHub.', 'Disconnect', () => act('project.update', { id: project.id, repo: null })))
   return (
@@ -125,12 +127,12 @@ function RepoCard({ project, repo, snap, update }: { project: Project; repo: str
         <Menu label="GitHub actions" placement="bottom-end" onPick={pick} items={[{ value: 'open', label: 'Open on GitHub', icon: <ExternalLink size={14} /> }, { value: 'read', label: 'Read the repo now', icon: <RefreshCw size={14} /> },
           { value: 'follow', label: 'Follow GitHub', icon: <Workflow size={14} />, checked: project.automation, hint: 'Moves tasks' }, 'divider', { value: 'disconnect', label: 'Disconnect repo…', icon: <Unplug size={14} />, danger: true }]}
           trigger={p => <IconButton small label="GitHub actions" {...p}><MoreHorizontal size={15} /></IconButton>} />} />
-      {snap?.error && <p className="notice amber">{snap.error}</p>}
-      {snap ? <div className="rows">
+      {snap.error && <p className="notice amber">{snap.error}</p>}
+      <Ghost on={!read}><div className="rows">
         <ListItem sign={<GitPullRequest size={16} />} tone={failing ? 'red' : undefined} title={plural(snap.openPulls, 'pull request')} sub={failing ? 'Checks failing' : undefined} label="Open the pull requests" to={href(projectHref(project, 'github'), { show: 'pulls' })} />
         <ListItem sign={<CircleDot size={16} />} title={plural(snap.openIssues, 'open issue')} label="Open the issues" to={href(projectHref(project, 'github'), { show: 'issues' })} />
         {commit && <ListItem sign={<Avatar login={commit.author && !commit.author.includes(' ') ? commit.author : null} />} title={commit.message.split('\n')[0]} sub={`${commit.author} · ${ago(commit.date)}`} label="Open the latest commit on GitHub" to={commit.url} />}
-      </div> : <Skeleton rows={2} />}
+      </div></Ghost>
     </Card>
   )
 }

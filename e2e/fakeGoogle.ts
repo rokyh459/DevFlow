@@ -64,7 +64,7 @@ export class FakeGoogle {
   }
 
   async connect(context: BrowserContext, page: Page, opts: { services?: string[]; scopes?: string[] } = {}) {
-    await context.route(/https:\/\/(www|gmail|docs|sheets|oauth2)\.googleapis\.com\//, r => this.handle(r))
+    await context.route(/https:\/\/(www|gmail|docs|sheets|oauth2|people)\.googleapis\.com\//, r => this.handle(r))
     const scopes = (opts.scopes ?? [...SCOPES, 'drive']).map(s => `https://www.googleapis.com/auth/${s}`)
     await page.evaluate(([services, scopes]) => Promise.all([
       chrome.storage.session.set({ google_token: { value: 'ya29.fake', until: Date.now() + 3_000_000, scopes } }),
@@ -89,6 +89,12 @@ export class FakeGoogle {
     let m: RegExpExecArray | null
     const now = new Date().toISOString()
 
+    /* Contacts */
+    if (p === '/v1/people:searchContacts' || p === '/v1/otherContacts:search') {
+      const word = url.searchParams.get('query')!.toLowerCase(), saved = p.includes('people:')
+      const people = saved ? [['Marisol Keane', 'marisol@norrland.example'], ['Marek Novak', 'marek@example.com']] : [['', 'marta@example.com']]
+      return ok({ results: word ? people.filter(x => x.some(v => v.toLowerCase().startsWith(word))).map(([name, value]) => ({ person: { ...(name ? { names: [{ displayName: name }] } : {}), emailAddresses: [{ value }] } })) : [] })
+    }
     /* Drive */
     if (p === '/drive/v3/files' && method === 'GET') {
       const q = url.searchParams.get('q') ?? ''

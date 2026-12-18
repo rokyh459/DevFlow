@@ -10,17 +10,26 @@ import { currentLogin } from '../core/session'
 import type { RepoSnapshot } from '../core/github/repo'
 import { todayIso } from './format'
 import { useUi } from './state'
+import { useGhosted } from '../ui/Ghost'
+import { SNAP, STAND_IN, TASKS, planOf } from './samples'
 
 /** Live list of a record type, without Trash. Re-renders on any change, from any tab, an agent or a backup. */
 export function useRecords<T extends EntityType>(type: T, filter?: (r: TypeMap[T]) => boolean, deps: unknown[] = []): TypeMap[T][] | undefined {
-  return useLiveQuery(async () => {
+  const ghosted = useGhosted()
+  // What the filters ask for first is nearly always the project: the stand-ins are put in it.
+  const stand = useMemo(() => (ghosted ? (STAND_IN[type] as TypeMap[T][]).map(r => (typeof deps[0] === 'string' && 'projectId' in r ? { ...r, projectId: deps[0] } : r)).filter(r => !filter || filter(r)) : undefined), [ghosted, type, ...deps])
+  const rows = useLiveQuery(async () => {
+    if (ghosted) return undefined
     const rows = await db.table(ENTITY_META[type].table).toArray() as TypeMap[T][]
     return rows.filter(r => !r.deletedAt && (!filter || filter(r)))
   }, [type, ...deps])
+  return ghosted ? stand : rows
 }
 
 export function useRecord<T extends EntityType>(type: T, id: string | null | undefined): TypeMap[T] | null | undefined {
-  return useLiveQuery(async () => (id ? ((await db.table(ENTITY_META[type].table).get(id)) as TypeMap[T]) ?? null : null), [type, id])
+  const ghosted = useGhosted()
+  const row = useLiveQuery(async () => (id && !ghosted ? ((await db.table(ENTITY_META[type].table).get(id)) as TypeMap[T]) ?? null : null), [type, id])
+  return ghosted ? (id ? STAND_IN[type][0] as TypeMap[T] : null) : row
 }
 
 export const useProjects = () => {
@@ -30,22 +39,30 @@ export const useProjects = () => {
 
 /** Every task, with a lookup by id (Trash included, so a blocker that was deleted can be told apart). */
 export function useTasks() {
-  const all = useLiveQuery(() => db.tasks.toArray(), [])
+  const ghosted = useGhosted()
+  const read = useLiveQuery(async () => (ghosted ? undefined : db.tasks.toArray()), [])
+  const all = ghosted ? TASKS : read
   return useMemo(() => all && { list: all.filter(t => !t.deletedAt), byId: new Map(all.map(t => [t.id, t])) }, [all])
 }
 
 /** A project's phases, milestones and tasks, put together as its plan. */
 export function usePlan(projectId: string) {
-  const data = useLiveQuery(async () => {
+  const ghosted = useGhosted()
+  const read = useLiveQuery(async () => {
+    if (ghosted) return undefined
     const own = (table: string) => db.table(table).where('projectId').equals(projectId).toArray()
     const [phases, milestones, tasks] = await Promise.all([own('phases'), own('milestones'), own('tasks')])
     return { phases, milestones, tasks: tasks.filter(t => !t.deletedAt) as Task[] }
   }, [projectId])
+  const data = useMemo(() => (ghosted ? planOf(projectId) : read), [ghosted, read, projectId])
   return useMemo(() => data && { ...data, plan: buildPlan(data.phases, data.milestones, data.tasks, todayIso()) }, [data])
 }
 
-export const useSnapshot = (repo: string | null | undefined): RepoSnapshot | null | undefined =>
-  useLiveQuery(async () => (repo ? (await db.repoCache.toArray()).find(s => s.repo.toLowerCase() === repo.toLowerCase()) ?? null : null), [repo])
+export function useSnapshot(repo: string | null | undefined): RepoSnapshot | null | undefined {
+  const ghosted = useGhosted()
+  const snap = useLiveQuery(async () => (repo && !ghosted ? (await db.repoCache.toArray()).find(s => s.repo.toLowerCase() === repo.toLowerCase()) ?? null : null), [repo])
+  return ghosted ? (repo ? SNAP : null) : snap
+}
 
 export const useApprovals = (): Approval[] => {
   const list = useLiveQuery(() => db.approvals.where('status').equals('waiting').toArray(), []) ?? []

@@ -1,5 +1,4 @@
 /* A note in full: the text has the room, its details stand beside it. */
-.note-modal .modal-panel { height: 100%; }
 .note-window { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 20rem; grid-template-rows: minmax(0, 1fr); }
 .note-page, .note-editor { min-width: 0; min-height: 0; }
 .note-page-inner { padding: var(--s-8) var(--s-10) var(--s-10); }
@@ -36,8 +35,6 @@
   .note-window { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   .note-side { max-height: 19rem; border-left: 0; border-top: 1px solid var(--border-muted); }
   .note-side > header { min-height: 2.75rem; }
-  .note-side > header > button { position: absolute; top: var(--s-4); right: var(--s-3); z-index: 1; background: var(--bg-raised); }
-  .note-page h2 { padding-right: var(--s-8); }
   .note-editor + .note-side { display: none; }
   .note-page-inner { padding: var(--s-6) var(--s-5); }
   .note-editor > :is(input, textarea) { padding-inline: var(--s-5); }

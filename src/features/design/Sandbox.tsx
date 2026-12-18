@@ -1,18 +1,12 @@
 import React, { useRef, useState } from 'react'
-import {
-  ArrowRight, Bell, Bug, Calendar, Copy, Download, FolderKanban, Github, Globe, Lock, MoreHorizontal, Plus, Rocket, Settings, Sparkles, Trash2, Users, Zap,
-  Inbox, Pencil, Archive, Star, Moon, SunMedium, Monitor,
-} from 'lucide-react'
+import { ArrowRight, Bell, Bug, Calendar, Copy, Download, FolderKanban, Github, Globe, MoreHorizontal, Plus, Rocket, Settings, Sparkles, Trash2, Zap, Inbox, Pencil, Archive, Star, Moon, SunMedium, Monitor, ListTodo } from 'lucide-react'
 import { Page } from '../../app/Shell'
+import { confirmAction, openForm } from '../../app/FormDialog'
 import { useUi } from '../../app/state'
 import { Markdown } from '../../ui/Markdown'
 import { PageHeaderVariants } from './PageHeaders'
 import { TableDemo } from './TableDemo'
-import {
-  Button, ButtonLink, Card, CardBody, CardFooter, CardHeader, Checkbox, CheckboxGroup, ColorField, ConfirmModal, DateField, Dropdown, Field,
-  FileField, IconButton, Input, Kbd, Menu, Modal, NumberField, PasswordField, Pill, RadioGroup, ScrollArea, SearchField, Segmented, Slider,
-  StatCard, Switch, TagInput, TextArea, Tooltip, Avatar, AiBadge, TaskCheck, EmptyState, Skeleton,
-} from '../../ui'
+import { Button, ButtonLink, Card, CardBody, CardFooter, CardHeader, Checkbox, CheckboxGroup, ColorField, DateField, Dropdown, Field, FileField, Ghost, IconButton, Input, Kbd, Menu, NumberField, PasswordField, Pill, RadioGroup, ScrollArea, SearchField, Segmented, Slider, StatCard, Switch, TagInput, TextArea, Tooltip, Avatar, AiBadge, TaskCheck, EmptyState } from '../../ui'
 import { Art, ART_NAMES } from '../../ui/Art'
 
 /** A smooth line through points, for the sparklines (one series: the accent; no legend needed). */
@@ -56,7 +50,7 @@ const Swatch = ({ name, v }: { name: string; v: string }) => (
 
 const PROJECTS = ['DevFlow v2', 'Billing service', 'Personal site', 'Mobile app', 'Docs site', 'Design system', 'Data pipeline', 'Marketing site', 'Internal tools', 'Analytics']
 
-const SECTIONS = ['Foundations', 'Page headers', 'Buttons', 'Tooltips', 'Menus', 'Badges', 'Lists', 'Tables', 'Tabs', 'Cards', 'Fields', 'Dropdowns', 'Choices', 'Feedback', 'Content', 'Overlays', 'Scrolling']
+const SECTIONS = ['Foundations', 'Page headers', 'Buttons', 'Tooltips', 'Menus', 'Badges', 'Lists', 'Tables', 'Tabs', 'Cards', 'Fields', 'Dropdowns', 'Choices', 'Feedback', 'Content', 'Windows and questions', 'Scrolling']
 
 const MARKDOWN = `## Sync design
 
@@ -76,18 +70,24 @@ await devflow.call('task.create', { title: 'Ship it' })
  * judged here first (both themes: the switch in the header), then every screen gets them through the shared
  * components in src/ui. If a screen needs something that isn't here, it's added here first.
  */
+const openExample = () => openForm({
+  title: 'New task', description: 'It goes to the Inbox unless you pick a project.', submitLabel: 'Create task', icon: <ListTodo size={16} />,
+  fields: [
+    { key: 'title', label: 'Title', required: true, placeholder: 'e.g. Review PR #88' },
+    { key: 'project', label: 'Project', type: 'select', half: true, initial: PROJECTS[0], options: PROJECTS },
+    { key: 'due', label: 'Due', type: 'date', half: true },
+    { key: 'notes', label: 'Notes', type: 'textarea', placeholder: 'Anything the assignee should know' },
+  ],
+  onSubmit: v => { useUi.getState().toast({ text: `Created “${v.title}”` }) },
+})
+
 export function Sandbox() {
-  const [modal, setModal] = useState(false)
-  const [confirm, setConfirm] = useState(false)
-  const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(false)
   const [project, setProject] = useState<string | null>('DevFlow v2')
   const [status, setStatus] = useState<string | null>(null)
   const [labels, setLabels] = useState<string[]>(['bug', 'ui'])
   const [assignee, setAssignee] = useState<string | null>(null)
   const [search, setSearch] = useState('')
-  const [title, setTitle] = useState('')
-  const [titleError, setTitleError] = useState(false)
   const [estimate, setEstimate] = useState<number | null>(3)
   const [effort, setEffort] = useState(40)
   const [notify, setNotify] = useState(true)
@@ -106,14 +106,6 @@ export function Sandbox() {
   const theme = useUi(s => s.theme)
   const setTheme = useUi(s => s.setTheme)
   const nameRef = useRef<HTMLInputElement>(null)
-  const modalTitle = useRef<HTMLInputElement>(null)
-
-  const save = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!title.trim()) { setTitleError(true); modalTitle.current?.focus(); return }
-    setBusy(true)
-    setTimeout(() => { setBusy(false); setModal(false); useUi.getState().toast({ text: `Created “${title}”` }) }, 900)
-  }
 
   return (
     <Page title="Sandbox"
@@ -240,7 +232,13 @@ export function Sandbox() {
               </div>
             ))}
           </div>
-          <Skeleton rows={4} />
+          <Ghost>
+            <div className="rows">
+              {['Show the changes of a pull request', 'Keep the list where it was', 'Sort by date'].map(t => (
+                <div key={t} className="row"><TaskCheck status="Todo" title={t} onToggle={() => {}} /><span className="row-main"><span className="row-title">{t}</span></span><span className="row-meta"><Pill>Todo</Pill><Avatar login={null} /></span></div>
+              ))}
+            </div>
+          </Ghost>
         </div>
       </Section>
 
@@ -286,10 +284,10 @@ export function Sandbox() {
         </div>
       </Section>
 
-      <Section id="ds-fields" title="Fields" description="Labels above, values at full contrast; fields sit below the surface and lift when focused. Errors say what to do.">
+      <Section id="ds-fields" title="Fields" description="An outlined box with its label in it. The label moves into the border when the field is active or filled. Errors say what to do.">
         <div className="ds-grid ds-form">
-          <Field label="Task title" required error={titleError ? 'Give the task a title.' : undefined} hint="Short and specific: “Fix login redirect”.">
-            <Input ref={nameRef} value={title} placeholder="e.g. Fix login redirect" onChange={e => { setTitle(e.target.value); if (e.target.value) setTitleError(false) }} />
+          <Field label="Task title" required hint="Short and specific: “Fix login redirect”.">
+            <Input ref={nameRef} placeholder="e.g. Fix login redirect" />
           </Field>
           <Field label="Search"><SearchField value={search} onChange={setSearch} placeholder="Search tasks…" shortcut="/" /></Field>
           <Field label="GitHub token" hint="Stays on this computer."><PasswordField placeholder="github_pat_…" /></Field>
@@ -379,10 +377,10 @@ export function Sandbox() {
         <Card><Markdown source={MARKDOWN} /></Card>
       </Section>
 
-      <Section id="ds-overlays" title="Overlays" description="Modals trap focus and return it, validate on submit and close with Esc. Confirmations name the thing and say what happens to it.">
+      <Section id="ds-windows-and-questions" title="Windows and questions" description="Forms open in windows: several at once, moved, resized, put at the side or minimized into the dock. A question is a small window too; it names the thing and says what happens to it.">
         <div className="ds-row">
-          <Button variant="primary" icon={<Plus size={16} />} onClick={() => { setTitle(''); setTitleError(false); setModal(true) }}>Open a form modal</Button>
-          <Button variant="danger" icon={<Trash2 size={16} />} onClick={() => setConfirm(true)}>Open a confirmation</Button>
+          <Button variant="primary" icon={<Plus size={16} />} onClick={openExample}>Open a window</Button>
+          <Button variant="danger" icon={<Trash2 size={16} />} onClick={() => confirmAction('Delete “Billing service”?', 'Its 14 tasks go to Trash with it. You can restore them for 30 days.', 'Delete project', () => useUi.getState().toast({ text: 'Deleted “Billing service”' }))}>Open a confirmation</Button>
         </div>
       </Section>
 
@@ -402,22 +400,6 @@ export function Sandbox() {
           </Card>
         </div>
       </Section>
-
-      <Modal open={modal} onClose={() => setModal(false)} title="New task" description="It goes to the Inbox unless you pick a project." onSubmit={save}
-        footer={<><Button variant="ghost" onClick={() => setModal(false)}>Cancel</Button><Button type="submit" variant="primary" loading={busy}>Create task</Button></>}>
-        <Field label="Title" required error={titleError ? 'Give the task a title.' : undefined}>
-          <Input ref={modalTitle} value={title} onChange={e => { setTitle(e.target.value); if (e.target.value) setTitleError(false) }} placeholder="e.g. Review PR #88" autoFocus />
-        </Field>
-        <div className="modal-grid">
-          <Field label="Project"><Dropdown value={project} onChange={setProject} options={PROJECTS} /></Field>
-          <Field label="Due"><DateField value={date} onChange={setDate} /></Field>
-        </div>
-        <div className="field"><span className="field-label" aria-hidden="true">Who can see it</span><Segmented label="Who can see it" value={visibility ?? 'team'} onChange={setVisibility} options={[{ value: 'private', label: 'Only me', icon: <Lock size={14} /> }, { value: 'team', label: 'Team', icon: <Users size={14} /> }]} /></div>
-        <Field label="Notes" optional><TextArea autosize rows={3} placeholder="Anything the assignee should know" /></Field>
-      </Modal>
-      <ConfirmModal open={confirm} onClose={() => setConfirm(false)} title="Delete “Billing service”?"
-        description="Its 14 tasks go to Trash with it. You can restore them for 30 days." confirmLabel="Delete project"
-        onConfirm={() => { setConfirm(false); useUi.getState().toast({ text: 'Deleted “Billing service”' }) }} />
     </Page>
   )
 }

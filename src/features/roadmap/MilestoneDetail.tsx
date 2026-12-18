@@ -2,7 +2,7 @@ import React from 'react'
 import { ArrowDown, ArrowUp, CalendarCheck, CalendarDays, CalendarPlus, Check, Flag, Layers, MapPin, MoreHorizontal, RotateCcw, Trash2 } from 'lucide-react'
 import { isClosed, milestoneState, progressOf } from '../../core/model/plan'
 import type { Milestone } from '../../core/model/schemas'
-import { Button, ButtonLink, IconButton, Menu, Pill, Select, SheetContent } from '../../ui'
+import { Button, ButtonLink, IconButton, Menu, Pill, Select, WindowPanel, useWindow } from '../../ui'
 import { act, copyLocation, usePlan, useRecord } from '../../app/hooks'
 import { plural, todayIso } from '../../app/format'
 import { href, setParam } from '../../app/router'
@@ -14,18 +14,21 @@ import { HistoryList } from '../activity/HistoryList'
 import { STATE } from './Roadmap'
 import { DayPicker } from '../tasks/TaskOptions'
 import '../tasks/detail.css'
+import { DetailShape } from '../tasks/DetailShape'
 
 export function MilestoneDetail({ id }: { id: string }) {
   const milestone = useRecord('milestone', id)
-  if (milestone === undefined) return null
-  if (!milestone || milestone.deletedAt) return <SheetContent label="Milestone details"><p className="muted">This milestone is gone. If it was deleted, it may still be in Trash.</p></SheetContent>
+  if (milestone === undefined) return <DetailShape label="Milestone details" />
+  if (!milestone || milestone.deletedAt) return <WindowPanel label="Milestone details"><p className="muted">This milestone is gone. If it was deleted, it may still be in Trash.</p></WindowPanel>
   return <Body milestone={milestone} />
 }
 
 function Body({ milestone: m }: { milestone: Milestone }) {
+  const { close } = useWindow()
   const data = usePlan(m.projectId)
   const project = useRecord('project', m.projectId)
-  if (!data || !project) return null
+  if (!data || project === undefined) return <DetailShape label="Milestone details" />
+  if (!project) return null
   const tasks = data.tasks.filter(t => t.milestoneId === m.id).sort((a, b) => a.order - b.order)
   const top = tasks.filter(t => !t.parentId)
   const open = top.filter(t => !isClosed(t))
@@ -37,7 +40,7 @@ function Body({ milestone: m }: { milestone: Milestone }) {
   const update = (patch: Partial<Milestone>) => act('milestone.update', { id: m.id, ...patch }, { quiet: true })
   const complete = (done: boolean) => act('milestone.complete', { id: m.id, done })
   const pick = (v: string) => {
-    if (v === 'trash') return act('milestone.delete', { id: m.id }).then(ok => { if (ok) setParam('milestone', null) })
+    if (v === 'trash') return act('milestone.delete', { id: m.id }).then(ok => { if (ok) close() })
     if (v === 'locate') return copyLocation('milestone', m.id)
     const ids = [...siblings]
     ids.splice(at, 1); ids.splice(at + (v === 'up' ? -1 : 1), 0, m.id)
@@ -46,7 +49,7 @@ function Body({ milestone: m }: { milestone: Milestone }) {
     act('milestone.reorder', { ids: all }, { quiet: true })
   }
   return (
-    <SheetContent label="Milestone details" header={<>
+    <WindowPanel label="Milestone details" name={m.title} header={<>
       <span className="detail-crumb"><Flag size={14} className="faint" /><span className="faint">Milestone</span><Pill tone={STATE[state].tone}>{STATE[state].text}</Pill></span>
       <Menu label="Milestone actions" placement="bottom-end" onPick={pick} items={[{ value: 'up', label: 'Move earlier', icon: <ArrowUp size={14} />, disabled: at <= 0 }, { value: 'down', label: 'Move later', icon: <ArrowDown size={14} />, disabled: at === siblings.length - 1 }, { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> }, 'divider', { value: 'trash', label: 'Move to Trash', icon: <Trash2 size={14} />, danger: true }]}
         trigger={p => <IconButton small label="Milestone actions" {...p}><MoreHorizontal size={16} /></IconButton>} /></>}>
@@ -73,7 +76,7 @@ function Body({ milestone: m }: { milestone: Milestone }) {
       <HistoryList targetId={m.id} />
       </div>
       </div>
-    </SheetContent>
+    </WindowPanel>
   )
 }
 

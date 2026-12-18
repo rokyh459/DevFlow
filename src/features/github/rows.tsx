@@ -5,16 +5,16 @@ import type { Branch, Commit, Issue, Pull, RepoSnapshot } from '../../core/githu
 import type { Project, Task } from '../../core/model/schemas'
 import { taskKey } from '../../core/model/plan'
 import { ago, plural } from '../../app/format'
-import { setParam, useRoute } from '../../app/router'
+import { setParam, setParams, useRoute } from '../../app/router'
 import { Avatar, Pill, type Tone } from '../../ui'
 
 /* One row per kind of thing on GitHub, the same in the summary and in the full lists. */
 
-export function PullIcon({ pull: p, size = 16 }: { pull: Pull; size?: number }) {
+export function PullIcon({ pull: p, size = 16 }: { pull: Pick<Pull, 'state' | 'draft'>; size?: number }) {
   return p.state === 'merged' ? <GitMerge size={size} className="gh merged" aria-label="Merged" /> : p.state === 'closed' ? <GitPullRequestClosed size={size} className="gh closed" aria-label="Closed" />
     : p.draft ? <GitPullRequestDraft size={size} className="gh" aria-label="Draft" /> : <GitPullRequest size={size} className="gh open" aria-label="Open" />
 }
-export const IssueIcon = ({ issue: i, size = 16 }: { issue: Issue; size?: number }) =>
+export const IssueIcon = ({ issue: i, size = 16 }: { issue: { state: string; reason?: string | null }; size?: number }) =>
   i.state === 'open' ? <CircleDot size={size} className="gh open" aria-label="Open" /> : i.reason === 'not_planned' ? <CircleSlash size={size} className="gh" aria-label="Closed as not planned" /> : <CircleCheck size={size} className="gh merged" aria-label="Closed" />
 /** `compact`: the icon alone, for lists where most rows have one. */
 export function ChecksMark({ checks, compact }: { checks: Pull['checks']; compact?: boolean }) {
@@ -31,18 +31,28 @@ export const linkedTasks = (tasks: Task[], project: Project, kind: 'issue' | 'pr
 const Keys = ({ tasks, project, kind, number }: { tasks: Task[]; project: Project; kind: 'issue' | 'pr'; number: number }) =>
   <>{linkedTasks(tasks, project, kind, number).map(t => <span key={t.id} className="key">{taskKey(t, project)}</span>)}</>
 
-const Labels = ({ labels }: { labels: Issue['labels'] }) => <>
+export const Labels = ({ labels }: { labels: Issue['labels'] }) => <>
   {labels.slice(0, 3).map(l => <span key={l.name} className="gh-label"><i style={{ background: `#${l.color}` }} />{l.name}</span>)}
   {labels.length > 3 && <span className="faint">+{labels.length - 3}</span>}
 </>
-const Comments = ({ count }: { count: number }) => (count > 0 ? <span className="link-mark"><MessageSquare size={13} aria-hidden="true" />{count}<span className="visually-hidden">{count === 1 ? ' comment' : ' comments'}</span></span> : null)
-const Diff = ({ additions, deletions }: { additions: number; deletions: number }) => <span className="gh-diff"><span className="add">+{additions.toLocaleString()}</span> <span className="del">−{deletions.toLocaleString()}</span></span>
+export const Comments = ({ count }: { count: number }) => (count > 0 ? <span className="link-mark"><MessageSquare size={13} aria-hidden="true" />{count}<span className="visually-hidden">{count === 1 ? ' comment' : ' comments'}</span></span> : null)
+export const DiffCount = ({ additions, deletions }: { additions: number; deletions: number }) => <span className="gh-diff"><span className="add">+{additions.toLocaleString()}</span> <span className="del">−{deletions.toLocaleString()}</span></span>
 
 /** A commit's author. Only a real GitHub account gets a picture: a bare name could be anybody's. */
-function Author({ commit: c }: { commit: Commit }) {
+export function Author({ commit: c }: { commit: Commit }) {
   if (c.login) return <Avatar login={c.login} />
   return <span className="avatar" title={c.author ?? undefined}><span className="avatar-initials" aria-hidden="true">{(c.author ?? '?').slice(0, 2).toUpperCase()}</span></span>
 }
+
+/** A commit in a window (a compare, a pull request): opens its own. */
+export const CommitLine = ({ commit: c }: { commit: Commit }) => (
+  <div className="row gh-row commit-line">
+    <button type="button" className="row-open" aria-label={`Open commit ${c.sha.slice(0, 7)}`} onClick={() => setParam('commit', c.sha)} />
+    <Author commit={c} />
+    <div className="gh-main"><span className="row-title">{c.message.split('\n')[0]}</span><span className="faint">{c.author ?? 'Someone'} · {ago(c.date)}</span></div>
+    <div className="row-meta"><span className="key">{c.sha.slice(0, 7)}</span></div>
+  </div>
+)
 
 export function PullRow({ pull: p, project, tasks }: { pull: Pull; project: Project; tasks: Task[] }) {
   const selected = useRoute().params.get('pr') === String(p.number)
@@ -56,7 +66,7 @@ export function PullRow({ pull: p, project, tasks }: { pull: Pull; project: Proj
         {p.state === 'open' && <ChecksMark checks={p.checks} />}
         {p.state === 'open' && p.mergeable === false && <Pill tone="red">Conflicts</Pill>}
         {p.state === 'open' && p.review && <Pill tone={REVIEW[p.review].tone}>{REVIEW[p.review].text}</Pill>}
-        <Diff additions={p.additions} deletions={p.deletions} /><Comments count={p.comments ?? 0} />
+        <DiffCount additions={p.additions} deletions={p.deletions} /><Comments count={p.comments ?? 0} />
       </div>
     </div>
   )
@@ -81,21 +91,23 @@ export function CommitRow({ commit: c, details }: { commit: Commit; details?: Re
   const more = details?.commits[c.sha]
   return (
     <div className="row gh-row">
-      <a className="row-open" href={c.url} target="_blank" rel="noreferrer" aria-label={`Open commit ${c.sha.slice(0, 7)} on GitHub: ${c.message.split('\n')[0]}`} />
+      <button type="button" className="row-open" aria-label={`Open commit ${c.sha.slice(0, 7)}: ${c.message.split('\n')[0]}`} onClick={() => setParam('commit', c.sha)} />
       <Author commit={c} />
       <div className="gh-main"><span className="row-title">{c.message.split('\n')[0]}</span><span className="faint">{c.author ?? 'Someone'} · {ago(c.date)}{more?.files ? ` · ${plural(more.files, 'file')}` : ''}</span></div>
-      <div className="row-meta">{more && <Diff additions={more.additions} deletions={more.deletions} />}{more && <ChecksMark compact checks={more.checks} />}<span className="key">{c.sha.slice(0, 7)}</span></div>
+      <div className="row-meta">{more && <DiffCount additions={more.additions} deletions={more.deletions} />}{more && <ChecksMark compact checks={more.checks} />}<span className="key">{c.sha.slice(0, 7)}</span></div>
     </div>
   )
 }
 
-export function BranchRow({ branch: b, snap }: { branch: Branch; snap: RepoSnapshot }) {
+export function BranchRow({ branch: b, snap, actions }: { branch: Branch; snap: RepoSnapshot; actions?: React.ReactNode }) {
   const isDefault = b.name === snap.defaultBranch
   const more = snap.details?.branches[b.name]
   const pull = isDefault ? undefined : snap.pulls.find(p => p.state === 'open' && p.head === b.name)
   return (
     <div className="row gh-row">
-      <a className="row-open" href={`${snap.url}/tree/${b.name.split('/').map(encodeURIComponent).join('/')}`} target="_blank" rel="noreferrer" aria-label={`Open branch ${b.name} on GitHub`} />
+      {/* The default branch opens its code; any other, what it has that the default branch doesn't. */}
+      <button type="button" className="row-open" aria-label={isDefault ? `Browse the code of ${b.name}` : `Compare ${b.name} with ${snap.defaultBranch}`}
+        onClick={() => (isDefault ? setParams({ show: 'code', ref: b.name, path: null }) : setParam('compare', `${snap.defaultBranch}...${b.name}`))} />
       <GitBranch size={15} className="gh" aria-hidden="true" />
       <div className="gh-main"><span className="row-title mono">{b.name}</span><span className="faint">{b.date && `${ago(b.date)} · `}{b.message}</span></div>
       <div className="row-meta">
@@ -103,6 +115,7 @@ export function BranchRow({ branch: b, snap }: { branch: Branch; snap: RepoSnaps
         {pull && <span className="link-mark"><PullIcon pull={pull} size={13} />#{pull.number}</span>}
         {!isDefault && more && more.ahead !== null && more.behind !== null && <span>{more.ahead || more.behind ? [more.ahead && `${more.ahead.toLocaleString()} ahead`, more.behind && `${more.behind.toLocaleString()} behind`].filter(Boolean).join(', ') : `Same as ${snap.defaultBranch}`}</span>}
         {more && <ChecksMark compact checks={more.checks} />}
+        {actions}
       </div>
     </div>
   )
@@ -113,7 +126,7 @@ export const ReleasePill = ({ release: r }: { release: Release }) =>
 
 export const ReleaseRow = ({ release: r }: { release: Release }) => (
   <div className="row gh-row">
-    <a className="row-open" href={r.url} target="_blank" rel="noreferrer" aria-label={`Open release ${r.name} on GitHub`} />
+    <button type="button" className="row-open" aria-label={`Open release ${r.name}`} onClick={() => setParam('release', r.tag)} />
     <Tag size={15} className="gh" aria-hidden="true" />
     <div className="gh-main"><span className="row-title">{r.name}</span><span className="faint">{r.author && `${r.author} · `}{ago(r.at)}</span></div>
     <div className="row-meta"><ReleasePill release={r} />{r.tag !== r.name && <span className="key">{r.tag}</span>}</div>

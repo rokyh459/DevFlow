@@ -34,6 +34,7 @@
   --s-4: 1rem;
   --s-5: 1.25rem;
   --s-6: 1.5rem;
+  --field-gap: var(--s-5);  /* between fields: a label sits half above its box, so it needs more than other gaps */
   --s-8: 2rem;
   --s-10: 2.5rem;
   --s-12: 3rem;
@@ -136,6 +137,13 @@
   --shadow-float: 0 2px 6px oklch(0.2 0.02 var(--hue) / 0.1), 0 14px 40px oklch(0.2 0.02 var(--hue) / 0.2);
   --inset: inset 0 1px 2px oklch(0.2 0.02 var(--hue) / 0.06);
 
+  /* Windows and modals: a tinted frame that carries the title and the buttons, with the contents on a card in it. */
+  --window-frame: oklch(0.935 0.004 var(--hue));
+  --window-card: oklch(1 0 0);
+  --window-line: oklch(0.2 0.02 var(--hue) / 0.11);
+  --bg-modal: oklch(1 0 0);
+  --modal-shadow: 0 1px 2px oklch(0.2 0.02 var(--hue) / 0.06), 0 8px 20px oklch(0.2 0.02 var(--hue) / 0.1), 0 32px 72px oklch(0.2 0.02 var(--hue) / 0.22);
+
   color-scheme: light;
 }
 
@@ -197,6 +205,12 @@
   --shadow-l: inset 0 1px 0 var(--highlight), 0 12px 36px oklch(0 0 0 / 0.55);
   --shadow-float: inset 0 1px 0 oklch(1 0 0 / 0.07), 0 3px 8px oklch(0 0 0 / 0.5), 0 18px 48px oklch(0 0 0 / 0.75);
   --inset: inset 0 1px 2px oklch(0 0 0 / 0.35);
+
+  --window-frame: oklch(0.275 0.009 var(--hue));
+  --window-card: oklch(0.205 0.008 var(--hue));
+  --window-line: oklch(1 0 0 / 0.12);
+  --bg-modal: oklch(0.242 0.009 var(--hue));
+  --modal-shadow: 0 2px 6px oklch(0 0 0 / 0.4), 0 16px 40px oklch(0 0 0 / 0.5), 0 40px 96px oklch(0 0 0 / 0.6);
 
   color-scheme: dark;
 }

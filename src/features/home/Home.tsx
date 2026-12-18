@@ -8,7 +8,7 @@ import { Page } from '../../app/Shell'
 import { ago, dueLabel, plural, useAuth } from '../../app/format'
 import { projectHref, useProjects, useRecords, useTasks } from '../../app/hooks'
 import { href } from '../../app/router'
-import { Button, ButtonLink, EmptyState, Pill, Skeleton, StatCard } from '../../ui'
+import { Button, ButtonLink, EmptyState, Ghost, Pill, StatCard, useGhosted } from '../../ui'
 import { newProject } from '../projects/NewProject'
 import { ActivityCard, ListCard, ListItem, ProjectsCard, TodayCard } from './cards'
 import { FlowChart, StatusChart } from './charts'
@@ -21,18 +21,21 @@ import { useDeadlineCalendarId } from '../google/links-ui'
 import { placeHref } from '../../app/hooks'
 import { taskKey } from '../../core/model/plan'
 import { todayIso } from '../../app/format'
+import { SNAP } from '../../app/samples'
 
+const SOMEONE = { login: 'someone' } as NonNullable<ReturnType<typeof useAuth>>, REPOS = [SNAP]
 /** The dashboard over every active project: how the work is going, then what needs you (continue, start next, today, GitHub). */
 export function Home() {
-  const auth = useAuth()
+  const signedIn = useAuth(), auth = useGhosted() ? signedIn ?? SOMEONE : signedIn
+  const ghosted = useGhosted()
   const projects = useProjects()?.filter(p => p.status === 'Active')
   const tasks = useTasks()
   const milestones = useRecords('milestone')
   const phases = useRecords('phase')
-  const repos = useLiveQuery(() => db.repoCache.toArray(), [])
+  const read = useLiveQuery(() => db.repoCache.toArray(), []), repos = ghosted ? REPOS : read
   useFreshRepos(projects, repos)
   const today = useToday(useDeadlineCalendarId())
-  if (!projects || !tasks || !milestones || !phases || !repos || !auth) return <Page title="Home" icon={HomeIcon}><Skeleton /></Page>
+  if (!projects || !tasks || !milestones || !phases || !repos || !auth) return <Page title="Home" icon={HomeIcon} actions={<CreateButtons projects={projects ?? []} />}><Ghost><Home /></Ghost></Page>
   if (!projects.length) {
     return (
       <Page title="Home" icon={HomeIcon}>
@@ -69,8 +72,8 @@ export function Home() {
   const [before, week] = taskFlow(mine, 2, 'week').map(b => b.finished)
   const trend = week === before ? 'Same as the week before' : `${Math.abs(week - before)} ${week > before ? 'more' : 'fewer'} than the week before`
 
-  return (
-    <Page title="Home" icon={HomeIcon} actions={<CreateButtons projects={projects} />}>
+  const body = (
+    <>
       {mine.length > 0 ? <>
         <div className="home-stats">
           <StatCard label="Finished in 7 days" value={week} hint={trend} />
@@ -103,6 +106,8 @@ export function Home() {
           <ActivityCard projects={projects} />
         </div>
       </div>
-    </Page>
+    </>
   )
+  if (ghosted) return body
+  return <Page title="Home" icon={HomeIcon} actions={<CreateButtons projects={projects} />}><Ghost on={false}>{body}</Ghost></Page>
 }

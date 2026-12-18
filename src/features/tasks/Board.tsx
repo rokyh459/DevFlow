@@ -17,7 +17,7 @@ export function TaskCard({ task: t, project, byId, draggable, showStatus }: { ta
   const now = statusValue(t, useStatuses())
   const choices = useStatusChoices('task')
   const closed = isClosed(t)
-  const due = dueLabel(t.dueDate, closed)
+  const due = dueLabel(t.dueDate, closed, t.dueTime)
   const tone = closed ? undefined : priorityTone(t.priority)
   const waits = closed ? [] : openBlockers(t, byId)
   const claim = activeClaim(t)

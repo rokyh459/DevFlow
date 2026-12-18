@@ -10,6 +10,7 @@ import { ProjectMark } from '../../app/Shell'
 import { Button, IconButton, Menu, Segmented, Select } from '../../ui'
 import { PutInProject } from '../projects/PutInProject'
 import { renderMarkdown } from '../../ui/Markdown'
+import { projectOptions } from '../../app/options'
 
 export const KIND = {
   note: { label: 'Note', plural: 'Notes', icon: StickyNote, tone: '' }, decision: { label: 'Decision', plural: 'Decisions', icon: Gavel, tone: 'green' },
@@ -68,7 +69,7 @@ export function NoteMenu({ note }: { note: Note }) {
   )
 }
 
-/** A note in a list, read from the top: what it is about, what kind and how old, a few lines, then where it belongs. A click opens all of it (NoteDialog). */
+/** A note in a list, read from the top: what it is about, what kind and how old, a few lines, then where it belongs. A click opens all of it in a window (NoteDetail). */
 export function NoteItem({ note, task, project, showProject }: { note: Note; task?: Task | null; project?: Project; /** Say which project it is in: the list has several. */ showProject?: boolean }) {
   const Kind = KIND[note.kind]
   const { heading, text } = useMemo(() => previewOf(note), [note])
@@ -84,7 +85,7 @@ export function NoteItem({ note, task, project, showProject }: { note: Note; tas
       <header>
         <span className={`dt-card-tile ${Kind.tone}`} aria-hidden="true"><Kind.icon size={16} /></span>
         <div className="note-titles">
-          <h3>{heading ?? Kind.label}</h3>
+          <h3 className="fade-end" title={heading ?? undefined}>{heading ?? Kind.label}</h3>
           <p className="note-meta">{what && <><span>{what}</span> · </>}<time dateTime={note.createdAt} title={new Date(note.createdAt).toLocaleString()}>{ago(note.createdAt)}</time></p>
         </div>
         {note.pinned && <Pin size={14} className="note-pin" aria-label="Pinned" />}
@@ -130,7 +131,7 @@ export function AddNote({ projectId, kind: startKind = 'note', autoFocus, listed
         <button type="button" className="option-toggle" aria-pressed={title !== null} onClick={() => setTitle(t => (t === null ? '' : null))}><Heading size={13} />Title</button>
         <button type="button" className="option-toggle" aria-pressed={pinned} onClick={() => setPinned(p => !p)}><Pin size={13} />{pinned ? 'Pinned' : 'Pin'}</button>
         {!projectId && !!projects?.length && <Select size="s" icon={<FolderKanban size={13} />} label="Project" prefix={into ? undefined : 'Project'} allowEmpty="Unsorted" value={into}
-          options={projects.map(p => ({ value: p.id, label: p.name }))} onChange={setInto} />}
+          options={projectOptions(projects)} onChange={setInto} />}
       </div>
     </form>
   )

@@ -167,7 +167,10 @@ export async function setAgentAccess(service: GoogleService, access: AgentAccess
   const now = await getGoogle()
   if (now) await saveGoogle({ ...now, agents: { ...now.agents, [service]: access } })
 }
-export const agentAccess = (a: GoogleAccount | null, s: GoogleService): AgentAccess => (a?.services.includes(s) ? a.agents[s] ?? 'ask' : 'off')
+export const agentAccess = (a: GoogleAccount | null, s: GoogleService): AgentAccess => {
+  const access = a?.services.includes(s) ? a.agents[s] ?? 'ask' : 'off'
+  return access === 'ask' && SERVICES[s].readOnly ? 'read' : access
+}
 
 let renewing: Promise<Token> | null = null
 /** A working token for a connected service, renewed quietly when it has run out. */

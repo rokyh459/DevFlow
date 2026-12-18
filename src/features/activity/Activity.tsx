@@ -7,7 +7,9 @@ import { Page, Section } from '../../app/Shell'
 import { ago, plural } from '../../app/format'
 import { act, undo, useProjects } from '../../app/hooks'
 import { confirmAction } from '../../app/FormDialog'
-import { Avatar, Button, DataTable, EmptyState, Skeleton, type TableColumn, type TableFilter } from '../../ui'
+import { Avatar, Button, DataTable, EmptyState, Ghost, pageViewKey, type TableColumn, type TableFilter, useGhosted } from '../../ui'
+import { projectOptions } from '../../app/options'
+import { STAND_IN } from '../../app/samples'
 
 /** Who did it: a person, an agent, GitHub, or an edit in the backup repo. */
 export function ActorMark({ via, actor }: { via: Via; actor: string | null }) {
@@ -25,6 +27,7 @@ const dayOf = (at: string) => {
 }
 const KEPT = 2000
 type Entry = Activity & { undoable: boolean }
+const HAPPENED: Entry[] = STAND_IN.task.slice(0, 12).map((t, i) => ({ id: t.id, at: new Date(Date.now() - i * 5 * 36e5).toISOString(), actor: 'someone', via: 'ui', action: 'task.update', summary: `Changed “${t.title}”`, projectId: t.projectId, targets: [], undoable: false }))
 const whoOf = (a: Activity) => (a.via === 'ui' ? (a.actor ? `@${a.actor}` : 'You') : a.actor ?? (a.via === 'agent' ? 'Agent' : a.via === 'github' ? 'GitHub' : 'Backup'))
 const ABOUT = { ...Object.fromEntries(ENTITY_TYPES.map(t => [t, ENTITY_META[t].label])), repo: 'GitHub repo', other: 'Something else' } as Record<string, string>
 const aboutOf = (a: Activity) => { const type = a.action.split('.')[0]; return type in ABOUT ? type : a.action.startsWith('github') || ['issue', 'pr', 'branch'].includes(type) ? 'repo' : a.targets[0]?.type && a.targets[0].type in ABOUT ? a.targets[0].type : 'other' }
@@ -33,11 +36,14 @@ const timeOf = (at: string) => new Date(at).toLocaleTimeString(undefined, { hour
 /** What happened, newest first: by day, or as a table. In one project, or everywhere. */
 export function ActivityFeed({ projectId }: { projectId?: string }) {
   const projects = useProjects()
-  const data = useLiveQuery(async () => {
+  const ghosted = useGhosted()
+  const read = useLiveQuery(async () => {
+    if (ghosted) return undefined
     const list = await db.activity.orderBy('at').reverse().filter(a => !projectId || a.projectId === projectId).limit(KEPT).toArray()
     const runs = await db.runs.bulkGet(list.map(a => a.id))
     return list.map((a, i): Entry => ({ ...a, undoable: runs[i]?.status === 'done' }))
   }, [projectId])
+  const data = ghosted ? HAPPENED : read
   const nameOf = (a: Activity) => projects?.find(p => p.id === a.projectId)?.name
   const columns = useMemo<TableColumn<Entry>[]>(() => [
     { id: 'what', header: 'What', hideable: false, searchValue: a => a.summary, cell: a => a.summary },
@@ -49,16 +55,16 @@ export function ActivityFeed({ projectId }: { projectId?: string }) {
   const filters = useMemo<TableFilter<Entry>[]>(() => [
     { id: 'via', label: 'Who', options: [{ value: 'ui', label: 'People' }, { value: 'agent', label: 'Agents' }, { value: 'github', label: 'GitHub' }, { value: 'repo', label: 'Backup' }], value: a => (a.via === 'system' ? 'repo' : a.via) },
     { id: 'about', label: 'About', options: [...new Set((data ?? []).map(aboutOf))].map(value => ({ value, label: ABOUT[value] })).sort((a, b) => a.label.localeCompare(b.label)), value: aboutOf },
-    ...(projectId ? [] : [{ id: 'project', label: 'Project', options: (projects ?? []).map(p => ({ value: p.id, label: p.name })), value: (a: Entry) => a.projectId }]),
+    ...(projectId ? [] : [{ id: 'project', label: 'Project', options: projectOptions(projects ?? []), value: (a: Entry) => a.projectId }]),
     { kind: 'date-range', id: 'at', label: 'When', value: a => new Date(a.at) },
   ], [data, projectId, projects])
-  if (!data) return <Skeleton />
-  if (!data.length) return <EmptyState art="history" title="Nothing has happened yet">Every change shows up here, yours, your agents’ and GitHub’s, with Undo.</EmptyState>
+  if (!data) return <Ghost><ActivityFeed projectId={projectId} /></Ghost>
+  if (!data.length) return <Ghost on={false}><EmptyState art="history" title="Nothing has happened yet">Every change shows up here, yours, your agents’ and GitHub’s, with Undo.</EmptyState></Ghost>
   const undoButton = (a: Entry) => a.undoable && <Button small variant="quiet" className="feed-undo" icon={<Undo2 size={12} />} onClick={() => undo([a.id])}>Undo</Button>
   return (
-    <DataTable label="Activity" noun={['change', 'changes']} data={data} columns={columns} filters={filters} getRowId={a => a.id} searchPlaceholder="Find a change…" persistKey="activity"
+    <Ghost on={false}><DataTable label="Activity" noun={['change', 'changes']} data={data} columns={columns} filters={filters} getRowId={a => a.id} searchPlaceholder="Find a change…" persistKey={pageViewKey('activity', projectId)}
       selectable={false} cards={false} defaultView="list" pageSizes={[25, 50, 100]} defaultState={{ pageSize: 50 }} rowActions={undoButton}
-      views={[{ id: 'list', label: 'By day', icon: <List size={14} />, paged: true, render: shown => <Days entries={shown} undo={undoButton} nameOf={projectId ? undefined : nameOf} /> }]} />
+      views={[{ id: 'list', label: 'By day', icon: <List size={14} />, paged: true, render: shown => <Days entries={shown} undo={undoButton} nameOf={projectId ? undefined : nameOf} /> }]} /></Ghost>
   )
 }
 
@@ -85,6 +91,7 @@ function Days({ entries, undo, nameOf }: { entries: Entry[]; undo: (a: Entry) =>
 
 export const ActivityPage = () => <Page title="Activity" icon={History}><ActivityFeed /></Page>
 
+const TRASHED = STAND_IN.task.slice(0, 5).map(t => ({ type: 'task' as EntityType, record: { ...t, deletedAt: t.createdAt } as EntityRecord }))
 export function Trash() {
   const projects = useProjects()
   const items = useLiveQuery(async () => {
@@ -99,9 +106,9 @@ export function Trash() {
   return (
     <Page title="Trash" icon={Trash2} count={items?.length} actions={!!items?.length && <Button variant="danger" onClick={() =>
       confirmAction('Delete everything in Trash?', `${plural(items.length, 'item')} will be deleted for good, here and in the backup.`, 'Delete forever', () => act('trash.empty', {}))}>Empty Trash</Button>}>
-      {!items ? <Skeleton /> : items.length ? (
+      <Ghost on={!items}>{!items || items.length ? (
         <div className="rows">
-          {items.map(({ type, record }) => (
+          {(items ?? TRASHED).map(({ type, record }) => (
             <div key={record.id} className="row">
               <div className="row-main"><span className="row-title">{titleOf(type, record)}</span><span className="key">{ENTITY_META[type].label}</span></div>
               <div className="row-meta">
@@ -112,7 +119,7 @@ export function Trash() {
             </div>
           ))}
         </div>
-      ) : <EmptyState art="trash" title="Trash is empty">What you delete lands here first, so a mistake is one click from undone.</EmptyState>}
+      ) : <EmptyState art="trash" title="Trash is empty">What you delete lands here first, so a mistake is one click from undone.</EmptyState>}</Ghost>
     </Page>
   )
 }

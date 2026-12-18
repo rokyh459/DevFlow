@@ -7,7 +7,8 @@ import { Page, ProjectMark } from '../../app/Shell'
 import { day, todayIso } from '../../app/format'
 import { projectHref, useProjects, useRecords, useTasks } from '../../app/hooks'
 import { href } from '../../app/router'
-import { cx, Button, EmptyState, Pill, Segmented, Skeleton } from '../../ui'
+import { STAND_IN, TASKS } from '../../app/samples'
+import { cx, Button, EmptyState, Ghost, Pill, Segmented } from '../../ui'
 import { newProject } from './NewProject'
 
 export const Progress = ({ percent, label }: { percent: number; label?: string }) => (
@@ -24,10 +25,10 @@ export function Projects() {
   return (
     <Page title="Projects" icon={FolderKanban} count={list?.length} actions={<Button variant="primary" icon={<Plus size={14} />} onClick={newProject}>New project</Button>}
       views={finished > 0 && <Segmented size="s" label="Show" value={show} onChange={setShow} options={[{ value: 'open', label: 'Open' }, { value: 'all', label: 'All' }]} />}>
-      {!list || !tasks ? <Skeleton /> : list.length ? (
+      <Ghost on={!list || !tasks}>{!list || !tasks || list.length ? (
         <div className="project-grid">
-          {list.map(p => {
-            const mine = tasks.list.filter(t => t.projectId === p.id && t.status !== 'Cancelled')
+          {(tasks && list || STAND_IN.project).map(p => {
+            const mine = (tasks && list ? tasks.list : TASKS).filter(t => t.projectId === p.id && t.status !== 'Cancelled')
             const progress = progressOf(mine)
             const done = mine.filter(t => t.status === 'Done').length
             const doing = mine.filter(t => t.status === 'In Progress' || t.status === 'In Review').length
@@ -65,7 +66,7 @@ export function Projects() {
           })}
         </div>
       ) : <EmptyState art="projects" title="No projects yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={newProject}>New project</Button>}>
-        A project holds a roadmap, its tasks, notes and docs, and follows its GitHub repo.</EmptyState>}
+        A project holds a roadmap, its tasks, notes and docs, and follows its GitHub repo.</EmptyState>}</Ghost>
     </Page>
   )
 }

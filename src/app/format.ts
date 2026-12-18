@@ -48,16 +48,20 @@ export const day = (date: string) => {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })
 }
 
-/** "Today", "Tomorrow", "Fri", "Dec 20", "3 days late", with the tone people expect. */
-export function dueLabel(due: string | null, done = false): { text: string; tone: Tone } | null {
+/** "14:00" or "2:00 PM", the way this computer shows times. */
+export const clock = (time: string) => new Date(`2000-01-01T${time}:00`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+
+/** "Today", "Tomorrow", "Fri", "Dec 20", "3 days late", with the tone people expect, and the time when there is one ("Today 14:00"). */
+export function dueLabel(due: string | null, done = false, time?: string | null): { text: string; tone: Tone } | null {
   if (!due) return null
+  const at = time ? ` ${clock(time)}` : ''
   const days = Math.round((Date.parse(due) - Date.parse(todayIso())) / DAY)
-  if (done) return { text: day(due), tone: undefined }
+  if (done) return { text: day(due) + at, tone: undefined }
   if (days < 0) return { text: days === -1 ? '1 day late' : `${-days} days late`, tone: 'red' }
-  if (days === 0) return { text: 'Today', tone: 'amber' }
-  if (days === 1) return { text: 'Tomorrow', tone: undefined }
-  if (days < 7) return { text: new Date(`${due}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' }), tone: undefined }
-  return { text: day(due), tone: undefined }
+  if (days === 0) return { text: `Today${at}`, tone: time && Date.now() > Date.parse(`${due}T${time}:00`) ? 'red' : 'amber' }
+  if (days === 1) return { text: `Tomorrow${at}`, tone: undefined }
+  if (days < 7) return { text: new Date(`${due}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' }) + at, tone: undefined }
+  return { text: day(due) + at, tone: undefined }
 }
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`

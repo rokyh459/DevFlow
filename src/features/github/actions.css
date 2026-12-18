@@ -1,0 +1,29 @@
+/* GitHub Actions: runs, jobs, steps and logs. */
+.run-mark { display: inline-flex; align-items: center; flex: none; color: var(--text-faint); }
+.run-mark.tone-green { color: var(--green); }
+.run-mark.tone-red { color: var(--red); }
+.run-mark.tone-amber { color: var(--amber); }
+.run-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+.gh-branch { max-width: 10rem; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+
+.run-jobs { display: flex; flex-direction: column; border: 1px solid var(--border-muted); border-radius: var(--r-popover); overflow: hidden; }
+.run-job + .run-job { border-top: 1px solid var(--border-muted); }
+.run-job-head { display: flex; align-items: center; padding-right: var(--s-2); }
+.run-job-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.run-job-toggle:hover { background: var(--bg-hover); }
+.run-job-toggle strong { flex: 1; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; font-weight: 550; }
+.run-job-toggle .chev { color: var(--text-faint); transition: transform var(--dur-2) var(--ease-out); }
+.run-job.open .chev { transform: rotate(90deg); }
+.run-steps { list-style: none; margin: 0; padding: 0 var(--s-3) var(--s-2) calc(var(--s-3) + 22px); display: flex; flex-direction: column; gap: 2px; font: var(--t-meta); }
+.run-steps li { display: flex; align-items: center; gap: var(--s-2); }
+.run-steps li .faint { margin-left: auto; }
+
+.run-log { max-height: 28rem; overflow: auto; background: var(--bg-sunk); border-top: 1px solid var(--border-muted); padding: var(--s-2) var(--s-3); font-size: 0.75rem; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+.run-log summary { cursor: pointer; color: var(--text-muted); }
+.run-log details[open] > summary { color: var(--text); }
+.run-log details > div { padding-left: var(--s-3); }
+.run-log .log-error { color: var(--red); }
+.run-log .log-warning { color: var(--amber); }
+.spin { animation: run-spin 1s linear infinite; }
+@keyframes run-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }

@@ -5,7 +5,7 @@
 .handoff-meta { grid-area: meta; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); min-width: 0; font: var(--t-meta); color: var(--text-muted); }
 .handoff-about { display: inline-flex; align-items: center; gap: var(--s-2); min-width: 0; max-width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: var(--t-meta); font-weight: 500; text-align: left; }
 .handoff-about > :first-child { flex: none; color: var(--text-muted); }
-.handoff-about > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.handoff-about > :last-child { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 button.handoff-about { cursor: pointer; }
 .handoff-actions { grid-area: actions; display: flex; align-items: center; gap: var(--s-2); margin-right: calc(-1 * var(--s-2)); }
 .handoff-in > :is(.handoff-brief, .markdown) { grid-area: brief; }
@@ -23,7 +23,7 @@ button.handoff-about { cursor: pointer; }
 .handoff-fold:not([data-open]) { max-height: calc(var(--fs-s) * 1.5 * 4); overflow: hidden; }
 .handoff-fold[data-long]:not([data-open]) { mask-image: linear-gradient(black 55%, transparent); }
 .handoff-more { margin-top: var(--s-1); padding: 0; border: 0; background: none; color: var(--accent-text); font: var(--t-meta); font-weight: 500; cursor: pointer; }
-.handoff-branch { max-width: 100%; margin: 0; padding: 0; border: 0; overflow: hidden; background: none; color: var(--text); font: var(--t-mono); line-height: calc(var(--fs-s) * 1.5); text-align: left; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; cursor: pointer; }
+.handoff-branch { max-width: 100%; margin: 0; padding: 0; border: 0; overflow: hidden; background: none; color: var(--text); font: var(--t-mono); line-height: calc(var(--fs-s) * 1.5); text-align: left; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; vertical-align: top; cursor: pointer; }
 @media (hover: hover) {
   :is(button.handoff-about, .handoff-more, .handoff-branch):hover { text-decoration: underline; text-underline-offset: 2px; }
 }
