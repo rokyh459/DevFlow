@@ -13,7 +13,9 @@ src/core/actions     registry.ts: every local write goes through execute(name, i
 src/core/sync        the backup: files.ts (record <-> file), merge.ts (three-way, per field), engine.ts (pull, merge,
                      push as one commit), backup.ts (finding or creating the repo, one run at a time)
 src/core/github      auth.ts (device flow), client.ts (REST), repo.ts (one GraphQL query per repo), details.ts (what only the
-                     GitHub tab shows, read when it is open), automation.ts
+                     GitHub tab shows, read when it is open), safety.ts (alerts, discussions, who has access, branch rules,
+                     Actions variables, visitors), work.ts (notifications, work in every repo, search, project boards),
+                     automation.ts
                      (links tasks to branches and PRs, and moves them); contributions.ts (all the person did, year by
                      year), history.ts (a repo's commits by day) and feed.ts (what happened in the connected repos) feed the charts
 src/core/docs        the doc format: parser, checker, templates and their examples, flowcharts, renderer and stylesheet
@@ -31,7 +33,7 @@ packages/devflow-chrome-mcp   npm package: MCP server, native-messaging helper, 
 Forms and details open in windows (`src/ui/Windows.tsx`), not over the page: several at once, dragged, resized from any edge, put at
 the side, or minimized into the dock with what was typed in them. They live above the pages, so they stay while you go elsewhere.
 `openWindow(close => <X onClose={close} />)` opens one, and X renders a `WindowForm` (a form) or a `WindowPanel` (details).
-`openForm` (`src/app/FormDialog.tsx`) does this for a list of fields. Only a question that has to be answered first is a `Modal`.
+`openForm` (`src/app/FormDialog.tsx`) does this for a list of fields, and `confirmAction` for a yes or no. Only the command palette is still a `Modal`.
 
 A task, milestone, issue, pull request, event, mail or note has an address (`?task=…`). `src/app/DetailWindows.tsx` keeps the address and
 the windows in step: the address opens them, and closing or minimizing one takes it out.
@@ -101,6 +103,11 @@ Whatever a tool answers stays in an agent's context and is sent again with every
 without whitespace, long texts in parts (`offset`), no echo of long texts the agent just sent, and `sheets_read` with
 `find` gives only the rows that matter with the headings (`src/core/agent/sheet.ts`). Writes say what is saved, so
 nothing has to be read back. Tool schemas leave out what says nothing to an agent; input is still checked in full.
+
+The list of tools is the part every session pays for. A write tool gets one line per action (`signature` in
+`agent/tools.ts`) instead of a JSON schema each, and wrong input is answered with the line of that action. A test keeps
+the whole list under 78,000 characters. New GitHub actions are added with `define` (`actions/github/kit.ts`, or
+`actions/account.ts` for what belongs to no project), and are then in the app, in the tool and behind the approval at once.
 
 Google's Sheets API refuses Excel files, so `src/core/docs/office.ts` reads and changes the .xlsx itself. Agents' tools
 run in the service worker, which has no DOMParser: the XML is handled as text, and only the cells a change names are
