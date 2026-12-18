@@ -59,11 +59,11 @@
 .p-waiting { display: flex; align-items: center; gap: var(--s-2); flex: none; margin: var(--s-3) var(--s-3) 0; padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3); border-radius: 12px; background: var(--accent-soft); }
 .p-waiting > svg { flex: none; color: var(--accent-text); }
 .p-waiting p { flex: 1; min-width: 0; display: grid; font: var(--t-meta); }
-.p-waiting p > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-waiting p > * { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .p-waiting strong { font-weight: 600; }
 .p-waiting p span { color: var(--text-muted); }
 .p-this { display: flex; align-items: center; gap: var(--s-2); height: 2.125rem; padding: 0 var(--s-3); border: 0; border-radius: var(--r-control); background: none; color: var(--accent-text); font: var(--t-strong); cursor: pointer; }
-.p-this .mono { min-width: 0; font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-this .mono { min-width: 0; font-size: var(--fs-xs); overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 @media (hover: hover) { .p-this:hover { background: var(--bg-hover); } }
 
 /* ── Rows */
@@ -105,7 +105,7 @@
 /* Toasts sit just above the tab bar */
 .p-toasts { position: fixed; z-index: 95; right: 0.75rem; bottom: 4.5rem; max-width: calc(100% - 1.5rem); }
 .p-toasts .toast { max-width: 100%; padding-left: var(--s-3); font: var(--t-meta); }
-.p-toast-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-toast-text { flex: 1; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) { .p-enter { animation: none; } }
 

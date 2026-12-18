@@ -1,16 +1,12 @@
 import React, { useRef, useState } from 'react'
 import { ArrowRight, Bell, Bug, Calendar, Copy, Download, FolderKanban, Github, Globe, MoreHorizontal, Plus, Rocket, Settings, Sparkles, Trash2, Zap, Inbox, Pencil, Archive, Star, Moon, SunMedium, Monitor, ListTodo } from 'lucide-react'
 import { Page } from '../../app/Shell'
-import { openForm } from '../../app/FormDialog'
+import { confirmAction, openForm } from '../../app/FormDialog'
 import { useUi } from '../../app/state'
 import { Markdown } from '../../ui/Markdown'
 import { PageHeaderVariants } from './PageHeaders'
 import { TableDemo } from './TableDemo'
-import {
-  Button, ButtonLink, Card, CardBody, CardFooter, CardHeader, Checkbox, CheckboxGroup, ColorField, ConfirmModal, DateField, Dropdown, Field,
-  FileField, IconButton, Input, Kbd, Menu, NumberField, PasswordField, Pill, RadioGroup, ScrollArea, SearchField, Segmented, Slider,
-  StatCard, Switch, TagInput, TextArea, Tooltip, Avatar, AiBadge, TaskCheck, EmptyState, Skeleton,
-} from '../../ui'
+import { Button, ButtonLink, Card, CardBody, CardFooter, CardHeader, Checkbox, CheckboxGroup, ColorField, DateField, Dropdown, Field, FileField, Ghost, IconButton, Input, Kbd, Menu, NumberField, PasswordField, Pill, RadioGroup, ScrollArea, SearchField, Segmented, Slider, StatCard, Switch, TagInput, TextArea, Tooltip, Avatar, AiBadge, TaskCheck, EmptyState } from '../../ui'
 import { Art, ART_NAMES } from '../../ui/Art'
 
 /** A smooth line through points, for the sparklines (one series: the accent; no legend needed). */
@@ -86,7 +82,6 @@ const openExample = () => openForm({
 })
 
 export function Sandbox() {
-  const [confirm, setConfirm] = useState(false)
   const [loading, setLoading] = useState(false)
   const [project, setProject] = useState<string | null>('DevFlow v2')
   const [status, setStatus] = useState<string | null>(null)
@@ -237,7 +232,13 @@ export function Sandbox() {
               </div>
             ))}
           </div>
-          <Skeleton rows={4} />
+          <Ghost>
+            <div className="rows">
+              {['Show the changes of a pull request', 'Keep the list where it was', 'Sort by date'].map(t => (
+                <div key={t} className="row"><TaskCheck status="Todo" title={t} onToggle={() => {}} /><span className="row-main"><span className="row-title">{t}</span></span><span className="row-meta"><Pill>Todo</Pill><Avatar login={null} /></span></div>
+              ))}
+            </div>
+          </Ghost>
         </div>
       </Section>
 
@@ -376,10 +377,10 @@ export function Sandbox() {
         <Card><Markdown source={MARKDOWN} /></Card>
       </Section>
 
-      <Section id="ds-windows-and-questions" title="Windows and questions" description="Forms open in windows: several at once, moved, resized, put at the side or minimized into the dock. Only a question that needs an answer first takes the page away; it names the thing and says what happens to it.">
+      <Section id="ds-windows-and-questions" title="Windows and questions" description="Forms open in windows: several at once, moved, resized, put at the side or minimized into the dock. A question is a small window too; it names the thing and says what happens to it.">
         <div className="ds-row">
           <Button variant="primary" icon={<Plus size={16} />} onClick={openExample}>Open a window</Button>
-          <Button variant="danger" icon={<Trash2 size={16} />} onClick={() => setConfirm(true)}>Open a confirmation</Button>
+          <Button variant="danger" icon={<Trash2 size={16} />} onClick={() => confirmAction('Delete “Billing service”?', 'Its 14 tasks go to Trash with it. You can restore them for 30 days.', 'Delete project', () => useUi.getState().toast({ text: 'Deleted “Billing service”' }))}>Open a confirmation</Button>
         </div>
       </Section>
 
@@ -399,10 +400,6 @@ export function Sandbox() {
           </Card>
         </div>
       </Section>
-
-      <ConfirmModal open={confirm} onClose={() => setConfirm(false)} title="Delete “Billing service”?"
-        description="Its 14 tasks go to Trash with it. You can restore them for 30 days." confirmLabel="Delete project"
-        onConfirm={() => { setConfirm(false); useUi.getState().toast({ text: 'Deleted “Billing service”' }) }} />
     </Page>
   )
 }

@@ -10,9 +10,10 @@ import { useBackup } from '../app/Shell'
 import { ProjectMark, projectOptions } from '../app/options'
 import { act, projectHref, undo, useApprovals, useBusy, useProjects, useRecords, useTasks } from '../app/hooks'
 import { dueLabel, plural, useAuth } from '../app/format'
+import { STAND_IN, TASKS } from '../app/samples'
 import { useUi } from '../app/state'
 import { parseQuickAdd, toggleDone } from '../features/tasks/TaskRow'
-import { Button, Dropdown, EmptyState, IconButton, Input, Pill, ScrollArea, Skeleton, TaskCheck } from '../ui'
+import { Button, Dropdown, EmptyState, Ghost, IconButton, Input, Pill, ScrollArea, TaskCheck } from '../ui'
 import logo from '../image/logo-48.png'
 
 /** The toolbar popup: write something down, see what's next, and get to the right page. Everything else is in the app. */import { customStatusOf } from '../core/model/status'
@@ -55,7 +56,9 @@ function Body() {
         <Waiting />
         <Capture projects={projects ?? []} />
         <ScrollArea className="p-body" innerClassName="p-body-inner" focusable={false} key={tab}>
-          {!tasks || !projects ? <Skeleton /> : tab === 'home' ? <HomeTab tasks={tasks} projects={projects} /> : tab === 'inbox' ? <InboxTab items={inbox} projects={projects} /> : <ProjectsTab projects={projects} tasks={tasks.list} />}
+          {!tasks || !projects
+            ? <Ghost>{tab === 'home' ? <HomeTab tasks={{ list: TASKS, byId: new Map(TASKS.map(t => [t.id, t])) }} projects={STAND_IN.project} /> : tab === 'inbox' ? <InboxTab items={TASKS.filter(t => !t.projectId)} projects={STAND_IN.project} /> : <ProjectsTab projects={STAND_IN.project} tasks={TASKS} />}</Ghost>
+            : <Ghost on={false}>{tab === 'home' ? <HomeTab tasks={tasks} projects={projects} /> : tab === 'inbox' ? <InboxTab items={inbox} projects={projects} /> : <ProjectsTab projects={projects} tasks={tasks.list} />}</Ghost>}
         </ScrollArea>
       </main>
       <nav className="p-tabs" aria-label="Popup" style={{ '--i': index } as React.CSSProperties}>

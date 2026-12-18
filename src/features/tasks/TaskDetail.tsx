@@ -12,7 +12,7 @@ import { branchName } from '../../core/model/ids'
 import { customStatusOf } from '../../core/model/status'
 import { StatusSelect, useStatuses } from '../statuses/status'
 import { SIZE, type Project, type Task, type TaskLink } from '../../core/model/schemas'
-import { Button, Checkbox, Dropdown, IconButton, Menu, Modal, Select, TagInput, TaskCheck, WindowPanel, useWindow } from '../../ui'
+import { Button, Checkbox, Dropdown, IconButton, Menu, Select, TagInput, TaskCheck, WindowForm, WindowPanel, openWindow, useWindow } from '../../ui'
 import { Markdown } from '../../ui/Markdown'
 import { act, copyLocation, projectHref, repoAct, useBusy, useProjects, useRecord, useRecords, useSnapshot, useTasks } from '../../app/hooks'
 import { ago } from '../../app/format'
@@ -25,12 +25,13 @@ import { newProject } from '../projects/NewProject'
 import { DayPicker } from './TaskOptions'
 import { QuickAdd, TaskRow, toggleDone } from './TaskRow'
 import './detail.css'
+import { DetailShape } from './DetailShape'
 import { priorityOptions, projectOptions } from '../../app/options'
 
 export function TaskDetail({ id }: { id: string }) {
   const task = useRecord('task', id)
   const project = useRecord('project', task?.projectId)
-  if (task === undefined || project === undefined) return null
+  if (task === undefined || project === undefined) return <DetailShape label="Task details" />
   if (!task) return <WindowPanel label="Task details"><p className="muted">This task doesn’t exist. It may have been deleted on another device.</p></WindowPanel>
   return <TaskBody task={task} project={project} />
 }
@@ -45,10 +46,9 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
   const inherited = parentTask?.milestoneId ? milestones.find(m => m.id === parentTask.milestoneId) : undefined
   const notes = useLiveQuery(() => db.notes.where('taskId').equals(task.id).toArray(), [task.id])?.filter(n => !n.deletedAt).sort((a, b) => b.id.localeCompare(a.id)) ?? []
   const handoffs = notes.filter(n => n.kind === 'handoff'), written = notes.filter(n => n.kind !== 'handoff')
-  const [publishing, setPublishing] = useState(false)
   const [busy, run] = useBusy()
   const snap = useSnapshot(project?.repo)
-  if (!all) return null
+  if (!all) return <DetailShape label="Task details" />
   const update = (patch: Partial<Task>) => act('task.update', { id: task.id, ...patch }, { quiet: true })
   const key = taskKey(task, project)
   const parent = task.parentId ? all.byId.get(task.parentId) : null
@@ -65,7 +65,7 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
     else if (v === 'copy-branch') copy(branch)
     else if (v === 'locate') copyLocation('task', task.id)
     else if (v === 'branch') run(() => repoAct('branch.create', { projectId: project!.id, taskId: task.id }))
-    else if (v === 'publish') setPublishing(true)
+    else if (v === 'publish') openWindow(close => <PublishForm id={task.id} onClose={close} />, { id: `publish-${task.id}`, icon: <CircleDot size={16} /> })
     else if (v === 'trash') act('task.delete', { id: task.id }).then(ok => { if (ok) close() })
   }
 
@@ -182,7 +182,6 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
       <HistoryList targetId={task.id} />
       </div>
       </div>
-      {project && <PublishModal open={publishing} task={task} project={project} onClose={() => setPublishing(false)} />}
     </WindowPanel>
   )
 }
@@ -260,15 +259,18 @@ function LinkPicker({ task, project, items }: { task: Task; project: Project; it
   )
 }
 
-function PublishModal({ open, task, project, onClose }: { open: boolean; task: Task; project: Project; onClose: () => void }) {
+function PublishForm({ id, onClose }: { id: string; onClose: () => void }) {
+  const task = useRecord('task', id)
+  const project = useRecord('project', task?.projectId)
   const [busy, run] = useBusy()
+  if (!task || !project) return null
   const list = task.acceptance.map(a => `- [${a.done ? 'x' : ' '}] ${a.text}`).join('\n')
   return (
-    <Modal open={open} onClose={onClose} title="Open an issue from this task" description={<>In <strong>{project.repo}</strong>. Only what you see here is sent; notes stay in DevFlow.</>}
+    <WindowForm title="Open an issue from this task" name={`Issue: ${task.title}`} description={<>In <strong>{project.repo}</strong>. Only what you see here is sent; notes stay in DevFlow.</>}
       onSubmit={e => { e.preventDefault(); run(async () => { if (await repoAct('task.publish', { projectId: project.id, taskId: task.id })) onClose() }) }}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" loading={busy}>Open issue</Button></>}>
       <div className="issue-preview"><h3>{task.title}</h3><Markdown source={[task.description, list && `### Done when\n\n${list}`, `_${taskKey(task, project)}_`].filter(Boolean).join('\n\n')} /></div>
-    </Modal>
+    </WindowForm>
   )
 }
 

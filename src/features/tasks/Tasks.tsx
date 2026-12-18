@@ -3,7 +3,7 @@ import { Columns3, List } from 'lucide-react'
 import { isClosed, isReady, taskKey } from '../../core/model/plan'
 import { PRIORITY, SIZE, type Milestone, type Project, type Task } from '../../core/model/schemas'
 import { customStatusOf } from '../../core/model/status'
-import { Button, DataTable, EmptyState, Paged, Skeleton, pageViewKey, TaskCheck, type TableColumn, type TableFilter } from '../../ui'
+import { Button, DataTable, EmptyState, Ghost, Paged, pageViewKey, TaskCheck, type TableColumn, type TableFilter } from '../../ui'
 import { Section } from '../../app/Shell'
 import { act, inScope, usePlan, useProjects, useTasks, type Scope } from '../../app/hooks'
 import { setParam } from '../../app/router'
@@ -13,6 +13,7 @@ import { TaskActions } from './TaskActions'
 import { TaskOptions } from './TaskOptions'
 import { AddTask, TaskRow, toggleDone } from './TaskRow'
 import { priorityOptions } from '../../app/options'
+import { TASKS } from '../../app/samples'
 
 /** What is worked on first, then what can be, then the rest. */
 const ORDER = ['In Progress', 'In Review', 'Todo', 'Backlog', 'Done', 'Cancelled']
@@ -20,9 +21,9 @@ const NOUN = ['task', 'tasks'] as const
 
 export function ProjectTasks({ project }: { project: Project }) {
   const data = usePlan(project.id)
-  if (!data) return <Skeleton />
-  return <TaskTable project={project} tasks={data.tasks} milestones={data.plan.flatMap(p => p.milestones.map(m => m.milestone))}
-    empty="Add the first one above, plan them on the Roadmap, or ask an agent to write the plan." />
+  if (!data) return <Ghost><ProjectTasks project={project} /></Ghost>
+  return <Ghost on={false}><TaskTable project={project} tasks={data.tasks} milestones={data.plan.flatMap(p => p.milestones.map(m => m.milestone))}
+    empty="Add the first one above, plan them on the Roadmap, or ask an agent to write the plan." /></Ghost>
 }
 
 /** Tasks as a list by status, a board, a table or cards, with one search, set of filters and order for all four. Without `project`: tasks of any project and of none (those in `scope`). */
@@ -68,13 +69,13 @@ export function TaskTable({ project, scope = 'all', tasks, milestones = [], empt
       ...(labels.length ? [{ id: 'label', label: 'Label', options: labels.map(l => ({ value: l, label: l })), value: (t: Task) => t.labels }] : []),
     ]
   }, [tasks, milestones, choices, mine, all])
-  if (!all || !projects) return <Skeleton />
+  if (!all || !projects) return <Ghost><TaskTable project={project} scope={scope} tasks={TASKS} empty={empty} placeholder={placeholder} /></Ghost>
 
   const add = <div className="rows"><AddTask placeholder={placeholder} autoFocus={!project && !tasks.length} defaults={project ? { projectId: project.id } : {}} projects={project ? undefined : projects} listed={project ? undefined : id => inScope(scope, id)} /></div>
-  if (!tasks.length) return <div className="stack">{add}<EmptyState art="tasks" title="No tasks yet">{empty}</EmptyState></div>
+  if (!tasks.length) return <Ghost on={false}><div className="stack">{add}<EmptyState art="tasks" title="No tasks yet">{empty}</EmptyState></div></Ghost>
   const actions = (t: Task, menuOnly = false) => <TaskActions task={t} project={projectOf(t)} projects={projects} milestones={milestones} menuOnly={menuOnly} />
   return (
-    <DataTable label="Tasks" noun={NOUN} data={rows} columns={columns} filters={filters} getRowId={t => t.id} searchPlaceholder="Find a task…" persistKey={project ? pageViewKey('tasks', project.id) : 'loose-tasks'} pageKey={scope}
+    <Ghost on={false}><DataTable label="Tasks" noun={NOUN} data={rows} columns={columns} filters={filters} getRowId={t => t.id} searchPlaceholder="Find a task…" persistKey={project ? pageViewKey('tasks', project.id) : 'loose-tasks'} pageKey={scope}
       selectable={false} defaultView="list" defaultState={{ pageSize: 25 }} top={add} onRowOpen={t => setParam('task', t.id)} rowActions={t => actions(t, true)}
       renderCard={t => <TaskCard task={t} project={projectOf(t)} byId={all.byId} showStatus />} cardsClassName="task-cards"
       views={[
@@ -86,7 +87,7 @@ export function TaskTable({ project, scope = 'all', tasks, milestones = [], empt
           return <TaskList tasks={shown.filter(t => !t.parentId || !ids.has(t.parentId))} narrowed={narrowed} row={t => row(t)} />
         }  },
         { id: 'board', label: 'Board', icon: <Columns3 size={14} />, render: shown => <Board tasks={shown} projectOf={projectOf} byId={all.byId} /> },
-      ]} />
+      ]} /></Ghost>
   )
 }
 

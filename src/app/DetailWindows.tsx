@@ -1,8 +1,9 @@
 import React, { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
-import { ArrowLeftRight, CalendarDays, CircleDot, Flag, GitCommitHorizontal, GitPullRequest, ListTodo, Mail, StickyNote, Tag, Workflow } from 'lucide-react'
+import { ArrowLeftRight, CalendarDays, CircleDot, Flag, GitCommitHorizontal, GitPullRequest, ListTodo, Mail, MessagesSquare, StickyNote, Tag, Workflow } from 'lucide-react'
 import { closeWindow, findWindow, hasDraft, minimizeWindow, sideWindow, useWindows, windowKind } from '../ui/Windows'
 import { GitHubDetail } from '../features/github/GitHubDetail'
 import { CommitDetail, CompareDetail, ReleaseDetail } from '../features/github/details'
+import { DiscussionDetail } from '../features/github/Discussions'
 import { RunDetail } from '../features/github/Actions'
 import { EventDetail } from '../features/google/Calendar'
 import { MailDetail } from '../features/google/Mail'
@@ -35,6 +36,8 @@ function detailOf({ path, params: p }: Route): Detail | undefined {
   if (projectId && compare) return { id: `compare:${projectId}:${compare}`, icon: <ArrowLeftRight size={16} />, address: { compare }, content: <CompareDetail projectId={projectId} spec={compare} /> }
   const run = of('run')
   if (projectId && run) return { id: `run:${projectId}:${run}`, icon: <Workflow size={16} />, address: { run }, content: <RunDetail projectId={projectId} id={Number(run)} /> }
+  const discussion = of('discussion')
+  if (projectId && discussion) return { id: `discussion:${projectId}:${discussion}`, icon: <MessagesSquare size={16} />, address: { discussion }, content: <DiscussionDetail projectId={projectId} number={Number(discussion)} /> }
   if (projectId && release) return { id: `release:${projectId}:${release}`, icon: <Tag size={16} />, address: { release }, content: <ReleaseDetail projectId={projectId} tag={release} /> }
   if (event) return { id: `event:${event}`, icon: <CalendarDays size={16} />, address: { event, cal: of('cal') ?? 'primary' }, content: <EventDetail calendarId={of('cal') ?? 'primary'} id={event} /> }
   if (mail) return { id: `mail:${mail}`, icon: <Mail size={16} />, address: { mail }, content: <MailDetail id={mail} /> }
@@ -50,8 +53,8 @@ const openNote = windowKind('note', ({ id, editing }: { id: string; editing?: bo
 const projectOf = (route: Route) => route.path[0] === 'projects' ? route.path[1] : undefined
 
 /** Windows whose address only means something on their project's pages. */
-const PROJECT_SCOPED = /^(pr|issue|commit|compare|release|run):/
-const NOTHING = { task: null, milestone: null, pr: null, issue: null, commit: null, compare: null, release: null, run: null, event: null, cal: null, mail: null }
+const PROJECT_SCOPED = /^(pr|issue|commit|compare|release|run|discussion):/
+const NOTHING = { task: null, milestone: null, pr: null, issue: null, commit: null, compare: null, release: null, run: null, discussion: null, event: null, cal: null, mail: null }
 
 /** The address moved on: close it, unless something in it isn't sent yet. */
 const leave = (id: string) => { if (hasDraft(id)) minimizeWindow(id); else closeWindow(id) }

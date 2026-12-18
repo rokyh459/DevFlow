@@ -4,8 +4,9 @@ import type { RepoDetails } from '../../core/github/details'
 import { layoutGraph, type Edge } from '../../core/github/graph'
 import { commits as readCommits, readKey } from '../../core/github/reads'
 import { ago } from '../../app/format'
+import { COMMITS } from '../../app/samples'
 import { setParam } from '../../app/router'
-import { Button, Skeleton } from '../../ui'
+import { Button, Ghost } from '../../ui'
 import { Author, ChecksMark, DiffCount } from './rows'
 import { usePages } from './useRead'
 
@@ -17,19 +18,19 @@ const curve = (x1: number, y1: number, x2: number, y2: number) => x1 === x2 ? `M
 
 /** The commits of the branch picked for the tab, newest first, with the graph of how they join. */
 export function CommitGraph({ snap, branch, details }: { snap: RepoSnapshot; branch: string; details?: RepoDetails | null }) {
-  const pages = usePages(readKey(snap.repo, 'commits', branch, snap.at), page => readCommits(snap.repo, branch, page))
+  const pages = usePages(readKey(snap.repo, 'commits', branch, snap.at), page => readCommits(snap.repo, branch, page), COMMITS)
   const { rows, lanes } = useMemo(() => layoutGraph(pages.items), [pages.items])
   const width = PAD * 2 + (lanes - 1) * LANE
   if (pages.error && !pages.items.length) return <p className="notice amber">{pages.error} <button type="button" className="link-btn" onClick={pages.retry}>Try again</button></p>
-  if (!pages.loaded) return <Skeleton rows={8} />
+  if (!pages.loaded) return <Ghost><CommitGraph snap={snap} branch={branch} details={details} /></Ghost>
   if (!pages.items.length) return <p className="faint">No commits on {branch}.</p>
   return (
-    <div className="stack">
+    <Ghost on={false}><div className="stack">
       <ol className="graph" aria-label={`Commits on ${branch}`}>
         {pages.items.map((c, i) => <GraphRowItem key={c.sha} commit={c} row={rows[i]} width={width} details={details} />)}
       </ol>
       {(pages.more || pages.error) && <Button small loading={pages.busy} onClick={pages.error ? pages.retry : pages.loadMore}>{pages.error ? 'Try again' : 'Older commits'}</Button>}
-    </div>
+    </div></Ghost>
   )
 }
 

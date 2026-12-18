@@ -1,11 +1,11 @@
-import React, { useRef } from 'react'
+import React, { useEffect, useMemo, useRef } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { create } from 'zustand'
 import '../../core/actions/account'
 import { readKey } from '../../core/github/reads'
 import { repoAct, useProjects } from '../../app/hooks'
 import { useAuth } from '../../app/format'
-import { Button } from '../../ui'
+import { Button, readSeen, writeSeen } from '../../ui'
 import { useRead } from '../github/useRead'
 
 /** Goes up after every change: everything shown about the account is then read again. */
@@ -17,6 +17,13 @@ export async function accountAct<R = any>(name: string, input: unknown) {
   const r = await repoAct<R>(name, input)
   if (r) refreshAccount()
   return r
+}
+
+/** What to draw a list's ghost from while it's read for the first time (see Ghost). */
+export function useSeen<T>(what: string, data: T | undefined, sample: T) {
+  const login = useAuth()?.login, key = `account/${login}/${what}`
+  useEffect(() => { if (login && data !== undefined) writeSeen(key, data) }, [key, data])
+  return useMemo(() => readSeen(key, sample), [key])
 }
 
 /** Part of the account. While it is read again, what was there stays on screen. Another account starts empty. */

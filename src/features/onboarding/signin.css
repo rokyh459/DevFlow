@@ -72,7 +72,7 @@
   background: none; color: var(--side-faint); font: var(--t-strong); text-align: left; cursor: pointer; transition: color var(--dur-3);
 }
 .story-label { flex: none; }
-.story-steps code { flex: 1; min-width: 0; padding: 0; background: none; font: var(--t-mono); color: inherit; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.story-steps code { flex: 1; min-width: 0; padding: 0; background: none; font: var(--t-mono); color: inherit; text-align: right; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .story-dot { display: grid; place-items: center; width: 2rem; height: 2rem; flex: none; border-radius: 50%; background: oklch(0.3 0.01 var(--hue)); color: var(--side-muted); transition: background-color var(--dur-3), color var(--dur-3); }
 .story-steps button[data-state] { color: var(--side-muted); }
 .story-steps button[data-state='now'] { color: var(--side-text); }

@@ -6,7 +6,7 @@ import type { Issue, Pull } from '../../core/github/repo'
 import type { Project } from '../../core/model/schemas'
 import { act, repoAct, useBusy, useRecord, useSnapshot, useTasks } from '../../app/hooks'
 import { ago, plural } from '../../app/format'
-import { Avatar, Button, ButtonLink, IconButton, Menu, Modal, ModalPresence, Pill, RadioGroup, Segmented, WindowPanel, Skeleton } from '../../ui'
+import { Avatar, Button, ButtonLink, Ghost, IconButton, Menu, Pill, RadioGroup, Segmented, WindowForm, WindowPanel, openWindow } from '../../ui'
 import { issueComments, issueExtra, pullCommits, readKey, type IssueComment } from '../../core/github/reads'
 import type { RepoSnapshot } from '../../core/github/repo'
 import { confirmAction, openForm } from '../../app/FormDialog'
@@ -16,9 +16,12 @@ import { IssueFacts } from './IssueFacts'
 import { PullReview, Reviewers } from './Review'
 import { useAuth } from '../../app/format'
 import { editPull } from './forms'
+import { COMMITS } from '../../app/samples'
+import { COMMENTS, DETAILS } from './samples'
 import { useRead } from './useRead'
 import { Markdown } from '../../ui/Markdown'
 import '../tasks/detail.css'
+import { DetailShape } from '../tasks/DetailShape'
 import { TaskRow } from '../tasks/TaskRow'
 import { issueTask } from '../projects/NewProject'
 import { ChecksMark, CommitLine, IssueIcon, linkedTasks, PullIcon, REVIEW } from './rows'
@@ -39,11 +42,11 @@ export function GitHubDetail({ projectId, kind, number }: { projectId: string; k
   const comments: IssueComment[] | null = thread.data ?? null
   const error = thread.error ?? null
   const [text, setText] = useState('')
-  const [merging, setMerging] = useState(false)
   const [tab, setTab] = useState<Tab>('conversation')
   const [busy, run] = useBusy()
   const load = async () => thread.reload()
-  if (!project || !tasks) return null
+  if (project === undefined || !tasks) return <DetailShape label="GitHub details" />
+  if (!project) return null
   if (!item) return <WindowPanel label="GitHub details"><p className="muted">#{number} isn’t among the repo’s recent {kind === 'pr' ? 'pull requests' : 'issues'}. <a href={`https://github.com/${project.repo}/issues/${number}`} target="_blank" rel="noreferrer">Open it on GitHub</a></p></WindowPanel>
   const linked = linkedTasks(tasks.list, project, kind, number)
   const open = item.state === 'open'
@@ -66,7 +69,7 @@ export function GitHubDetail({ projectId, kind, number }: { projectId: string; k
         {pull && snap && <PullMenu project={project} snap={snap} pull={pull} locked={!!extra.data?.locked} onLocked={extra.reload} linked={linked.length > 0} onMakeTask={makeTask} />}
         {issue && snap?.canPush && <IssueMenu project={project} issue={issue} locked={!!extra.data?.locked} onChanged={extra.reload} />}
       </div>
-      {pull && open && snap && <MergeBox project={project} snap={snap} pull={pull} onMerge={() => setMerging(true)} />}
+      {pull && open && snap && <MergeBox project={project} snap={snap} pull={pull} onMerge={() => openWindow(close => <MergeForm project={project} opened={pull} onClose={close} />, { id: `merge-${project.repo}-${number}`, icon: <GitMerge size={16} /> })} />}
       {pull && <Reviewers repo={project.repo!} pull={pull} />}
       {pull && <Segmented<Tab> size="s" label="Show" value={tab} onChange={setTab} options={[
         { value: 'conversation', label: <>Conversation{!!comments?.length && <span className="tab-count">{comments.length}</span>}</> },
@@ -79,24 +82,25 @@ export function GitHubDetail({ projectId, kind, number }: { projectId: string; k
       {linked.length > 0 && <section className="section"><div className="section-head"><h2>Tasks</h2></div><div className="rows">{linked.map(t => <TaskRow key={t.id} task={t} project={project} byId={tasks.byId} />)}</div></section>}
       <IssueFacts project={project} item={item} kind={kind} canPush={!!snap?.canPush} />
       {item.body ? <Markdown source={item.body} /> : <p className="faint">No description.</p>}
-      {extra.data && <Reactions counts={extra.data.reactions} onReact={r => run(async () => { if (await repoAct('issue.react', { ...base, content: r })) extra.reload() })} />}
+      {(extra.data || !extra.error) && <Ghost on={!extra.data} quiet><Reactions counts={extra.data?.reactions ?? {}} onReact={r => run(async () => { if (await repoAct('issue.react', { ...base, content: r })) extra.reload() })} /></Ghost>}
       <section className="section">
         <div className="section-head"><h2>Conversation {!!comments?.length && <span className="count">{comments.length}</span>}</h2></div>
-        {error ? <p className="notice amber">{error}</p> : !comments ? <Skeleton rows={2} /> : comments.map(c => (
+        {error ? <p className="notice amber">{error}</p> : <Ghost on={!comments}>{(comments ?? Array.from({ length: Math.min(item.comments ?? COMMENTS.length, 20) }, (_, id) => ({ ...COMMENTS[id % COMMENTS.length], id }))).map(c => (
           <CommentItem key={c.id} comment={c} mine={!!auth && c.author === auth.login} projectId={project.id} number={number} onChanged={thread.reload} />
-        ))}
+        ))}</Ghost>}
         <form className="note-composer" onSubmit={e => { e.preventDefault(); if (text.trim()) run(async () => { if (await repoAct('issue.comment', { ...base, body: text.trim() })) { setText(''); await load() } }) }}>
           <textarea value={text} onChange={e => setText(e.target.value)} rows={3} placeholder={`Comment on GitHub as yourself`} aria-label="Comment" />
           <footer><span className="page-spacer" /><Button small type="submit" variant="primary" loading={busy} disabled={!text.trim()}>Comment</Button></footer>
         </form>
       </section>
       </>}
-      <ModalPresence>{merging && pull && <MergeModal project={project} pull={pull} onClose={() => setMerging(false)} />}</ModalPresence>
     </WindowPanel>
   )
 }
 
-function MergeModal({ project, pull, onClose }: { project: Project; pull: Pull; onClose: () => void }) {
+function MergeForm({ project, opened, onClose }: { project: Project; opened: Pull; onClose: () => void }) {
+  // As it is now: there can be new commits while this is open.
+  const pull = useSnapshot(project.repo)?.pulls.find(p => p.number === opened.number) ?? opened
   const [method, setMethod] = useState<'squash' | 'merge' | 'rebase'>('squash')
   const [details, setDetails] = useState<{ label: string; text: string }[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -104,14 +108,14 @@ function MergeModal({ project, pull, onClose }: { project: Project; pull: Pull; 
   const input = { projectId: project.id, number: pull.number, method, sha: pull.headSha }
   useEffect(() => { previewRepoAction('pr.merge', input).then(p => setDetails(p.details), e => setError((e as Error).message)) }, [pull.headSha])
   return (
-    <Modal open onClose={onClose} title={`Merge #${pull.number} into ${pull.base}?`} description={pull.title}
+    <WindowForm title={`Merge #${pull.number} into ${pull.base}?`} description={pull.title}
       onSubmit={e => { e.preventDefault(); run(async () => { if (await repoAct('pr.merge', input)) onClose() }) }}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" icon={<GitMerge size={14} />} loading={busy} disabled={!details}>Merge</Button></>}>
       <div className="form-grid">
-        {error ? <p className="notice red"><TriangleAlert size={15} />{error}</p> : !details ? <Skeleton rows={2} /> : <dl className="facts">{details.filter(d => d.label !== 'How').map(d => <React.Fragment key={d.label}><dt>{d.label}</dt><dd>{d.text}</dd></React.Fragment>)}</dl>}
+        {error ? <p className="notice red"><TriangleAlert size={15} />{error}</p> : <Ghost on={!details}><dl className="facts">{(details ?? DETAILS).filter(d => d.label !== 'How').map(d => <React.Fragment key={d.label}><dt>{d.label}</dt><dd>{d.text}</dd></React.Fragment>)}</dl></Ghost>}
         <RadioGroup legend="How" value={method} onChange={setMethod} options={[{ value: 'squash', label: 'Squash into one commit' }, { value: 'merge', label: 'Merge commit' }, { value: 'rebase', label: 'Rebase' }]} />
       </div>
-    </Modal>
+    </WindowForm>
   )
 }
 
@@ -169,11 +173,11 @@ async function reviewersForm(project: Project, snap: RepoSnapshot, pull: Pull) {
 }
 
 function PullCommits({ repo, pull }: { repo: string; pull: Pull }) {
-  const c = useRead(readKey(repo, 'pull-commits', pull.number, pull.headSha), () => pullCommits(repo, pull.number))
+  const c = useRead(readKey(repo, 'pull-commits', pull.number, pull.headSha), () => pullCommits(repo, pull.number), COMMITS.slice(0, 3))
   if (c.error) return <p className="notice amber">{c.error}</p>
-  if (!c.data) return <Skeleton rows={4} />
+  if (!c.data) return <Ghost><PullCommits repo={repo} pull={pull} /></Ghost>
   return (
-    <div className="rows">{c.data.map(x => <CommitLine key={x.sha} commit={x} />)}</div>
+    <Ghost on={false}><div className="rows">{c.data.map(x => <CommitLine key={x.sha} commit={x} />)}</div></Ghost>
   )
 }
 
@@ -255,6 +259,9 @@ function MergeBox({ project, snap, pull, onMerge }: { project: Project; snap: Re
       : { ok: pull.mergeable === null ? null : true, text: pull.mergeable === null ? 'Checking for conflicts…' : 'No conflicts' },
     ...(behind ? [{ ok: null, text: `${plural(behind, 'commit')} behind ${pull.base}`, action: snap.canPush && <Button small variant="ghost" icon={<RefreshCw size={13} />} disabled={busy} onClick={() => run(() => repoAct('pr.update', { ...base, sha: pull.headSha }))}>Update branch</Button> } as Line] : []),
   ]
+  const auto = useRead(pull.draft ? null : readKey(snap.repo, 'automerge', pull.number, pull.headSha), async () => !!(await (await github()).call('GET', `/repos/${snap.repo}/pulls/${pull.number}`))?.auto_merge)
+  const setAuto = (on: boolean) => run(async () => { if (await repoAct('pr.automerge', { ...base, on })) auto.reload() })
+  const waiting = lines.some(l => l.ok !== true && !/conflict|behind/i.test(l.text))
   const blocked = pull.draft || pull.mergeable === false
   return (
     <section className="merge-box" aria-label="Merging">
@@ -266,7 +273,7 @@ function MergeBox({ project, snap, pull, onMerge }: { project: Project; snap: Re
       {snap.canPush && <footer>
         {pull.draft
           ? <><span className="muted">A draft can’t be merged.</span><Button small variant="primary" icon={<GitPullRequestDraft size={13} />} disabled={busy} onClick={() => run(() => repoAct('pr.draft', { ...base, draft: false }))}>Ready for review</Button></>
-          : <><span className="muted">{lines.every(l => l.ok !== false) ? 'Ready to merge.' : 'Merging now skips what isn’t ready.'}</span><Button small variant="primary" icon={<GitMerge size={13} />} disabled={blocked} onClick={onMerge}>Merge…</Button></>}
+          : <><span className="muted">{auto.data ? 'GitHub merges it once the needed reviews and checks pass.' : lines.every(l => l.ok !== false) ? 'Ready to merge.' : 'Merging now skips what isn’t ready.'}</span>{auto.data ? <Button small disabled={busy} onClick={() => setAuto(false)}>Don’t merge by itself</Button> : waiting && auto.data === false && <Button small disabled={busy} onClick={() => confirmAction(`Merge #${pull.number} once it is ready?`, `GitHub squashes it into ${pull.base} by itself as soon as the needed reviews and checks pass.`, 'Merge when ready', () => setAuto(true))}>Merge when ready…</Button>}<Button small variant="primary" icon={<GitMerge size={13} />} disabled={blocked} onClick={onMerge}>Merge…</Button></>}
       </footer>}
     </section>
   )

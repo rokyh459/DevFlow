@@ -1,10 +1,9 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { create } from 'zustand'
-import { AppWindow, Minus, PanelRight, PictureInPicture2, X } from 'lucide-react'
+import { AppWindow, Minus, PanelRight, PictureInPicture2, TriangleAlert, X } from 'lucide-react'
 import { Portal, cx, reducedMotion } from './core'
-import { IconButton } from './Button'
-import { ConfirmModal } from './Modal'
+import { Button, IconButton } from './Button'
 import { ScrollArea } from './ScrollArea'
 import './windows.css'
 
@@ -16,7 +15,7 @@ import './windows.css'
  *   openWindow(close => <SnippetForm onClose={close} />, { icon: <Code2 size={16} /> })
  *
  * and what's opened renders a `WindowForm` or a `WindowPanel` (details). <Windows /> is rendered once, in main.tsx.
- * A question that has to be answered before going on stays a Modal.
+ * A yes or no is one too: `<WindowForm question>`. Only the command palette is still a Modal.
  */
 
 export type WindowPlace = 'float' | 'side'
@@ -65,8 +64,8 @@ const MIN = { width: 320, height: 220 }
 const SIDE = { width: 460, min: 352, max: 960, key: 'devflow-sheet-details' }
 const sideLimit = (w: number) => Math.round(Math.max(SIDE.min, Math.min(w, SIDE.max, innerWidth - 32)))
 
-interface State { list: Win[]; asking: string | null; sideWidth: number }
-export const useWindows = create<State>(() => ({ list: [], asking: null, sideWidth: Math.max(SIDE.min, Math.min(SIDE.max, Number(globalThis.localStorage?.getItem(SIDE.key)) || SIDE.width)) }))
+interface State { list: Win[]; sideWidth: number }
+export const useWindows = create<State>(() => ({ list: [], sideWidth: Math.max(SIDE.min, Math.min(SIDE.max, Number(globalThis.localStorage?.getItem(SIDE.key)) || SIDE.width)) }))
 const set = (id: string, change: Partial<Win>) => useWindows.setState(s => ({ list: s.list.map(w => (w.id === id ? { ...w, ...change } : w)) }))
 export const findWindow = (id: string) => useWindows.getState().list.find(w => w.id === id && !w.closing)
 const topZ = () => Math.max(0, ...useWindows.getState().list.map(w => w.z)) + 1
@@ -103,6 +102,8 @@ export function openWindow(content: Content, { id = `window-${++count}`, icon = 
   }] }))
   return id
 }
+/** New contents for an open window, when what it was opened with has changed. Does nothing when it isn't open. */
+export const refreshWindow = (id: string, content: Content) => { if (findWindow(id)) set(id, { content }) }
 const raise = (id: string) => { const w = findWindow(id); if (w && w.z !== topZ() - 1) set(id, { z: topZ() }) }
 export const minimizeWindow = (id: string) => set(id, { minimized: true })
 export function restoreWindow(id: string) {
@@ -111,18 +112,20 @@ export function restoreWindow(id: string) {
   if (w.place === 'side') clearSide(id)
   set(id, { minimized: false, z: topZ() })
 }
+/** The window that asks whether this one may be closed. */
+const asking = (id: string) => `close-${id}`
 /** Close it now: it's saved, or the person agreed to lose what's in it. */
 export function closeWindow(id: string) {
   closers.delete(id)
+  if (findWindow(asking(id))) closeWindow(asking(id))
   if (findWindow(id)?.minimized || reducedMotion()) useWindows.setState(s => ({ list: s.list.filter(w => w.id !== id) }))
   else set(id, { closing: true })  // WindowFrame takes it away once it has faded out
-  if (useWindows.getState().asking === id) useWindows.setState({ asking: null })
 }
 /** The person wants it closed: asks first when something typed would be lost. */
 export function askToClose(id: string) {
   const own = closers.get(id)
   if (own) own()
-  else if (hasDraft(id)) useWindows.setState({ asking: id })
+  else if (hasDraft(id)) openWindow(close => <CloseQuestion id={id} close={close} />, { id: asking(id), icon: <TriangleAlert size={16} /> })
   else closeWindow(id)
 }
 function move(id: string, place: WindowPlace) {
@@ -214,26 +217,28 @@ function useMeta(id: string, title: string, name: string, width?: number, height
 }
 
 /** A form in a window: a card that scrolls, with the buttons on the frame under it. ⌘↵ submits. Takes what Modal takes. */
-export function WindowForm({ title, name, description, children, footer, size = 'm', onSubmit, onClose }: {
+export function WindowForm({ title, name, description, children, footer, size = 'm', question, onSubmit, onClose }: {
   title: string
   /** What tells it apart in the dock, like the title being typed. Default: `title`. */
   name?: string
   description?: ReactNode
-  children: ReactNode
+  children?: ReactNode
   /** Buttons at the bottom, secondary first, primary last. */
   footer?: ReactNode
   size?: 'm' | 'l' | 'xl'
+  /** Only a yes or no: a small window that shows its whole title. Mark the safe button data-autofocus. */
+  question?: boolean
   onSubmit?: (e: React.FormEvent<HTMLFormElement>) => void
   /** Only when closing does something itself. Otherwise the window closes, and asks first if something was typed. */
   onClose?: () => void
 }) {
   const { id } = useContext(Here)!
-  useMeta(id, title, name?.trim() || title, { m: 480, l: 640, xl: 880 }[size])
+  useMeta(id, title, name?.trim() || title, question ? 416 : { m: 480, l: 640, xl: 880 }[size])
   useEffect(() => { if (onClose) closers.set(id, onClose) })
   useEffect(() => () => { closers.delete(id) }, [id])
   const Body = onSubmit ? 'form' : 'div'
   return (
-    <Body className="win-form" noValidate={onSubmit ? true : undefined}
+    <Body className="win-form" data-question={question || undefined} noValidate={onSubmit ? true : undefined}
       onSubmit={onSubmit && ((e: React.FormEvent<any>) => {
         const form = e.currentTarget as HTMLElement
         onSubmit(e)
@@ -280,11 +285,9 @@ export function WindowPanel({ label, name, header, children, className, bare, wi
 
 export function Windows() {
   const list = useWindows(s => s.list)
-  const asking = useWindows(s => s.asking)
   const sideWidth = useWindows(s => s.sideWidth)
   const front = frontOf(list)?.id
   const side = sideWindow(list)?.id
-  const about = list.find(w => w.id === asking)
 
   // The page makes room for the side panel (windows.css), so nothing is hidden behind it.
   useLayoutEffect(() => {
@@ -316,9 +319,15 @@ export function Windows() {
   return <Portal>
     <div className="windows">{list.map(w => <WindowFrame key={w.key} win={w} front={w.id === front} sideWidth={sideWidth} />)}</div>
     <Dock list={list.filter(w => w.minimized && !w.closing)} />
-    <ConfirmModal open={!!about} onClose={() => useWindows.setState({ asking: null })} onConfirm={() => asking && closeWindow(asking)}
-      title={`Close “${about?.name || 'this window'}”?`} description="What you typed in it will be lost. Minimize it instead to keep it for later." confirmLabel="Close and lose it" />
   </Portal>
+}
+
+function CloseQuestion({ id, close }: { id: string; close: () => void }) {
+  const name = useWindows(s => s.list.find(w => w.id === id)?.name)
+  return (
+    <WindowForm question title={`Close “${name || 'this window'}”?`} description="What you typed in it will be lost. Minimize it instead to keep it for later."
+      footer={<><Button variant="ghost" data-autofocus onClick={close}>Cancel</Button><Button variant="danger" solid onClick={() => closeWindow(id)}>Close and lose it</Button></>} />
+  )
 }
 
 function WindowFrame({ win: w, front, sideWidth }: { win: Win; front: boolean; sideWidth: number }) {

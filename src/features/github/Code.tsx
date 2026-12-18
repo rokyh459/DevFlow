@@ -9,8 +9,10 @@ import { ago, plural } from '../../app/format'
 import { repoAct } from '../../app/hooks'
 import { confirmAction } from '../../app/FormDialog'
 import { setParam, setParams, useRoute } from '../../app/router'
-import { Avatar, Button, ButtonLink, Checkbox, Dropdown, ScrollArea, EmptyState, Field, IconButton, Input, Segmented, Skeleton, TextArea, WindowForm, openWindow } from '../../ui'
-import { RenderedMarkdown } from './Readme'
+import { Avatar, Button, ButtonLink, Checkbox, Dropdown, Ghost, ScrollArea, EmptyState, Field, IconButton, Input, Segmented, TextArea, WindowForm, openWindow, useGhosted } from '../../ui'
+import { COMMITS } from '../../app/samples'
+import { RenderedMarkdown, renderMarkdown } from './Readme'
+import { FILE, lastOf, treeAround } from './samples'
 import { newPull } from './NewPull'
 import { copy } from './lists'
 import { Author } from './rows'
@@ -33,8 +35,10 @@ export function Code({ project, snap }: { project: Project; snap: RepoSnapshot }
   const ref = route.params.get('ref') || snap.defaultBranch || 'HEAD'
   const path = route.params.get('path') ?? ''
   const tree = useRead(readKey(snap.repo, 'tree', ref, snap.at), () => readTree(snap.repo, ref))
-  const items = tree.data?.items ?? []
+  const items = tree.data?.items ?? [], shown = tree.loading ? treeAround(path) : items
   const here = items.find(i => i.path === path)
+  // Until the files are in, a name with an ending is taken for a file: it is read at the same time as them.
+  const isFile = here ? here.type === 'blob' : tree.loading && /[^/.]\.\w+$/.test(path)
   const go = (p: string) => setParam('path', p || null)
   const isBranch = snap.branches.some(b => b.name === ref)
   const [treeOpen, setTreeOpen] = useState(() => localStorage.getItem(TREE_KEY) !== 'hidden')
@@ -59,17 +63,16 @@ export function Code({ project, snap }: { project: Project; snap: RepoSnapshot }
         {snap.canPush && isBranch && (!here || here.type === 'tree') && <Button small icon={<FilePlus size={14} />} onClick={() => editFile(project, snap, ref, { folder: path })}>New file</Button>}
         <IconButton small label="Open on GitHub" onClick={() => window.open(`${snap.url}/${here?.type === 'blob' ? 'blob' : 'tree'}/${encodeURIComponent(ref)}/${path.split('/').map(encodeURIComponent).join('/')}`, '_blank', 'noopener')}><ExternalLink size={14} /></IconButton>
       </div>
-      {tree.loading ? <FolderLoading />
-        : !items.length ? <EmptyState art="repo" title="No files">This branch has no files yet.</EmptyState>
-          : here?.type === 'blob' ? (
-            <div className={`gh-file-layout${treeOpen ? '' : ' tree-hidden'}`}>
-              {treeOpen && <FileTree items={items} path={path} onOpen={go} />}
-              <FileView project={project} snap={snap} refName={ref} path={path} editable={snap.canPush && isBranch}
-                treeToggle={<IconButton small label={treeOpen ? 'Hide the files' : 'Show the files'} aria-pressed={treeOpen} onClick={() => toggleTree()}>{treeOpen ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}</IconButton>} />
-            </div>
-          )
-            : path && !here ? <EmptyState art="repo" title="Not on this branch">{path} isn’t on {ref}. <button type="button" className="link-btn" onClick={() => go('')}>Go to the top</button></EmptyState>
-              : <Folder_ items={items} path={path} truncated={!!tree.data?.truncated} snap={snap} refName={ref} onOpen={go} />}
+      {!tree.loading && !items.length ? <EmptyState art="repo" title="No files">This branch has no files yet.</EmptyState>
+        : isFile ? (
+          <div className={`gh-file-layout${treeOpen ? '' : ' tree-hidden'}`}>
+            {treeOpen && <Ghost on={tree.loading}><FileTree items={shown} path={path} onOpen={go} /></Ghost>}
+            <FileView project={project} snap={snap} refName={ref} path={path} editable={snap.canPush && isBranch}
+              treeToggle={<IconButton small label={treeOpen ? 'Hide the files' : 'Show the files'} aria-pressed={treeOpen} onClick={() => toggleTree()}>{treeOpen ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}</IconButton>} />
+          </div>
+        )
+          : path && !here && !tree.loading ? <EmptyState art="repo" title="Not on this branch">{path} isn’t on {ref}. <button type="button" className="link-btn" onClick={() => go('')}>Go to the top</button></EmptyState>
+            : <Ghost on={tree.loading}><Folder_ items={shown} path={path} truncated={!!tree.data?.truncated} snap={snap} refName={ref} onOpen={go} /></Ghost>}
     </div>
   )
 }
@@ -128,18 +131,6 @@ function FileTree({ items, path, onOpen }: { items: TreeItem[]; path: string; on
   )
 }
 
-/** The shape of a folder while it loads: the commit line, then rows of names. */
-function FolderLoading() {
-  return (
-    <div className="gh-files" aria-busy="true" aria-label="Loading the files">
-      <div className="gh-files-head"><span className="gh-ph circle" /><span className="gh-ph" style={{ width: '6rem' }} /><span className="gh-ph" style={{ width: '14rem' }} /></div>
-      {[46, 30, 38, 52, 28, 44, 34, 40].map((w, i) => (
-        <div key={i} className="gh-file"><span className="gh-ph square" /><span className="gh-ph" style={{ width: `${w + 20}%` }} /><span className="gh-ph" style={{ width: `${w}%` }} /><span /><span /></div>
-      ))}
-    </div>
-  )
-}
-
 function Folder_({ items, path, truncated, snap, refName, onOpen }: { items: TreeItem[]; path: string; truncated: boolean; snap: RepoSnapshot; refName: string; onOpen: (path: string) => void }) {
   const inside = useMemo(() => items.filter(i => parent(i.path) === path).sort((a, b) => Number(b.type === 'tree') - Number(a.type === 'tree') || a.path.localeCompare(b.path)), [items, path])
   // What each folder holds: its files and their size, counted from the whole tree.
@@ -156,22 +147,22 @@ function Folder_({ items, path, truncated, snap, refName, onOpen }: { items: Tre
     }
     return out
   }, [items, path])
-  const last = useRead(readKey(snap.repo, 'folder-commits', refName, path, snap.at), () => folderCommits(snap.repo, refName, path, inside.map(i => i.path)))
+  const last = useRead(readKey(snap.repo, 'folder-commits', refName, path, snap.at), () => folderCommits(snap.repo, refName, path, inside.map(i => i.path)), lastOf(inside.map(i => i.path)))
   const readme = inside.find(i => i.type === 'blob' && README.test(nameOf(i.path)))
-  const head = last.data?.head
+  const waiting = !last.data && !last.error, head = waiting ? lastOf([]).head : last.data?.head
   return <>
     {truncated && <p className="notice amber">The repo is too big to list in one go: some files may be missing here. Open them on GitHub.</p>}
     <div className="gh-files">
       <div className="gh-files-head">
-        {head ? <>
+        <Ghost on={waiting}>{head ? <>
           <Avatar login={head.login} />
           <strong className="gh-files-who">{head.author ?? 'Someone'}</strong>
           <button type="button" className="gh-files-msg" onClick={() => setParam('commit', head.sha)}>{head.message}</button>
           <span className="page-spacer" />
           <span className="key">{head.sha.slice(0, 7)}</span>
           <span className="faint">{ago(head.date)}</span>
-          <Button small variant="ghost" icon={<History size={13} />} onClick={() => setParams({ show: 'commits' })}>{plural(last.data!.total, 'commit')}</Button>
-        </> : last.error || last.data ? <span className="faint">{plural(inside.length, 'item')}</span> : <><span className="gh-ph circle" /><span className="gh-ph" style={{ width: '6rem' }} /><span className="gh-ph" style={{ width: '16rem' }} /></>}
+          <Button small variant="ghost" icon={<History size={13} />} onClick={() => setParams({ show: 'commits' })}>{plural(last.data?.total ?? snap.details?.totalCommits ?? 100, 'commit')}</Button>
+        </> : <span className="faint">{plural(inside.length, 'item')}</span>}</Ghost>
       </div>
       {path && <div className="gh-file"><button type="button" className="row-open" aria-label="Up a folder" onClick={() => onOpen(parent(path))} /><Folder size={16} className="gh-folder" aria-hidden="true" /><span className="gh-file-name">..</span></div>}
       {inside.map(i => {
@@ -195,23 +186,31 @@ function Folder_({ items, path, truncated, snap, refName, onOpen }: { items: Tre
 }
 
 function ReadmeOf({ snap, refName, path }: { snap: RepoSnapshot; refName: string; path: string }) {
-  const f = useRead(readKey(snap.repo, 'file', refName, path, snap.at), () => readFile(snap.repo, path, refName))
-  if (!f.data?.text) return null
-  return <section className="card gh-readme-card"><header className="gh-file-head"><File size={14} /><span>{nameOf(path)}</span></header>{MARKDOWN.test(path) ? <RenderedMarkdown repo={snap.repo} refName={refName} path={path} isPrivate={snap.private} fallback={f.data.text} className="gh-readme-body" /> : <div className="gh-readme-body"><pre className="gh-plain">{f.data.text}</pre></div>}</section>
+  const f = useRead(readKey(snap.repo, 'file', refName, path, snap.at), () => readFile(snap.repo, path, refName), FILE(path))
+  const rendered = MARKDOWN.test(path)
+  if (f.data ? !f.data.text : f.error && !rendered) return null
+  return (
+    <section className="card gh-readme-card"><header className="gh-file-head"><File size={14} /><span>{nameOf(path)}</span></header>
+      {rendered ? <RenderedMarkdown repo={snap.repo} refName={refName} path={path} isPrivate={snap.private} fallback={f.data?.text ?? null} className="gh-readme-body" />
+        : <div className="gh-readme-body"><Ghost on={!f.data}><pre className="gh-plain">{f.data?.text ?? FILE(path).text}</pre></Ghost></div>}
+    </section>
+  )
 }
 
 function FileView({ project, snap, refName, path, editable, treeToggle }: { project: Project; snap: RepoSnapshot; refName: string; path: string; editable: boolean; treeToggle?: React.ReactNode }) {
-  const f = useRead(readKey(snap.repo, 'file', refName, path, snap.at), () => readFile(snap.repo, path, refName))
+  const f = useRead(readKey(snap.repo, 'file', refName, path, snap.at), () => readFile(snap.repo, path, refName), FILE(path))
   const [mode, setMode] = useState<'preview' | 'code'>('preview')
-  const [history, setHistory] = useState(false)
+  const [history, setHistory] = useState(false), ghosted = useGhosted()
   const data = f.data
   const md = MARKDOWN.test(path)
+  // Asked for along with the text, so it doesn't wait for its turn after it.
+  useEffect(() => { if (md && !ghosted) renderMarkdown(snap.repo, refName, path).catch(() => {}) }, [md, snap.repo, refName, path])
   if (f.error) return <p className="notice amber">{f.error} <button type="button" className="link-btn" onClick={f.reload}>Try again</button></p>
-  if (!data) return <Skeleton rows={10} />
+  if (!data) return <Ghost><FileView project={project} snap={snap} refName={refName} path={path} editable={editable} treeToggle={treeToggle} /></Ghost>
   const lines = data.text?.split('\n').length ?? 0
   const raw = `${snap.url}/raw/${encodeURIComponent(refName)}/${path.split('/').map(encodeURIComponent).join('/')}`
   return (
-    <section className="card gh-file-card">
+    <Ghost on={false}><section className="card gh-file-card">
       <header className="gh-file-head">
         {treeToggle ?? <File size={14} />}
         <span className="gh-file-name">{nameOf(path)}</span>
@@ -231,7 +230,7 @@ function FileView({ project, snap, refName, path, editable, treeToggle }: { proj
         : IMAGE.test(path) && /\.svg$/i.test(path) && mode === 'preview' ? <div className="gh-image"><img src={`data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(data.text)))}`} alt={nameOf(path)} /></div>
           : md && mode === 'preview' ? <RenderedMarkdown repo={snap.repo} refName={refName} path={path} isPrivate={snap.private} fallback={data.text} className="gh-readme-body" />
             : <CodeLines text={data.text} path={path} />}
-    </section>
+    </section></Ghost>
   )
 }
 
@@ -255,11 +254,11 @@ export function CodeLines({ text, path }: { text: string; path: string }) {
 }
 
 function FileHistory({ snap, refName, path }: { snap: RepoSnapshot; refName: string; path: string }) {
-  const pages = usePages(readKey(snap.repo, 'history', refName, path, snap.at), page => readCommits(snap.repo, refName, page, path))
+  const pages = usePages(readKey(snap.repo, 'history', refName, path, snap.at), page => readCommits(snap.repo, refName, page, path), COMMITS.slice(0, 3))
   if (pages.error) return <p className="notice amber">{pages.error}</p>
-  if (!pages.loaded) return <div className="gh-history"><Skeleton rows={3} /></div>
+  if (!pages.loaded) return <Ghost><FileHistory snap={snap} refName={refName} path={path} /></Ghost>
   return (
-    <div className="gh-history rows">
+    <Ghost on={false}><div className="gh-history rows">
       {pages.items.map(c => (
         <div key={c.sha} className="row gh-row">
           <button type="button" className="row-open" aria-label={`Open commit ${c.sha.slice(0, 7)}`} onClick={() => setParam('commit', c.sha)} />
@@ -269,7 +268,7 @@ function FileHistory({ snap, refName, path }: { snap: RepoSnapshot; refName: str
         </div>
       ))}
       {pages.more && <Button small variant="ghost" loading={pages.busy} onClick={pages.loadMore}>Load more</Button>}
-    </div>
+    </div></Ghost>
   )
 }
 

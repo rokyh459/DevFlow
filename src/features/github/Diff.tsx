@@ -95,7 +95,7 @@ function FileDiff({ file: f, layout, open, onToggle, onComment, notes, url }: { 
             <tbody>
               {hunks.map((h, i) => (
                 <React.Fragment key={i}>
-                  <tr className="diff-hunk"><td colSpan={layout === 'split' ? 4 : 3}>@@ −{h.oldStart} +{h.newStart} @@ {h.header}</td></tr>
+                  <tr className="diff-hunk"><td colSpan={layout === 'split' ? 4 : 3}><div className="fade-end">@@ −{h.oldStart} +{h.newStart} @@ {h.header}</div></td></tr>
                   {layout === 'split'
                     ? splitRows(h.lines).map((r, k) => (
                       <React.Fragment key={k}>

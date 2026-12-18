@@ -109,12 +109,12 @@ export function Tooltip({ content, side = 'top', children, labelOnly, shortcut, 
   )
 }
 
-/** Clipped on one line (fade or ellipsis), or cut short by a line clamp. */
+/** Cut off on one line, or after its last line (--lines in ui.css). */
 function isClipped(el: HTMLElement) {
   const st = getComputedStyle(el)
   const oneLine = /nowrap|pre/.test(st.whiteSpace) && /hidden|clip/.test(st.overflowX) && el.scrollWidth > el.clientWidth + 1
-  const clamp = st.webkitLineClamp && st.webkitLineClamp !== 'none' && el.scrollHeight > el.clientHeight + 1
-  return oneLine || !!clamp
+  const lines = Number(st.getPropertyValue('--lines')) > 0 && el.scrollHeight > el.clientHeight + 1
+  return oneLine || lines
 }
 
 /** The text as it reads on screen, with what CSS draws between pieces (a "·" between facts). */
@@ -172,7 +172,7 @@ function tipFrom(start: Element | null): Tip | null {
  * The page's tooltips that nobody wrote a <Tooltip> for, on the same dark chip:
  * - every native `title` is shown as this tooltip instead of the browser's own (taken off the element while the
  *   pointer is on it, so both never show, and put back after);
- * - any text cut off at its edge (faded or "…") shows all of it; text that fits shows none.
+ * - any text cut off at its edge shows all of it; text that fits shows none.
  * On hover after a pause, at once when keyboard focus lands on (or in) it; Escape hides it. Never on touch.
  * Mount once per document.
  */

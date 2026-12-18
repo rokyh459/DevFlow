@@ -14,10 +14,11 @@ import { HistoryList } from '../activity/HistoryList'
 import { STATE } from './Roadmap'
 import { DayPicker } from '../tasks/TaskOptions'
 import '../tasks/detail.css'
+import { DetailShape } from '../tasks/DetailShape'
 
 export function MilestoneDetail({ id }: { id: string }) {
   const milestone = useRecord('milestone', id)
-  if (milestone === undefined) return null
+  if (milestone === undefined) return <DetailShape label="Milestone details" />
   if (!milestone || milestone.deletedAt) return <WindowPanel label="Milestone details"><p className="muted">This milestone is gone. If it was deleted, it may still be in Trash.</p></WindowPanel>
   return <Body milestone={milestone} />
 }
@@ -26,7 +27,8 @@ function Body({ milestone: m }: { milestone: Milestone }) {
   const { close } = useWindow()
   const data = usePlan(m.projectId)
   const project = useRecord('project', m.projectId)
-  if (!data || !project) return null
+  if (!data || project === undefined) return <DetailShape label="Milestone details" />
+  if (!project) return null
   const tasks = data.tasks.filter(t => t.milestoneId === m.id).sort((a, b) => a.order - b.order)
   const top = tasks.filter(t => !t.parentId)
   const open = top.filter(t => !isClosed(t))

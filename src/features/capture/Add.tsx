@@ -6,11 +6,23 @@ import type { Task, TaskLink } from '../../core/model/schemas'
 import { Page } from '../../app/Shell'
 import { act, projectHref, useBusy, useProjects, useTasks } from '../../app/hooks'
 import { navigate, useRoute } from '../../app/router'
-import { Button, Dropdown, EmptyState, Field, Input, RadioGroup, Skeleton } from '../../ui'
+import { Button, Dropdown, EmptyState, Field, Ghost, Input, RadioGroup } from '../../ui'
 import { newProjectFrom } from '../projects/NewProject'
 import { projectOptions } from '../../app/options'
 
 const NAME = { issue: 'issue', pr: 'pull request', branch: 'branch', commit: 'commit', repo: 'repo' }
+
+const nothing = () => {}
+/** The form below before there is anything to fill it with. */
+const AddShape = () => (
+  <div className="card add-form">
+    <p className="muted">Pull request in someone/dashboard#200</p>
+    <RadioGroup legend="Add as" hideLegend variant="cards" columns={2} value="new" onChange={nothing} options={[{ value: 'new', label: 'A new task' }, { value: 'link', label: 'A link on a task' }]} />
+    <Field label="Title" required><Input value="" onChange={nothing} /></Field>
+    <Field label="Project"><Dropdown value={null} allowEmpty="Unsorted" options={[]} onChange={nothing} /></Field>
+    <footer><Button variant="primary">Add task</Button></footer>
+  </div>
+)
 
 /** "Add to DevFlow" on github.com: a repo becomes a project, anything else a new task or a link on one. */
 export function AddPage() {
@@ -36,7 +48,7 @@ export function AddPage() {
       setBody(target.kind === 'issue' ? x.body ?? '' : '')
     }, e => setError((e as Error).message))
   }, [url])
-  if (!projects || !tasks) return <Page title="Add to DevFlow" icon={CirclePlus} narrow><Skeleton /></Page>
+  if (!projects || !tasks) return <Page title="Add to DevFlow" icon={CirclePlus} narrow><Ghost><AddShape /></Ghost></Page>
   if (!target) return <Page title="Add to DevFlow" icon={CirclePlus} narrow><EmptyState art="missing" title="That isn’t something on GitHub">Open an issue, pull request, branch, commit or repo on github.com and choose “Add to DevFlow”.</EmptyState></Page>
 
   if (target.kind === 'repo') {
@@ -63,6 +75,7 @@ export function AddPage() {
   }
   return (
     <Page title="Add to DevFlow" icon={CirclePlus} narrow>
+      <Ghost on={false}>
       {already && <div className="notice"><span style={{ flex: 1 }}>This {NAME[target.kind]} is already on the task “{already.title}”.</span><Button small onClick={() => open(already)}>Open it</Button></div>}
       {error && <p className="notice amber"><TriangleAlert size={15} />{error}</p>}
       <form className="card add-form" onSubmit={submit}>
@@ -76,6 +89,7 @@ export function AddPage() {
             .map(t => ({ value: t.id, label: t.title, group: projects.find(p => p.id === t.projectId)?.name }))} /></Field>}
         <footer><Button type="submit" variant="primary" loading={busy} disabled={how === 'new' ? !title.trim() : !taskId}>{how === 'new' ? 'Add task' : 'Add link'}</Button></footer>
       </form>
+      </Ghost>
     </Page>
   )
 }

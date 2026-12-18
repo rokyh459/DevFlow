@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { cached } from '../../core/github/reads'
+import { useGhosted } from '../../ui/Ghost'
 
-/** A GitHub read for the screen: its answer, what went wrong, and a way to try again. A null key reads nothing. */
-export function useRead<T>(key: string | null, load: () => Promise<T>) {
+/** A GitHub read for the screen: its answer, what went wrong, and a way to try again. A null key reads nothing; in a skeleton the answer is `sample`. */
+export function useRead<T>(asked: string | null, load: () => Promise<T>, sample?: T) {
+  const ghosted = useGhosted(), key = ghosted ? null : asked
   const [state, setState] = useState<{ key: string | null; data?: T; error?: string }>({ key: null })
   const [n, setN] = useState(0)
   const loadRef = useRef(load)
@@ -18,15 +20,16 @@ export function useRead<T>(key: string | null, load: () => Promise<T>) {
   }, [key, n])
   const mine = state.key === key
   return {
-    data: mine ? state.data : undefined,
+    data: ghosted ? sample : mine ? state.data : undefined,
     error: mine ? state.error : undefined,
     loading: !!key && mine ? state.data === undefined && !state.error : !!key,
     reload: useCallback(() => setN(x => x + 1), []),
   }
 }
 
-/** A list GitHub gives in pages: the first page at once, the next ones on "Load more". */
-export function usePages<T>(key: string | null, loadPage: (page: number) => Promise<{ items: T[]; more: boolean }>) {
+/** A list GitHub gives in pages: the first page at once, the next ones on "Load more". In a skeleton it is `sample`. */
+export function usePages<T>(asked: string | null, loadPage: (page: number) => Promise<{ items: T[]; more: boolean }>, sample?: T[]) {
+  const ghosted = useGhosted(), key = ghosted ? null : asked
   const [state, setState] = useState<{ key: string | null; items: T[]; page: number; more: boolean; busy: boolean; error?: string }>({ key: null, items: [], page: 0, more: false, busy: false })
   const loadRef = useRef(loadPage)
   loadRef.current = loadPage
@@ -39,8 +42,8 @@ export function usePages<T>(key: string | null, loadPage: (page: number) => Prom
   useEffect(() => { if (key) fetchPage(key, 1, true) }, [key])
   const mine = state.key === key
   return {
-    items: mine ? state.items : [], more: mine && state.more, busy: !mine || state.busy, error: mine ? state.error : undefined,
-    loaded: mine && state.page > 0,
+    items: ghosted ? sample ?? [] : mine ? state.items : [], more: !ghosted && mine && state.more, busy: !ghosted && (!mine || state.busy), error: mine ? state.error : undefined,
+    loaded: ghosted ? !!sample : mine && state.page > 0,
     loadMore: () => { if (key && !state.busy) fetchPage(key, state.page + 1, false) },
     retry: () => { if (key) fetchPage(key, Math.max(1, state.page + (state.items.length ? 1 : 0)), !state.items.length) },
   }

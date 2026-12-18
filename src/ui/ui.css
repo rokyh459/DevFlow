@@ -125,9 +125,22 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
   94% { --edge-b: 20px; }
   100% { --edge-a: 20px; --edge-b: 0px; }
 }
-/* One line that fades out where it is cut off, instead of ending in "…". Only when there is more: without it nothing scrolls, so the fade never runs. */
+/*
+ * Cut-off text fades out where it is cut, never "…". Only when there is more: text that fits has nothing to scroll,
+ * so the fade never runs. One line: the two animation lines of .fade-end. Several lines: --lines with the
+ * max-height and animation of .clamp-2 (features.css). It's a mask, so put it on the text, not on a box with its own background or border.
+ * Fading to the other side: set --cut. A link or button with keyboard focus drops it: the mask would cut its focus ring too.
+ */
+@property --lines { syntax: '<integer>'; inherits: false; initial-value: 0; } /* Tooltip.tsx reads it too */
 .fade-end { min-width: 0; overflow: hidden; white-space: nowrap; animation: fade-end linear both; animation-timeline: scroll(self inline); }
-@keyframes fade-end { from, to { mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); } }
+@keyframes fade-end { from, to { mask-image: var(--cut, linear-gradient(to right, #000 calc(100% - 2.5rem), transparent)); } }
+@keyframes fade-lines {
+  from, to {
+    mask: linear-gradient(#000 0 0) top / 100% calc(100% - 1lh) no-repeat,
+      linear-gradient(to right, #000 calc(100% - 5rem), transparent) bottom / 100% 1lh no-repeat;
+  }
+}
+:is(a, button):focus-visible { mask-image: none !important; }
 @media (prefers-reduced-motion: reduce) {
   /* Scroll-driven, not timed: keep them (the global reduced-motion rule would otherwise flatten them). */
   :is(.menu, .edge-y, .tabs, .edge-x, .fade-end, .cell-name, .g-name, .agent-steps .command code) { animation-duration: auto !important; }
@@ -233,7 +246,7 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
 .menu-item.danger { color: var(--red); }
 .menu-item[aria-disabled='true'] { opacity: 0.45; cursor: not-allowed; }
 .menu-icon { display: inline-grid; place-items: center; width: 1rem; color: var(--text-muted); }
-.menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-label { flex: 1; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .menu-hint { font: var(--t-mono); color: var(--text-faint); }
 .menu-tick { width: 14px; color: var(--accent-text); display: inline-grid; }
 .menu-heading { padding: var(--s-2) var(--s-3) var(--s-1); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); user-select: none; }
@@ -247,7 +260,7 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
   text-align: left; cursor: pointer; transition: border-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), background-color var(--dur-2);
 }
 .dropdown-trigger.small { height: var(--control-h-s); padding: 0 var(--s-2); font: var(--t-meta); border-radius: calc(var(--r-control) - 2px); }
-.dropdown-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dropdown-value { flex: 1; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .dropdown-trigger[data-placeholder] .dropdown-value { color: var(--text-faint); }
 .dropdown-lead { flex: none; display: grid; color: var(--text-faint); }
 .dropdown-chevron { flex: none; color: var(--text-muted); transition: transform var(--dur-3) var(--ease-spring); }
@@ -284,7 +297,7 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
 .dropdown-lead.chosen { color: var(--text-muted); }
 .dropdown-trigger.small .dropdown-lead .project-mark { width: 1.125rem; border-radius: 4px; font-size: 0.4375rem; }
 .dropdown-text { flex: 1; min-width: 0; display: grid; }
-.dropdown-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dropdown-label { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .dropdown-desc { font: var(--t-meta); color: var(--text-muted); }
 .dropdown-tick { color: var(--accent-text); flex: none; animation: pop-in var(--dur-2) var(--ease-spring); }
 .dropdown-check {
@@ -362,7 +375,7 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
 }
 .card-interactive:active, .card:has(a.stretched):active { transform: translateY(-1px) scale(0.995); transition-duration: var(--dur-1); }
 .card-head { display: flex; align-items: flex-start; gap: var(--s-3); }
-.card-head + * { margin-top: var(--s-4); }
+.card-head + *, .card-head + .load > :first-child { margin-top: var(--s-4); }
 .card-icon { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; flex: none; border-radius: 12px; background: var(--bg-sunk); color: var(--text-muted); }
 .card-feature .card-icon { background: oklch(1 0 0 / 0.1); color: inherit; }
 .card-titles { flex: 1; min-width: 0; display: grid; gap: 2px; }
@@ -584,7 +597,7 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 .dropzone.disabled { opacity: 0.5; }
 .file-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
 .file-list li { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3); border-radius: var(--r-control); background: var(--bg-sunk); font: var(--t-meta); animation: rise-in var(--dur-2) var(--ease-out); }
-.file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 500; }
+.file-name { flex: 1; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; color: var(--text); font-weight: 500; }
 
 /* Tags */
 .control.tags { height: auto; min-height: var(--control-h); flex-wrap: wrap; padding: 4px var(--s-2); gap: 4px; }
@@ -870,7 +883,7 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 .row[data-selected='true']::before, .row[data-selected='true'] + .row::before { opacity: 0; }
 @media (hover: hover) { .row:hover::before, .row:hover + .row::before { opacity: 0; } }
 .row .row-main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--s-2); }
-.row .row-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .row-title { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .row .row-title.done { color: var(--text-faint); text-decoration: line-through; text-decoration-color: var(--border); }
 .row .row-meta { display: flex; align-items: center; gap: var(--s-2); flex: none; color: var(--text-muted); font: var(--t-meta); white-space: nowrap; }
 .row .row-open { position: absolute; inset: 0; border: 0; background: none; cursor: pointer; border-radius: inherit; }
@@ -896,6 +909,9 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 }
 .tabs [aria-current='page'], .tabs [aria-selected='true'] { color: var(--text); }
 .tabs [aria-current='page']::after, .tabs [aria-selected='true']::after { transform: scaleX(1); }
+/* Rows the mouse can slide (SlideRows.tsx). */
+[data-slides] { cursor: grab; }
+[data-sliding], [data-sliding] * { cursor: grabbing !important; user-select: none; }
 /* TabNav: one underline that slides under the open tab, and quiet counts. */
 .tab-nav a::after { display: none; }
 .tab-nav a { padding-inline: var(--s-3); }
@@ -936,7 +952,47 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 .empty h3 { font: var(--t-title); }
 .empty p { color: var(--text-muted); }
 .empty .empty-actions { display: flex; gap: var(--s-2); margin-top: var(--s-2); }
-.skeleton { border-radius: var(--r-xs); background: linear-gradient(90deg, var(--bg-sunk), var(--bg-hover), var(--bg-sunk)); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
+/* Ghost: the real component with its content painted over. Only paint changes here, never a size or a gap. */
+.skel { --bone: color-mix(in oklch, var(--text) 9%, var(--bg-raised)); }
+.load { display: contents; }
+/* Nothing for the first 120ms (Ghost.tsx), then it fades in. What arrives starts about as faint as the bars were, so there is no blink between them. */
+.skel > * { animation: fade-in 0.2s ease-out 0.12s backwards, pulse-soft 1.6s ease-in-out 0.5s infinite; }
+.skel.soon > * { animation: pulse-soft 1.6s ease-in-out infinite; }
+.skel .skel > * { animation: none; }
+.load[data-came] > * { animation: content-in 0.35s var(--ease-out); }
+@keyframes content-in { from { opacity: 0.25; } }
+@keyframes pulse-soft { 50% { opacity: 0.55; } }
+/* Text: a thick line through it is a bar as long as the words, on every line they wrap to. */
+.skel *, .skel *::placeholder {
+  color: transparent !important; text-shadow: none !important; transition: none !important;
+  text-decoration: line-through 0.7em var(--bone) !important; text-decoration-skip-ink: none !important;
+}
+/* Icons, pictures and dots: a block in their place. */
+.skel svg { border-radius: 4px; background: var(--bone); }
+.skel svg *, .skel img { visibility: hidden; }
+.skel :is(.avatar, .acc-lang i) { background: var(--bone) !important; }
+.skel :is(.home-sign, .set-icon) { background: none !important; box-shadow: none !important; }
+/* Controls and pills: one block each, with nothing inside. */
+.skel :is(.btn, .icon-btn, .control, .dropdown-trigger, .segmented, .pill, .tab-count, .acc-status) {
+  border-color: transparent !important; background: var(--bone) !important; box-shadow: none !important;
+}
+.skel :is(.btn, .icon-btn, .control, .dropdown-trigger, .segmented, .pill, .tab-count, .acc-status) * { visibility: hidden; }
+.skel :is(.btn, .icon-btn, .pill, .tab-count) { text-decoration: none !important; }
+.skel .icon-btn { background: none !important; }
+.skel .icon-btn svg { visibility: visible; }
+.skel .heat-scale i { background: var(--track) !important; }
+/* Bars, dots, marks and tinted surfaces that carry a colour of their own. */
+.skel :is(.ichart-bar, .insights-stack span, .insights-spark i, .insights-key i, .gh-language-bar i, .gh-languages li i, .gh-label i, .gh-label-dot, .gh-diverge-bar i, .project-bar span, .g-face, .project-mark, .check, .ai-badge) {
+  border-color: transparent !important; background: var(--bone) !important;
+}
+.skel .insights-legend [data-series]::before, .skel .g-thread-who::before, .skel .g-agenda-row::before, .skel .project-legend li::before, .skel .chart-legend > span::before, .skel .flow-band > span { background: var(--bone) !important; }
+.skel .diff-hunk td { background: none !important; }
+.skel .insights-bar i { background: var(--bone) !important; }
+.skel :is(.gh-label, .g-chip, .g-block, .gi-chip, .gi-date, .run-mark, .card-sign, .diff-code, .diff-num, .g-agenda-row, .note-kind, .notice, .claim) { border-color: transparent !important; background: none !important; box-shadow: none !important; }
+.skel :is(.g-chip, .g-block, .gi-date, .gh-label) { background: var(--bone) !important; }
+.skel :is(.g-chip, .g-block, .gi-date) * { visibility: hidden; }
+.skel progress { opacity: 0.4; filter: grayscale(1); }
+.skel :is(.check, .g-face, .avatar, .project-mark) { text-decoration: none !important; }
 .notice { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-3) var(--s-4); border-radius: 14px; background: color-mix(in oklch, var(--pill, var(--blue)) var(--tint), transparent); }
 .notice.red { --pill: var(--red); } .notice.amber { --pill: var(--amber); } .notice.green { --pill: var(--green); }
 .notice svg { color: var(--pill, var(--blue)); flex: none; margin-top: 2px; }
@@ -969,7 +1025,7 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 
 /* A row's title with a quiet second line. */
 .gh-main { flex: 1; min-width: 0; display: grid; }
-.gh-main > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-main > * { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .gh-main .faint { font: var(--t-meta); color: var(--text-muted); }
 .gh-main .mono { font-size: 0.8125rem; }
 

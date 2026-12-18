@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import DOMPurify from 'dompurify'
 import { github, splitRepo } from '../../core/github/client'
-import { EmptyState, Skeleton } from '../../ui'
+import { EmptyState, Ghost, useGhosted } from '../../ui'
 import { Markdown } from '../../ui/Markdown'
+import { README } from './samples'
 
 const cache = new Map<string, string | null>()
 /** Folders up and down: a/b/../c → a/c. */
@@ -19,6 +20,17 @@ function repoPath(url: string, repo: string, folder = ''): { path: string; ref?:
   return own ? { ref: own[1], path: decodeURIComponent(own[2]) } : null
 }
 
+const asked = new Map<string, Promise<string | null>>()
+/** GitHub's own HTML of a file (with no path, of the README). Asked twice at the same moment, it is read once. */
+export function renderMarkdown(repo: string, refName: string | null, path?: string) {
+  const key = `${repo}:${refName ?? ''}:${path ?? ''}`
+  const going = asked.get(key) ?? github().then(gh => (path ? gh.fileHtml(splitRepo(repo), path, refName ?? undefined) : gh.readmeHtml(splitRepo(repo))))
+    .then(h => { const html = h && h.trimStart().startsWith('{') ? null : h; cache.set(key, html); return html })
+    .finally(() => asked.delete(key))
+  asked.set(key, going)
+  return going
+}
+
 /**
  * A Markdown file the way github.com shows it: GitHub renders it (HTML, tables, alignment, badges); DevFlow only
  * sanitises it and points relative images and links at the repo, from the file's own folder. A private repo's
@@ -28,18 +40,27 @@ export function RenderedMarkdown({ repo, refName, path, isPrivate, fallback, cla
   repo: string; refName: string | null; path?: string; isPrivate: boolean; fallback: string | null; className?: string
 }) {
   const key = `${repo}:${refName ?? ''}:${path ?? ''}`
-  const [html, setHtml] = useState<string | null | undefined>(cache.get(key))
+  const ghosted = useGhosted()
+  const [html, setHtml] = useState<string | null | undefined>(ghosted ? README : cache.get(key))
   const [failed, setFailed] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-  const folder = path ? path.split('/').slice(0, -1).join('/') : ''
   useEffect(() => {
+    if (ghosted) return
     let live = true
     setHtml(cache.get(key)); setFailed(false)
-    github().then(gh => (path ? gh.fileHtml(splitRepo(repo), path, refName ?? undefined) : gh.readmeHtml(splitRepo(repo))))
-      .then(h => { const html = h && h.trimStart().startsWith('{') ? null : h; cache.set(key, html); if (live) setHtml(html) }, () => { if (live) setFailed(true) })
+    renderMarkdown(repo, refName, path).then(h => { if (live) setHtml(h) }, () => { if (live) setFailed(true) })
     return () => { live = false }
   }, [key])
-  const clean = html ? DOMPurify.sanitize(html, { FORBID_TAGS: ['style', 'form', 'input'], FORBID_ATTR: ['style'], ADD_ATTR: ['align', 'valign', 'target'] }) : ''
+  if (html === undefined && !failed) return <Ghost><RenderedMarkdown repo={repo} refName={refName} path={path} isPrivate={isPrivate} fallback={fallback} className={className} /></Ghost>
+  return <Ghost on={false}>{(failed || !html) && fallback ? <div className={className}>{failed && <p className="notice amber">GitHub couldn’t render this just now, so this is a plain version.</p>}<Markdown source={fallback} /></div>
+    : !html ? <EmptyState art="docs" title="No README">This repo has no README on its default branch.</EmptyState>
+      : <Html html={html} repo={repo} refName={refName} path={path} isPrivate={isPrivate} className={className} />}</Ghost>
+}
+
+/** GitHub's HTML, made safe, with the repo's own pictures and links put right once it is on the page. */
+function Html({ html, repo, refName, path, isPrivate, className }: { html: string; repo: string; refName: string | null; path?: string; isPrivate: boolean; className: string }) {
+  const box = useRef<HTMLDivElement>(null)
+  const folder = path ? path.split('/').slice(0, -1).join('/') : ''
+  const clean = DOMPurify.sanitize(html, { FORBID_TAGS: ['style', 'form', 'input'], FORBID_ATTR: ['style'], ADD_ATTR: ['align', 'valign', 'target'] })
 
   useEffect(() => {
     const root = box.current
@@ -76,8 +97,5 @@ export function RenderedMarkdown({ repo, refName, path, isPrivate, fallback, cla
     box.current?.querySelector(`#user-content-${id}, #${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
-  if (html === undefined && !failed) return <div className={className}><Skeleton rows={6} /></div>
-  if ((failed || !html) && fallback) return <div className={className}>{failed && <p className="notice amber">GitHub couldn’t render this just now, so this is a plain version.</p>}<Markdown source={fallback} /></div>
-  if (!html) return <EmptyState art="docs" title="No README">This repo has no README on its default branch.</EmptyState>
   return <div ref={box} className={`${className} gh-markdown markdown`} onClick={jump} dangerouslySetInnerHTML={{ __html: clean }} />
 }

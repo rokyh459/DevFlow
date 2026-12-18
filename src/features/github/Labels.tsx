@@ -7,7 +7,8 @@ import { ago, plural } from '../../app/format'
 import { repoAct } from '../../app/hooks'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { setParams } from '../../app/router'
-import { Button, EmptyState, IconButton, Menu, Pill, Segmented, Skeleton } from '../../ui'
+import { Button, EmptyState, Ghost, IconButton, Menu, Pill, Segmented } from '../../ui'
+import { LABELS, MILESTONES } from './samples'
 import { useRead } from './useRead'
 
 /* The repo's labels and milestones: what issues are sorted by. */
@@ -68,11 +69,11 @@ export function Labels({ project, snap }: { project: Project; snap: RepoSnapshot
         {snap.canPush && add}
       </div>
       {tab === 'labels' ? (
-        labels.error ? <p className="notice amber">{labels.error}</p> : !labels.data ? <Skeleton rows={6} /> : !labels.data.length ? <EmptyState art="repo" title="No labels" actions={snap.canPush && add}>Labels sort issues by kind: bug, feature, question.</EmptyState> : (
-          <div className="rows">{labels.data.map(l => (
+        labels.error ? <p className="notice amber">{labels.error}</p> : <Ghost on={!labels.data}>{labels.data && !labels.data.length ? <EmptyState art="repo" title="No labels" actions={snap.canPush && add}>Labels sort issues by kind: bug, feature, question.</EmptyState> : (
+          <div className="rows">{(labels.data ?? LABELS).map(l => (
             <div key={l.name} className="row gh-row">
               <button type="button" className="row-open" aria-label={`Open issues labelled ${l.name}`} onClick={() => setParams({ show: 'issues' })} />
-              <span className="gh-label gh-label-big" style={{ ['--label' as string]: `#${l.color}` }}><i className="gh-label-dot" style={{ background: `#${l.color}` }} />{l.name}</span>
+              <span className="gh-label gh-label-big" style={{ ['--label' as string]: `#${l.color}` }}><i className="gh-label-dot" style={{ background: `#${l.color}` }} /><span className="fade-end">{l.name}</span></span>
               <div className="gh-main"><span className="faint">{l.description}</span></div>
               <div className="row-meta">{counts.get(l.name) ? <span className="muted">{plural(counts.get(l.name)!, 'open issue')}</span> : null}</div>
               {snap.canPush && <Menu<'edit' | 'delete'> label={`More for ${l.name}`} placement="bottom-end" onPick={v => v === 'edit' ? labelForm(l)
@@ -80,10 +81,10 @@ export function Labels({ project, snap }: { project: Project; snap: RepoSnapshot
                 items={[{ value: 'edit', label: 'Edit…', icon: <Pencil size={14} /> }, { value: 'delete', label: 'Delete…', icon: <Trash2 size={14} />, danger: true }]}
                 trigger={p => <IconButton small label={`More for ${l.name}`} {...p}><MoreHorizontal size={16} /></IconButton>} />}
             </div>))}</div>
-        )
+        )}</Ghost>
       ) : (
-        milestones.error ? <p className="notice amber">{milestones.error}</p> : !milestones.data ? <Skeleton rows={4} /> : !milestones.data.length ? <EmptyState art="repo" title="No milestones" actions={snap.canPush && add}>A milestone groups issues toward a goal, with a due date and its progress.</EmptyState> : (
-          <div className="rows">{[...milestones.data].sort((a, b) => Number(a.state === 'closed') - Number(b.state === 'closed')).map(m => {
+        milestones.error ? <p className="notice amber">{milestones.error}</p> : <Ghost on={!milestones.data}>{milestones.data && !milestones.data.length ? <EmptyState art="repo" title="No milestones" actions={snap.canPush && add}>A milestone groups issues toward a goal, with a due date and its progress.</EmptyState> : (
+          <div className="rows">{[...(milestones.data ?? MILESTONES)].sort((a, b) => Number(a.state === 'closed') - Number(b.state === 'closed')).map(m => {
             const total = m.open + m.closed, pct = total ? Math.round((m.closed / total) * 100) : 0
             const late = m.state === 'open' && m.due && Date.parse(m.due) < Date.now()
             return (
@@ -111,7 +112,7 @@ export function Labels({ project, snap }: { project: Project; snap: RepoSnapshot
               </div>
             )
           })}</div>
-        )
+        )}</Ghost>
       )}
       <p className="faint">Checked {ago(snap.at)}.</p>
     </div>

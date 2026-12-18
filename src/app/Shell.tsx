@@ -8,7 +8,7 @@ import { Avatar, ButtonLink, IconButton, Kbd, ScrollArea, Tooltip } from '../ui'
 import logo from '../image/logo-48.png'
 import { ago, plural, useAuth, useNow } from './format'
 import { projectHref, useApprovals, useMedia, useProjects, useRecords } from './hooks'
-import { APPROVALS, NAV, SETTINGS, type NavItem } from './nav'
+import { APPROVALS, NAV, SETTINGS, type NavItem, navPath } from './nav'
 import { href, useRoute } from './router'
 import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_SNAP, useNavLayout, useSidebar } from './sidebar'
 import { SidebarNav, editSidebar, type NavEntries } from './SidebarNav'
@@ -23,13 +23,15 @@ export function Shell({ children }: { children: ReactNode }) {
   const navOpen = useUi(s => s.navOpen)
   const setNav = useUi(s => s.setNav)
   const route = useRoute()
-  const key = route.path.join('/')
-  useEffect(() => setNav(false), [key])
+  // Settings is one page: it scrolls to its sections itself.
+  const key = route.path[0] === 'settings' ? 'settings' : route.path.join('/')
+  useEffect(() => setNav(false), [route.path.join('/')])
   const main = useRef<GlassScrollAreaHandle>(null)
   // The page the app opened on doesn't animate in (a reload shows it in place); later pages do.
   // A project's tabs are one page: its header stays and only what's under it changes (ProjectPage).
   // Docs are one page too: switching docs keeps the docs list still and only the doc fades in (DocPage).
   const page = route.path[0] === 'projects' && !route.path[3] ? route.path.slice(0, 2).join('/')
+    : route.path[0] === 'settings' ? 'settings'
     : route.path[0] === 'google' ? route.path.slice(0, 2).join('/') // a service is one page: a folder or a mail opens inside it
     : route.path[0] === 'projects' && route.path[2] === 'docs' && route.path[3] && !route.path[4] ? `${route.path.slice(0, 3).join('/')}/doc`
     : route.path[0] === 'inbox' && route.path[1] === 'docs' && route.path[2] ? 'inbox/docs/doc'
@@ -119,7 +121,7 @@ function Sidebar() {
       </Tooltip>
 
       <ScrollArea className="nav-scroll" focusable={false}>
-        <SidebarNav rail={rail} current={openId ? projectHref(openId) : (section === 'inbox' || section === 'google') && route.path[1] ? `${section}/${route.path[1]}` : section} entries={entries} noProjects={!!loaded && !projects.length}
+        <SidebarNav rail={rail} current={openId ? projectHref(openId) : navPath(route.path)} entries={entries} noProjects={!!loaded && !projects.length}
           pinned={waiting ? [APPROVALS.path, entry(APPROVALS, waiting, true)] : undefined} />
       </ScrollArea>
 

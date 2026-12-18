@@ -6,7 +6,7 @@ import { act, useBusy, usePlan, useProjects, useTasks } from '../../app/hooks'
 import { day, dueLabel, plural, todayIso } from '../../app/format'
 import { openForm } from '../../app/FormDialog'
 import { setParam, useRoute } from '../../app/router'
-import { Button, DataTable, EmptyState, IconButton, Menu, Paged, Pill, ScrollArea, Skeleton, pageViewKey, type TableColumn, type TableFilter, Fold, FoldToggle, useFolded } from '../../ui'
+import { Button, DataTable, EmptyState, Ghost, IconButton, Menu, Paged, Pill, ScrollArea, pageViewKey, type TableColumn, type TableFilter, Fold, FoldToggle, useFolded } from '../../ui'
 import { Section } from '../../app/Shell'
 import { Progress } from '../projects/Projects'
 import { TaskActions } from '../tasks/TaskActions'
@@ -33,14 +33,14 @@ export function Roadmap({ project }: { project: Project }) {
     { id: 'phase', label: 'Phase', options: (data?.plan ?? []).filter(p => p.milestones.length).map(p => ({ value: p.phase?.id ?? 'none', label: p.phase?.title ?? 'Without a phase' })), value: r => r.phase?.id ?? 'none' },
     { kind: 'date-range', id: 'target', label: 'Target', value: r => r.milestone.targetDate },
   ], [data])
-  if (!data || !all) return <Skeleton />
+  if (!data || !all) return <Ghost><Roadmap project={project} /></Ghost>
   const { plan, tasks } = data
   const loose = tasks.filter(t => !t.milestoneId && !t.parentId && !isClosed(t)).sort((a, b) => a.order - b.order)
   if (!plan.length) {
     return (
-      <EmptyState art="roadmap" title="No roadmap yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={() => editPhase(project.id)}>Add the first phase</Button>}>
+      <Ghost on={false}><EmptyState art="roadmap" title="No roadmap yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={() => editPhase(project.id)}>Add the first phase</Button>}>
         Phases are the stages of the project. Each holds milestones, and each milestone the tasks that get you there. An agent can write a first version: “plan {project.name} in DevFlow”.
-      </EmptyState>
+      </EmptyState></Ghost>
     )
   }
   const milestones = plan.flatMap(p => p.milestones)
@@ -57,16 +57,16 @@ export function Roadmap({ project }: { project: Project }) {
     </>
   )
   // Nothing to search yet: only the phases, with the line that adds the first milestone.
-  if (!milestones.length) return <div className="stack"><div className="toolbar"><span className="page-spacer" />{newPhase}</div>{everything}</div>
+  if (!milestones.length) return <Ghost on={false}><div className="stack"><div className="toolbar"><span className="page-spacer" />{newPhase}</div>{everything}</div></Ghost>
   /** The plan with only what the search and filters leave. */
   const only = (shown: Row[]) => { const ids = new Set(shown.map(r => r.milestone.id)); return plan.map(p => ({ ...p, milestones: p.milestones.filter(m => ids.has(m.milestone.id)) })).filter(p => p.milestones.length) }
   return (
-    <DataTable label="Milestones" noun={['milestone', 'milestones']} data={rows} columns={COLUMNS} filters={filters} getRowId={r => r.milestone.id} searchPlaceholder="Find a milestone…" persistKey={pageViewKey('roadmap', project.id)}
+    <Ghost on={false}><DataTable label="Milestones" noun={['milestone', 'milestones']} data={rows} columns={COLUMNS} filters={filters} getRowId={r => r.milestone.id} searchPlaceholder="Find a milestone…" persistKey={pageViewKey('roadmap', project.id)}
       selectable={false} defaultView="list" actions={newPhase} onRowOpen={r => setParam('milestone', r.milestone.id)}
       views={[
         { id: 'list', label: 'List', icon: <List size={14} />, sortable: false, render: (shown, { narrowed }) => (narrowed ? <Phases plan={only(shown)} project={project} byId={all.byId} found /> : everything) },
         { id: 'timeline', label: 'Timeline', icon: <ChartGantt size={14} />, sortable: false, render: shown => <Timeline plan={only(shown)} /> },
-      ]} />
+      ]} /></Ghost>
   )
 }
 

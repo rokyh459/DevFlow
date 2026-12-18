@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { sheetCells, sheetRange, sheetTabs } from '../../core/google/api'
 import { googleAct, useGoogleData } from '../../app/google'
-import { Button, ScrollArea, Skeleton } from '../../ui'
+import { Button, Ghost, ScrollArea } from '../../ui'
 import { Trouble } from './Google'
+import { CELLS, TABS } from './samples'
 
 /** 0 → A, 25 → Z, 26 → AA. */
 export const columnName = (i: number): string => (i < 26 ? '' : columnName(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26))
@@ -16,17 +17,17 @@ type Cells = { shown: string[][]; typed: string[][] }
  * it and goes down, Tab goes right, Escape leaves it as it was. Formulas are typed like in Sheets and worked out by Google.
  */
 export function SheetView({ id, canEdit, service }: { id: string; canEdit: boolean; service: 'drive' | 'docs' }) {
-  const tabs = useGoogleData('files', `tabs:${id}`, () => sheetTabs(id))
+  const tabs = useGoogleData('files', `tabs:${id}`, () => sheetTabs(id), TABS)
   const [picked, setPicked] = useState<number | null>(null)
   const tab = tabs.data?.find(t => t.id === picked) ?? tabs.data?.[0]
-  if (!tab) return tabs.error ? <Trouble error={tabs.error} service={service} retry={tabs.reload} /> : <Skeleton rows={8} />
+  if (!tab) return tabs.error ? <Trouble error={tabs.error} service={service} retry={tabs.reload} /> : <Ghost><SheetView id={id} canEdit={canEdit} service={service} /></Ghost>
   return (
-    <div className="g-sheet">
+    <Ghost on={false}><div className="g-sheet">
       <Grid key={tab.id} id={id} tab={tab} canEdit={canEdit} service={service} />
       <div className="g-sheet-tabs" role="tablist" aria-label="Tabs of this sheet">
         {tabs.data!.map(t => <button key={t.id} type="button" role="tab" aria-selected={t.id === tab.id} onClick={() => setPicked(t.id)}>{t.title}</button>)}
       </div>
-    </div>
+    </div></Ghost>
   )
 }
 
@@ -34,7 +35,7 @@ function Grid({ id, tab, canEdit, service }: { id: string; tab: { title: string;
   const [limit, setLimit] = useState(STEP)
   const columns = Math.min(tab.columns, MAX_COLUMNS)
   const rows = Math.min(tab.rows, limit)
-  const { data, error, reload, patch } = useGoogleData<Cells>('files', `cells:${id}:${tab.title}:${rows}`, () => sheetCells(id, sheetRange(tab.title, `A1:${columnName(columns - 1)}${rows}`)))
+  const { data, error, reload, patch } = useGoogleData<Cells>('files', `cells:${id}:${tab.title}:${rows}`, () => sheetCells(id, sheetRange(tab.title, `A1:${columnName(columns - 1)}${rows}`)), CELLS)
   // While more rows load, what was there stays.
   const last = useRef<Cells | undefined>(undefined)
   if (data) last.current = data
@@ -49,7 +50,7 @@ function Grid({ id, tab, canEdit, service }: { id: string; tab: { title: string;
     if (!moved.current || draft !== null) return
     grid.current?.querySelector<HTMLElement>(`[data-at="${at.r}:${at.c}"]`)?.focus()
   }, [at, draft])
-  if (!cells) return error ? <Trouble error={error} service={service} retry={reload} /> : <Skeleton rows={8} />
+  if (!cells) return error ? <Trouble error={error} service={service} retry={reload} /> : <Ghost><Grid id={id} tab={tab} canEdit={canEdit} service={service} /></Ghost>
 
   // Some empty room around what is filled in, not the sheet's thousand empty rows.
   const used = Math.max(0, ...cells.typed.map(r => r.length))
@@ -79,7 +80,7 @@ function Grid({ id, tab, canEdit, service }: { id: string; tab: { title: string;
     else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); write(at, '') }
     else if (e.key.length === 1) { e.preventDefault(); setDraft(e.key) }
   }
-  return <>
+  return <Ghost on={false}>
     {error && <Trouble error={error} service={service} retry={reload} />}
     {/* Like the bar in Sheets: which cell, and what was typed into it when that isn't what it shows. */}
     <div className="g-cell-bar"><span className="key">{columnName(at.c)}{at.r + 1}</span><span className="g-cell-text">{typed(at) || <span className="faint">{canEdit ? 'Empty. Type to fill it in.' : 'Empty'}</span>}</span></div>
@@ -96,7 +97,7 @@ function Grid({ id, tab, canEdit, service }: { id: string; tab: { title: string;
                   onFocus={() => { if (!here) setAt({ r, c }) }} onDoubleClick={() => { if (canEdit) setDraft(typed({ r, c })) }}>
                   {here && draft !== null
                     ? <input autoFocus value={draft} aria-label={`${columnName(c)}${r + 1}`} onFocus={() => { settled.current = false }} onChange={e => setDraft(e.target.value)} onBlur={() => { if (!settled.current) { write({ r, c }, draft); setDraft(null) } }} />
-                    : value}
+                    : value && <span className="fade-end">{value}</span>}
                 </td>
               )
             })}</tr>
@@ -105,5 +106,5 @@ function Grid({ id, tab, canEdit, service }: { id: string; tab: { title: string;
     </ScrollArea>
     {tab.rows > rows && cells.typed.length >= rows - 5 && <div className="g-more"><Button size="s" onClick={() => setLimit(limit + STEP)}>Show more rows</Button></div>}
     {tab.columns > MAX_COLUMNS && <p className="faint g-note">Columns after {columnName(MAX_COLUMNS - 1)} are only shown in Google Sheets.</p>}
-  </>
+  </Ghost>
 }

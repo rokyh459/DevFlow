@@ -1,10 +1,9 @@
 import React, { useState, type ReactNode } from 'react'
-import { SquarePen } from 'lucide-react'
-import { create } from 'zustand'
-import { Button, Checkbox, ColorField, DateField, Dropdown, Field, Input, Modal, ModalPresence, PasswordField, TextArea, WindowForm, openWindow, type DropdownOption } from '../ui'
+import { CircleHelp, SquarePen, TriangleAlert } from 'lucide-react'
+import { Button, Checkbox, ColorField, DateField, Dropdown, Field, Input, PasswordField, TextArea, WindowForm, closeWindow, openWindow, useWindows, type DropdownOption } from '../ui'
 
 /**
- * One look for every small form (new phase, new issue, confirm delete…): a window, or a modal for a yes or no.
+ * One look for every small form (new phase, new issue, confirm delete…): each is a window of its own.
  * Never window.prompt/confirm: those block the page for browser agents and don't match the UI.
  */
 export interface FormField {
@@ -38,14 +37,15 @@ interface FormSpec {
   onSubmit: (values: Record<string, string>) => Promise<string | void | null> | string | void | null
 }
 
-/** A question without anything to fill in: it waits for an answer, so it's a modal. One at a time. */
-const useQuestion = create<{ spec: FormSpec | null }>(() => ({ spec: null }))
-const answered = () => useQuestion.setState({ spec: null })
+/** The last question asked. A new one takes its place, unless it was minimized to answer later. */
+let question = ''
 
 /** Opens the form in a window of its own, so several can be filled in side by side. */
 export const openForm = (spec: FormSpec) => {
-  if (spec.fields.length) openWindow(close => <FormWindow spec={spec} close={close} />, { icon: spec.icon ?? <SquarePen size={16} /> })
-  else useQuestion.setState({ spec })
+  if (spec.fields.length) { openWindow(close => <FormWindow spec={spec} close={close} />, { icon: spec.icon ?? <SquarePen size={16} /> }); return }
+  const last = useWindows.getState().list.find(w => w.id === question)
+  if (last && !last.minimized) closeWindow(question)
+  question = openWindow(close => <Question spec={spec} close={close} />, { icon: spec.icon ?? (spec.danger ? <TriangleAlert size={16} /> : <CircleHelp size={16} />) })
 }
 export const confirmAction = (title: string, description: string, submitLabel: string, onConfirm: () => unknown) =>
   openForm({ title, description, fields: [], submitLabel, danger: true, onSubmit: async () => { await onConfirm() } })
@@ -70,21 +70,17 @@ function useSubmit(spec: FormSpec, close: () => void) {
   return { error, busy, run }
 }
 
-export function QuestionHost() {
-  const spec = useQuestion(s => s.spec)
-  return <ModalPresence>{spec && <Question spec={spec} />}</ModalPresence>
-}
-
-function Question({ spec }: { spec: FormSpec }) {
-  const { error, busy, run } = useSubmit(spec, answered)
+/** Nothing to fill in, only a yes or no. Focus starts on Cancel when the answer can't be taken back. */
+function Question({ spec, close }: { spec: FormSpec; close: () => void }) {
+  const { error, busy, run } = useSubmit(spec, close)
   return (
-    <Modal open onClose={answered} title={spec.title} description={spec.description} size="s" onSubmit={e => { e.preventDefault(); void run({}) }}
+    <WindowForm question title={spec.title} description={spec.description} onSubmit={e => { e.preventDefault(); void run({}) }}
       footer={<>
-        <Button variant="ghost" onClick={answered}>Cancel</Button>
-        <Button type="submit" variant={spec.danger ? 'danger' : 'primary'} solid={spec.danger} loading={busy}>{spec.submitLabel}</Button>
+        <Button variant="ghost" data-autofocus={spec.danger || undefined} onClick={close}>Cancel</Button>
+        <Button type="submit" data-autofocus={!spec.danger || undefined} variant={spec.danger ? 'danger' : 'primary'} solid={spec.danger} loading={busy}>{spec.submitLabel}</Button>
       </>}>
       {error && <p className="notice red" role="alert">{error}</p>}
-    </Modal>
+    </WindowForm>
   )
 }
 

@@ -8,7 +8,7 @@ import { enhanceReader } from '../../core/docs/readerScript'
 import { highlightIn } from '../../core/docs/highlight'
 import type { Doc } from '../../core/model/schemas'
 import { columnName, MAX_COLUMNS, MAX_ROWS, readXlsx, type XlsxSheet } from '../../core/docs/xlsx'
-import { Button, DataTable, Dropdown, Skeleton, type TableColumn } from '../../ui'
+import { Button, DataTable, Dropdown, type TableColumn, Ghost, useGhosted } from '../../ui'
 import { useUi } from '../../app/state'
 import DOMPurify from 'dompurify'
 import { PageFrame } from './PageFrame'
@@ -16,11 +16,20 @@ import { PdfView } from './PdfView'
 import { connectServices, useGoogle } from '../../app/google'
 import { addsPhotos } from '../../core/google/auth'
 import { loadFromGoogle } from '../../core/google/files'
+import { FILE } from '../github/samples'
 import { LinkedFile } from '../google/LinkedFile'
+import { CELLS, DOC_TEXT } from '../google/samples'
 import { AudioPlayer, ImageViewer, VideoPlayer } from './MediaPlayer'
 import { db } from '../../database/db'
 
+const CODE = FILE('').text
 const COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>'
+
+/** The app's skeleton (ui.css) can't reach into the reader, so it brings the same paint. */
+const GHOST_CSS = `.reader-wrap *, .reader-wrap { color: transparent !important; transition: none !important; text-decoration: line-through 0.7em var(--bone) !important; text-decoration-skip-ink: none !important; }
+.reader-wrap :is(svg, img, button, hr) { visibility: hidden; }
+.reader-wrap a { background: none !important; }
+.reader-wrap ::marker, .reader-wrap li::before { color: transparent !important; background: none !important; }`
 
 type Shown = Pick<Doc, 'projectId' | 'title' | 'format' | 'body'> & { description?: string }
 
@@ -31,7 +40,7 @@ type Shown = Pick<Doc, 'projectId' | 'title' | 'format' | 'body'> & { descriptio
  */
 export function DocView({ doc, pager, nav, meta, copyable = false }: { doc: Shown; pager?: ReaderParts['pager']; nav?: ReaderParts['nav']; meta?: string; copyable?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
-  const live = useLiveQuery(() => liveData(doc.projectId), [doc.projectId])
+  const live = useLiveQuery(() => liveData(doc.projectId), [doc.projectId]), ghosted = useGhosted()
   const html = useMemo(() => {
     const raw = (doc.format as string) === 'raw'
     const { html: body, toc } = raw ? { html: doc.body, toc: [] } : renderDocMarkdown(doc.body, live ?? null)
@@ -42,7 +51,7 @@ export function DocView({ doc, pager, nav, meta, copyable = false }: { doc: Show
     const el = host.current!
     const root = el.shadowRoot ?? el.attachShadow({ mode: 'open' })
     // In the app the page already has its padding: the reader fills the content width like every other page.
-    root.innerHTML = `<style>${readerCss}\n.reader { padding: var(--reader-top, 0.5rem) 0 3rem; }</style>${html}`
+    root.innerHTML = `<style>${readerCss}\n.reader { padding: var(--reader-top, 0.5rem) 0 3rem; } .reader-aside { top: var(--reader-stick, 2rem); max-height: var(--reader-view, calc(100dvh - 4rem)); }${ghosted ? GHOST_CSS : ''}</style>${html}`
     const undo = enhanceReader(root)
     void highlightIn(root)
     const onClick = (e: Event) => {
@@ -66,7 +75,7 @@ export function DocView({ doc, pager, nav, meta, copyable = false }: { doc: Show
 export function FileView({ doc, onDownload }: { doc: Doc; onDownload: () => void }) {
   const row = useLiveQuery(async () => (doc.file?.linked ? null : (await db.files.get(doc.id)) ?? null), [doc.id, doc.file?.linked])
   if (doc.file?.linked) return <LinkedFile doc={doc} />
-  if (row === undefined) return null
+  if (row === undefined) return <Ghost><FileShape name={doc.file?.name ?? doc.title} mime={doc.file?.mime ?? ''} /></Ghost>
   if (!row && (doc.file?.store === 'drive' || doc.file?.store === 'photos')) return <FromGoogle doc={doc} />
   if (!row) return <p className="notice amber">This file hasn’t reached this device yet. It comes with the next backup.</p>
   if (doc.file?.written === 'md') return <DocView doc={{ ...doc, format: 'md', body: new TextDecoder().decode(base64ToBytes(row.data)) }} copyable />
@@ -104,6 +113,14 @@ export function FileContents({ data, name, mime, title, projectId = null, onDown
   return <div className="card file-other"><p>This kind of file can’t be shown here.</p><Button onClick={onDownload}>Download {name}</Button></div>
 }
 
+/** Roughly what a file will look like, by its name and type: for its skeleton, before any of it is here. */
+export function FileShape({ name, mime }: { name: string; mime: string }) {
+  if (/^(image|video)\//.test(mime)) return <div className="file-bone" />
+  if (mime === 'application/pdf' || mime.endsWith('.presentation') || /\.pdf$/i.test(name)) return <div className="file-bone page" />
+  if (/\.(md|markdown|docx)$/i.test(name) || !mime || /document|markdown/.test(mime)) return <DocView doc={{ projectId: null, title: name, format: 'md', body: DOC_TEXT }} />
+  return <pre className="card file-text">{CODE}</pre>
+}
+
 /** A file kept in Google Drive or Google Photos that isn't on this computer yet: fetched once, then shown like any other. */
 function FromGoogle({ doc }: { doc: Doc }) {
   const google = useGoogle()
@@ -116,11 +133,11 @@ function FromGoogle({ doc }: { doc: Doc }) {
     loadFromGoogle(doc).catch(e => { if (live) setError((e as Error).message) })
     return () => { live = false }
   }, [connected, doc.id])
-  if (google === undefined) return null
+  if (google === undefined) return <Ghost><FileShape name={doc.file?.name ?? doc.title} mime={doc.file?.mime ?? ''} /></Ghost>
   if (!connected && photos) return <div className="card file-other"><p>This file is kept in Google Photos. Allow DevFlow to see the photos it added to open it here.</p><Button onClick={() => void connectServices(['photos'], { addPhotos: true })}>Connect Google Photos</Button></div>
   if (!connected) return <p className="notice amber">This file is kept in Google Drive. Connect Google Drive in <a href="#/settings/connections">Settings → Connections</a> to open it here.</p>
   if (error) return <p className="notice amber">This file couldn’t be fetched from {place}: {error}</p>
-  return <div className="card file-other"><Skeleton rows={3} /><p className="muted">Fetching from {place}…</p></div>
+  return <Ghost><FileShape name={doc.file?.name ?? doc.title} mime={doc.file?.mime ?? ''} /></Ghost>
 }
 
 /** A Word document (.docx), turned into HTML on this device; its pictures come along. Layout is simplified. */
@@ -134,8 +151,7 @@ function WordView({ data, title }: { data: string; title: string }) {
     return () => { live = false }
   }, [data])
   if (error) return <p className="notice amber">This Word file can’t be read. Download it to open it.</p>
-  if (html === null) return <Skeleton rows={8} />
-  return <DocView doc={{ projectId: null, title, format: 'raw' as 'md', body: html }} />
+  return <Ghost on={html === null}><DocView doc={html === null ? { projectId: null, title, format: 'md', body: DOC_TEXT } : { projectId: null, title, format: 'raw' as 'md', body: html }} /></Ghost>
 }
 
 /** An Excel file (.xlsx), read on this device: the cells of each sheet, under Excel's own letters and numbers. */
@@ -150,15 +166,15 @@ function ExcelView({ data, title }: { data: string; title: string }) {
     return () => { live = false }
   }, [data])
   if (error) return <p className="notice amber">This Excel file can’t be read. Download it to open it.</p>
-  if (!sheets) return <Skeleton rows={8} />
+  if (!sheets) return <Ghost><div className="stack excel"><Cells rows={CELLS.shown} label={title} /></div></Ghost>
   const sheet = sheets[at]
   if (!sheet) return <p className="muted">There are no cells in this file.</p>
   return (
-    <div className="stack excel">
+    <Ghost on={false}><div className="stack excel">
       {sheets.length > 1 && <Dropdown size="s" label="Sheet" value={String(at)} onChange={v => v && setAt(Number(v))} options={sheets.map((s, i) => ({ value: String(i), label: s.name }))} />}
       {sheet.cut && <p className="notice amber">This sheet is very big: the first {MAX_ROWS.toLocaleString()} rows and {MAX_COLUMNS} columns are shown. Download it for the rest.</p>}
       <Cells key={at} rows={sheet.rows} label={`${title}, ${sheet.name}`} />
-    </div>
+    </div></Ghost>
   )
 }
 type CellRow = { n: number; cells: string[] }

@@ -1,9 +1,12 @@
 import React, { useMemo, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '../../database/db'
 import { Page } from '../../app/Shell'
-import { inScope, useRecord, useTasks, type Scope } from '../../app/hooks'
+import { inScope, useTasks, type Scope } from '../../app/hooks'
 import { UNSORTED } from '../../app/nav'
 import { useRoute } from '../../app/router'
-import { Segmented, Skeleton } from '../../ui'
+import { TASKS } from '../../app/samples'
+import { Ghost, Segmented } from '../../ui'
 import { DocPage } from '../docs/DocPage'
 import { ProjectDocs } from '../docs/Docs'
 import { ProjectNotes } from '../notes/Notes'
@@ -17,7 +20,7 @@ const saved = (): Scope => SCOPES.find(s => s.value === localStorage.getItem(KEY
 export function InboxPage() {
   const { path } = useRoute()
   const [scope, setScope] = useState(saved)
-  if (path[1] === 'docs' && path[2]) return <AllDocsDoc key={path[2]} id={path[2]} scope={scope} />
+  if (path[1] === 'docs' && path[2]) return <AllDocsDoc id={path[2]} scope={scope} />
   const page = UNSORTED.find(i => i.path === `inbox/${path[1]}`) ?? UNSORTED[0]
   return (
     <Page title={page.label} icon={page.icon}
@@ -29,15 +32,17 @@ export function InboxPage() {
 
 /** A doc opened from the page of all docs: shown with its project's actions, beside all the docs that page lists. */
 function AllDocsDoc({ id, scope }: { id: string; scope: Scope }) {
-  const doc = useRecord('doc', id)
-  const project = useRecord('project', doc?.projectId)
-  if (doc === undefined || (doc?.projectId && project === undefined)) return null
-  return <DocPage project={project ?? null} id={id} scope={scope} />
+  // Read together: until another doc's project is known, the doc that was open stays.
+  const found = useLiveQuery(async () => {
+    const at = (await db.docs.get(id))?.projectId
+    return { id, project: (at && await db.projects.get(at)) || null }
+  }, [id])
+  return found ? <DocPage project={found.project} id={found.id} scope={scope} /> : null
 }
 
 function AllTasks({ scope }: { scope: Scope }) {
   const tasks = useTasks()
   const shown = useMemo(() => tasks?.list.filter(t => inScope(scope, t.projectId)), [tasks, scope])
-  return shown ? <TaskTable scope={scope} tasks={shown} placeholder="Write down anything…"
-    empty={scope === 'project' ? 'The tasks in your projects show up here.' : 'Capture from any page: right-click it and choose “Add to DevFlow”, or use the toolbar button.'} /> : <Skeleton />
+  return <Ghost on={!shown}><TaskTable scope={scope} tasks={shown ?? TASKS} placeholder="Write down anything…"
+    empty={scope === 'project' ? 'The tasks in your projects show up here.' : 'Capture from any page: right-click it and choose “Add to DevFlow”, or use the toolbar button.'} /></Ghost>
 }

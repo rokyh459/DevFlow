@@ -1,13 +1,14 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, CheckCircle2, CircleSlash, MessageSquare, Send, X } from 'lucide-react'
 import type { Pull, RepoSnapshot } from '../../core/github/repo'
 import type { Project } from '../../core/model/schemas'
 import { pullFiles, readKey, reviewComments, reviews as readReviews, reviewThreads, type ReviewComment, type ReviewThread } from '../../core/github/reads'
 import { ago, plural } from '../../app/format'
 import { repoAct, useBusy } from '../../app/hooks'
-import { Avatar, Button, Modal, ModalPresence, Pill, RadioGroup, Skeleton, type Tone } from '../../ui'
+import { Avatar, Button, Ghost, Pill, RadioGroup, WindowForm, openWindow, refreshWindow, type Tone } from '../../ui'
 import { Markdown } from '../../ui/Markdown'
 import { Diff, type LineNote, type LineRef } from './Diff'
+import { filesOf } from './samples'
 import { useRead } from './useRead'
 
 interface Draft { key: string; path: string; line: number; side: 'LEFT' | 'RIGHT'; body: string }
@@ -23,14 +24,20 @@ const STATE: Record<string, { text: string; tone: Tone }> = {
  */
 export function PullReview({ project, snap, pull }: { project: Project; snap: RepoSnapshot; pull: Pull }) {
   const repo = project.repo!
-  const files = useRead(readKey(repo, 'pull-files', pull.number, pull.headSha), () => pullFiles(repo, pull.number))
-  const comments = useRead(readKey(repo, 'review-comments', pull.number), () => reviewComments(repo, pull.number))
-  const threads = useRead(readKey(repo, 'review-threads', pull.number), () => reviewThreads(repo, pull.number).catch(() => [] as ReviewThread[]))
+  const files = useRead(readKey(repo, 'pull-files', pull.number, pull.headSha), () => pullFiles(repo, pull.number), filesOf(pull.files))
+  const comments = useRead(readKey(repo, 'review-comments', pull.number), () => reviewComments(repo, pull.number), [])
+  const threads = useRead(readKey(repo, 'review-threads', pull.number), () => reviewThreads(repo, pull.number).catch(() => [] as ReviewThread[]), [])
   const [open, setOpen] = useState<LineRef | null>(null)
   const [drafts, setDrafts] = useState<Draft[]>([])
-  const [reviewing, setReviewing] = useState(false)
   const base = { projectId: project.id, number: pull.number }
   const reload = () => { comments.reload(); threads.reload() }
+  // The review is a window of its own: a comment added or removed on a line while it's open goes into it. Not from a
+  // page opened again later, which has none of those comments.
+  const reviewId = `review-${repo}-${pull.number}`
+  const started = useRef(false)
+  const form = (close: () => void) => <ReviewForm pull={pull} drafts={drafts} base={base} onClose={close} onSent={() => { setDrafts([]); close(); reload() }} />
+  const review = () => { started.current = true; refreshWindow(reviewId, form); openWindow(form, { id: reviewId, icon: <Send size={16} /> }) }
+  useEffect(() => { if (started.current) refreshWindow(reviewId, form) }, [drafts, pull])
 
   const notes = useMemo<LineNote[]>(() => {
     const out: LineNote[] = []
@@ -49,19 +56,18 @@ export function PullReview({ project, snap, pull }: { project: Project; snap: Re
   }, [comments.data, threads.data, drafts, open])
 
   if (files.error) return <p className="notice amber">{files.error}</p>
-  if (!files.data) return <Skeleton rows={6} />
+  if (!files.data) return <Ghost><PullReview project={project} snap={snap} pull={pull} /></Ghost>
   const unresolved = threads.data?.filter(t => !t.resolved).length ?? 0
   return (
-    <>
+    <Ghost on={false}>
       <div className="review-bar">
         <span className="muted">{plural(files.data.length, 'file')}{!!threads.data?.length && <> · {unresolved ? `${plural(unresolved, 'open thread')}` : 'every thread resolved'}</>}</span>
         <span className="page-spacer" />
-        {pull.state === 'open' && <Button small variant={drafts.length ? 'primary' : 'secondary'} icon={<Send size={13} />} onClick={() => setReviewing(true)}>{drafts.length ? `Send review (${drafts.length})` : 'Review…'}</Button>}
+        {pull.state === 'open' && <Button small variant={drafts.length ? 'primary' : 'secondary'} icon={<Send size={13} />} onClick={review}>{drafts.length ? `Send review (${drafts.length})` : 'Review…'}</Button>}
       </div>
       <Diff files={files.data} notes={notes} onComment={pull.state === 'open' ? setOpen : undefined}
         fileUrl={x => `${snap.url}/blob/${pull.headSha}/${x.filename.split('/').map(encodeURIComponent).join('/')}`} />
-      <ModalPresence>{reviewing && <ReviewModal pull={pull} drafts={drafts} base={base} onClose={() => setReviewing(false)} onSent={() => { setDrafts([]); setReviewing(false); reload() }} />}</ModalPresence>
-    </>
+    </Ghost>
   )
 }
 
@@ -117,13 +123,13 @@ function Thread({ root, replies, thread, base, onChanged }: { root: ReviewCommen
   )
 }
 
-function ReviewModal({ pull, drafts, base, onClose, onSent }: { pull: Pull; drafts: Draft[]; base: { projectId: string; number: number }; onClose: () => void; onSent: () => void }) {
+function ReviewForm({ pull, drafts, base, onClose, onSent }: { pull: Pull; drafts: Draft[]; base: { projectId: string; number: number }; onClose: () => void; onSent: () => void }) {
   const [event, setEvent] = useState<'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES'>('COMMENT')
   const [body, setBody] = useState('')
   const [busy, run] = useBusy()
   const empty = event !== 'APPROVE' && !body.trim() && !drafts.length
   return (
-    <Modal open onClose={onClose} title={`Review #${pull.number}`} description={drafts.length ? `With ${plural(drafts.length, 'comment')} on lines.` : pull.title}
+    <WindowForm title={`Review #${pull.number}`} description={drafts.length ? `With ${plural(drafts.length, 'comment')} on lines.` : pull.title}
       onSubmit={e => { e.preventDefault(); run(async () => { if (await repoAct('pr.review', { ...base, event, body, sha: pull.headSha, comments: drafts.map(d => ({ path: d.path, line: d.line, side: d.side, body: d.body })) })) onSent() }) }}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" icon={<Send size={14} />} loading={busy} disabled={empty}>Send review</Button></>}>
       <div className="form-grid">
@@ -134,7 +140,7 @@ function ReviewModal({ pull, drafts, base, onClose, onSent }: { pull: Pull; draf
           { value: 'REQUEST_CHANGES', label: 'Ask for changes', description: 'Must be dealt with before merging.' },
         ]} />
       </div>
-    </Modal>
+    </WindowForm>
   )
 }
 

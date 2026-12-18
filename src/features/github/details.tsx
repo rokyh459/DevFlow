@@ -1,18 +1,19 @@
 import React from 'react'
 import { ArrowLeftRight, Download, ExternalLink, FolderTree, GitBranch, GitCommitHorizontal, GitPullRequest, Pencil, Rocket, ShieldCheck, Tag, Trash2 } from 'lucide-react'
-import { commit as readCommit, compare as readCompare, readKey, releaseByTag, type ReleaseDetail as Release } from '../../core/github/reads'
+import { type Compare, commit as readCommit, compare as readCompare, readKey, releaseByTag, type ReleaseDetail as Release } from '../../core/github/reads'
 import type { RepoSnapshot } from '../../core/github/repo'
 import type { Project } from '../../core/model/schemas'
 import { ago, plural } from '../../app/format'
 import { repoAct, useRecord, useSnapshot } from '../../app/hooks'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { setParam, setParams } from '../../app/router'
-import { Button, ButtonLink, EmptyState, IconButton, Pill, Skeleton, WindowPanel } from '../../ui'
+import { Button, ButtonLink, EmptyState, Ghost, IconButton, Pill, WindowPanel } from '../../ui'
 import { Markdown } from '../../ui/Markdown'
 import { BranchPicker } from './BranchPicker'
 import { Diff } from './Diff'
 import { Author, ChecksMark, CommitLine, DiffCount } from './rows'
 import { newPull } from './NewPull'
+import { COMMIT, COMPARE, RELEASE } from './samples'
 import { useRead } from './useRead'
 
 /* The windows for a commit, a comparison of two branches, and a release: each opens from its address. */
@@ -32,13 +33,12 @@ export function CommitDetail({ projectId, sha }: { projectId: string; sha: strin
   const c = useRead(project?.repo ? readKey(project.repo, 'commit', sha) : null, () => readCommit(project!.repo!, sha))
   const short = sha.slice(0, 7)
   const header = <span className="detail-crumb"><GitCommitHorizontal size={15} /><span className="key">{short}</span>{c.data && <span className="faint">{c.data.author} · {ago(c.data.date)}</span>}</span>
-  if (!project || !snap) return <WindowPanel label="Commit" header={header}><Skeleton rows={4} /></WindowPanel>
-  const data = c.data
-  const [title, ...rest] = (data?.message ?? '').split('\n')
-  const checks = snap.details?.commits[sha]?.checks
+  const waiting = !project || !snap || !c.data, data = waiting ? COMMIT : c.data!
+  const [title, ...rest] = data.message.split('\n')
+  const checks = snap?.details?.commits[sha]?.checks
   return (
-    <WindowPanel label="Commit details" name={`${short} ${title}`} header={header} width={880}>
-      {c.error ? <Problem error={c.error} retry={c.reload} /> : !data ? <Skeleton rows={6} /> : <>
+    <WindowPanel label="Commit details" name={waiting ? short : `${short} ${title}`} header={header} width={880}>
+      {c.error ? <Problem error={c.error} retry={c.reload} /> : <Ghost on={waiting}>
         <h2 className="detail-title">{title}</h2>
         {rest.join('\n').trim() && <pre className="gh-message">{rest.join('\n').trim()}</pre>}
         <div className="gh-commit-facts">
@@ -51,11 +51,11 @@ export function CommitDetail({ projectId, sha }: { projectId: string; sha: strin
         <div className="button-row">
           <ButtonLink size="s" href={data.url} target="_blank" rel="noreferrer" icon={<ExternalLink size={13} />}>GitHub</ButtonLink>
           <Button small icon={<FolderTree size={13} />} onClick={() => setParams({ commit: null, show: 'code', ref: sha, path: null })}>Browse files</Button>
-          {snap.canPush && <Button small icon={<GitBranch size={13} />} onClick={() => newBranch(project, snap, { sha })}>Branch from here</Button>}
-          {snap.canPush && <Button small icon={<Tag size={13} />} onClick={() => newTag(project, { sha })}>Tag</Button>}
+          {snap?.canPush && project && <Button small icon={<GitBranch size={13} />} onClick={() => newBranch(project, snap, { sha })}>Branch from here</Button>}
+          {snap?.canPush && project && <Button small icon={<Tag size={13} />} onClick={() => newTag(project, { sha })}>Tag</Button>}
         </div>
-        <Diff files={data.files} fileUrl={blobUrl(snap, sha)} />
-      </>}
+        <Diff files={data.files} fileUrl={snap ? blobUrl(snap, sha) : undefined} />
+      </Ghost>}
     </WindowPanel>
   )
 }
@@ -66,7 +66,7 @@ export function CompareDetail({ projectId, spec }: { projectId: string; spec: st
   const [base, head] = spec.includes('...') ? spec.split('...') : [snap?.defaultBranch ?? 'main', spec]
   const c = useRead(project?.repo && base && head ? readKey(project.repo, 'compare', base, head, snap?.at) : null, () => readCompare(project!.repo!, base, head))
   const header = <span className="detail-crumb"><ArrowLeftRight size={15} /><span className="mono">{base} … {head}</span></span>
-  if (!project || !snap) return <WindowPanel label="Compare" header={header}><Skeleton rows={4} /></WindowPanel>
+  if (!project || !snap) return <WindowPanel label="Compare" header={header}><Ghost><Compared data={COMPARE} base={base} head={head} /></Ghost></WindowPanel>
   const pull = snap.pulls.find(p => p.state === 'open' && p.head === head && p.base === base)
   const go = (b: string, h: string) => setParam('compare', `${b}...${h}`)
   const data = c.data
@@ -79,16 +79,23 @@ export function CompareDetail({ projectId, spec }: { projectId: string; spec: st
         <div className="gh-compare-go">{pull ? <Button small icon={<GitPullRequest size={13} />} onClick={() => setParam('pr', String(pull.number))}>Pull request #{pull.number}</Button>
           : snap.canPush && data && data.ahead > 0 && <Button small variant="primary" icon={<GitPullRequest size={13} />} onClick={() => newPull(project, snap, { base, head, commits: data.commits })}>Open a pull request</Button>}</div>
       </div>
-      {c.error ? <Problem error={c.error} retry={c.reload} /> : !data ? <Skeleton rows={6} /> : <>
-        <p className="muted">{data.status === 'identical' ? `${head} and ${base} are the same.`
-          : `${head} is ${[data.ahead && `${plural(data.ahead, 'commit')} ahead of`, data.behind && `${plural(data.behind, 'commit')} behind`].filter(Boolean).join(' and ')} ${base}.`}</p>
-        {data.commits.length > 0 && <section className="section">
-          <div className="section-head"><h2>Commits <span className="count">{data.commits.length}</span></h2></div>
-          <div className="rows">{data.commits.map(x => <CommitLine key={x.sha} commit={x} />)}</div>
-        </section>}
-        <Diff files={data.files} fileUrl={blobUrl(snap, head)} />
-      </>}
+      {c.error ? <Problem error={c.error} retry={c.reload} /> : <Ghost on={!data}><Compared data={data ?? COMPARE} base={base} head={head} fileUrl={blobUrl(snap, head)} /></Ghost>}
     </WindowPanel>
+  )
+}
+
+/** What one branch has that the other doesn't. */
+function Compared({ data, base, head, fileUrl }: { data: Compare; base: string; head: string; fileUrl?: (f: { filename: string }) => string }) {
+  return (
+    <>
+      <p className="muted">{data.status === 'identical' ? `${head} and ${base} are the same.`
+        : `${head} is ${[data.ahead && `${plural(data.ahead, 'commit')} ahead of`, data.behind && `${plural(data.behind, 'commit')} behind`].filter(Boolean).join(' and ')} ${base}.`}</p>
+      {data.commits.length > 0 && <section className="section">
+        <div className="section-head"><h2>Commits <span className="count">{data.commits.length}</span></h2></div>
+        <div className="rows">{data.commits.map(x => <CommitLine key={x.sha} commit={x} />)}</div>
+      </section>}
+      <Diff files={data.files} fileUrl={fileUrl} />
+    </>
   )
 }
 
@@ -97,12 +104,11 @@ export function ReleaseDetail({ projectId, tag }: { projectId: string; tag: stri
   const { project, snap } = useRepo(projectId)
   const r = useRead(project?.repo ? readKey(project.repo, 'release', tag, snap?.at) : null, () => releaseByTag(project!.repo!, tag))
   const header = <span className="detail-crumb"><Tag size={15} /><span className="key">{tag}</span></span>
-  if (!project || !snap) return <WindowPanel label="Release" header={header}><Skeleton rows={4} /></WindowPanel>
-  const rel = r.data
+  const waiting = !project || !snap || r.loading, rel = waiting ? RELEASE : r.data
   return (
-    <WindowPanel label="Release details" name={rel?.name ?? tag} header={header} width={760}>
-      {r.error ? <Problem error={r.error} retry={r.reload} /> : r.loading ? <Skeleton rows={5} />
-        : !rel ? <EmptyState art="repo" title="No release on this tag">There is a tag {tag}, but no release for it yet.{snap.canPush && <Button small icon={<Rocket size={13} />} onClick={() => newRelease(project, snap, { tag })}>Publish a release</Button>}</EmptyState> : <>
+    <WindowPanel label="Release details" name={(!waiting && rel?.name) || tag} header={header} width={760}>
+      {r.error ? <Problem error={r.error} retry={r.reload} /> : <Ghost on={waiting}>{
+        !rel ? <EmptyState art="repo" title="No release on this tag">There is a tag {tag}, but no release for it yet.{snap?.canPush && project && <Button small icon={<Rocket size={13} />} onClick={() => newRelease(project, snap, { tag })}>Publish a release</Button>}</EmptyState> : <>
           <h2 className="detail-title">{rel.name}</h2>
           <p className="gh-commit-facts">
             {rel.draft ? <Pill outline>Draft</Pill> : rel.prerelease ? <Pill tone="amber">Pre-release</Pill> : <Pill tone="green">Release</Pill>}
@@ -110,14 +116,14 @@ export function ReleaseDetail({ projectId, tag }: { projectId: string; tag: stri
           </p>
           <div className="button-row">
             <ButtonLink size="s" href={rel.url} target="_blank" rel="noreferrer" icon={<ExternalLink size={13} />}>GitHub</ButtonLink>
-            {snap.canPush && rel.draft && <Button small variant="primary" icon={<Rocket size={13} />} onClick={() => repoAct('release.edit', { projectId, id: rel.id, name: rel.name, draft: false })}>Publish</Button>}
-            {snap.canPush && <Button small icon={<Pencil size={13} />} onClick={() => editRelease(project, rel)}>Edit</Button>}
-            {snap.canPush && <Button small icon={<Trash2 size={13} />} onClick={() => confirmAction(`Delete release ${rel.name}?`, 'Its notes and files go; the tag stays.', 'Delete release', async () => { if (await repoAct('release.delete', { projectId, id: rel.id, name: rel.name })) setParam('release', null) })}>Delete</Button>}
+            {snap?.canPush && project && rel.draft && <Button small variant="primary" icon={<Rocket size={13} />} onClick={() => repoAct('release.edit', { projectId, id: rel.id, name: rel.name, draft: false })}>Publish</Button>}
+            {snap?.canPush && project && <Button small icon={<Pencil size={13} />} onClick={() => editRelease(project, rel)}>Edit</Button>}
+            {snap?.canPush && project && <Button small icon={<Trash2 size={13} />} onClick={() => confirmAction(`Delete release ${rel.name}?`, 'Its notes and files go; the tag stays.', 'Delete release', async () => { if (await repoAct('release.delete', { projectId, id: rel.id, name: rel.name })) setParam('release', null) })}>Delete</Button>}
           </div>
           {rel.body ? <Markdown source={rel.body} /> : <p className="faint">No notes.</p>}
           {rel.assets.length > 0 && <section className="section"><div className="section-head"><h2>Files <span className="count">{rel.assets.length}</span></h2></div>
             <ul className="gh-assets">{rel.assets.map(a => <li key={a.id}><a href={a.url} target="_blank" rel="noreferrer"><Download size={13} />{a.name}</a><span className="faint">{(a.size / 1024 / 1024).toFixed(1)} MB · {plural(a.downloads, 'download')}</span></li>)}</ul></section>}
-        </>}
+        </>}</Ghost>}
     </WindowPanel>
   )
 }

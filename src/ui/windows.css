@@ -19,12 +19,17 @@
 .win[data-busy='move'] .win-bar { cursor: grabbing; }
 .win-bar:focus-visible { outline: none; }
 .win-bar:focus-visible::before { content: ''; position: absolute; top: 5px; left: 50%; width: 2.5rem; height: 3px; translate: -50% 0; border-radius: 2px; background: var(--accent); }  /* held by the keyboard */
-.win-bar h2 { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--t-body); font-weight: 600; }
+.win-bar h2 { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; animation: fade-end linear both; animation-timeline: scroll(self inline); font: var(--t-body); font-weight: 600; }
 .win-icon { display: grid; place-items: center; color: var(--text-muted); }
 .win:not([data-front]) .win-bar h2 { color: var(--text-muted); }
 .win-tools { display: flex; gap: 2px; }
 .win-tools .icon-btn { border-color: transparent; border-radius: 8px; background: none; box-shadow: none; color: var(--text-muted); }
 @media (hover: hover) { .win-tools .icon-btn:hover { background: color-mix(in oklab, var(--text) 10%, transparent); color: var(--text); } }
+
+/* A question is read before it's answered: its whole title, on as many lines as it takes. */
+.win:has(> .win-form[data-question]) .win-bar { align-items: flex-start; }
+.win:has(> .win-form[data-question]) .win-bar h2 { padding-block: 0.6875rem; white-space: normal; overflow-wrap: anywhere; animation: none; }
+.win:has(> .win-form[data-question]) :is(.win-icon, .win-tools) { height: 2.75rem; align-items: center; }
 
 /* ── The card and the buttons ── */
 .win-form { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0 var(--win-gap) var(--win-gap); }
@@ -82,7 +87,7 @@ html:has(.win[data-busy='size']) .stage > .main { transition: none; }
 .dock button { color: inherit; }
 .dock-open { display: flex; align-items: center; gap: var(--s-2); flex: 1; min-width: 0; height: 2.25rem; padding: 0 2px 0 0.75rem; border: 0; border-radius: inherit; background: none; font: var(--t-meta); font-weight: 500; cursor: pointer; }
 .dock-open > span:first-child { display: grid; color: var(--text-muted); }
-.dock-open .dock-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text); }
+.dock-open .dock-name { overflow: hidden; white-space: nowrap; animation: fade-end linear both; animation-timeline: scroll(self inline); color: var(--text); }
 .dock-draft { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .dock-close { display: grid; place-items: center; flex: none; width: 1.5rem; height: 1.5rem; margin-right: 6px; border: 0; border-radius: 6px; background: none; color: var(--text-muted) !important; cursor: pointer; }
 .dock button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

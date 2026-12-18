@@ -33,7 +33,7 @@
 .gh-description { font: var(--t-body); text-wrap: pretty; overflow-wrap: anywhere; }
 .gh-home { display: flex; align-items: center; gap: 6px; min-width: 0; font: var(--t-meta); color: var(--accent-text); }
 .gh-home svg { flex: none; }
-.gh-home span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-home span { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .gh-facts { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-1) var(--s-3); margin: 0; padding: 0; font: var(--t-meta); color: var(--text-muted); }
 .gh-facts li { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .gh-facts svg { flex: none; }
@@ -48,7 +48,7 @@
 /* Short lists in the side cards: an icon, a name, a value. */
 .gh-list { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 calc(-1 * var(--s-2)); padding: 0; }
 .gh-list :is(a, li > span) { display: flex; align-items: center; gap: var(--s-2); min-height: 2rem; padding: 0 var(--s-2); border-radius: 8px; color: var(--text); font: var(--t-meta); text-decoration: none; transition: background-color var(--dur-2); }
-.gh-list-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-list-name { flex: 1; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .gh-list-value { flex: none; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .gh-release { display: grid; gap: 2px; color: var(--text); text-decoration: none; }
 .gh-release strong { font: var(--t-strong); font-weight: 600; overflow-wrap: anywhere; }
@@ -58,7 +58,7 @@
 .gh-scope { align-items: center; } .gh-scope > span { flex: 1; }
 
 /* The issue / pull request window: its facts, reactions, reviewers and review threads. */
-.sheet-body > :is(.gh-facts, .gh-reactions, .review-bar, .notice) { margin-inline: var(--in); }
+:is(.sheet-body, .sheet-body > .load) > :is(.gh-facts, .gh-reactions, .review-bar, .notice) { margin-inline: var(--in); }
 .gh-label-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1px oklch(0.5 0 0 / 0.25); }
 .gh-facts { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--s-2) var(--s-3); margin-block: 0; padding: var(--s-3); border: 1px solid var(--border-muted); border-radius: var(--r-popover); font: var(--t-meta); }
 .gh-facts dt { display: flex; align-items: center; gap: var(--s-1); min-height: 1.5rem; color: var(--text-muted); }
@@ -71,7 +71,7 @@
 .gh-person { display: inline-flex; align-items: center; gap: 6px; }
 .gh-person .avatar { width: 18px; height: 18px; }
 .gh-links { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; min-width: 0; flex-basis: 100%; }
-.gh-links :is(a, button) { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-links :is(a, button) { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .gh-links svg { flex: none; }
 .gh-open { color: var(--green); } .gh-done { color: var(--violet); }
 .gh-reviewers { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); font: var(--t-meta); }
@@ -89,12 +89,12 @@
 .review-thread { display: grid; gap: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px solid var(--border-muted); border-radius: var(--r-popover); background: var(--bg-raised); }
 .review-thread .gh-comment { padding: 0; }
 .review-thread.resolved { background: none; }
-.review-folded { display: flex; align-items: center; gap: var(--s-2); width: 100%; padding: 0; border: 0; background: none; color: var(--text-muted); font: var(--t-meta); text-align: left; cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.review-folded { display: flex; align-items: center; gap: var(--s-2); width: 100%; padding: 0; border: 0; background: none; color: var(--text-muted); font: var(--t-meta); text-align: left; cursor: pointer; overflow: hidden; white-space: nowrap; animation: fade-end linear both; animation-timeline: scroll(self inline); }
 .review-folded svg { flex: none; color: var(--green); }
 .review-draft { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px dashed color-mix(in oklch, var(--amber) 50%, var(--border-muted)); border-radius: var(--r-popover); }
 .review-draft .markdown { flex: 1 1 12rem; min-width: 0; }
 .review-composer { margin: 0; }
-.gh-label-big { flex: none; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-label-big { flex: none; max-width: 14rem; }
 .gh-milestone .gh-main .faint { display: inline-flex; align-items: center; gap: 4px; }
 .gh-milestone progress { width: 5rem; }
 
@@ -106,7 +106,7 @@
 .graph-lines { flex: none; overflow: visible; }
 .graph-lines path { fill: none; stroke-width: 2; stroke-linecap: round; }
 .graph-main { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
-.graph-main > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graph-main > * { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .graph-main .faint { font: var(--t-meta); }
 .graph-row .row-meta { display: flex; align-items: center; gap: var(--s-2); flex: none; }
 .graph-row .row-open { position: absolute; inset: 0; z-index: 0; border: 0; background: none; cursor: pointer; }
@@ -122,7 +122,7 @@
 .gh-branch-id { display: inline-flex; align-items: center; gap: var(--s-2); min-width: 0; color: var(--text); }
 .gh-branch-id > svg { flex: none; color: var(--text-muted); }
 .gh-branch-last { display: inline-flex; align-items: baseline; gap: var(--s-2); min-width: 0; flex: 0 1 auto; padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; cursor: pointer; }
-.gh-branch-msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-branch-msg { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 @media (hover: hover) { .gh-branch-last:hover .gh-branch-msg { color: var(--text); text-decoration: underline; } }
 .gh-branch-diverge { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
 .gh-diverge-bar { display: flex; width: 2.5rem; height: 4px; border-radius: var(--r-pill); background: var(--border-muted); overflow: hidden; }
@@ -131,7 +131,7 @@
 .gh-diverge-bar .behind { background: var(--text-faint); }
 .gh-diverge-bar .ahead { background: var(--accent); }
 @media (max-width: 40rem) { .gh-branch-last { display: none; } }
-.gh-branch-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-branch-name { font-weight: 600; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 
 /* The pull request's status line and what stands between it and merging. */
 .sheet-body > :is(.pr-status, .merge-box, .gh-reviewers) { margin-inline: var(--in); }
@@ -152,7 +152,7 @@
 .stack.gh-tab { gap: var(--s-3); }
 .gh-tab .stack > .toolbar:first-child, .stack.gh-tab > .toolbar:first-child { margin-bottom: 0; }
 .gh-tab .dt-own { padding-top: 0; }
-.gh-tab > .stack { gap: var(--s-3); }
+:is(.gh-tab, .gh-tab > .load) > .stack { gap: var(--s-3); }
 .gh-tab .toolbar { min-height: var(--control-h-s); }
 
 /* A new pull request: what it would merge, under the two branches, then its commits and files under the form. */
@@ -167,3 +167,12 @@
 .gh-row.commit-line { flex-wrap: nowrap; }
 .gh-row.commit-line > .gh-main { flex: 1; min-width: 0; }
 .gh-row.commit-line > .row-meta, .gh-row.commit-line > .avatar ~ .row-meta { flex: none; padding-left: 0; }
+
+/* Settings: one card under the other, as wide as a line of settings can be read. */
+.gh-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); max-width: 60rem; }
+.gh-settings .row-meta .dropdown { min-width: 7rem; }
+@media (max-width: 56rem) { .gh-settings .row-meta { flex-wrap: nowrap; } .gh-settings .row-meta .dropdown { flex: 1; width: auto; max-width: 12rem; } }
+.gh-reply { margin-top: var(--s-3); padding-left: var(--s-4); border-left: 2px solid var(--border-muted); }
+.gh-reply > header { display: flex; align-items: center; gap: var(--s-2); }
+.gh-comment[data-answer] > header, .gh-reply > header { flex-wrap: wrap; } .gh-comment > header .muted, .gh-reply > header .muted { white-space: nowrap; }
+.gh-settings .card-head { flex-wrap: wrap; } .gh-settings .card-titles { flex-basis: 10rem; }

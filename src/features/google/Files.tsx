@@ -11,10 +11,11 @@ import { href, navigate, setParam, useRoute } from '../../app/router'
 import { Page } from '../../app/Shell'
 import { useUi } from '../../app/state'
 import { Sending } from '../../app/uploads'
-import { Button, DataTable, IconButton, Menu, Modal, ModalPresence, Segmented, Skeleton, TabNav, type BulkAction, type CardTone, type TableColumn } from '../../ui'
+import { Button, DataTable, Ghost, IconButton, Menu, Segmented, TabNav, WindowForm, openWindow, type BulkAction, type CardTone, type TableColumn } from '../../ui'
 import { FilePage } from './FilePage'
 import { AgentNote, Connect, Reload, Trouble } from './Google'
 import { editorUrl, mayEdit } from './GoogleEditor'
+import { DRIVE } from './samples'
 import { pickProject, useFilePlaces, type FilePlace } from './links-ui'
 import { act, copyGoogleLocation, placeHref } from '../../app/hooks'
 import type { Doc } from '../../core/model/schemas'
@@ -77,7 +78,6 @@ function FileList({ service, google, folder, view, text }: { service: Service; g
   const list = useGooglePages<DriveFile>('files', `${whole}:${service}:${view}:${folder}:${type}:${text}`, page => driveBrowse(service, { view, folder, text, types, page }).then(r => ({ items: r.files, next: r.nextPageToken })))
   const inFolder = view === 'folder' && folder !== 'root'
   const trail = useGoogleData('files', inFolder ? `path:${folder}` : null, () => drivePath(service, folder))
-  const [moving, setMoving] = useState<DriveFile[] | null>(null)
   const [over, setOver] = useState(false)
   const upload = useRef<HTMLInputElement>(null)
   const here = view === 'folder' ? folder : 'root'
@@ -136,7 +136,7 @@ function FileList({ service, google, folder, view, text }: { service: Service; g
   const bulk = (rows: DriveFile[]): BulkAction<DriveFile>[] => (view === 'trash'
     ? [{ id: 'restore', label: 'Take out of the trash', icon: <RotateCcw size={14} />, run: (r, clear) => { void each(r, 'drive.restore', f => ({ fileId: f.id }), 'Restored'); clear() } }]
     : [
-      { id: 'move', label: 'Move', icon: <FolderInput size={14} />, run: (r, clear) => { setMoving(r); clear() } },
+      { id: 'move', label: 'Move', icon: <FolderInput size={14} />, run: (r, clear) => { moveFiles(r, service); clear() } },
       { id: 'trash', label: 'Move to trash', icon: <Trash2 size={14} />, danger: true, disabled: rows.some(f => f.capabilities?.canTrash === false), run: (r, clear) => { void each(r, 'drive.trash', f => ({ fileId: f.id }), 'Moved to the trash:'); clear() } },
     ])
   const showView = (v: DriveView) => href('google/drive', { view: v === 'folder' ? null : v })
@@ -169,15 +169,14 @@ function FileList({ service, google, folder, view, text }: { service: Service; g
         )}
         {list.error && <Trouble error={list.error} service={service} retry={list.reload} />}
         {(list.items || !list.error) && (
-          <DataTable label={nav.label} noun={['file', 'files']} data={list.items ?? []} loading={!list.items} columns={columns} getRowId={f => f.id} persistKey={`google-${service}`} cardIcon={f => { const k = kindOf(f); return { icon: <k.icon size={18} />, tone: k.tone } }}
+          <DataTable label={nav.label} noun={['file', 'files']} data={list.items ?? DRIVE} loading={!list.items} columns={columns} getRowId={f => f.id} persistKey={`google-${service}`} cardIcon={f => { const k = kindOf(f); return { icon: <k.icon size={18} />, tone: k.tone } }}
             remoteSearch={{ value: text, onSearch: t => setParam('q', t || null) }} searchPlaceholder={service === 'docs' ? 'Search your documents…' : 'Search Drive…'}
             more={list.more && { load: list.more, loading: list.loading, failed: !!list.error }} pageKey={`${view}:${folder}:${type}:${text}`}
             pageSizes={[50, 100]} defaultState={{ pageSize: 50 }} bulkActions={bulk} onRowOpen={f => openFile(service, f)}
-            rowActions={f => <FileMenu file={f} places={places.get(f.id)} service={service} onMove={() => setMoving([f])} />}
+            rowActions={f => <FileMenu file={f} places={places.get(f.id)} service={service} onMove={() => moveFiles([f], service)} />}
             empty={{ art: text ? 'search' : view === 'trash' ? 'trash' : 'docs', title: empty.title, body: empty.body }} />
         )}
       </div>
-      <ModalPresence>{moving && <MoveTo files={moving} service={service} onClose={() => setMoving(null)} />}</ModalPresence>
     </Page>
   )
 }
@@ -252,8 +251,11 @@ export function FileMenu({ file: f, places = [], service, markdown, onMove, onGo
   )
 }
 
+export const moveFiles = (files: DriveFile[], service: Service) =>
+  openWindow(close => <MoveTo files={files} service={service} onClose={close} />, { id: `move-${files.map(f => f.id).join('-')}`, icon: <FolderInput size={16} /> })
+
 /** Pick the folder to move into, by walking through them. */
-export function MoveTo({ files, service, onClose }: { files: DriveFile[]; service: Service; onClose: () => void }) {
+function MoveTo({ files, service, onClose }: { files: DriveFile[]; service: Service; onClose: () => void }) {
   const [trail, setTrail] = useState<{ id: string; name: string }[]>([{ id: 'root', name: 'My Drive' }])
   const [busy, setBusy] = useState(false)
   const at = trail[trail.length - 1]
@@ -269,13 +271,13 @@ export function MoveTo({ files, service, onClose }: { files: DriveFile[]; servic
     onClose()
   }
   return (
-    <Modal open onClose={onClose} title={files.length === 1 ? `Move “${files[0].name}”` : `Move ${files.length} files`} size="m"
+    <WindowForm title={files.length === 1 ? `Move “${files[0].name}”` : `Move ${files.length} files`}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={already} onClick={move}>{already ? 'Already here' : `Move to ${at.name}`}</Button></>}>
       <nav className="g-path" aria-label="Folder">{trail.map((t, i) => <React.Fragment key={t.id}>{i > 0 && <ChevronRight size={13} aria-hidden="true" />}{i === trail.length - 1 ? <span aria-current="page">{t.name}</span> : <button type="button" onClick={() => setTrail(trail.slice(0, i + 1))}>{t.name}</button>}</React.Fragment>)}</nav>
-      {error ? <Trouble error={error} service={service} retry={reload} /> : !folders ? <Skeleton rows={4} /> : !folders.length ? <p className="muted">No folders in here.</p> : (
-        <div className="g-folders">{folders.map(f => <button key={f.id} type="button" onClick={() => setTrail([...trail, { id: f.id, name: f.name }])}><Folder size={16} className="g-folder" /><span>{f.name}</span><ChevronRight size={14} className="faint" /></button>)}
+      {error ? <Trouble error={error} service={service} retry={reload} /> : <Ghost on={!folders}>{folders && !folders.length ? <p className="muted">No folders in here.</p> : (
+        <div className="g-folders">{(folders ?? DRIVE.slice(0, 4)).map(f => <button key={f.id} type="button" onClick={() => setTrail([...trail, { id: f.id, name: f.name }])}><Folder size={16} className="g-folder" /><span>{f.name}</span><ChevronRight size={14} className="faint" /></button>)}
           {more && <Button size="s" variant="ghost" onClick={more}>Show more folders</Button>}</div>
-      )}
-    </Modal>
+      )}</Ghost>}
+    </WindowForm>
   )
 }

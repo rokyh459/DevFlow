@@ -4,8 +4,9 @@ import type { Snippet } from '../../core/model/schemas'
 import { Page } from '../../app/Shell'
 import { act, useProjects, useRecords } from '../../app/hooks'
 import { useUi } from '../../app/state'
-import { Button, EmptyState, Field, IconButton, Input, Menu, SearchField, Select, Skeleton, TagInput, TextArea, WindowForm, windowKind } from '../../ui'
+import { Button, EmptyState, Field, Ghost, IconButton, Input, Menu, SearchField, Select, TagInput, TextArea, WindowForm, windowKind } from '../../ui'
 import { projectOptions } from '../../app/options'
+import { STAND_IN } from '../../app/samples'
 
 const LANGUAGES = ['text', 'bash', 'css', 'go', 'html', 'java', 'javascript', 'json', 'kotlin', 'markdown', 'php', 'python', 'ruby', 'rust', 'sql', 'swift', 'typescript', 'yaml']
 
@@ -18,10 +19,10 @@ export function Snippets() {
   const copy = (s: Snippet) => navigator.clipboard.writeText(s.body).then(() => useUi.getState().toast({ text: `Copied “${s.title}”` }))
   return (
     <Page title="Snippets" icon={Code2} count={snippets?.length} actions={<Button variant="primary" icon={<Plus size={14} />} onClick={() => openSnippet()}>New snippet</Button>}>
-      {!!snippets?.length && <div className="toolbar"><SearchField wrapperClassName="toolbar-search" value={search} onChange={setSearch} placeholder="Find code…" aria-label="Find a snippet" /></div>}
-      {!shown ? <Skeleton /> : shown.length ? (
+      {(!snippets || snippets.length > 0) && <div className="toolbar"><SearchField wrapperClassName="toolbar-search" value={search} onChange={setSearch} placeholder="Find code…" aria-label="Find a snippet" /></div>}
+      <Ghost on={!shown}>{!shown || shown.length ? (
         <div className="snippet-grid">
-          {shown.map(s => (
+          {(shown ?? STAND_IN.snippet).map(s => (
             <article key={s.id} className="item-card snippet-card">
               <header>
                 <h3>{s.title}</h3>
@@ -36,7 +37,7 @@ export function Snippets() {
           ))}
         </div>
       ) : words ? <EmptyState art="search" title="No snippet matches">Search looks at titles, tags, languages and the code itself.</EmptyState>
-        : <EmptyState art="snippets" title="No snippets yet">Keep commands and bits of code you look up again and again. Copying one takes a click.</EmptyState>}
+        : <EmptyState art="snippets" title="No snippets yet">Keep commands and bits of code you look up again and again. Copying one takes a click.</EmptyState>}</Ghost>
     </Page>
   )
 }

@@ -11,7 +11,7 @@ import { googleAct, useGoogle, useGoogleData } from '../../app/google'
 import { act, placeHref, projectHref } from '../../app/hooks'
 import { Section } from '../../app/Shell'
 import { href, setParams } from '../../app/router'
-import { Avatar, ButtonLink, EmptyState, IconButton, Skeleton } from '../../ui'
+import { Avatar, ButtonLink, EmptyState, Ghost, IconButton } from '../../ui'
 import { isoDay, time } from './calendar-time'
 
 type LiveEvent = CalEvent & { color?: string; calendar?: string }
@@ -92,8 +92,7 @@ export function ProjectGoogleTab({ project }: { project: Project }) {
 }
 
 function ItemList({ items, project, made, onRemove }: { items: Item[]; project: Project; made: Made; onRemove?: (i: Item) => void }) {
-  if (items.every(i => i.loading)) return <div className="gi-list"><Skeleton rows={Math.min(items.length, 3)} /></div>
-  return <ul className="gi-list">{items.map(i => <GoogleItem key={i.ref.id} item={i} project={project} made={made.get(i.ref.id)} onRemove={onRemove && (() => void onRemove(i))} />)}</ul>
+  return <Ghost on={items.every(i => i.loading)}><ul className="gi-list">{items.map(i => <GoogleItem key={i.ref.id} item={i} project={project} made={made.get(i.ref.id)} onRemove={onRemove && (() => void onRemove(i))} />)}</ul></Ghost>
 }
 
 const MONTH = (d: Date) => d.toLocaleDateString(undefined, { month: 'short' })

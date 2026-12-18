@@ -10,7 +10,7 @@ import { href, navigate, setParam, useRoute } from '../../app/router'
 import { Page, ProjectMark } from '../../app/Shell'
 import type { Project } from '../../core/model/schemas'
 import { useUi } from '../../app/state'
-import { Button, EmptyState, IconButton, Menu, ScrollArea, SearchField, Select, WindowPanel, Skeleton, TabNav, type ArtName, useWindow } from '../../ui'
+import { Button, EmptyState, Ghost, IconButton, Menu, ScrollArea, SearchField, Select, WindowPanel, TabNav, type ArtName, useWindow } from '../../ui'
 import { PageFrame } from '../docs/PageFrame'
 import { isoDay } from './calendar-time'
 import { compose, type ComposeStart } from './Compose'
@@ -18,6 +18,7 @@ import { AgentNote, Reload, Trouble } from './Google'
 import { InDevflow, makeTask, addToProjectOf, takeNotesOn, useInProjects } from './links-ui'
 import { taskKey } from '../../core/model/plan'
 import { copyGoogleLocation, placeHref } from '../../app/hooks'
+import { MAILS, THREADS } from './samples'
 import { isDesigned, originalHtml, readingHtml, textHtml } from './mailHtml'
 
 const BOXES: { id: string; label: string; google?: string; empty: string; art?: ArtName }[] = [
@@ -67,7 +68,7 @@ export function MailPage({ google }: { google: GoogleAccount }) {
     await googleAct(inTrash ? 'gmail.untrash' : 'gmail.trash', { threadIds: [t.id] }, { still: true })
   }
   const labelOptions = [...own.filter(l => l.name.startsWith('DevFlow/')).map(l => ({ value: l.id, label: l.name.slice(8), group: 'Projects' })), ...own.filter(l => !l.name.startsWith('DevFlow/') && l.name !== 'DevFlow').map(l => ({ value: l.id, label: l.name, group: 'Labels' }))]
-  const pickLabel = labelOptions.length > 0 && <Select size="s" variant="ghost" icon={<Tag size={13} />} label="Label" prefix={own.some(l => l.id === boxId) ? undefined : 'Labels'} value={own.some(l => l.id === boxId) ? boxId : null} options={labelOptions} onChange={v => v && navigate(`google/gmail/${v}`)} />
+  const pickLabel = (!labels.data && !labels.error || labelOptions.length > 0) && <Ghost on={!labels.data} quiet><Select size="s" variant="ghost" icon={<Tag size={13} />} label="Label" prefix={own.some(l => l.id === boxId) ? undefined : 'Labels'} value={own.some(l => l.id === boxId) ? boxId : null} options={labelOptions} onChange={v => v && navigate(`google/gmail/${v}`)} /></Ghost>
 
   return (
     <Page title="Gmail" icon={MailIcon} meta={<AgentNote google={google} service="gmail" />}
@@ -78,9 +79,9 @@ export function MailPage({ google }: { google: GoogleAccount }) {
           <SearchField size="s" value={query} onChange={setQuery} placeholder="Search mail, like from:ana newer_than:7d" aria-label="Search mail" />
           {list.error && <Trouble error={list.error} service="gmail" retry={list.reload} />}
           <ScrollArea className="g-mail-scroll" focusable={false}>
-            {!list.items ? !list.error && <Skeleton rows={9} /> : !list.items.length
+            {(list.items || !list.error) && <Ghost on={!list.items}>{list.items && !list.items.length
               ? <EmptyState art={text ? 'search' : box.art ?? 'notes'} title={text ? `Nothing found for “${text}”` : box.empty}>{text ? 'Gmail’s own search words work here too: from:, subject:, has:attachment, older_than:1y.' : undefined}</EmptyState>
-              : <ul>{list.items.map(t => <ThreadRow key={t.id} t={t} onTask={() => taskFrom(t)} projects={inProjects.get(t.id)} current={t.id === openId} inTrash={inTrash} onOpen={() => go(t.id)} onMark={as => mark(t, as, as !== 'archive')} onBin={() => bin(t)} />)}</ul>}
+              : <ul>{(list.items ?? THREADS).map(t => <ThreadRow key={t.id} t={t} onTask={() => taskFrom(t)} projects={inProjects.get(t.id)} current={t.id === openId} inTrash={inTrash} onOpen={() => go(t.id)} onMark={as => mark(t, as, as !== 'archive')} onBin={() => bin(t)} />)}</ul>}</Ghost>}
             {list.more && <div className="g-more"><Button size="s" loading={list.loading} onClick={list.more}>Show older mail</Button></div>}
           </ScrollArea>
         </section>
@@ -122,9 +123,11 @@ const again = (prefix: string, subject: string) => (new RegExp(`^${prefix}:`, 'i
 function Conversation({ id, google, inTrash, onBack, onClose, onMark, onBin, onWrite }: {
   id: string; google: GoogleAccount; onClose?: () => void; inTrash: boolean; onBack: () => void; onMark: (t: { id: string }, as: Mark, quiet?: boolean) => Promise<void>; onBin: () => void; onWrite: (s: ComposeStart) => void
 }) {
-  const { data: mails, error, reload, patch } = useGoogleData('gmail', `thread:${id}`, () => mailThread(id))
+  const { data: read, error, reload, patch } = useGoogleData('gmail', `thread:${id}`, () => mailThread(id))
+  // Until it is read, the same window with a stand-in: going back, closing and full screen work all the while.
+  const waiting = !read, mails = read ?? MAILS
   const top = useRef<HTMLHeadingElement>(null)
-  const labels = new Set(mails?.flatMap(m => m.labels))
+  const labels = new Set(mails.flatMap(m => m.labels))
   const unread = labels.has('UNREAD')
   const mark = (as: Mark, quiet = true) => {
     patch(ms => ms.map(m => ({ ...m, labels: relabel(m.labels, as) })))
@@ -143,14 +146,14 @@ function Conversation({ id, google, inTrash, onBack, onClose, onMark, onBin, onW
   const toggleFull = () => setFull(!full)
   // Which were new when it was opened: those start unfolded, also after they are marked read.
   const fresh = useRef<Set<string> | undefined>(undefined)
-  if (mails && !fresh.current) fresh.current = new Set(mails.filter(m => m.labels.includes('UNREAD')).map(m => m.id))
+  if (read && !fresh.current) fresh.current = new Set(read.filter(m => m.labels.includes('UNREAD')).map(m => m.id))
   useEffect(() => {
-    if (!mails || opened.current) return
+    if (!read || opened.current) return
     opened.current = true
     if (unread) void mark('read')
     top.current?.focus({ preventScroll: true })
-  }, [mails])
-  if (!mails) return <div className="g-mail-loading"><Button size="s" variant="ghost" className="g-mail-back" icon={<ArrowLeft size={14} />} onClick={onBack}>Back</Button>{error ? <Trouble error={error} service="gmail" retry={reload} /> : <Skeleton rows={7} />}</div>
+  }, [read])
+  if (waiting && error) return <div className="g-mail-loading"><Button size="s" variant="ghost" className="g-mail-back" icon={<ArrowLeft size={14} />} onClick={onBack}>Back</Button><Trouble error={error} service="gmail" retry={reload} /></div>
   if (!mails.length) return <EmptyState art="missing" title="This conversation is gone">It may have been deleted in Gmail.</EmptyState>
 
   const subject = mails[0].subject || '(no subject)'
@@ -181,22 +184,27 @@ function Conversation({ id, google, inTrash, onBack, onClose, onMark, onBin, onW
     <>
       <header className="g-mail-head">
         <IconButton small className="g-mail-back" label="Back to the list" onClick={onBack}><ArrowLeft size={16} /></IconButton>
-        <h2 ref={top} tabIndex={-1}>{subject}</h2>
+        <h2 ref={top} tabIndex={-1}><Ghost on={waiting} quiet><span>{subject}</span></Ghost></h2>
         <span className="g-mail-tools">
+          <Ghost on={waiting} quiet>
           <IconButton small label={labels.has('STARRED') ? 'Take the star off' : 'Star'} aria-pressed={labels.has('STARRED')} className="g-thread-star" onClick={() => mark(labels.has('STARRED') ? 'unstar' : 'star')}><Star size={15} fill={labels.has('STARRED') ? 'currentColor' : 'none'} /></IconButton>
           {!inTrash && (labels.has('INBOX')
             ? <IconButton small label="Archive" onClick={() => mark('archive', false)}><Archive size={15} /></IconButton>
             : sent.length > 0 && <IconButton small label="Move to the inbox" onClick={() => mark('inbox', false)}><Inbox size={15} /></IconButton>)}
+          </Ghost>
           <IconButton small label={full ? 'Exit full screen' : 'Full screen'} onClick={toggleFull}>{full ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</IconButton>
+          <Ghost on={waiting} quiet>
           <IconButton small label={inTrash ? 'Take out of the trash' : 'Move to trash'} onClick={onBin}>{inTrash ? <RotateCcw size={15} /> : <Trash2 size={15} />}</IconButton>
           <Menu label="More" placement="bottom-end" onPick={v => { if (v === 'unread') { void mark('unread'); onBack() } else if (v === 'locate') { void copyGoogleLocation({ kind: 'mail', threadId: id, messageId: (last ?? mails[mails.length - 1]).id, subject, people: [...new Set(mails.map(m => m.from))], url: `https://mail.google.com/mail/?authuser=${encodeURIComponent(google.email)}#all/${id}` }) } else window.open(`https://mail.google.com/mail/?authuser=${encodeURIComponent(google.email)}#all/${id}`, '_blank', 'noopener') }}
             items={[{ value: 'unread', label: 'Mark as unread', icon: <MailIcon size={14} /> }, { value: 'gmail', label: 'Open in Gmail', icon: <ArrowUpRight size={14} /> }, { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> }]}
             trigger={p => <IconButton small label="More" {...p}><MoreHorizontal size={16} /></IconButton>} />
+          </Ghost>
           {onClose && <IconButton small label="Close" onClick={onClose}><X size={16} /></IconButton>}
         </span>
       </header>
       <ScrollArea className="g-mail-scroll" focusable={false} key={id}>
         {error && <div className="g-mail-trouble"><Trouble error={error} service="gmail" retry={reload} /></div>}
+        <Ghost on={waiting}>
         <div className="g-mail-devflow"><InDevflow from={{ kind: 'mail', id, title: subject.slice(0, 300) }}
           notes={() => ({ title: subject, body: `**${senderName(asked.from)}, ${new Date(asked.date).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}**\n\n${firstText.split('\n').slice(0, 20).map(l => `> ${l}`).join('\n')}\n\n## Notes\n\n` })}
           task={() => ({ title: subject.replace(/^((re|fwd?|aw|sv):\s*)+/i, ''), description: `From ${senderName(asked.from)} by email:\n\n${firstText.split('\n').slice(0, 20).map(l => `> ${l}`).join('\n')}` })} /></div>
@@ -204,13 +212,14 @@ function Conversation({ id, google, inTrash, onBack, onClose, onMark, onBin, onW
           {mails.map(m => (m.labels.includes('DRAFT')
             ? <article key={m.id} className="g-message g-draft"><div><strong>Draft</strong>{m.to && <span className="muted"> to {m.to}</span>}<p className="muted clamp-2">{m.text?.trim() || m.snippet || 'Nothing written yet'}</p></div>
               <div className="g-draft-acts"><Button size="s" variant="ghost" onClick={() => dropDraft(m)}>Delete</Button><Button size="s" icon={<Pencil size={13} />} onClick={() => editDraft(m)}>Continue writing</Button></div></article>
-            : <Message key={m.id} m={m} startOpen={m === last || fresh.current!.has(m.id)} />))}
+            : <Message key={m.id} m={m} startOpen={m === last || !!fresh.current?.has(m.id)} />))}
         </div>
         {last && !inTrash && <footer className="g-mail-answer">
           <Button icon={<Reply size={14} />} onClick={() => reply(last)}>Reply</Button>
           {(last.to.includes(',') || last.cc) && <Button icon={<ReplyAll size={14} />} onClick={() => reply(last, true)}>Reply to all</Button>}
           <Button icon={<Forward size={14} />} onClick={() => forward(last)}>Forward</Button>
         </footer>}
+        </Ghost>
       </ScrollArea>
     </>
   )

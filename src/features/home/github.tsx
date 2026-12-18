@@ -9,27 +9,32 @@ import type { Project } from '../../core/model/schemas'
 import { ago } from '../../app/format'
 import { projectHref } from '../../app/hooks'
 import { href } from '../../app/router'
-import { Button, ButtonLink, Card, CardHeader, Skeleton } from '../../ui'
+import { Button, ButtonLink, Card, CardHeader, Ghost, useGhosted } from '../../ui'
 import { Heatmap, HeatStats } from '../github/Heatmap'
 import { ListCard, ListItem } from './cards'
+
+/** A year of nothing, for the card's shape while the first year is read. */
+const emptyYear = () => Array.from({ length: 366 }, (_, i) => ({ date: new Date(Date.now() - (365 - i) * 864e5).toISOString().slice(0, 10), count: 0, level: 0 as const }))
+const PARTS = [[GitCommitHorizontal, 'Commits', 'commits'], [GitPullRequest, 'Pull requests', 'pulls'], [Eye, 'Reviews', 'reviews'], [CircleDot, 'Issues', 'issues']] as const
 
 /** Everything the person did on GitHub, a square a day. */
 export function HeatmapCard({ login }: { login: string }) {
   const data = useLiveQuery(() => cachedContributions(login), [login])
   const [error, setError] = useState<string | null>(null)
   const read = (maxAge?: number) => { setError(null); refreshContributions(login, maxAge).catch(e => setError((e as Error).message)) }
-  useEffect(() => read(), [login])
+  const ghosted = useGhosted()
+  useEffect(() => { if (!ghosted) read() }, [login])
   const all = useMemo(() => data && allTime(data), [data])
   return (
     <Card className="home-heat">
       <CardHeader title="Your GitHub contributions" description={data && all ? [all.complete && `${all.total.toLocaleString()} since ${all.days[0]?.date.slice(0, 4)}`, `${data.total.toLocaleString()} in the last year`, `read ${ago(data.at)}`].filter(Boolean).join(' · ') : error ? 'It couldn’t be read' : 'Reading GitHub…'}
         actions={<ButtonLink size="s" variant="quiet" href={`https://github.com/${login}`} target="_blank" rel="noreferrer">Open profile</ButtonLink>} />
-      {!data || !all ? error ? <p className="notice amber"><span style={{ flex: 1 }}>{error}</span><Button small onClick={() => read(0)}>Try again</Button></p> : <Skeleton rows={4} /> : <>
+      {(!data || !all) && error ? <p className="notice amber"><span style={{ flex: 1 }}>{error}</span><Button small onClick={() => read(0)}>Try again</Button></p> : <Ghost on={!data || !all}>{!data || !all ? <><Heatmap days={emptyYear()} noun="contribution" /><HeatStats days={emptyYear()} whole={false} more={PARTS.map(([icon, label]) => ({ icon, label, value: '000', hint: 'In the last year' }))} /></> : <>
         <Heatmap days={all.days} noun="contribution" />
-        <HeatStats days={all.days} whole more={([[GitCommitHorizontal, 'Commits', 'commits'], [GitPullRequest, 'Pull requests', 'pulls'], [Eye, 'Reviews', 'reviews'], [CircleDot, 'Issues', 'issues']] as const)
+        <HeatStats days={all.days} whole more={PARTS
           .filter(([, , key]) => all[key]).map(([icon, label, key]) => ({ icon, label, value: all[key].toLocaleString(), hint: all.complete ? `${data[key].toLocaleString()} in the last year` : 'In the last year' }))} />
         {error && <p className="notice amber">{all.complete ? `${error} This is what was read ${ago(data.at)}.` : `Earlier years couldn’t be read. ${error}`}</p>}
-      </>}
+      </>}</Ghost>}
     </Card>
   )
 }
@@ -42,8 +47,9 @@ const KIND: Record<GitHubEvent['kind'], { icon: LucideIcon; tone: string; text: 
 
 /** Keeps the active projects' repos fresh while someone looks at Home. A repo that can't be read keeps what was known. */
 export function useFreshRepos(projects: Project[] | undefined, repos: RepoSnapshot[] | undefined) {
-  const ready = !!projects && !!repos
+  const ready = !!projects && !!repos, ghosted = useGhosted()
   useEffect(() => {
+    if (ghosted) return
     for (const p of projects ?? []) {
       const snap = p.repo && repos?.find(r => r.repo.toLowerCase() === p.repo!.toLowerCase())
       if (p.repo && (!snap || Date.now() - Date.parse(snap.at) > 5 * 60_000)) refreshRepo(p).catch(() => {})

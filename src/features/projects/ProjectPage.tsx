@@ -13,7 +13,7 @@ import { EditableText } from '../../app/EditableText'
 import { act, projectHref, useBusy, useRecord, useRecords, useSnapshot } from '../../app/hooks'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { href, navigate, useRoute } from '../../app/router'
-import { Button, EmptyState, IconButton, Menu, TabNav } from '../../ui'
+import { Button, EmptyState, Ghost, IconButton, Menu, TabNav } from '../../ui'
 import { ProjectTasks } from '../tasks/Tasks'
 import { Roadmap } from '../roadmap/Roadmap'
 import { Handoffs } from '../handoffs/Handoffs'
@@ -23,11 +23,14 @@ import { DocPage } from '../docs/DocPage'
 import { GitHubTab } from '../github/GitHubTab'
 import { ActivityFeed } from '../activity/Activity'
 import { COLORS, Overview } from './Overview'
+import { STAND_IN } from '../../app/samples'
 
 const TABS = [['', 'Overview'], ['roadmap', 'Roadmap'], ['tasks', 'Tasks'], ['handoff', 'Handoff'], ['notes', 'Notes'], ['docs', 'Docs'], ['github', 'GitHub'], ['google', 'Google'], ['activity', 'Activity']] as const
 
 export function ProjectPage({ id }: { id: string }) {
-  const project = useRecord('project', id)
+  const found = useRecord('project', id)
+  // Until it is here, the whole page with a stand-in for it, under the same head and tabs.
+  const waiting = found === undefined, project = waiting ? STAND_IN.project[0] : found
   const route = useRoute()
   const tab = route.path[2] ?? ''
   const firstTab = useRef(tab) // it comes in with the page; the ones after it fade in on their own
@@ -40,7 +43,6 @@ export function ProjectPage({ id }: { id: string }) {
   }, [id])
   const docs = useRecords('doc', d => d.projectId === id, [id])?.length
   const google = useGoogle()
-  if (project === undefined) return null
   const linked = project?.google?.filter(r => r.kind !== 'file').length ?? 0
   const counts: Record<string, number | undefined> = { tasks: open, handoff: handoffs, notes, docs, google: linked || undefined }
   // The Google tab is there once Google is connected, or while the project still holds something from it.
@@ -55,14 +57,14 @@ export function ProjectPage({ id }: { id: string }) {
       </Page>
     )
   }
-  if (tab === 'docs' && route.path[3]) return <DocPage key={route.path[3]} project={project} id={route.path[3]} />
+  if (tab === 'docs' && route.path[3]) return <DocPage project={project} id={route.path[3]} />
   return (
-    <Page title={<><ProjectMark project={project} size="m" /><EditableText fit className="page-title-edit" value={project.name} label="Project name" onSave={name => name && act('project.update', { id, name }, { quiet: true })} /></>}
-      actions={<ProjectActions project={project} />}
+    <Page title={<Ghost on={waiting} quiet><ProjectMark project={project} size="m" /><EditableText fit className="page-title-edit" value={project.name} label="Project name" onSave={name => name && act('project.update', { id, name }, { quiet: true })} /></Ghost>}
+      actions={<Ghost on={waiting} quiet><ProjectActions project={project} /></Ghost>}
       tabs={<TabNav label="Project" items={tabs.map(([path, label]) => ({ href: href(projectHref(id, path)), label, current: tab === path, count: counts[path] }))} />}>
       <div key={tab} className="tab-body" data-enter={firstTab.current !== tab || undefined}>
-        {tab === 'roadmap' ? <Roadmap project={project} /> : tab === 'tasks' ? <ProjectTasks project={project} /> : tab === 'handoff' ? <Handoffs project={project} /> : tab === 'notes' ? <ProjectNotes project={project} />
-          : tab === 'docs' ? <ProjectDocs project={project} /> : tab === 'github' ? <GitHubTab project={project} /> : tab === 'google' ? <ProjectGoogleTab project={project} /> : tab === 'activity' ? <ActivityFeed projectId={id} /> : <Overview project={project} />}
+        <Ghost on={waiting}>{tab === 'roadmap' ? <Roadmap project={project} /> : tab === 'tasks' ? <ProjectTasks project={project} /> : tab === 'handoff' ? <Handoffs project={project} /> : tab === 'notes' ? <ProjectNotes project={project} />
+          : tab === 'docs' ? <ProjectDocs project={project} /> : tab === 'github' ? <GitHubTab project={project} /> : tab === 'google' ? <ProjectGoogleTab project={project} /> : tab === 'activity' ? <ActivityFeed projectId={id} /> : <Overview project={project} />}</Ghost>
       </div>
     </Page>
   )

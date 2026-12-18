@@ -323,7 +323,7 @@
 .cell-title .done { color: var(--text-faint); text-decoration: line-through; text-decoration-color: var(--border); }
 .cell-stack { display: grid; gap: 1px; min-width: 0; }
 .cell-strong { font-weight: 500; }
-.cell-sub { font: var(--t-meta); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
+.cell-sub { font: var(--t-meta); color: var(--text-muted); display: block; --lines: 1; max-height: calc(var(--lines) * 1lh); overflow: hidden; animation: fade-lines linear both; animation-timeline: scroll(self block); }
 .cell-icon { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .cell-tags { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .accent-text { color: var(--accent-text); }

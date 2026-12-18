@@ -6,7 +6,7 @@
 .gh-files { border: 1px solid var(--border-muted); border-radius: var(--r-popover); overflow: clip; background: var(--bg-raised); }
 .gh-files-head { display: flex; align-items: center; gap: var(--s-2); min-height: 2.75rem; padding: var(--s-1) var(--s-2) var(--s-1) var(--s-3); background: var(--bg-sunk); border-bottom: 1px solid var(--border-muted); font: var(--t-meta); }
 .gh-files-who { flex: none; }
-.gh-files-msg { min-width: 0; padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.gh-files-msg { min-width: 0; padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; text-align: left; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; cursor: pointer; }
 @media (hover: hover) { .gh-files-msg:hover { color: var(--accent); text-decoration: underline; } }
 /* Name · last commit · size · when, lined up like a table. */
 .gh-file { position: relative; display: grid; grid-template-columns: 16px minmax(8rem, 1.1fr) minmax(0, 2fr) 8.5rem 5.5rem; align-items: center; gap: var(--s-3); min-height: 2.375rem; padding: 0 var(--s-3); font: var(--t-meta); }
@@ -14,17 +14,13 @@
 @media (hover: hover) { .gh-file:hover { background: var(--bg-hover); } }
 .gh-file .row-open { position: absolute; inset: 0; border: 0; background: none; cursor: pointer; }
 .gh-file > :not(.row-open) { position: relative; pointer-events: none; }
-.gh-file-name { font: var(--t-mono); font-size: var(--fs-s); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-file-name { font: var(--t-mono); font-size: var(--fs-s); color: var(--text); overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .gh-file-commit { min-width: 0; overflow: hidden; }
-.gh-file-commit button { max-width: 100%; padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; pointer-events: auto; }
+.gh-file-commit button { max-width: 100%; padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; text-align: left; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; cursor: pointer; pointer-events: auto; }
 @media (hover: hover) { .gh-file-commit button:hover { color: var(--accent); text-decoration: underline; } }
 .gh-file-size { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .gh-file-when { text-align: right; white-space: nowrap; }
-.gh-ph { display: block; height: 0.5rem; border-radius: var(--r-pill); background: linear-gradient(90deg, var(--border-muted) 0%, color-mix(in oklch, var(--border-muted) 40%, transparent) 50%, var(--border-muted) 100%) 0 0 / 200% 100%; animation: gh-ph 1.4s ease-in-out infinite; }
-.gh-ph.circle { flex: none; width: 20px; height: 20px; border-radius: 50%; }
-.gh-ph.square { width: 16px; height: 16px; border-radius: 4px; }
-@keyframes gh-ph { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-@media (prefers-reduced-motion: reduce) { .gh-ph { animation: none; } }
+.gh-ph { display: block; height: 0.7em; border-radius: 2px; background: color-mix(in oklch, var(--text) 9%, var(--bg-raised)); animation: fade-in 0.2s ease-out 0.12s backwards, pulse-soft 1.6s ease-in-out 0.5s infinite; }
 /* Where we are: the repo, then each folder, and finding any file. */
 .gh-path-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
 .gh-crumbs { gap: 2px; }
@@ -97,6 +93,6 @@
 .gh-tree-chev { flex: none; width: 13px; color: var(--text-faint); transition: transform var(--dur-2) var(--ease-out); }
 .gh-tree-chev.open { transform: rotate(90deg); }
 .gh-tree-row svg { flex: none; }
-.gh-tree-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-tree-name { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 @media (max-width: 56rem) { .gh-file-layout { grid-template-columns: minmax(0, 1fr); } .gh-tree { display: none; } }
 @media (max-width: 56rem) { .gh-file-layout .gh-file-head > .btn:first-child { display: none; } }

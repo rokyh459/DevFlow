@@ -10,11 +10,11 @@ import { Avatar, Pill, type Tone } from '../../ui'
 
 /* One row per kind of thing on GitHub, the same in the summary and in the full lists. */
 
-export function PullIcon({ pull: p, size = 16 }: { pull: Pull; size?: number }) {
+export function PullIcon({ pull: p, size = 16 }: { pull: Pick<Pull, 'state' | 'draft'>; size?: number }) {
   return p.state === 'merged' ? <GitMerge size={size} className="gh merged" aria-label="Merged" /> : p.state === 'closed' ? <GitPullRequestClosed size={size} className="gh closed" aria-label="Closed" />
     : p.draft ? <GitPullRequestDraft size={size} className="gh" aria-label="Draft" /> : <GitPullRequest size={size} className="gh open" aria-label="Open" />
 }
-export const IssueIcon = ({ issue: i, size = 16 }: { issue: Issue; size?: number }) =>
+export const IssueIcon = ({ issue: i, size = 16 }: { issue: { state: string; reason?: string | null }; size?: number }) =>
   i.state === 'open' ? <CircleDot size={size} className="gh open" aria-label="Open" /> : i.reason === 'not_planned' ? <CircleSlash size={size} className="gh" aria-label="Closed as not planned" /> : <CircleCheck size={size} className="gh merged" aria-label="Closed" />
 /** `compact`: the icon alone, for lists where most rows have one. */
 export function ChecksMark({ checks, compact }: { checks: Pull['checks']; compact?: boolean }) {
@@ -31,11 +31,11 @@ export const linkedTasks = (tasks: Task[], project: Project, kind: 'issue' | 'pr
 const Keys = ({ tasks, project, kind, number }: { tasks: Task[]; project: Project; kind: 'issue' | 'pr'; number: number }) =>
   <>{linkedTasks(tasks, project, kind, number).map(t => <span key={t.id} className="key">{taskKey(t, project)}</span>)}</>
 
-const Labels = ({ labels }: { labels: Issue['labels'] }) => <>
+export const Labels = ({ labels }: { labels: Issue['labels'] }) => <>
   {labels.slice(0, 3).map(l => <span key={l.name} className="gh-label"><i style={{ background: `#${l.color}` }} />{l.name}</span>)}
   {labels.length > 3 && <span className="faint">+{labels.length - 3}</span>}
 </>
-const Comments = ({ count }: { count: number }) => (count > 0 ? <span className="link-mark"><MessageSquare size={13} aria-hidden="true" />{count}<span className="visually-hidden">{count === 1 ? ' comment' : ' comments'}</span></span> : null)
+export const Comments = ({ count }: { count: number }) => (count > 0 ? <span className="link-mark"><MessageSquare size={13} aria-hidden="true" />{count}<span className="visually-hidden">{count === 1 ? ' comment' : ' comments'}</span></span> : null)
 export const DiffCount = ({ additions, deletions }: { additions: number; deletions: number }) => <span className="gh-diff"><span className="add">+{additions.toLocaleString()}</span> <span className="del">−{deletions.toLocaleString()}</span></span>
 
 /** A commit's author. Only a real GitHub account gets a picture: a bare name could be anybody's. */

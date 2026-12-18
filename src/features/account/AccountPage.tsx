@@ -1,52 +1,67 @@
 import React from 'react'
-import { AtSign, Building2, Clock, Cog, ExternalLink, Github, GitFork, Link2, Lock, MapPin, RefreshCw, Smile, Star, Users } from 'lucide-react'
+import { AtSign, Building2, Clock, Cog, ExternalLink, GitFork, Link2, Lock, MapPin, RefreshCw, Smile, Star, Users } from 'lucide-react'
 import * as account from '../../core/github/account'
 import { useAuth, useNow } from '../../app/format'
+import { GITHUB, navPath } from '../../app/nav'
 import { href, navigate, useRoute } from '../../app/router'
 import { Page } from '../../app/Shell'
 import { projectHref } from '../../app/hooks'
-import { Avatar, Button, ButtonLink, IconButton, Pill, Skeleton, TabNav } from '../../ui'
+import { Avatar, Button, ButtonLink, IconButton, Ghost, Pill } from '../../ui'
 import { HeatmapCard } from '../home/github'
 import { editProfile, editStatus } from './forms'
 import { Boards, Gists, Organizations, Packages, People, Repositories, Stars } from './lists'
+import { BoardPage } from './board'
+import { Notifications, Work } from './inbox'
+import { Search } from './search'
 import { AccountSettings } from './AccountSettings'
-import { External, Language, Problem, refreshAccount, useAccount, useProjectOf, webUrl } from './shared'
+import { PROFILE } from './samples'
+import { External, Language, Problem, refreshAccount, useAccount, useProjectOf, useSeen, webUrl } from './shared'
 import '../github/github.css'
 import './account.css'
 
-type Tab = 'overview' | 'repositories' | 'stars' | 'gists' | 'projects' | 'packages' | 'organizations' | 'people' | 'settings'
+/** Where each page is on github.com. */
+const THERE: Record<string, (login: string) => string> = {
+  github: l => `github.com/${l}`, 'github/notifications': () => 'github.com/notifications', 'github/pulls': () => 'github.com/pulls', 'github/issues': () => 'github.com/issues', 'github/search': () => 'github.com/search',
+  'github/repositories': l => `github.com/${l}?tab=repositories`, 'github/stars': l => `github.com/${l}?tab=stars`, 'github/gists': l => `gist.github.com/${l}`, 'github/projects': l => `github.com/${l}?tab=projects`,
+  'github/packages': l => `github.com/${l}?tab=packages`, 'github/organizations': () => 'github.com/settings/organizations', 'github/people': l => `github.com/${l}?tab=followers`, 'github/settings': () => 'github.com/settings/profile',
+}
 
-/** #/github/<tab>: the person's own GitHub account, what github.com has behind their picture. */
+/** #/github/<page>: the person's own GitHub account, what github.com has behind their picture. Each part is a page in the sidebar's GitHub group. */
 export function AccountPage() {
   const auth = useAuth()
   const route = useRoute()
+  const nav = GITHUB.find(n => n.path === navPath(route.path)) ?? GITHUB[0]
+  const page = nav.path.split('/')[1] ?? 'overview'
   const p = useAccount('profile', () => account.profile())
+  // The profile's own numbers leave out private ones and repos shared with the person, so these two are counted from their lists.
+  const counted = page === 'repositories' ? 'repos' : page === 'gists' ? 'gists' : null
+  const list = useAccount<unknown[]>(counted ?? 'uncounted', () => (counted ? account[counted]() : Promise.resolve([])))
+  const seen = useSeen('profile', p.data, PROFILE)
   if (!auth) return null
   const d = p.data
-  const tabs: [Tab, string, number?][] = [['overview', 'Overview'], ['repositories', 'Repositories', d?.repos], ['stars', 'Stars', d?.stars ?? undefined], ['gists', 'Gists', d?.gists], ['projects', 'Projects'], ['packages', 'Packages'], ['organizations', 'Organizations'], ['people', 'People', d?.followers], ['settings', 'Settings']]
-  const tab = tabs.find(([id]) => id === route.path[1])?.[0] ?? 'overview'
-  const body = { repositories: () => <Repositories login={auth.login} />, stars: () => <Stars />, gists: () => <Gists />, projects: () => <Boards />, packages: () => <Packages />, organizations: () => <Organizations />, people: () => <People /> }
+  const count = counted ? list.data?.length : page === 'stars' ? d?.stars : page === 'people' ? d?.followers : undefined
+  const body: Record<string, () => React.ReactNode> = { repositories: () => <Repositories login={auth.login} />, stars: () => <Stars />, gists: () => <Gists />, projects: () => (route.path[2] ? <BoardPage key={route.path[2]} id={route.path[2]} /> : <Boards />),
+    notifications: () => <Notifications />, pulls: () => <Work kind="pr" />, issues: () => <Work kind="issue" />, search: () => <Search />, packages: () => <Packages />, organizations: () => <Organizations />, people: () => <People /> }
   return (
-    <Page title="GitHub" icon={Github}
+    <Page title={nav.label} icon={nav.icon} count={count || undefined}
       actions={<><IconButton small label="Get the latest from GitHub" onClick={refreshAccount}><RefreshCw size={15} className={p.loading ? 'spin' : undefined} /></IconButton>
-        <ButtonLink size="s" href={`https://github.com/${auth.login}`} target="_blank" rel="noreferrer" icon={<ExternalLink size={13} />}>Open profile</ButtonLink></>}
-      tabs={<TabNav label="GitHub account" items={tabs.map(([id, label, count]) => ({ href: href(id === 'overview' ? 'github' : `github/${id}`), label, current: tab === id, count: count || undefined }))} />}>
-      <div key={tab} className="stack">
-        {tab !== 'overview' && tab !== 'settings' ? body[tab]()
-          : p.error && !d ? <Problem error={p.error} retry={p.reload} /> : !d ? <Skeleton rows={8} />
-          : tab === 'settings' ? <AccountSettings profile={d} /> : <Overview profile={d} />}
+        <ButtonLink size="s" href={`https://${THERE[nav.path](auth.login)}`} target="_blank" rel="noreferrer" icon={<ExternalLink size={13} />}>Open on GitHub</ButtonLink></>}>
+      <div key={page} className="stack">
+        {body[page] ? body[page]()
+          : p.error && !d ? <Problem error={p.error} retry={p.reload} />
+          : page === 'settings' ? <AccountSettings profile={d ?? { ...seen, login: auth.login }} ghost={!d} /> : <Overview profile={d ?? seen} login={auth.login} ghost={!d} />}
       </div>
     </Page>
   )
 }
 
-function Overview({ profile: p }: { profile: account.Profile }) {
+function Overview({ profile: p, login, ghost }: { profile: account.Profile; login: string; ghost: boolean }) {
   return (
     <div className="acc-overview">
-      <ProfileCard profile={p} />
+      <Ghost on={ghost}><ProfileCard profile={p} /></Ghost>
       <div className="acc-main">
-        {p.pins.length > 0 && <section className="section"><div className="section-head"><h2>Pinned</h2></div><div className="acc-pins">{p.pins.map(x => <PinCard key={x.url} pin={x} />)}</div></section>}
-        <HeatmapCard login={p.login} />
+        <Ghost on={ghost}>{p.pins.length > 0 && <section className="section"><div className="section-head"><h2>Pinned</h2></div><div className="acc-pins">{p.pins.map(x => <PinCard key={x.url} pin={x} />)}</div></section>}</Ghost>
+        <HeatmapCard login={login} />
       </div>
     </div>
   )

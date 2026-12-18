@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
-import { BookMarked, Code2, Link2, Plus, Smile, SquarePen, Trash2, UserRound } from 'lucide-react'
+import { Bell, BookMarked, Code2, GitFork, Link2, Plus, Smile, SquarePen, Trash2, UserRound } from 'lucide-react'
 import { gistTitle, repo as readRepo, type Gist, type Profile, type Repo } from '../../core/github/account'
+import { standing, type Standing } from '../../core/github/safety'
 import { openForm } from '../../app/FormDialog'
 import { useUi } from '../../app/state'
 import { Button, Checkbox, Field, IconButton, Input, TextArea, WindowForm, openWindow } from '../../ui'
@@ -83,7 +84,7 @@ export async function repoSettings(fullName: string) {
         { key: 'description', label: 'Description', initial: r.description }, { key: 'homepage', label: 'Website', initial: r.homepage },
         { key: 'topics', label: 'Topics', initial: r.topics.join(', '), hint: 'Separated by commas.' },
         check('issuesOn', 'Issues', r.issuesOn), check('wikiOn', 'Wiki', r.wikiOn), check('projectsOn', 'Projects', r.projectsOn), check('discussionsOn', 'Discussions', r.discussionsOn),
-        check('deleteMerged', 'Delete branches once they are merged', r.deleteMerged),
+        check('deleteMerged', 'Delete branches once they are merged', r.deleteMerged), check('autoMerge', 'Let pull requests merge by themselves once their checks pass', r.autoMerge),
         check('private', 'Private', r.private, r.private ? 'Untick it and everyone can see the code and its history.' : 'Making it private removes its stars and watchers.'),
       ]),
       check('archived', 'Archived', r.archived, 'Read-only for everyone, until this is taken off.'),
@@ -92,12 +93,28 @@ export async function repoSettings(fullName: string) {
       const on = (k: string) => v[k] === 'true'
       const topics = (v.topics ?? '').toLowerCase().split(',').map(t => t.trim().replace(/\s+/g, '-')).filter(Boolean)
       const next = r.archived ? changed({ archived: on('archived') }, { archived: true })
-        : changed({ description: v.description, homepage: v.homepage, topics, issuesOn: on('issuesOn'), wikiOn: on('wikiOn'), projectsOn: on('projectsOn'), discussionsOn: on('discussionsOn'), deleteMerged: on('deleteMerged'), private: on('private'), archived: on('archived') },
-          { description: r.description, homepage: r.homepage, topics: r.topics, issuesOn: r.issuesOn, wikiOn: r.wikiOn, projectsOn: r.projectsOn, discussionsOn: r.discussionsOn, deleteMerged: !!r.deleteMerged, private: r.private, archived: r.archived })
+        : changed({ description: v.description, homepage: v.homepage, topics, issuesOn: on('issuesOn'), wikiOn: on('wikiOn'), projectsOn: on('projectsOn'), discussionsOn: on('discussionsOn'), deleteMerged: on('deleteMerged'), autoMerge: on('autoMerge'), private: on('private'), archived: on('archived') },
+          { description: r.description, homepage: r.homepage, topics: r.topics, issuesOn: r.issuesOn, wikiOn: r.wikiOn, projectsOn: r.projectsOn, discussionsOn: r.discussionsOn, deleteMerged: !!r.deleteMerged, autoMerge: !!r.autoMerge, private: r.private, archived: r.archived })
       if (Object.keys(next).length && !(await accountAct('account.repo.edit', { repo: r.fullName, ...next }))) return REFUSED
     },
   })
 }
+
+/** How much the person hears of a repo. */
+export async function watchRepo(fullName: string, then?: () => void) {
+  let now: Standing
+  try { now = await standing(fullName) } catch (e) { return useUi.getState().toast({ text: (e as Error).message, tone: 'error' }) }
+  openForm({
+    title: `Notifications of ${fullName.split('/')[1]}`, description: fullName, submitLabel: 'Save', icon: <Bell size={16} />,
+    fields: [{ key: 'watching', label: 'Tell me about', type: 'select', initial: now.watching, options: [{ value: 'default', label: 'Only what concerns me' }, { value: 'all', label: 'All activity' }, { value: 'ignore', label: 'Nothing' }] }],
+    onSubmit: async v => { if (v.watching !== now.watching && !(await accountAct('account.watch', { repo: fullName, watching: v.watching }))) return REFUSED; then?.() },
+  })
+}
+export const forkRepo = (fullName: string) => openForm({
+  title: `Fork ${fullName}`, description: 'A copy on your account, to change as you like.', submitLabel: 'Fork', icon: <GitFork size={16} />,
+  fields: [{ key: 'name', label: 'Name', required: true, initial: fullName.split('/')[1] }, { key: 'one', label: 'Only the default branch', type: 'checkbox', initial: 'true' }],
+  onSubmit: async v => { if (!(await accountAct('account.fork', { repo: fullName, name: v.name.replace(/\s+/g, '-'), defaultBranchOnly: v.one === 'true' }))) return REFUSED },
+})
 
 interface Draft { key: number; was: string | null; name: string; content: string }
 /** A new gist, or a change to one, with any number of files. */

@@ -10,7 +10,8 @@ import { Button, IconButton } from './Button'
 import { cx, usePresence, useStableId } from './core'
 import { Dropdown } from './Dropdown'
 import { Checkbox, SearchField, Segmented } from './fields'
-import { Modal } from './Modal'
+import { WindowPanel, openWindow, refreshWindow } from './Windows'
+import { Ghost, useGhosted } from './Ghost'
 import { Popover } from './Popover'
 import { ScrollArea } from './ScrollArea'
 import { Tooltip } from './Tooltip'
@@ -185,8 +186,12 @@ function KeyedTable<T>(props: DataTableProps<T>) {
   const pageRows = rows.slice((page - 1) * state.pageSize, page * state.pageSize)
   const pageIds = pageRows.map(getRowId)
   const short = !!more && !more.failed && !firstLoad && total < page * state.pageSize
-  useEffect(() => { if (short && !more!.loading) more!.load() }, [short, more?.loading, total])
-  const loading = firstLoad || (short && !pageRows.length)
+  const ghosted = useGhosted()
+  useEffect(() => { if (short && !more!.loading && !ghosted) more!.load() }, [short, more?.loading, total])
+  // With rows while it is still loading, those are stand-ins: they are drawn as the skeleton.
+  const standIn = !!firstLoad && data.length > 0, waited = useRef(standIn)
+  if (standIn) waited.current = true
+  const loading = (firstLoad && !standIn) || (short && !pageRows.length)
   const groups = groupBy
     ? [...new Set(pageRows.map(groupBy))].map(g => ({ group: g, rows: pageRows.filter(r => groupBy(r) === g) }))
     : [{ group: '', rows: pageRows }]
@@ -310,7 +315,7 @@ function KeyedTable<T>(props: DataTableProps<T>) {
                   <li key={id} className="dt-card-li">
                     <RowCard row={row} id={id} columns={visible} selectable={selectable} selected={selected.has(id)}
                       onTick={on => tick(id, on)} tickProps={tickCell(id)} rowActions={rowActions} renderDetail={renderDetail} icon={cardIcon?.(row)}
-                      open={expanded.has(id)} onToggle={() => toggleOpen(id)} detailId={detailId(id)} handlers={rowHandlers(row, id)}
+                      windowId={detailId(id)} handlers={rowHandlers(row, id)}
                       clickable={!!onRowOpen} />
                   </li>
                 )
@@ -427,7 +432,7 @@ function KeyedTable<T>(props: DataTableProps<T>) {
         sortable={columns.filter(isSortable)} sort={state.sort} onSort={sort}
       />
       {top}
-      {body}
+      {waited.current ? <Ghost on={standIn}>{body}</Ghost> : body}
       {(view === 'cards' || own?.paged) && !firstLoad && !error && total > 0 && (
         <Pager page={page} open={!!more} pageCount={pageCount} pageSize={state.pageSize} pageSizes={pageSizes} total={total} noun={noun} detached
           onPage={p => update({ page: p })} onPageSize={s => update({ pageSize: s, page: 1 })} />
@@ -637,10 +642,10 @@ function DetailRow({ id, open, colSpan, lead, children }: { id: string; open: bo
   )
 }
 
-function RowCard<T>({ row, id, columns, selectable, selected, onTick, tickProps, rowActions, renderDetail, open, onToggle, detailId, handlers, clickable, icon }: {
+function RowCard<T>({ row, id, columns, selectable, selected, onTick, tickProps, rowActions, renderDetail, windowId, handlers, clickable, icon }: {
   row: T; id: string; columns: TableColumn<T>[]; selectable: boolean; selected: boolean; onTick: (on: boolean) => void
   tickProps: Record<string, unknown>; rowActions?: (row: T) => ReactNode; renderDetail?: (row: T) => ReactNode
-  open: boolean; onToggle: () => void; detailId: string; handlers: Record<string, unknown>; clickable: boolean
+  windowId: string; handlers: Record<string, unknown>; clickable: boolean
   icon?: { icon: ReactNode; tone?: CardTone }
 }) {
   const title = columns.find(c => c.card === 'title') ?? columns[0]
@@ -653,6 +658,12 @@ function RowCard<T>({ row, id, columns, selectable, selected, onTick, tickProps,
   const when = meta.length > 1 && meta[meta.length - 1].c.align === 'end' ? meta.pop() : undefined
   const plain = filled(columns.filter(c => c.card === 'plain'))
   const fields = filled(columns.filter(c => c !== title && (!c.card || c.card === 'field')))
+  const named = title?.sortValue?.(row)
+  const details = renderDetail && <WindowPanel label="Details" name={typeof named === 'string' ? named : undefined} width={640} header={<span className="fade-end">{title?.cell(row)}</span>}>
+    {subtitle && <div className="muted">{subtitle.cell(row)}</div>}
+    <div className="dt-modal-detail">{renderDetail(row)}</div>
+  </WindowPanel>
+  useEffect(() => { if (details) refreshWindow(windowId, details) }, [row])
   return (
     <article className="item-card dt-card" data-row={id} data-selected={selected || undefined} data-clickable={clickable ? '' : undefined} data-icon={icon ? '' : undefined} {...handlers}>
       <div className="dt-card-head">
@@ -676,16 +687,10 @@ function RowCard<T>({ row, id, columns, selectable, selected, onTick, tickProps,
       </dl>}
       {plain.length > 0 && <div className="dt-card-plain">{plain.map(({ c, value }) => <React.Fragment key={c.id}>{value}</React.Fragment>)}</div>}
       {renderDetail && <div className="dt-card-foot">
-        {/* Details open in a dialog: unfolding inside the grid would stretch or shove the neighbouring cards. */}
-          <button type="button" className="dt-card-more" aria-haspopup="dialog" aria-expanded={open} onClick={onToggle}>
-            Details<ChevronRight size={14} />
-          </button>
-          {/* React bubbles events out of the dialog to the card: keep its clicks and keys from opening or ticking the row. */}
-          <div style={{ display: 'contents' }} onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
-          <Modal open={open} onClose={onToggle} title={title?.cell(row)} description={subtitle?.cell(row)} size="l" className="dt-detail-modal">
-            <div className="dt-modal-detail" id={detailId}>{renderDetail(row)}</div>
-          </Modal>
-          </div>
+        {/* Details open in a window: unfolding inside the grid would stretch or shove the neighbouring cards. */}
+        <button type="button" className="dt-card-more" aria-haspopup="dialog" onClick={() => openWindow(details!, { id: windowId })}>
+          Details<ChevronRight size={14} />
+        </button>
       </div>}
     </article>
   )

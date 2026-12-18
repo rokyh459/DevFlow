@@ -19,7 +19,7 @@ import { PutInProject } from '../projects/PutInProject'
 import { TemplatePicker } from './TemplatePicker'
 import { useUi } from '../../app/state'
 import { backUpFiles, Sending } from '../../app/uploads'
-import { Button, DataTable, EmptyState, IconButton, Menu, Select, Skeleton, pageViewKey, type TableColumn, type TableFilter } from '../../ui'
+import { Button, DataTable, EmptyState, Ghost, IconButton, Menu, Select, pageViewKey, type TableColumn, type TableFilter } from '../../ui'
 import { projectOptions } from '../../app/options'
 
 export const FORMAT_ICON = { md: FileText, page: Globe, file: Paperclip }
@@ -115,13 +115,13 @@ export function ProjectDocs({ project, scope = 'all' }: { project: Project | nul
     <div className="stack drop-zone" data-over={over || undefined}
       onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={() => setOver(false)}
       onDrop={e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setOver(false); attachFiles(projectId, [...e.dataTransfer.files]) }}>
-      {!docs ? <Skeleton /> : !docs.length ? <>
+      {!docs ? <Ghost><ProjectDocs project={project} scope={scope} /></Ghost> : <Ghost on={false}>{!docs.length ? <>
         {add}
         <EmptyState art="docs" title="No docs yet">{project ? 'Plans, specs and decisions, all in one format. Name one above, drop a file here, or ask your agent for one.' : scope === 'project' ? 'The docs in your projects show up here.' : 'Name one above or drop a file here. It belongs to no project until you put it in one.'}</EmptyState>
       </> : (
         <DataTable label="Docs" noun={['doc', 'docs']} data={rows} columns={columns} filters={filters} getRowId={d => d.id} searchPlaceholder="Find a doc…" persistKey={pageViewKey('docs', projectId)} pageKey={scope}
           selectable={false} cardIcon={iconOf} defaultState={{ pageSize: 25 }} top={add} onRowOpen={d => navigate(openHref(d, !project))} rowActions={d => <DocActions doc={d} />} />
-      )}
+      )}</Ghost>}
     </div>
   )
 }

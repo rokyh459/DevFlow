@@ -9,10 +9,11 @@ import { repoAct } from '../../app/hooks'
 import { useUi } from '../../app/state'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { setParam, setParams, useRoute } from '../../app/router'
-import { Button, DataTable, IconButton, Menu, Pill, Segmented, Skeleton, pageViewKey, type CardTone, type TableColumn, type TableFilter } from '../../ui'
+import { Button, DataTable, Ghost, IconButton, Menu, Pill, Segmented, pageViewKey, type CardTone, type TableColumn, type TableFilter } from '../../ui'
 import { newBranch, newRelease, newTag } from './details'
 import { newPull } from './NewPull'
 import { useMorePages, usePages } from './useRead'
+import { TAGS } from './samples'
 import { BranchRow, ChecksMark, IssueIcon, IssueRow, linkedTasks, PullIcon, PullRow, ReleasePill, ReleaseRow, REVIEW } from './rows'
 
 /* The full lists of the GitHub tab: each as rows, a table or cards, with its own filters. */
@@ -186,7 +187,7 @@ export function Releases({ items: have, project, snap, total, lead }: { project:
 
 /** Every tag, with what can be done with it. */
 export function Tags({ project, snap, releases, lead }: { project: Project; snap: RepoSnapshot; releases: Release[]; lead?: React.ReactNode }) {
-  const pages = usePages(readKey(snap.repo, 'tags-all', snap.at), page => readTags(snap.repo, page))
+  const pages = usePages(readKey(snap.repo, 'tags-all', snap.at), page => readTags(snap.repo, page), TAGS)
   const released = new Set(releases.map(r => r.tag))
   type Pick = 'release' | 'code' | 'commits' | 'copy' | 'delete'
   const menu = (t: TagItem) => <Menu<Pick> label={`Actions for ${t.name}`} placement="bottom-end" onPick={v => {
@@ -207,9 +208,9 @@ export function Tags({ project, snap, releases, lead }: { project: Project; snap
     { id: 'sha', header: 'Commit', width: '7rem', card: 'subtitle', cell: t => <span className="key">{t.sha.slice(0, 7)}</span> },
     { id: 'release', header: 'Release', width: '8rem', card: 'badge', cell: t => (released.has(t.name) ? <Pill tone="green">Released</Pill> : none), cardCell: t => released.has(t.name) && <Pill tone="green">Released</Pill> },
   ]
-  if (!pages.loaded && pages.busy) return <Skeleton rows={5} />
+  if (!pages.loaded && pages.busy) return <Ghost><Tags project={project} snap={snap} releases={releases} lead={lead} /></Ghost>
   if (pages.error && !pages.items.length) return <p className="notice amber">{pages.error} <button type="button" className="link-btn" onClick={pages.retry}>Try again</button></p>
-  return <GhList lead={lead} id="tags" projectId={project.id} noun={['tag', 'tags']} items={pages.items} columns={columns} filters={[]} rowId={t => t.name} open={t => setParam('commit', t.sha)}
+  return <Ghost on={false}><GhList lead={lead} id="tags" projectId={project.id} noun={['tag', 'tags']} items={pages.items} columns={columns} filters={[]} rowId={t => t.name} open={t => setParam('commit', t.sha)}
     more={pages.more ? { load: pages.loadMore, loading: pages.busy, failed: !!pages.error } : null} rowActions={menu}
     actions={snap.canPush && <Button small icon={<Plus size={14} />} onClick={() => newTag(project, { from: snap.defaultBranch ?? undefined })}>New tag</Button>}
     icon={() => ({ icon: <Tag size={18} /> })} row={t => (
@@ -218,5 +219,5 @@ export function Tags({ project, snap, releases, lead }: { project: Project; snap
         <Tag size={15} className="gh" aria-hidden="true" />
         <div className="gh-main"><span className="row-title mono">{t.name}</span><span className="faint">commit {t.sha.slice(0, 7)}</span></div>
         <div className="row-meta">{released.has(t.name) && <Pill tone="green">Released</Pill>}{menu(t)}</div>
-      </div>)} />
+      </div>)} /></Ghost>
 }

@@ -11,7 +11,7 @@
 .diff-file[data-open] .diff-chevron { transform: rotate(90deg); }
 .diff-status { flex: none; color: var(--text-muted); }
 .diff-status.add { color: var(--green); } .diff-status.del { color: var(--red); } .diff-status.move { color: var(--blue); }
-.diff-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.diff-name { flex: 1; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; direction: rtl; text-align: left; --cut: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent); }  /* cut at its start, so it fades there */
 .diff-count { flex: none; font-variant-numeric: tabular-nums; }
 @media (hover: hover) { .diff-file-head:hover { background: var(--bg-hover); } }
 .diff-none { padding: var(--s-3) var(--s-4); font: var(--t-meta); }
@@ -44,7 +44,8 @@ tr:has(> .diff-code.add) > .diff-num { background: color-mix(in oklch, var(--gre
 tr:has(> .diff-code.del) > .diff-num { background: color-mix(in oklch, var(--red) 8%, transparent); }
 .diff[data-layout='split'] tr > .diff-num { background: none; }
 .diff-code.empty, .diff-num.empty { background: var(--bg-sunk); }
-.diff-hunk td { padding: 2px var(--s-3); background: color-mix(in oklch, var(--blue) 9%, transparent); color: var(--text-muted); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.diff-hunk td { padding: 2px var(--s-3); background: color-mix(in oklch, var(--blue) 9%, transparent); color: var(--text-muted); }
+.diff-hunk .fade-end { white-space: pre; }
 /* The comment button sits in the line-number cell and shows on the line under the pointer. */
 .diff-comment { position: absolute; left: 2px; top: 50%; translate: 0 -50%; display: none; place-items: center; width: 1.125rem; height: 1.125rem; padding: 0; border: 0; border-radius: 4px; background: var(--accent); color: var(--on-accent); cursor: pointer; }
 tr:hover .diff-comment, .diff-comment:focus-visible { display: grid; }

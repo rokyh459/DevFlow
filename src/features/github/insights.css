@@ -40,7 +40,7 @@
 .insights-people li.no-spark { grid-template-columns: auto minmax(8rem, 1.2fr) minmax(4rem, 2fr) 3.5rem; }
 .insights-people li + li { border-top: 1px solid var(--border-muted); }
 .insights-who { display: flex; flex-direction: column; min-width: 0; }
-.insights-who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.insights-who > * { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .insights-who .faint { display: inline-flex; align-items: center; gap: 3px; font: var(--t-meta); font-variant-numeric: tabular-nums; }
 .insights-who .faint svg:not(:first-child) { margin-left: 6px; }
 .insights-spark { display: flex; align-items: flex-end; gap: 1px; height: 1.25rem; }

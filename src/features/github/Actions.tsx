@@ -7,10 +7,11 @@ import { ago } from '../../app/format'
 import { repoAct, useBusy, useRecord, useSnapshot } from '../../app/hooks'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { setParam, setParams, useRoute } from '../../app/router'
-import { Button, ButtonLink, Dropdown, EmptyState, IconButton, Menu, Pill, Skeleton, WindowPanel, type TableColumn, type TableFilter, type Tone } from '../../ui'
+import { Button, ButtonLink, Dropdown, EmptyState, Ghost, IconButton, Menu, Pill, WindowPanel, type TableColumn, type TableFilter, type Tone, useGhosted } from '../../ui'
 import { useRefOptions } from './BranchPicker'
 import { GhList } from './lists'
 import { ScopeNotice } from './ScopeNotice'
+import { JOBS, LOG, RUNS } from './samples'
 import { usePages, useRead } from './useRead'
 import './actions.css'
 
@@ -39,10 +40,10 @@ const EVENT: Record<string, string> = { push: 'Push', pull_request: 'Pull reques
 
 /** The Actions view: runs (of one workflow, or all), filtered, and the workflows to run or turn off. */
 export function Actions({ project, snap, branch }: { project: Project; snap: RepoSnapshot; branch?: string }) {
-  const route = useRoute()
+  const route = useRoute(), ghosted = useGhosted()
   const workflow = Number(route.params.get('workflow')) || undefined
-  const flows = useRead(readKey(snap.repo, 'workflows'), () => readWorkflows(snap.repo))
-  const pages = usePages(readKey(snap.repo, 'runs', workflow ?? 'all', branch ?? '', snap.at), page => readRuns(snap.repo, page, { workflow, branch }))
+  const flows = useRead(readKey(snap.repo, 'workflows'), () => readWorkflows(snap.repo), [])
+  const pages = usePages(readKey(snap.repo, 'runs', workflow ?? 'all', branch ?? '', snap.at), page => readRuns(snap.repo, page, { workflow, branch }), RUNS)
   const current = flows.data?.find(w => w.id === workflow)
   const columns = useMemo<TableColumn<Run>[]>(() => [
     { id: 'title', header: 'Run', hideable: false, card: 'title', sortValue: r => r.title, searchValue: r => [r.title, r.name, r.branch, r.actor].join(' '), cell: r => <button type="button" className="cell-open" onClick={() => setParam('run', String(r.id))}>{r.title}</button> },
@@ -67,14 +68,14 @@ export function Actions({ project, snap, branch }: { project: Project; snap: Rep
       {current && <WorkflowMenu project={project} snap={snap} flow={current} onChanged={flows.reload} />}
     </span>
   )
-  if (flows.data && !flows.data.length) return <EmptyState art="repo" title="No workflows" actions={<ButtonLink href={`${snap.url}/actions/new`} target="_blank" rel="noreferrer" icon={<ExternalLink size={14} />}>Set one up on GitHub</ButtonLink>}>
+  if (flows.data && !flows.data.length && !ghosted) return <EmptyState art="repo" title="No workflows" actions={<ButtonLink href={`${snap.url}/actions/new`} target="_blank" rel="noreferrer" icon={<ExternalLink size={14} />}>Set one up on GitHub</ButtonLink>}>
     Workflows are YAML files in <code>.github/workflows</code>. They build, test and deploy on every push.</EmptyState>
   if (pages.error && !pages.items.length) return <><ScopeNotice scope="workflow" /><p className="notice amber">{pages.error} <button type="button" className="link-btn" onClick={pages.retry}>Try again</button></p></>
-  if (!pages.loaded) return <><div className="toolbar">{picker}</div><Skeleton rows={6} /></>
-  return <GhList id="runs" projectId={project.id} noun={['run', 'runs']} items={pages.items} columns={columns} filters={filters} rowId={r => String(r.id)} open={r => setParam('run', String(r.id))}
+  if (!pages.loaded) return <Ghost><Actions project={project} snap={snap} branch={branch} /></Ghost>
+  return <Ghost on={false}><GhList id="runs" projectId={project.id} noun={['run', 'runs']} items={pages.items} columns={columns} filters={filters} rowId={r => String(r.id)} open={r => setParam('run', String(r.id))}
     pageKey={`${workflow ?? 'all'}:${branch ?? ''}`} lead={picker}
     more={pages.more || pages.error ? { load: pages.error ? pages.retry : pages.loadMore, loading: pages.busy, failed: !!pages.error } : null}
-    icon={r => ({ icon: runStatus(r).icon })} row={r => <RunRow key={r.id} run={r} />} />
+    icon={r => ({ icon: runStatus(r).icon })} row={r => <RunRow key={r.id} run={r} />} /></Ghost>
 }
 
 function RunRow({ run: r }: { run: Run }) {
@@ -143,13 +144,13 @@ export function RunDetail({ projectId, id }: { projectId: string; id: number }) 
   const [busy, act] = useBusy()
   if (!project || !repo) return null
   if (r.error) return <WindowPanel label="Workflow run"><p className="notice amber">{r.error}</p></WindowPanel>
-  if (!r.data) return <WindowPanel label="Workflow run"><Skeleton rows={6} /></WindowPanel>
-  const run = r.data, s = runStatus(run)
+  const run = r.data ?? RUNS[0], s = runStatus(run)
   const done = run.status === 'completed', failed = run.conclusion === 'failure' || run.conclusion === 'timed_out'
   const base = { projectId, id }
   const refresh = () => setN(x => x + 1)
   return (
-    <WindowPanel width={820} label="Workflow run" name={`${run.name} #${run.number}`} header={<span className="detail-crumb"><span className={`run-mark tone-${s.tone ?? 'none'}`}>{s.icon}</span><span className="key">{run.name} #{run.number}</span><span className="faint">{ago(run.at)}</span></span>}>
+    <WindowPanel width={820} label="Workflow run" name={r.data && `${run.name} #${run.number}`} header={r.data && <span className="detail-crumb"><span className={`run-mark tone-${s.tone ?? 'none'}`}>{s.icon}</span><span className="key">{run.name} #{run.number}</span><span className="faint">{ago(run.at)}</span></span>}>
+      <Ghost on={!r.data}>
       <h2 className="detail-title">{run.title}</h2>
       <p className="muted run-facts">
         <Pill tone={s.tone}>{s.label}</Pill>
@@ -169,9 +170,10 @@ export function RunDetail({ projectId, id }: { projectId: string; id: number }) 
           <IconButton small label="Delete this run" onClick={() => confirmAction('Delete this run?', 'Its logs and artifacts go too.', 'Delete run', async () => { if (await repoAct('run.delete', base)) setParam('run', null) })}><Trash2 size={14} /></IconButton>
         </> : <Button small icon={<Ban size={13} />} disabled={busy} onClick={() => act(async () => { if (await repoAct('run.cancel', base)) refresh() })}>Cancel</Button>)}
       </div>
+      </Ghost>
       <section className="section">
         <div className="section-head"><h2>Jobs</h2></div>
-        {js.error ? <p className="notice amber">{js.error}</p> : !js.data ? <Skeleton rows={3} /> : <div className="run-jobs">{js.data.map(j => <JobItem key={j.id} repo={repo} job={j} base={base} canPush={!!snap?.canPush} onChanged={refresh} />)}</div>}
+        {js.error ? <p className="notice amber">{js.error}</p> : <Ghost on={!js.data}><div className="run-jobs">{(js.data ?? JOBS).map(j => <JobItem key={j.id} repo={repo} job={j} base={base} canPush={!!snap?.canPush} onChanged={refresh} />)}</div></Ghost>}
       </section>
       {!!arts.data?.length && <section className="section">
         <div className="section-head"><h2>Artifacts</h2></div>
@@ -212,16 +214,16 @@ function JobItem({ repo, job: j, base, canPush, onChanged }: { repo: string; job
 
 /** The job's log, with its groups folded and errors marked. */
 function JobLog({ repo, id }: { repo: string; id: number }) {
-  const log = useRead(readKey(repo, 'job-log', id), () => jobLog(repo, id))
+  const log = useRead(readKey(repo, 'job-log', id), () => jobLog(repo, id), LOG)
   const sections = useMemo(() => (log.data ? logSections(log.data) : []), [log.data])
   if (log.error) return <p className="notice amber">The log couldn’t be read: {log.error}</p>
-  if (!log.data) return <Skeleton rows={4} />
+  if (!log.data) return <Ghost><JobLog repo={repo} id={id} /></Ghost>
   return (
-    <div className="run-log mono">
+    <Ghost on={false}><div className="run-log mono">
       {sections.map((sec, i) => sec.title === null
         ? <LogLines key={i} lines={sec.lines} />
         : <details key={i}><summary>{sec.title}</summary><LogLines lines={sec.lines} /></details>)}
-    </div>
+    </div></Ghost>
   )
 }
 const LogLines = ({ lines }: { lines: string[] }) => <>{lines.map((l, i) => <div key={i} className={/^##\[error\]/.test(l) ? 'log-error' : /^##\[warning\]/.test(l) ? 'log-warning' : undefined}>{l.replace(/^##\[(error|warning|notice|command)\]/, '') || '\u00a0'}</div>)}</>

@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react'
-import { GitCommitHorizontal, Minus, Plus, Users } from 'lucide-react'
+import { Eye, GitCommitHorizontal, Minus, Plus, Users } from 'lucide-react'
 import type { RepoSnapshot } from '../../core/github/repo'
 import { branchAuthors, contributorStats, languages as readLanguages, readKey } from '../../core/github/reads'
+import { traffic } from '../../core/github/safety'
 import { change, insightOf, type Insight, type Person, type Week } from '../../core/github/insights'
 import { countTicks } from '../../core/model/stats'
 import { day } from '../../app/format'
-import { Avatar, Card, CardHeader, EmptyState, Segmented, Skeleton, StatCard, Tooltip } from '../../ui'
+import { Avatar, Card, CardHeader, EmptyState, Ghost, Segmented, StatCard, Tooltip } from '../../ui'
+import { contributors } from './samples'
 import { useRead } from './useRead'
 import './insights.css'
 
@@ -34,15 +36,19 @@ function RepoInsights({ snap }: { snap: RepoSnapshot }) {
   const stats = useRead(readKey(snap.repo, 'contributors'), () => contributorStats(snap.repo))
   const langs = useRead(readKey(snap.repo, 'languages'), () => readLanguages(snap.repo))
   const days = PERIODS.find(p => p.value === period)!.days
-  const insight = useMemo(() => (stats.data ? insightOf(stats.data, days) : null), [stats.data, days])
+  // The repo's snapshot already knows how many people and which languages there are, so the skeleton has that many rows.
+  const people = Math.min(12, snap.details?.contributors.length || 1)
+  const sample = useMemo(() => contributors(people), [people])
+  const waiting = stats.data === undefined, list = stats.data === undefined ? sample : stats.data
+  const languages = langs.data ?? (langs.error ? [] : snap.details?.languages.map(l => ({ name: l.name, bytes: l.percent })) ?? [])
+  const insight = useMemo(() => (list ? insightOf(list, days) : null), [list, days])
   // Colour follows the person, never their place in a list: the order of all time, by lines written.
-  const colors = useMemo(() => new Map([...(stats.data ?? [])].sort((a, b) => b.additions - a.additions).map((c, i) => [c.login, colorOf(i)])), [stats.data])
+  const colors = useMemo(() => new Map([...(list ?? [])].sort((a, b) => b.additions - a.additions).map((c, i) => [c.login, colorOf(i)])), [list])
   const pick = (v: Period) => { setPeriod(v); localStorage.setItem(KEY, v) }
 
   if (stats.error) return <p className="notice amber">{stats.error}</p>
-  if (stats.data === undefined) return <div className="insights"><Skeleton rows={2} /><Skeleton rows={6} /></div>
-  if (stats.data === null) return <EmptyState art="repo" title="GitHub is still counting">It works the numbers out the first time they’re asked for. <button type="button" className="link-btn" onClick={stats.reload}>Try again</button></EmptyState>
-  if (!stats.data.length || !insight) return <EmptyState art="repo" title="No contributors yet">Once there are commits, who wrote what shows up here.</EmptyState>
+  if (list === null) return <EmptyState art="repo" title="GitHub is still counting">It works the numbers out the first time they’re asked for. <button type="button" className="link-btn" onClick={stats.reload}>Try again</button></EmptyState>
+  if (!list.length || !insight) return <EmptyState art="repo" title="No contributors yet">Once there are commits, who wrote what shows up here.</EmptyState>
   const { now, before } = insight
   const vs = days ? `vs the ${PERIODS.find(p => p.value === period)!.label} before` : undefined
   return (
@@ -52,6 +58,7 @@ function RepoInsights({ snap }: { snap: RepoSnapshot }) {
         <span className="page-spacer" />
         <span className="faint">On {snap.defaultBranch}, as GitHub counts it</span>
       </div>
+      <Ghost on={waiting}>
       <div className="insights-stats">
         <StatCard label="Commits" value={fmt(now.commits)} change={change(now.commits, before?.commits)} hint={vs} />
         <StatCard label="Contributors" value={fmt(now.people)} change={change(now.people, before?.people)} hint={days ? 'who committed' : 'ever'} />
@@ -69,7 +76,9 @@ function RepoInsights({ snap }: { snap: RepoSnapshot }) {
         </Card>
       </div>
       <Contributors insight={insight} colors={colors} />
-      {!!langs.data?.length && <Languages list={langs.data} />}
+      {!!languages.length && <Languages list={languages} />}
+      </Ghost>
+      {snap.canPush && <Visitors snap={snap} />}
     </div>
   )
 }
@@ -204,12 +213,12 @@ function Languages({ list }: { list: { name: string; bytes: number }[] }) {
 
 /** On another branch GitHub has no line counts: who made its latest commits. */
 function BranchInsights({ snap, branch }: { snap: RepoSnapshot; branch: string }) {
-  const authors = useRead(readKey(snap.repo, 'branch-authors', branch, snap.at), () => branchAuthors(snap.repo, branch))
+  const authors = useRead(readKey(snap.repo, 'branch-authors', branch, snap.at), () => branchAuthors(snap.repo, branch), [{ login: 'someone', commits: 240 }, { login: 'another', commits: 60 }])
   if (authors.error) return <p className="notice amber">{authors.error}</p>
-  if (!authors.data) return <Skeleton rows={5} />
+  if (!authors.data) return <Ghost><BranchInsights snap={snap} branch={branch} /></Ghost>
   const total = authors.data.reduce((n, a) => n + a.commits, 0)
   return (
-    <div className="insights">
+    <Ghost on={false}><div className="insights">
       <p className="muted">Who made the {fmt(total)} latest commits on <span className="mono">{branch}</span>. Lines, trends and languages are counted for {snap.defaultBranch}.</p>
       <Card className="insights-card">
         <CardHeader title="Who wrote it" icon={<Users size={15} />} />
@@ -224,6 +233,23 @@ function BranchInsights({ snap, branch }: { snap: RepoSnapshot; branch: string }
             <span className="insights-pct">{share((a.commits / total) * 100)}</span>
           </li>))}</ol>
       </Card>
-    </div>
+    </div></Ghost>
+  )
+}
+
+/** Who came by in the last two weeks. GitHub keeps no more, and shows it only to people who can push. */
+function Visitors({ snap }: { snap: RepoSnapshot }) {
+  const r = useRead(readKey(snap.repo, 'traffic'), () => traffic(snap.repo), { views: 240, visitors: 60, clones: 24, cloners: 12, days: [], from: [{ name: 'github.com', views: 60 }], pages: [] })
+  if (r.error) return null
+  if (!r.data) return <Ghost><Visitors snap={snap} /></Ghost>
+  const t = r.data
+  return (
+    <Ghost on={false}><Card className="insights-card">
+      <CardHeader title="Visitors" description="The last 14 days." icon={<Eye size={15} />} />
+      <dl className="facts">
+        <dt>Page views</dt><dd>{fmt(t.views)} by {fmt(t.visitors)} {t.visitors === 1 ? 'person' : 'people'}</dd><dt>Clones</dt><dd>{fmt(t.clones)} by {fmt(t.cloners)}</dd>
+        <dt>Came from</dt><dd>{t.from.slice(0, 5).map(f => `${f.name} (${fmt(f.views)})`).join(', ') || 'Nothing GitHub knows of'}</dd>
+      </dl>
+    </Card></Ghost>
   )
 }

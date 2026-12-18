@@ -7,11 +7,12 @@ import type { Project } from '../../core/model/schemas'
 import { plural, useAuth } from '../../app/format'
 import { repoAct, useSnapshot, useTasks } from '../../app/hooks'
 import { setParam } from '../../app/router'
-import { Avatar, Button, Checkbox, Dropdown, Field, Input, Segmented, Skeleton, TextArea, WindowForm, openWindow } from '../../ui'
+import { Avatar, Button, Checkbox, Dropdown, Field, Ghost, Input, Segmented, TextArea, WindowForm, openWindow } from '../../ui'
 import { useRefOptions } from './BranchPicker'
 import { Diff } from './Diff'
 import { CommitLine, DiffCount } from './rows'
 import { pullBody, pullTitle } from './pullText'
+import { COMPARE } from './samples'
 import { useRead } from './useRead'
 
 /** GitHub lists at most this many files in a compare. */
@@ -66,7 +67,7 @@ function NewPull({ project, first, at, close }: { project: Project; first: RepoS
   const named = tasks.find(t => new RegExp(`^${taskKey(t, project)}(?!\\d)`, 'i').test(head))
   const taskId = task ?? named?.id ?? ''
 
-  const data = diff.data
+  const data = diff.data, changes = data ?? COMPARE
   const commits = data?.commits ?? (head === at.head ? at.commits : undefined)
   const shownTitle = title ?? pullTitle(head, commits)
   const shownBody = body ?? pullBody(commits, data?.ahead)
@@ -116,20 +117,19 @@ function NewPull({ project, first, at, close }: { project: Project; first: RepoS
         <Checkbox checked={draft} onChange={setDraft} label="Open as a draft" />
         {error && <p className="notice red" role="alert">{error}</p>}
       </div>
-      {!same && !diff.error && !data && <Skeleton rows={4} />}
-      {!same && data && data.ahead > 0 && <section className="pull-changes" aria-label="Changes">
+      {!same && !diff.error && (!data || data.ahead > 0) && <Ghost on={!data}><section className="pull-changes" aria-label="Changes">
         <Segmented size="s" label="Show" value={tab} onChange={setTab} options={[
-          { value: 'commits', label: <>Commits<span className="tab-count">{data.ahead}</span></> },
-          { value: 'files', label: <>Files changed<span className="tab-count">{fileCount(data)}</span></> },
+          { value: 'commits', label: <>Commits<span className="tab-count">{changes.ahead}</span></> },
+          { value: 'files', label: <>Files changed<span className="tab-count">{fileCount(changes)}</span></> },
         ]} />
         {tab === 'commits' ? <>
-          <div className="rows">{data.commits.map(c => <CommitLine key={c.sha} commit={c} />)}</div>
-          {data.ahead > data.commits.length && <p className="faint">{data.commits.length} of {data.ahead} commits are shown.</p>}
+          <div className="rows">{changes.commits.map(c => <CommitLine key={c.sha} commit={c} />)}</div>
+          {changes.ahead > changes.commits.length && <p className="faint">{changes.commits.length} of {changes.ahead} commits are shown.</p>}
         </> : <>
-          {data.files.length >= MOST_FILES && <p className="faint">GitHub shows the first {MOST_FILES} files.</p>}
-          <Diff key={`${base}...${head}`} files={data.files} fileUrl={f => `${snap.url}/blob/${encodeURIComponent(head)}/${f.filename.split('/').map(encodeURIComponent).join('/')}`} />
+          {changes.files.length >= MOST_FILES && <p className="faint">GitHub shows the first {MOST_FILES} files.</p>}
+          <Diff key={`${base}...${head}`} files={changes.files} fileUrl={f => `${snap.url}/blob/${encodeURIComponent(head)}/${f.filename.split('/').map(encodeURIComponent).join('/')}`} />
         </>}
-      </section>}
+      </section></Ghost>}
     </WindowForm>
   )
 }
