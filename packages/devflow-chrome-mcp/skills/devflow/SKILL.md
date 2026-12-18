@@ -31,7 +31,8 @@ Changing DevFlow itself never asks, and `undo` takes back any change. Changing t
 through `repo_write`, and the person sees and allows it in DevFlow first. Send related changes in one call, say in
 chat what you asked for, and if the answer is "waiting", call `approval_wait`. A denied request is an answer: don't
 send it again, and don't make the same change with `git`, `gh` or another tool instead. `references/github.md`
-lists every read and change: issues, labels, reviews, branches, releases and Actions runs.
+lists every read and change: issues, labels, reviews, branches, releases, Actions runs, discussions, security alerts and
+settings, and what waits for the person in every repo (notifications, reviews, project boards).
 
 **Google services** the person connected in DevFlow (Settings → Connections) work the same way. `google_status`
 says which are on. Reading is free: `calendar_events`, `gmail_search`, `gmail_read`, `gmail_drafts`, `drive_files`,
@@ -48,6 +49,7 @@ the week).
 
 Everything a tool answers stays in your context and is paid for again on every later step.
 
+- A pull request's `diff` takes a `path`: read the files that matter, not all of it.
 - Ask for what you need: `find` in `sheets_read`, `limit`, `projectId`, `path`. Long texts come in parts; go on with
   `offset` only if you need the rest.
 - Send related changes in one call, and make calls that don't depend on each other at the same time.

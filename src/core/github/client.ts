@@ -63,7 +63,7 @@ export class GitHub {
     noteScopes(res.headers.get('x-oauth-scopes')).catch(() => {})
     if (allow.includes(res.status)) return null
     if (!res.ok) throw await this.explain(res, path)
-    return res.status === 204 ? (null as T) : ((await res.json()) as T)
+    return res.status === 204 || res.status === 205 ? (null as T) : ((await res.json()) as T)
   }
 
   /** One page of a REST list, and whether GitHub has another after it (its Link header). */

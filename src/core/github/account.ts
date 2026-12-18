@@ -10,7 +10,7 @@ export interface Pin { kind: 'repo' | 'gist'; name: string; fullName: string; de
 export interface Profile {
   login: string; name: string; bio: string; company: string; location: string; blog: string; twitter: string; hireable: boolean
   avatar: string | null; url: string; since: string | null
-  followers: number; following: number; repos: number; gists: number
+  followers: number; following: number
   pronouns: string; pins: Pin[]; stars: number | null; socials: Social[]
   /** undefined: GitHub didn't say. */
   status: Status | null | undefined
@@ -36,7 +36,7 @@ export async function profile(client?: GitHub): Promise<Profile> {
   return {
     login: u.login, name: u.name ?? '', bio: u.bio ?? '', company: u.company ?? '', location: u.location ?? '', blog: u.blog ?? '', twitter: u.twitter_username ?? '', hireable: !!u.hireable,
     avatar: u.avatar_url ?? null, url: u.html_url ?? `https://github.com/${u.login}`, since: u.created_at ?? null,
-    followers: u.followers ?? 0, following: u.following ?? 0, repos: (u.public_repos ?? 0) + (u.owned_private_repos ?? 0), gists: (u.public_gists ?? 0) + (u.private_gists ?? 0),
+    followers: u.followers ?? 0, following: u.following ?? 0,
     pronouns: v?.pronouns ?? '', stars: v?.starredRepositories?.totalCount ?? null,
     pins: (v?.pinnedItems?.nodes ?? []).filter(Boolean).map((n: any): Pin => n.__typename === 'Gist'
       ? { kind: 'gist', name: n.gistAbout || n.gistName, fullName: n.gistName, description: '', url: n.url, private: n.isPublic === false, stars: n.stargazerCount ?? 0, forks: 0, language: null }
@@ -49,12 +49,12 @@ export async function profile(client?: GitHub): Promise<Profile> {
 export interface Repo {
   fullName: string; name: string; owner: string; description: string; homepage: string; url: string; topics: string[]
   private: boolean; fork: boolean; archived: boolean; admin: boolean; language: string | null; stars: number; forks: number; issues: number
-  updatedAt: string; issuesOn: boolean; wikiOn: boolean; projectsOn: boolean; discussionsOn: boolean; deleteMerged: boolean | null
+  updatedAt: string; issuesOn: boolean; wikiOn: boolean; projectsOn: boolean; discussionsOn: boolean; deleteMerged: boolean | null; autoMerge: boolean | null
 }
 export const toRepo = (r: any): Repo => ({
   fullName: r.full_name, name: r.name ?? r.full_name.split('/')[1], owner: r.owner?.login ?? r.full_name.split('/')[0], description: r.description ?? '', homepage: r.homepage ?? '', url: r.html_url ?? `https://github.com/${r.full_name}`,
   topics: r.topics ?? [], private: !!r.private, fork: !!r.fork, archived: !!r.archived, admin: !!r.permissions?.admin, language: r.language ?? null, stars: r.stargazers_count ?? 0, forks: r.forks_count ?? 0, issues: r.open_issues_count ?? 0,
-  updatedAt: r.pushed_at ?? r.updated_at ?? '', issuesOn: r.has_issues !== false, wikiOn: !!r.has_wiki, projectsOn: !!r.has_projects, discussionsOn: !!r.has_discussions, deleteMerged: r.delete_branch_on_merge ?? null,
+  updatedAt: r.pushed_at ?? r.updated_at ?? '', issuesOn: r.has_issues !== false, wikiOn: !!r.has_wiki, projectsOn: !!r.has_projects, discussionsOn: !!r.has_discussions, deleteMerged: r.delete_branch_on_merge ?? null, autoMerge: r.allow_auto_merge ?? null,
 })
 
 /** A REST list to its end, or to `pages` × 100. */
@@ -111,15 +111,37 @@ export async function orgs(client?: GitHub): Promise<Org[]> {
   return [...by.values()].sort((a, b) => Number(b.member) - Number(a.member) || a.login.localeCompare(b.login))
 }
 
+/** Someone asks the person to join. A repo's can be answered from here, an organization's only on its own page on github.com. */
+export interface Invitation { kind: 'repo' | 'org'; name: string; about: string; private: boolean; by: string | null; avatar: string | null; /** What they may do there: write, admin, member… */ access: string; url: string; at: string }
+/** The invitations that still wait for an answer, the newest first, organizations before repos. */
+export async function invitations(client?: GitHub): Promise<Invitation[]> {
+  const g = await gh(client)
+  const [orgs, repos] = await Promise.all([
+    // An older sign-in may not see these: the repos still show.
+    every('/user/memberships/orgs?state=pending', 1, g).catch(() => [] as any[]), every('/user/repository_invitations', 3, g),
+  ])
+  return [
+    ...orgs.filter(o => o.state === 'pending').map((o): Invitation => ({ kind: 'org', name: o.organization.login, about: o.organization.description ?? '', private: false, by: null, avatar: o.organization.avatar_url ?? null, access: o.role ?? 'member', url: `https://github.com/orgs/${o.organization.login}/invitation`, at: '' })),
+    ...repos.filter(r => !r.expired).map((r): Invitation => ({ kind: 'repo', name: r.repository.full_name, about: r.repository.description ?? '', private: !!r.repository.private, by: r.inviter?.login ?? null, avatar: r.repository.owner?.avatar_url ?? null, access: r.permissions ?? 'read', url: r.html_url ?? `https://github.com/${r.repository.full_name}/invitations`, at: r.created_at ?? '' }))
+      .sort((a, b) => b.at.localeCompare(a.at)),
+  ]
+}
+/** Found by the repo's name, so what is answered is what the person was shown. */
+export async function answerInvitation(repo: string, accept: boolean, client: GitHub) {
+  const it = (await every('/user/repository_invitations', 3, client)).find(r => !r.expired && r.repository.full_name.toLowerCase() === repo.toLowerCase())
+  if (!it) throw new Error(`There is no open invitation to ${repo}. It may have been taken back or answered already.`)
+  await client.call(accept ? 'PATCH' : 'DELETE', `/user/repository_invitations/${it.id}`)
+}
+
 export interface Person { login: string; avatar: string | null; url: string }
 const toPerson = (p: any): Person => ({ login: p.login, avatar: p.avatar_url ?? null, url: p.html_url ?? `https://github.com/${p.login}` })
 export const followers = async (client?: GitHub) => (await every('/user/followers', 10, client)).map(toPerson)
 export const following = async (client?: GitHub) => (await every('/user/following', 10, client)).map(toPerson)
 
-export interface Board { number: number; title: string; about: string; url: string; closed: boolean; private: boolean; items: number; updatedAt: string }
-const BOARDS = 'query{viewer{projectsV2(first:100,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title shortDescription url closed public updatedAt items{totalCount}}}}}'
+export interface Board { /** For opening it (work.ts). */ id: string; number: number; title: string; about: string; url: string; closed: boolean; private: boolean; items: number; updatedAt: string }
+const BOARDS = 'query{viewer{projectsV2(first:100,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{id number title shortDescription url closed public updatedAt items{totalCount}}}}}'
 export const boards = async (client?: GitHub): Promise<Board[]> => ((await (await gh(client)).graphql(BOARDS, {})).viewer?.projectsV2?.nodes ?? []).filter(Boolean)
-  .map((b: any) => ({ number: b.number, title: b.title, about: b.shortDescription ?? '', url: b.url, closed: !!b.closed, private: !b.public, items: b.items?.totalCount ?? 0, updatedAt: b.updatedAt }))
+  .map((b: any) => ({ id: b.id, number: b.number, title: b.title, about: b.shortDescription ?? '', url: b.url, closed: !!b.closed, private: !b.public, items: b.items?.totalCount ?? 0, updatedAt: b.updatedAt }))
 
 export interface Package { id: number; name: string; type: string; private: boolean; repo: string | null; url: string; versions: number; updatedAt: string }
 const TYPES = ['container', 'npm', 'docker', 'maven', 'nuget', 'rubygems']

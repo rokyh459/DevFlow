@@ -322,3 +322,8 @@ a.card:hover { border-color: color-mix(in oklab, var(--border) 60%, var(--fg)); 
   .prose :is(h2, h3) { break-after: avoid; }
   .prose :is(figure, .callout, .code-block, .card, tr, li) { break-inside: avoid; }
 }
+/* Names cut off at the edge fade out, only when there is more. Browsers without scroll timelines keep the "…". */
+@supports (animation-timeline: scroll()) {
+  :is(.doc-nav a, .reader-pop > summary) span { text-overflow: clip; animation: fade-end linear both; animation-timeline: scroll(self inline); }
+}
+@keyframes fade-end { from, to { mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); } }
