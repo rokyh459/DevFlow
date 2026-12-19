@@ -74,7 +74,8 @@ test('sign in, plan a project without a repo, connect one, and a merged PR finis
 
   // Everything is in the backup repo, as files.
   await app.getByRole('link', { name: /Settings, signed in/ }).click()
-  await app.getByRole('button', { name: 'Back up now' }).click()
+  await app.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Backup' }).click()
+  await app.locator('#settings-backup').getByRole('button', { name: 'Sync now' }).click()
   await expect.poll(() => Object.values(github.files('octo/devflow-backup')).some(f => f.includes('Stripe looks right'))).toBe(true)
   await expect.poll(() => Object.keys(github.files('octo/devflow-backup')).filter(p => p.startsWith('tasks/')).length).toBe(3)
 })
@@ -581,6 +582,21 @@ test('beside the list of docs each side scrolls by itself, and a picture fits it
   })
   for (const name of ['note-3.txt', 'tall.png', 'rows.csv']) { await side.getByRole('link', { name }).click(); await expect(app.getByRole('heading', { level: 1 })).toContainText(name.split('.')[0]); await app.waitForTimeout(700) }
   expect(await app.evaluate(() => { cancelAnimationFrame((window as any).looking); return (window as any).broken })).toEqual([])
+
+  // The list can be hidden: the doc takes its room, the next doc and a reload keep it so, and the same button brings it back.
+  const wide = async () => (await app.locator('#root .doc-scroll').boundingBox())!.width
+  const was = await wide()
+  await side.getByRole('button', { name: 'Hide the list of docs' }).click()
+  await expect(side.getByRole('link')).toHaveCount(0)
+  await expect.poll(wide).toBeGreaterThan(was + 100)
+  await open('note-3.txt')
+  await app.reload()
+  await expect(app.locator('#snapshot')).toHaveCount(0)
+  await expect(side.getByRole('button', { name: 'Show the list of docs' })).toBeVisible()
+  await expect(side.getByRole('link')).toHaveCount(0)
+  await side.getByRole('button', { name: 'Show the list of docs' }).press('Enter')
+  await expect(side.getByRole('link', { name: 'note-3.txt' })).toBeInViewport()
+  await expect.poll(wide).toBe(was)
   if (process.env.OUT) {
     for (const [n, name, w] of [['img', 'tall.png', 1280], ['md', 'long.md', 1280], ['txt', 'note-3.txt', 1280], ['csv', 'rows.csv', 1280], ['img-narrow', 'tall.png', 420], ['md-narrow', 'long.md', 420]] as const) {
       await app.setViewportSize({ width: w, height: 700 }); await open(name); await app.waitForTimeout(900); await app.screenshot({ path: `${process.env.OUT}/doc-${n}.png` })

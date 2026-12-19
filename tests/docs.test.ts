@@ -1,3 +1,4 @@
+import { embeddedFiles } from '../src/core/docs/embedded'
 import { describe, expect, it } from 'vitest'
 import { docProblems } from '../src/core/docs/validate'
 import { starter, TEMPLATES, type Template } from '../src/core/docs/templates'
@@ -102,5 +103,12 @@ describe('the page kit', () => {
     expect(kitted).toContain('@layer devflow-kit')
     expect(kitted.indexOf('devflow-kit">')).toBeLessThan(kitted.indexOf('<title>'))
     expect(withKit(kitted)).toBe(kitted)
+  })
+})
+
+describe('files shown inside a doc', () => {
+  it('finds pictures and videos, not plain links', () => {
+    const body = '![A \\] b](file:pic-1)\n\n::image{src="file:pic-2" width="60"}\n\n::video{src="file:clip"}\n\n[the data](file:csv)'
+    expect([...embeddedFiles([{ body }])]).toEqual(['pic-1', 'pic-2', 'clip'])
   })
 })

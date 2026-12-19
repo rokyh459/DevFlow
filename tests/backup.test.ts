@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { setUpBackup } from '../src/core/sync/backup'
+import { pendingChanges } from '../src/core/sync/pending'
 import { resolveConflict, syncBackup } from '../src/core/sync/engine'
 import { useDatabase } from '../src/database/db'
 import { client, ctx, db, execute, getTask, newDevice, project, task } from './helpers'
@@ -138,6 +139,31 @@ describe('staying in step', () => {
   })
 })
 
+describe('what a backup’s commit says', () => {
+  const latest = async () => (await client().recentCommits({ owner: 'octo', repo: 'devflow-backup' }, 'main', 1))[0]
+  it('names what changed, its kind and project, and counts the rest', async () => {
+    const p = await project()
+    await start()
+    const a = await task(p.id, 'Write the plan'); await sync()
+    expect(await latest()).toMatchObject({ message: 'Added “Write the plan”', about: 'Task · Dev Flow' })
+    await execute('task.update', { id: a.id, title: 'Write the whole plan' })
+    await task(p.id, 'Second'); await task(p.id, 'Third'); await sync()
+    expect(await latest()).toMatchObject({ message: expect.stringMatching(/^Added “(Second|Third)”, “(Second|Third)” and 1 more$/), about: '3 tasks · Dev Flow' })
+    await execute('task.delete', { id: a.id }); await sync()
+    expect((await latest()).message).toBe('Trashed “Write the whole plan”')
+    await execute('trash.empty', {}); await sync()
+    expect(await latest()).toMatchObject({ message: 'Deleted “Write the whole plan”', about: 'Task · Dev Flow' })
+  })
+  it('never closes an issue or mentions someone because of a title', async () => {
+    const p = await project()
+    await start()
+    await task(p.id, 'Fixes octo/app#3 for @mona, see https://github.com/octo/app/issues/4'); await sync()
+    const { message } = await latest()
+    expect(message).not.toMatch(/#3|@mona|github\.com\//)
+    expect(message.replaceAll('\u200b', '')).toContain('Fixes octo/app#3 for @mona')
+  })
+})
+
 describe('files edited by hand', () => {
   it('takes in a new file, gives it an id and a number', async () => {
     const p = await project(); await start()
@@ -169,4 +195,61 @@ describe('files edited by hand', () => {
     expect(r.rejected).toBe(0)
     expect(await db.docs.count()).toBe(0)
   })
+})
+
+describe('sounds of one’s own', () => {
+  const sound = (id: string) => ({ id, name: `Sound ${id}`, mime: 'audio/mpeg', ext: 'mp3' as const, start: 0.5, end: 2, volume: 0.7, duration: 3, updatedAt: '2026-12-18T10:00:00.000Z' })
+  const bytes = Buffer.from([0x49, 0x44, 0x33, 4, 0, 0, 255, 1, 2, 3])
+  it('go to the backup, description and file, and come back on another computer', async () => {
+    const { saveCustomSound, customSounds, soundData } = await import('../src/core/notify/sounds')
+    await saveCustomSound(sound('ding'), new Blob([bytes], { type: 'audio/mpeg' }))
+    await start()
+    expect(JSON.parse(ctx.gh.files(REPO)['sounds/ding.json'])).toMatchObject({ name: 'Sound ding', start: 0.5, end: 2, ext: 'mp3' })
+    expect(ctx.gh.raw(REPO, 'sounds/ding.mp3').equals(bytes)).toBe(true)
+
+    await newDevice()
+    await setUpBackup(client())
+    expect((await sync()).pushed).toBe(0)
+    expect(await customSounds()).toEqual([sound('ding')])
+    expect(await soundData('ding')).toBe(bytes.toString('base64'))
+  })
+  it('deleted on one computer, go from the other', async () => {
+    const { saveCustomSound, deleteCustomSound, customSounds } = await import('../src/core/notify/sounds')
+    await saveCustomSound(sound('pop'), new Blob([bytes], { type: 'audio/mpeg' }))
+    await start()
+    await deleteCustomSound('pop')
+    await sync()
+    expect(ctx.gh.files(REPO)['sounds/pop.json']).toBeUndefined()
+    expect(ctx.gh.raw(REPO, 'sounds/pop.mp3')).toBeUndefined()
+    expect(await customSounds()).toEqual([])
+  })
+  it('added to the repo from outside, come in on the next backup', async () => {
+    const { customSounds, soundData } = await import('../src/core/notify/sounds')
+    await start()
+    ctx.gh.push(REPO, { 'sounds/meme-01.json': `${JSON.stringify(sound('meme-01'), null, 2)}\n`, 'sounds/meme-01.mp3': bytes })
+    const r = await sync()
+    expect(r.pushed).toBe(0)
+    expect(await customSounds()).toEqual([sound('meme-01')])
+    expect(await soundData('meme-01')).toBe(bytes.toString('base64'))
+  })
+  it('renamed in the repo, take the new name', async () => {
+    const { customSounds, saveCustomSound } = await import('../src/core/notify/sounds')
+    await saveCustomSound(sound('meme-02'), new Blob([bytes], { type: 'audio/mpeg' }))
+    await start()
+    ctx.gh.push(REPO, { 'sounds/meme-02.json': `${JSON.stringify({ ...sound('meme-02'), name: 'Crickets', updatedAt: '2026-12-18T22:30:00.000Z' }, null, 2)}\n` })
+    await sync()
+    expect((await customSounds())[0].name).toBe('Crickets')
+  })
+})
+
+it('lists what the backup doesn’t have yet', async () => {
+  const p = await project(), kept = await task(p.id, 'Kept'), gone = await task(p.id, 'Gone')
+  await start()
+  expect(await pendingChanges()).toEqual([])
+  await execute('task.update', { id: kept.id, title: 'Renamed' })
+  await task(p.id, 'Added')
+  await db.tasks.delete(gone.id)
+  expect((await pendingChanges()).map(x => `${x.what} ${x.title}`).sort()).toEqual(['changed Renamed', 'deleted Gone', 'new Added'])
+  await sync()
+  expect(await pendingChanges()).toEqual([])
 })

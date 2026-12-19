@@ -240,3 +240,43 @@ describe('statuses of one’s own', () => {
     expect((await getTask(t.id)).customStatus).toBe(s.id)
   })
 })
+
+describe('folders', () => {
+  const folder = async (projectId: string, name: string, parentId: string | null = null) => (await execute('folder.create', { projectId, name, parentId })).result
+  it('keeps notes and docs of one project in one tree, and refuses a folder of another project or inside itself', async () => {
+    const a = await project(), b = await project({ name: 'Other' })
+    const design = await folder(a.id, 'Design')
+    const api = await folder(a.id, 'API', design.id)
+    const note = (await execute('note.create', { projectId: a.id, folderId: api.id, body: 'Text' })).result
+    const doc = (await execute('doc.create', { projectId: a.id, folderId: design.id, title: 'Plan', format: 'md', body: 'Text' })).result
+    expect([note.folderId, doc.folderId]).toEqual([api.id, design.id])
+    await expect(execute('note.create', { projectId: b.id, folderId: api.id, body: 'x' })).rejects.toThrow(/another project/)
+    await expect(execute('note.create', { folderId: api.id, body: 'x' })).rejects.toThrow(/in a project/)
+    await expect(execute('folder.update', { id: design.id, parentId: api.id })).rejects.toThrow(/inside itself/)
+    await expect(execute('folder.update', { id: design.id, projectId: b.id })).rejects.toThrow(/another project/)
+    await execute('note.update', { id: note.id, folderId: null })
+    expect((await db.notes.get(note.id))!.folderId).toBeNull()
+  })
+  it('takes what is in a folder to Trash with it and brings it back together; alone, a note comes back at the top', async () => {
+    const p = await project()
+    const top = await folder(p.id, 'Top')
+    const inner = await folder(p.id, 'Inner', top.id)
+    const note = (await execute('note.create', { projectId: p.id, folderId: inner.id, body: 'Text' })).result
+    const doc = (await execute('doc.create', { projectId: p.id, folderId: top.id, title: 'Plan', format: 'md', body: 'Text' })).result
+    await execute('folder.delete', { id: top.id })
+    expect([(await db.folders.get(inner.id))!.deletedAt, (await db.notes.get(note.id))!.deletedAt, (await db.docs.get(doc.id))!.deletedAt].every(Boolean)).toBe(true)
+    await execute('note.restore', { id: note.id })
+    expect((await db.notes.get(note.id))).toMatchObject({ deletedAt: null, folderId: null })
+    await execute('folder.restore', { id: top.id })
+    expect((await db.folders.get(inner.id))!.deletedAt).toBeNull()
+    expect((await db.docs.get(doc.id))).toMatchObject({ deletedAt: null, folderId: top.id })
+  })
+  it('leaves the folder behind when a note follows its task to another project', async () => {
+    const a = await project(), b = await project({ name: 'Other' })
+    const f = await folder(a.id, 'Logs')
+    const t = await task(a.id, 'Work')
+    const note = (await execute('note.create', { projectId: a.id, taskId: t.id, folderId: f.id, body: 'Text' })).result
+    await execute('task.update', { id: t.id, projectId: b.id })
+    expect(await db.notes.get(note.id)).toMatchObject({ projectId: b.id, folderId: null })
+  })
+})

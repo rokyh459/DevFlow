@@ -326,39 +326,56 @@ test('a sidebar from when Unsorted was one page gets it as a group, with its nam
   await expect(app.locator('.nav-label span').first()).toHaveText('Triage')
 })
 
-test('the list of settings sections sticks, follows the scroll, and a click slides to its section', async ({ app }) => {
+test('settings show one section at a time, picked in the list beside it', async ({ app }) => {
   await app.setViewportSize({ width: 1280, height: 800 })
   await app.evaluate(() => { location.hash = '#/settings' })
   const nav = app.getByRole('navigation', { name: 'Settings sections' }), current = nav.locator('[aria-current]')
   await expect(current).toHaveText('GitHub')
-  await expect(app.locator('.set-section')).toHaveCount(7)
-  // Gone if the page were built again.
-  await app.locator('.set-main').evaluate(el => { el.dataset.same = '' })
-  const topOf = (id: string) => app.evaluate(id => Math.round(document.getElementById(`settings-${id}`)!.getBoundingClientRect().top - document.querySelector('.set-nav')!.getBoundingClientRect().top), id)
-  for (const [name, id] of [['Statuses', 'statuses'], ['Google', 'connections'], ['Your data', 'data'], ['Appearance', 'appearance'], ['Backup', 'backup']]) {
-    // Every section the highlight passes on the way: only the one that was clicked.
-    const seen = app.evaluate(async () => {
-      const out = new Set<string>(), end = performance.now() + 1500
-      while (performance.now() < end) { out.add(document.querySelector('.set-nav [aria-current]')?.textContent ?? ''); await new Promise(requestAnimationFrame) }
-      return [...out]
-    })
+  await expect(app.locator('.set-section')).toHaveCount(1)
+  for (const [name, id] of [['Statuses', 'statuses'], ['Google', 'connections'], ['Notifications', 'notifications'], ['Your data', 'data'], ['Backup', 'backup']]) {
     await nav.getByRole('link', { name }).click()
-    expect((await seen).slice(-1)).toEqual([name])
-    expect((await seen).length).toBeLessThanOrEqual(2)
-    expect(Math.abs(await topOf(id))).toBeLessThanOrEqual(2)
+    await expect(current).toHaveText(name)
+    await expect(app).toHaveURL(new RegExp(`#/settings/${id}$`))
+    await expect(app.locator('.set-section')).toHaveCount(1)
+    await expect(app.locator(`#settings-${id}`)).toBeVisible()
   }
-  await expect(app.locator('.set-main[data-same]')).toHaveCount(1)
-  // Scrolling by hand: every section gets its turn, in order.
-  await nav.getByRole('link', { name: 'GitHub' }).click()
-  await app.waitForTimeout(1000)
-  await app.mouse.move(800, 400)
-  const order: string[] = []
-  for (let i = 0; i < 60; i++) {
-    await app.mouse.wheel(0, 60)
-    await app.waitForTimeout(60)
-    const now = (await current.textContent())!
-    if (order.at(-1) !== now) order.push(now)
-  }
-  expect(order).toEqual(['GitHub', 'Google', 'Backup', 'AI agents', 'Statuses', 'Appearance', 'Your data'])
-  await expect(nav).toBeInViewport()
+  // The list and the section stay side by side, centred on a wide screen.
+  await app.setViewportSize({ width: 1920, height: 900 })
+  const [list, main] = await Promise.all([nav.boundingBox(), app.locator('.set-main').boundingBox()])
+  expect(main!.x).toBeGreaterThan(list!.x + list!.width)
+})
+
+test('a sound of one’s own: add a file, pick the part that plays, and it is the popup’s sound', async ({ app }) => {
+  // Six seconds of a tone, as a WAV file.
+  const rate = 8000, n = rate * 6, wav = Buffer.alloc(44 + n * 2)
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22)
+  wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(n * 2, 40)
+  for (let i = 0; i < n; i++) wav.writeInt16LE(Math.round(Math.sin(2 * Math.PI * 440 * i / rate) * 20000), 44 + i * 2)
+  await app.evaluate(() => { location.hash = '#/settings/notifications' })
+  await app.getByLabel('Which sound').click()
+  await app.getByRole('option', { name: 'Add your own…' }).click()
+  const dialog = app.locator('.win', { hasText: 'Your own sound' })
+  await dialog.locator('input[type=file]').first().setInputFiles({ name: 'ding.wav', mimeType: 'audio/wav', buffer: wav })
+  const end = dialog.getByRole('slider', { name: 'Where it ends' })
+  await expect(end).toHaveAttribute('aria-valuenow', '3')
+  await end.focus()
+  await app.keyboard.press('Shift+ArrowLeft')
+  await expect(end).toHaveAttribute('aria-valuenow', '2.5')
+  await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('ding')
+  await dialog.getByRole('button', { name: 'Use this sound' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(app.getByLabel('Which sound')).toContainText('ding')
+  // Playing one from the list neither picks it nor closes the list.
+  await app.getByLabel('Which sound').click()
+  await app.getByRole('option', { name: 'Bell' }).hover()
+  await app.getByRole('button', { name: 'Play “Bell”' }).click()
+  await expect(app.getByRole('option', { name: 'Bell' })).toBeVisible()
+  await app.keyboard.press('Escape')
+  await expect(app.getByLabel('Which sound')).toContainText('ding')
+  // Edit it again, then delete it: the system's sound is back.
+  await app.getByRole('button', { name: 'Edit your sound' }).click()
+  const editor = app.locator('.win', { hasText: 'Edit “ding”' })
+  await expect(editor.getByRole('slider', { name: 'Where it ends' })).toHaveAttribute('aria-valuenow', '2.5')
+  await editor.getByRole('button', { name: 'Delete' }).click()
+  await expect(app.getByLabel('Which sound')).toContainText('Your system’s')
 })

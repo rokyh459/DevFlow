@@ -96,12 +96,13 @@ export class FakeGoogle {
       return ok({ results: word ? people.filter(x => x.some(v => v.toLowerCase().startsWith(word))).map(([name, value]) => ({ person: { ...(name ? { names: [{ displayName: name }] } : {}), emailAddresses: [{ value }] } })) : [] })
     }
     /* Drive */
+    if (p === '/drive/v3/about') return ok({ storageQuota: { limit: String(15 * 1024 ** 3), usage: '6657199308', usageInDrive: '4509715660', usageInDriveTrash: '322122547' } })
     if (p === '/drive/v3/files' && method === 'GET') {
       const q = url.searchParams.get('q') ?? ''
       const mark = /appProperties has \{ key='([^']+)' and value='([^']+)' \}/.exec(q)
       if (mark) return ok({ files: this.files.filter(f => !f.trashed && f.appProperties?.[mark[1]] === mark[2]) })
-      const parent = /'([^']+)' in parents/.exec(q)?.[1], named = /name='([^']+)'/.exec(q)?.[1], word = /name contains '([^']+)'/.exec(q)?.[1]?.toLowerCase(), types = [...q.matchAll(/mimeType='([^']+)'/g)].map(x => x[1]), not = /mimeType!='([^']+)'/.exec(q)?.[1]
-      const files = this.files.filter(f => !!f.trashed === q.includes('trashed=true') && (!parent || f.parents.includes(parent)) && (!named || f.name === named) && (!word || f.name.toLowerCase().includes(word)) && (!types.length || types.includes(f.mimeType)) && f.mimeType !== not && (!q.includes('starred=true') || f.starred) && (!q.includes('sharedWithMe') || !f.ownedByMe))
+      const parent = /'([^']+)' in parents/.exec(q)?.[1], named = /name='([^']+)'/.exec(q)?.[1], word = /name contains '([^']+)'/.exec(q)?.[1]?.toLowerCase(), types = [...q.matchAll(/mimeType='([^']+)'/g)].map(x => x[1]), not = /mimeType!='([^']+)'/.exec(q)?.[1], media = /mimeType contains '([^']+)'/.exec(q)?.[1]
+      const files = this.files.filter(f => !!f.trashed === q.includes('trashed=true') && (!parent || f.parents.includes(parent)) && (!named || f.name === named) && (!word || f.name.toLowerCase().includes(word)) && (!types.length || types.includes(f.mimeType)) && f.mimeType !== not && (!media || f.mimeType.startsWith(media)) && (!q.includes('starred=true') || f.starred) && (!q.includes('sharedWithMe') || !f.ownedByMe))
         .sort((a, b) => (parent ? Number(b.mimeType.endsWith('folder')) - Number(a.mimeType.endsWith('folder')) || a.name.localeCompare(b.name) : b.modifiedTime.localeCompare(a.modifiedTime)))
       // As Google does it: a token for the next page, and no total.
       const at = Number(url.searchParams.get('pageToken') ?? 0), end = at + Number(url.searchParams.get('pageSize') ?? 100)

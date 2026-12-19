@@ -6,6 +6,9 @@ import '../src/core/github/automation'
 import { execute } from '../src/core/actions/registry'
 import { GitHub, setGitHubFactory } from '../src/core/github/client'
 import { setAuth } from '../src/core/session'
+import { SharedDB, useSharedDatabase } from '../src/database/shared'
+import { forgetMove } from '../src/core/notify/notify'
+import { resetWorkspaces } from '../src/core/workspace/registry'
 import { FakeGitHub } from './fakeGitHub'
 import type { Project, Task } from '../src/core/model/schemas'
 
@@ -14,6 +17,10 @@ let n = 0
 export const newDevice = async () => {
   const fresh = new DevFlowDB(`test-${++n}-${Math.random()}`)
   useDatabase(fresh)
+  // Notifications of every workspace, and the workspaces themselves, start empty with each device.
+  useSharedDatabase(new SharedDB(`test-shared-${n}-${Math.random()}`))
+  forgetMove()
+  resetWorkspaces()
   await setAuth(TOKEN)
   return fresh
 }

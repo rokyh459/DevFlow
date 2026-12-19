@@ -130,7 +130,7 @@ export class FakeGitHub {
     this.query = q.get('q') ?? ''
     const ok = (b: any, status = 200): { status: number; body?: any; text?: string } => ({ status, body: b })
     const no = (status: number, message = 'Not Found'): { status: number; body?: any; text?: string } => ({ status, body: { message } })
-    const info = (r: FakeRepo) => ({ full_name: r.name, owner: { login: r.name.split('/')[0], type: r.name.split('/')[0] === this.login ? 'User' : 'Organization' }, default_branch: r.branch, private: r.private, permissions: { push: r.canPush, admin: r.canPush }, description: null, pushed_at: this.now(), ...this.me.settings[r.name.toLowerCase()] })
+    const info = (r: FakeRepo) => ({ full_name: r.name, owner: { login: r.name.split('/')[0], type: r.name.split('/')[0] === this.login ? 'User' : 'Organization' }, default_branch: r.branch, private: r.private, size: 1, permissions: { push: r.canPush, admin: r.canPush }, description: null, pushed_at: this.now(), ...this.me.settings[r.name.toLowerCase()] })
 
     if (pathname === '/login/device/code') return ok({ device_code: 'dev', user_code: 'ABCD-1234', verification_uri: 'https://github.com/login/device', expires_in: 900, interval: 0.05 })
     if (pathname === '/login/oauth/access_token') return ok({ access_token: 'gho_fake' })
@@ -150,6 +150,15 @@ export class FakeGitHub {
     const repo = m && this.repos.get(m[1].toLowerCase())
     if (!repo) return no(404)
     const rest = decodeURIComponent(m![2] ?? '')
+    // Renaming: the repo answers to its new name.
+    if (!rest && method === 'PATCH' && body?.name) {
+      const name = `${repo.name.split('/')[0]}/${body.name}`
+      if (this.repos.has(name.toLowerCase())) return no(422, 'name already exists on this account')
+      this.repos.delete(repo.name.toLowerCase())
+      repo.name = name
+      this.repos.set(name.toLowerCase(), repo)
+      return ok(info(repo))
+    }
     if (!rest) return ok(info(repo))
     const side = this.more(repo.name)
     let y: RegExpExecArray | null
