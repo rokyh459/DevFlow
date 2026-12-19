@@ -4,14 +4,21 @@
     <meta charset="UTF-8" />
     <title>DevFlow</title>
     <script src="./theme-init.js"></script>
-    <script type="module" crossorigin src="./assets/popup-CYUTxlyA.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/actions-D3mcl980.js">
-    <link rel="modulepreload" crossorigin href="./assets/TaskRow-CW175Hb0.js">
-    <link rel="modulepreload" crossorigin href="./assets/pages-C3kvC_L2.js">
-    <link rel="stylesheet" crossorigin href="./assets/TaskRow-Dx4Abn6v.css">
-    <link rel="stylesheet" crossorigin href="./assets/popup-CfgpS5Qv.css">
+    <!--
+      The toolbar popup is only this frame; the app is in popup-app.html, inside it. Chrome sizes a popup to its page
+      and, whenever the page needs layout again, measures it at its smallest width and sets it back. With the app as the
+      page that relaid out all of it, twice, on every scrolled frame. This page is all Chrome measures now, and the
+      frame keeps the app at one size whatever Chrome does to the window (popup-fit.js pins it to the window's size).
+    -->
+    <style>
+      html { width: 800px; height: 600px; margin: 0; overflow: hidden; background: oklch(0.175 0.01 255); }
+      html[data-theme='dark'] { background: oklch(0.225 0.009 255); }
+      body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+      iframe { display: block; width: 100%; height: 100%; border: 0; }
+    </style>
   </head>
-  <body class="popup-body">
-    <div id="root"></div>
+  <body>
+    <iframe title="DevFlow"></iframe>
+    <script src="./popup-fit.js"></script>
   </body>
 </html>
