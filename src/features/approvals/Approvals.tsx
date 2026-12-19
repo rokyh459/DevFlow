@@ -8,11 +8,12 @@ import { useApprovals } from '../../app/hooks'
 import { useRoute } from '../../app/router'
 import { useUi } from '../../app/state'
 import { Button, EmptyState, Menu, Pill, type Tone } from '../../ui'
+import { currentWorkspace } from '../../core/workspace/scope'
 
 /** Runs in the service worker, so closing this page can't cut a change off halfway. */
 async function decide(id: string, decision: 'once' | 'hour' | 'deny') {
   const toast = useUi.getState().toast
-  const r = await chrome.runtime.sendMessage({ type: 'devflow:decide', id, decision }).catch(e => ({ ok: false, error: (e as Error).message }))
+  const r = await chrome.runtime.sendMessage({ type: 'devflow:decide', id, decision, workspace: currentWorkspace() }).catch(e => ({ ok: false, error: (e as Error).message }))
   if (!r?.ok) return toast({ text: r?.error ?? 'DevFlow’s background worker didn’t answer. Try again.', tone: 'error' })
   const a = r.approval as Approval
   if (a.status === 'done') toast({ text: (a.result as any)?.summary ?? 'Done' })

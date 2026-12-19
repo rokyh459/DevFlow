@@ -5,91 +5,154 @@ import '../core/actions/account' // and changes to the person's own GitHub accou
 import '../core/google/actions' // Google changes go through the same gate as repo changes
 import { BACKED_UP, onChange } from '../core/events'
 import { refreshDue } from '../core/github/automation'
-import { deadlinesOn, syncDeadlines } from '../core/google/deadlines'
+import { syncDeadlines } from '../core/google/deadlines'
 import { followProjectNames } from '../core/google/links'
 import { getGoogle } from '../core/google/auth'
 import { parseGitHubUrl } from '../core/github/repo'
-import { AUTH_KEY, getAuth } from '../core/session'
+import { AUTH_KEY, getAuth, getLocal, setLocal } from '../core/session'
+import { ACTIVE_KEY, activeWorkspaceId, LIST_KEY, listWorkspaces } from '../core/workspace/registry'
+import { currentWorkspace, forgetDatabase, homeWorkspace, keyWorkspace, setHomeWorkspace, withWorkspace } from '../core/workspace/scope'
+import { REOPEN_KEY } from '../core/reopen'
 import { isBackingUp, runBackup } from '../core/sync/backup'
+import { getSyncMinutes, nextSyncAt, noteChange, SYNC_KEY, syncState } from '../core/sync/schedule'
 import { db } from '../database/db'
-import { announceApprovals, handleApprovalClicks } from './approvals'
+import { announceApprovals } from './approvals'
+import { checkNotifications, checkRunsSoon, handleNotificationClicks } from './notifications'
 import { connectBridge, reconnectBridge } from './mcpBridge'
 import { openPage } from './pages'
 
 const TICK = 'devflow-tick'
-const BACKUP_DELAY_MS = 10_000
-const PULL_EVERY_MIN = 15
 
 const ready = bootstrap()
-handleApprovalClicks()
-ready.then(() => tidyApprovals(true)).then(announceApprovals)
+handleNotificationClicks()
+ready.then(() => inEach(async () => { await tidyApprovals(true); await announceApprovals() }))
 ready.then(connectBridge)
+// DevFlow restarted itself after an update, and Chrome closed its page: open it where it was.
+void getLocal<string | null>(REOPEN_KEY, null).then(async page => { if (page !== null) { await setLocal(REOPEN_KEY, null); await openPage(page) } })
 
-/* ── Backup: about 10 seconds after a change; every 15 minutes to pick up changes from elsewhere. ── */
-
-let timer: ReturnType<typeof setTimeout> | null = null
-let again = false
-async function backUp() {
-  if (!(await getAuth()) || !(await db.backup.get('backup'))) return
-  // A change that comes in while a backup runs may have missed it.
-  if (isBackingUp()) { again = true; return }
-  await runBackup().catch(e => console.warn('[DevFlow] backup:', (e as Error).message))
-  if (again) { again = false; scheduleBackup() }
+/*
+ * Every workspace works here, the ones not open too: each backs up on its own timer, keeps its calendar in step and
+ * checks its repos. `withWorkspace` runs a piece of work in one workspace; `inEach` in each of them in turn.
+ */
+const inHome = <T>(fn: () => Promise<T>) => withWorkspace(homeWorkspace(), fn)
+async function inEach(fn: () => Promise<unknown>) {
+  for (const w of await listWorkspaces()) await withWorkspace(w.id, fn).catch(e => console.warn(`[DevFlow] ${w.name}:`, (e as Error).message))
 }
+/** A timer that, when it goes off, works in the workspace it was set in. */
+const timers = new Map<string, ReturnType<typeof setTimeout>>()
+function later(name: string, delay: number | null, fn: () => Promise<unknown>) {
+  const ws = currentWorkspace()
+  const key = `${name}:${ws}`
+  const old = timers.get(key)
+  if (old) clearTimeout(old)
+  timers.delete(key)
+  if (delay === null) return
+  timers.set(key, setTimeout(async () => {
+    timers.delete(key)
+    if (!(await listWorkspaces()).some(w => w.id === ws)) return // deleted meanwhile
+    void withWorkspace(ws, fn).catch(e => console.warn(`[DevFlow] ${name}:`, (e as Error).message)) }, delay))
+}
+
+/* ── Backup: when schedule.ts says. The tick below starts what a stopped worker's timer didn't. ── */
+
+const canBackUp = async () => !!(await getAuth()) && !!(await db.backup.get('backup'))
+async function backUp() {
+  if (isBackingUp() || !(await canBackUp())) return
+  await runBackup().catch(e => console.warn('[DevFlow] backup:', (e as Error).message))
+  await planBackup()
+}
+/** For when DevFlow or Chrome closes: what waits goes now, whatever the period says. */
+const backUpWaiting = async () => { await ready; await inEach(async () => { if ((await syncState()).waiting) await backUp() }) }
+async function nextBackup() {
+  const [state, minutes, config] = await Promise.all([syncState(), getSyncMinutes(), db.backup.get('backup')])
+  const time = (iso?: string | null) => (iso ? Date.parse(iso) : null)
+  return nextSyncAt({ ...state, minutes, pushedAt: time(config?.lastPushedAt), syncedAt: time(config?.lastSyncAt) })
+}
+/** A timer for a backup due within the minute; a later one is the tick's. */
+async function planBackup() {
+  const wait = (await nextBackup()) - Date.now()
+  later('backup', wait < 60_000 ? Math.max(0, wait) : null, backUpIfDue)
+}
+/** Looked at again: the period or the last change may be another by now. */
+async function backUpIfDue() {
+  if (isBackingUp() || !(await canBackUp())) return
+  if ((await nextBackup()) <= Date.now()) await backUp()
+  else await planBackup()
+}
+const changed = () => noteChange().then(planBackup)
 /* ── The DevFlow calendar: shortly after a dated record changes, and every 5 minutes for moves made in Google. ── */
-/** The backup first: computers share this calendar, so each needs the others' changes before it touches it. */
+/** The backup first when dates have to change: computers share this calendar, so each needs the others' changes before it touches it. */
 async function deadlinesInStep() {
-  if ((await deadlinesOn()) && (await getAuth()) && (await db.backup.get('backup'))) {
+  await syncDeadlines(async () => {
+    if (!(await canBackUp())) return
     if (isBackingUp()) await runBackup().catch(() => {}) // may have started before the change that brought us here
     await runBackup().catch(() => {})
-  }
-  await syncDeadlines()
+  })
 }
-let deadlineTimer: ReturnType<typeof setTimeout> | null = null
-let deadlinesAt = 0
+const deadlinesAt = new Map<string, number>()
 function syncDeadlinesSoon(delay = 4_000) {
-  if (deadlineTimer) clearTimeout(deadlineTimer)
-  deadlineTimer = setTimeout(() => { deadlineTimer = null; deadlinesAt = Date.now(); deadlinesInStep().catch(e => console.warn('[DevFlow] deadlines:', (e as Error).message)) }, delay)
+  later('deadlines', delay, async () => { deadlinesAt.set(currentWorkspace(), Date.now()); await deadlinesInStep() })
 }
 
-let namesTimer: ReturnType<typeof setTimeout> | null = null
 function followNamesSoon() {
-  if (namesTimer) clearTimeout(namesTimer)
-  namesTimer = setTimeout(async () => { namesTimer = null; if ((await getGoogle())?.services.includes('gmail')) await followProjectNames().catch(() => {}) }, 5_000)
+  later('names', 5_000, async () => { if ((await getGoogle())?.services.includes('gmail')) await followProjectNames().catch(() => {}) })
 }
 
-function scheduleBackup() {
-  if (timer) clearTimeout(timer)
-  timer = setTimeout(() => { timer = null; chrome.storage.session.remove('backupDue'); backUp() }, BACKUP_DELAY_MS)
-  // The worker may be stopped before the timer fires; the next tick picks it up.
-  chrome.storage.session.set({ backupDue: true })
-}
+/*
+ * Changes made here, by agents, automation or a backup's pull, in whichever workspace is being worked in. What they
+ * start goes through a timer: work started here and not awaited would go on after that workspace is put away.
+ */
 onChange(tables => {
-  if (tables.some(t => BACKED_UP.includes(t))) scheduleBackup()
+  if (tables.some(t => BACKED_UP.includes(t))) { void noteChange(); later('plan', 0, planBackup) }
   if (tables.includes('tasks') || tables.includes('milestones') || tables.includes('projects')) syncDeadlinesSoon()
-  if (tables.includes('approvals')) announceApprovals()
+  if (tables.includes('approvals')) later('approvals', 0, announceApprovals)
+  if (tables.includes('activity')) checkRunsSoon(currentWorkspace())
 })
 
 async function tick() {
   await ready
   connectBridge()
-  await tidyApprovals()
-  await announceApprovals()
-  if (!(await getAuth())) return
-  const config = await db.backup.get('backup')
-  const { backupDue } = await chrome.storage.session.get('backupDue')
-  const stale = !config?.lastSyncAt || Date.now() - Date.parse(config.lastSyncAt) > PULL_EVERY_MIN * 60_000
-  if (!timer && (backupDue || stale)) { await chrome.storage.session.remove('backupDue'); await backUp() }
-  await refreshDue(5)
-  if (Date.now() - deadlinesAt > 5 * 60_000) syncDeadlinesSoon(0)
+  await inEach(async () => {
+    await tidyApprovals()
+    await announceApprovals()
+  })
+  await checkNotifications()
+  await inEach(async () => {
+    if (!(await getAuth())) return
+    await backUpIfDue()
+    await refreshDue(5)
+    if (Date.now() - (deadlinesAt.get(currentWorkspace()) ?? 0) > 5 * 60_000) syncDeadlinesSoon(0)
+  })
 }
 chrome.alarms.onAlarm.addListener(a => { if (a.name === TICK) tick() })
 chrome.alarms.create(TICK, { periodInMinutes: 1 })
-chrome.runtime.onStartup.addListener(tick)
+// Chrome opened: send what its closing cut off, and take in what other computers did.
+chrome.runtime.onStartup.addListener(async () => { await ready; await inEach(backUp); await tick() })
+// Chrome closing. It may not leave the time; what isn't sent goes when it opens again.
+chrome.windows.onRemoved.addListener(async () => { if (!(await chrome.windows.getAll()).length) await backUpWaiting() })
+/** A DevFlow page went away. After a moment, so a page only reloading is back and a doc saved on the way out counts. */
+function pageLeft() {
+  setTimeout(async () => {
+    const pages = await chrome.runtime.getContexts({ contextTypes: ['TAB', 'SIDE_PANEL'] as chrome.runtime.ContextType[] })
+    if (!pages.some(p => p.documentUrl?.startsWith(chrome.runtime.getURL('index.html')))) await backUpWaiting()
+  }, 2000)
+}
 
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local') return
   // Signed in or out: agents connected to the helper should see it.
-  if (area === 'local' && changes[AUTH_KEY]) ready.then(reconnectBridge)
+  if (Object.keys(changes).some(k => keyWorkspace(k, AUTH_KEY))) ready.then(reconnectBridge)
+  for (const k of Object.keys(changes)) {
+    const ws = keyWorkspace(k, SYNC_KEY)
+    if (ws) ready.then(() => withWorkspace(ws, planBackup))
+  }
+  // A workspace was deleted: its database stays closed.
+  if (LIST_KEY in changes) {
+    const now = new Set(((changes[LIST_KEY].newValue ?? []) as { id: string }[]).map(w => w.id))
+    for (const w of (changes[LIST_KEY].oldValue ?? []) as { id: string }[]) if (!now.has(w.id)) forgetDatabase(w.id)
+  }
+  // Another workspace is open now: agents work in it.
+  if (ACTIVE_KEY in changes) ready.then(async () => { await setHomeWorkspace(await activeWorkspaceId()); await reconnectBridge() })
 })
 
 /* ── Add to DevFlow: the right-click menu ── */
@@ -104,8 +167,8 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
   if (reason === 'install') openPage('home')
 })
 
-chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  await ready
+chrome.contextMenus.onClicked.addListener(async (info, tab) => { await ready; await inHome(() => addFromMenu(info, tab)) })
+async function addFromMenu(info: chrome.contextMenus.OnClickData, tab?: chrome.tabs.Tab) {
   if (!(await getAuth())) return openPage('home')
   const url = info.menuItemId === 'link' ? info.linkUrl : info.pageUrl
   // Issues, PRs and repos have more to them than a title: ask where they go.
@@ -114,8 +177,8 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (!title) return
   await execute('task.capture', { title: title.trim().replace(/\s+/g, ' '), sourceUrl: url ?? null })
   chrome.action.setBadgeText({ text: '✓' })
-  setTimeout(announceApprovals, 2000)
-})
+  setTimeout(() => void inHome(announceApprovals), 2000)
+}
 
 chrome.commands.onCommand.addListener(command => {
   if (command === 'quick-capture') chrome.action.openPopup().catch(() => {})
@@ -125,17 +188,30 @@ chrome.commands.onCommand.addListener(command => {
 
 const handlers: Record<string, (m: any) => Promise<unknown>> = {
   'devflow:backup-now': async () => ({ result: await runBackup() }),
-  'devflow:backup-state': async () => ({ running: isBackingUp() }),
+  'devflow:backup-state': async () => ({ running: isBackingUp(), waiting: !!(await syncState()).waiting, nextAt: (await canBackUp()) ? await nextBackup() : null }),
   'devflow:mcp-connect': async () => { await connectBridge() },
   'devflow:decide': async m => ({ approval: await decideApproval(m.id, m.decision) }),
-  'devflow:deadlines-now': async () => { deadlinesAt = Date.now(); await deadlinesInStep() },
+  'devflow:deadlines-now': async () => { deadlinesAt.set(currentWorkspace(), Date.now()); await deadlinesInStep() },
 }
+/** Pages say which workspace they work in; one from before workspaces works in the active one. */
+const pageWorkspace = (message: { workspace?: unknown }) => (typeof message?.workspace === 'string' ? message.workspace : homeWorkspace())
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return false
-  if (message?.type === 'devflow:changed') { if (message.tables?.includes('projects')) followNamesSoon(); scheduleBackup(); if (!message.tables || message.tables.some((t: string) => ['tasks', 'milestones', 'projects'].includes(t))) syncDeadlinesSoon(); return false }
-  if (message?.type === 'devflow:deadlines') { syncDeadlinesSoon(0); return false }
+  const ws = pageWorkspace(message)
+  const inPage = (fn: () => Promise<unknown>) => ready.then(() => withWorkspace(ws, fn))
+  if (message?.type === 'devflow:changed') {
+    void inPage(async () => {
+      if (message.tables?.includes('projects')) followNamesSoon()
+      if (message.tables?.includes('activity')) checkRunsSoon(currentWorkspace())
+      await changed()
+      if (!message.tables || message.tables.some((t: string) => ['tasks', 'milestones', 'projects'].includes(t))) syncDeadlinesSoon()
+    })
+    return false
+  }
+  if (message?.type === 'devflow:leaving') { pageLeft(); return false }
+  if (message?.type === 'devflow:deadlines') { void inPage(async () => syncDeadlinesSoon(0)); return false }
   const handler = handlers[message?.type]
   if (!handler) return false
-  ready.then(() => handler(message)).then(r => reply({ ok: true, ...(r as object) }), e => reply({ ok: false, error: (e as Error).message }))
+  inPage(() => handler(message)).then(r => reply({ ok: true, ...(r as object) }), e => reply({ ok: false, error: (e as Error).message }))
   return true
 })

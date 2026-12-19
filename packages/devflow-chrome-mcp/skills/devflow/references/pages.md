@@ -65,7 +65,7 @@ The kit's script marks the section being read, makes tabs work and puts a copy b
 
 | Block | Markup |
 |---|---|
-| Callout | `<div class="callout callout-info|success|warning|danger"><p>…</p></div>` |
+| Callout | `<div class="callout callout-info|success|important|warning|danger"><p>…</p></div>` |
 | Steps | `<div class="steps"><h3 id="…">Step</h3><p>…</p>…</div>` |
 | Tabs | `<div class="tabs"><div class="tabs-panel"><p class="tabs-title">npm</p>…</div>…</div>` |
 | Accordion | `<details class="accordion"><summary class="accordion-summary">Title</summary><p>…</p></details>` |

@@ -159,7 +159,7 @@ export async function uninstall() {
   if (spawnSync('claude', ['mcp', 'remove', '--scope', 'user', 'devflow'], { stdio: 'ignore' }).status === 0) ok('Removed from Claude Code')
   if (existsSync(path.join(skillDir(), SKILL_MARK))) { rmSync(skillDir(), { recursive: true, force: true }); ok('Removed the DevFlow skill') }
   // Only what install and the helper created, in case DEVFLOW_HOME points at a folder with other things in it.
-  for (const name of ['app', path.basename(launcher()), 'tools.json', 'host.log', 'bridge.sock']) rmSync(path.join(home(), name), { recursive: true, force: true })
+  for (const name of ['app', path.basename(launcher()), 'tools.json', 'host.log', 'bridge.sock', 'bridge.pid']) rmSync(path.join(home(), name), { recursive: true, force: true })
   try { rmdirSync(home()) } catch { /* not empty: leave it */ }
   ok(`Removed the helper from ${home()}`)
 }

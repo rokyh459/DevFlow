@@ -149,3 +149,17 @@ test('uploads read their localPath; nothing else does', async () => {
   assert.deepEqual(withLocalFiles(other), other)
   assert.throws(() => withLocalFiles({ name: 'doc_attach', arguments: { localPath: path.join(HOME, 'none.png') } }), /There is no file/)
 })
+
+test('when the newest of two helpers ends, the other takes its place', async () => {
+  const older = fakeExtension(), client = mcpClient()
+  await client.request('initialize', { protocolVersion: '2025-06-18' })
+  const works = async () => !(await client.request('tools/call', { name: 'task_create', arguments: { title: 'x' } })).result.isError
+  await until(works)
+  const newer = fakeExtension()
+  const late = mcpClient()
+  await late.request('initialize', { protocolVersion: '2025-06-18' })
+  await until(() => newer.seen.some(m => m.type === 'clients' && m.count > 0))
+  newer.host.stdin.end()
+  await until(async () => !(await late.request('tools/call', { name: 'task_create', arguments: { title: 'y' } })).result.isError, 8000)
+  assert.ok(older.seen.some(m => m.type === 'request'))
+})

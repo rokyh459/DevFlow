@@ -161,6 +161,11 @@ async function beforeCreate(type: EntityType, ctx: ActionContext, input: Record<
     if (input.phaseId) await checkPhase(ctx, input.phaseId, input.projectId)
     return { ...input, order: input.order || await nextOrder('milestone', m => m.projectId === input.projectId) }
   }
+  if (type === 'folder') {
+    if (input.parentId) await checkFolder(ctx, input.parentId, input.projectId)
+    return { ...input, order: input.order || await nextOrder('folder', f => f.projectId === input.projectId && f.parentId === (input.parentId ?? null)) }
+  }
+  if ((type === 'note' || type === 'doc') && input.folderId) await checkFolder(ctx, input.folderId, input.projectId ?? null)
   if (type === 'note') await checkNoteTask(ctx, input.taskId, input.projectId)
   if (type === 'doc') {
     if (input.format === 'file') throw new ActionError('Use doc.attach to add a file.')
@@ -174,6 +179,17 @@ async function beforeUpdate(type: EntityType, ctx: ActionContext, before: any, p
   if (type === 'task') return placeTask(ctx, patch, before)
   if (type === 'status') { await checkStatus(patch, before); return patch }
   if (type === 'project') patch = await placeStatus(ctx, 'project', patch)
+  if (type === 'folder') {
+    if (patch.projectId !== undefined && patch.projectId !== before.projectId) throw new ActionError('A folder can’t move to another project.')
+    if (patch.parentId) {
+      await checkFolder(ctx, patch.parentId, before.projectId)
+      if ((await folderTree(before.id)).includes(patch.parentId)) throw new ActionError('A folder can’t go inside itself.')
+    }
+    if (patch.parentId !== undefined && patch.parentId !== before.parentId) patch = { ...patch, order: await nextOrder('folder', f => f.projectId === before.projectId && f.parentId === patch.parentId) }
+    return patch
+  }
+  if ((type === 'note' || type === 'doc') && patch.projectId !== undefined && patch.projectId !== before.projectId && patch.folderId === undefined) patch = { ...patch, folderId: null }
+  if ((type === 'note' || type === 'doc') && patch.folderId) await checkFolder(ctx, patch.folderId, patch.projectId !== undefined ? patch.projectId : before.projectId)
   if (type !== 'snippet' && type !== 'project' && patch.projectId !== undefined && patch.projectId !== before.projectId) {
     const { label } = ENTITY_META[type]
     // Notes and docs outside a project can be put in one. A note on a task goes where the task goes.
@@ -208,6 +224,16 @@ async function checkRepoFree(repo: string | null | undefined, projectId?: string
 async function checkPhase(ctx: ActionContext, phaseId: string, projectId: string) {
   if ((await ctx.need('phase', phaseId)).projectId !== projectId) throw new ActionError('That phase belongs to another project.')
 }
+async function checkFolder(ctx: ActionContext, folderId: string, projectId: string | null) {
+  if (!projectId) throw new ActionError('Only what is in a project can be in a folder. Put it in the project first.')
+  if ((await ctx.need('folder', folderId)).projectId !== projectId) throw new ActionError('That folder belongs to another project.')
+}
+/** A folder and every folder below it, by id. */
+async function folderTree(id: string): Promise<string[]> {
+  const out = [id]
+  for (let i = 0; i < out.length; i++) for (const f of await db.folders.where('parentId').equals(out[i]).toArray()) if (!out.includes(f.id)) out.push(f.id)
+  return out
+}
 async function checkNoteTask(ctx: ActionContext, taskId: string | null | undefined, projectId: string | null) {
   if (taskId && (await ctx.need('task', taskId)).projectId !== projectId) throw new ActionError('That task belongs to another project.')
 }
@@ -216,9 +242,15 @@ async function checkNoteTask(ctx: ActionContext, taskId: string | null | undefin
 async function dependants(type: EntityType, id: string): Promise<[EntityType, string][]> {
   if (type === 'project') {
     const out: [EntityType, string][] = []
-    for (const t of ['phase', 'milestone', 'task', 'note', 'doc', 'snippet'] as const) {
+    for (const t of ['phase', 'milestone', 'task', 'folder', 'note', 'doc', 'snippet'] as const) {
       for (const r of await db.entityTable(t).where('projectId').equals(id).toArray()) out.push([t, r.id])
     }
+    return out
+  }
+  if (type === 'folder') {
+    const tree = await folderTree(id)
+    const out: [EntityType, string][] = tree.slice(1).map(f => ['folder', f])
+    for (const t of ['note', 'doc'] as const) for (const r of await db.entityTable(t).where('folderId').anyOf(tree).toArray()) out.push([t, r.id])
     return out
   }
   if (type === 'task') {
@@ -300,6 +332,9 @@ for (const type of ENTITY_TYPES) {
         if ((await ctx.get(t, child))?.deletedAt === record.deletedAt) await ctx.trash(t, child, null)
       }
       await ctx.trash(type, id, null)
+      // Its folder is gone: it comes back at the top of the project.
+      if ((type === 'note' || type === 'doc') && record.folderId && !isLive((await ctx.get('folder', record.folderId)) ?? { deletedAt: 'gone' })) await ctx.update(type, id, { folderId: null })
+      if (type === 'folder' && record.parentId && !isLive((await ctx.get('folder', record.parentId)) ?? { deletedAt: 'gone' })) await ctx.update('folder', id, { parentId: null })
       return { result: { id }, summary: `Restored ${lower}${titleOf(type, record)}` }
     },
   })
@@ -307,7 +342,7 @@ for (const type of ENTITY_TYPES) {
 
 const FIELD_NAMES: Record<string, string> = {
   customStatus: 'status',
-  projectId: 'project', milestoneId: 'milestone', parentId: 'parent', phaseId: 'phase', taskId: 'task', blockedBy: 'dependencies',
+  projectId: 'project', folderId: 'folder', milestoneId: 'milestone', parentId: 'parent', phaseId: 'phase', taskId: 'task', blockedBy: 'dependencies',
   dueDate: 'due date', dueTime: 'due time', startDate: 'start date', targetDate: 'target date', finishLine: 'finish line', acceptance: 'acceptance list', body: 'text',
 }
 
@@ -318,7 +353,7 @@ async function moveSubtasks(ctx: ActionContext, before: Task, after: Task) {
   const old = before.projectId ? await ctx.get('project', before.projectId) : null
   const below = await descendants(after.id)
   if (before.projectId !== after.projectId) {
-    for (const n of await db.notes.where('taskId').anyOf([after.id, ...below.map(t => t.id)]).toArray()) if (isLive(n)) await ctx.update('note', n.id, { projectId: after.projectId })
+    for (const n of await db.notes.where('taskId').anyOf([after.id, ...below.map(t => t.id)]).toArray()) if (isLive(n)) await ctx.update('note', n.id, { projectId: after.projectId, folderId: null })
   }
   for (const child of below) {
     if (!isLive(child)) continue
@@ -331,7 +366,7 @@ async function moveSubtasks(ctx: ActionContext, before: Task, after: Task) {
 }
 
 const reorderInput = z.object({ ids: z.array(z.string()).min(1).describe('Records of one list, in their new order') }).strict()
-for (const type of ['project', 'phase', 'milestone', 'task', 'doc'] as const) {
+for (const type of ['project', 'phase', 'milestone', 'task', 'folder', 'doc'] as const) {
   defineAction({
     name: `${type}.reorder`,
     title: `Reorder ${ENTITY_META[type].label.toLowerCase()}s`,
@@ -446,14 +481,15 @@ defineAction({
   title: 'Attach a file',
   description: 'Add a file (image, PDF, CSV, JSON, text, audio, video) to a project’s docs, up to 5 MB (audio and video up to 20 MB; compress them first). Give localPath for a file on this computer, or data (base64) with name and mime. Leave projectId out to keep it in Unsorted.',
   input: z.object({
-    projectId: z.string().nullable().default(null), ...fileFields, mime: z.string().default('application/octet-stream'),
+    projectId: z.string().nullable().default(null), folderId: z.string().nullable().default(null).describe('A folder of the project to put it in'), ...fileFields, mime: z.string().default('application/octet-stream'),
     store: z.enum(['github', 'drive', 'photos']).optional().describe('Left out: kept in the GitHub backup'),
     driveId: z.string().optional().describe('With store "drive": the Google Drive file it was uploaded as (DevFlow uploads it first)'),
     photosId: z.string().optional().describe('With store "photos": the Google Photos item it was added as (DevFlow adds it first)'),
     from: z.enum(['photos']).optional().describe('"photos" when it was picked from Google Photos'),
   }).strict(),
-  async run(ctx, { projectId, mime, store, driveId, photosId, from, ...file }) {
+  async run(ctx, { projectId, folderId, mime, store, driveId, photosId, from, ...file }) {
     const { name, data } = fileOf(file)
+    if (folderId) await checkFolder(ctx, folderId, projectId)
     if (store === 'photos' && !photosId) throw new ActionError('A file kept in Google Photos needs its photosId.')
     if (store === 'drive' && !driveId) throw new ActionError('A file kept in Google Drive needs its driveId.')
     if (projectId) await ctx.need('project', projectId)
@@ -461,7 +497,7 @@ defineAction({
     const media = /^(audio|video)\//.test(mime) || store === 'photos'
     if (size > (media ? MAX_MEDIA_BYTES : MAX_FILE_BYTES)) throw new ActionError(media ? 'Audio, video and files in Google Photos can be up to 20 MB.' : 'Files can be up to 5 MB.')
     const doc = await ctx.create('doc', {
-      projectId, title: name, format: 'file', file: { name, mime, size, ...(store === 'drive' ? { store, driveId } : store === 'photos' ? { store, photosId } : {}) }, ...(from ? { from } : {}), order: await nextOrder('doc', d => d.projectId === projectId),
+      projectId, folderId, title: name, format: 'file', file: { name, mime, size, ...(store === 'drive' ? { store, driveId } : store === 'photos' ? { store, photosId } : {}) }, ...(from ? { from } : {}), order: await nextOrder('doc', d => d.projectId === projectId),
     })
     await ctx.put('files', doc.id, { id: doc.id, data })
     return { result: doc, summary: `Attached${quoted(name)}` }
@@ -481,6 +517,24 @@ defineAction({
       projectId, title: name, format: 'file', file: { name, mime, size: 0, store: 'drive', driveId: fileId, linked: true }, order: await nextOrder('doc', d => d.projectId === projectId),
     })
     return { result: doc, summary: `Added${quoted(name)} from Google Drive` }
+  },
+})
+
+defineAction({
+  name: 'doc.replaceFile',
+  title: 'Change an attached file',
+  description: 'Put new contents in a file kept in the GitHub backup, such as a drawing saved again.',
+  input: z.object({ id: z.string(), data: z.string().min(1), mime: z.string().optional() }).strict(),
+  internal: true,
+  async run(ctx, { id, data, mime }) {
+    const doc = await ctx.need('doc', id)
+    if (doc.format !== 'file' || !doc.file) throw new ActionError('That doc isn’t a file.')
+    if ((doc.file.store ?? 'github') !== 'github') throw new ActionError('Only a file kept in the GitHub backup can be changed here.')
+    const size = base64Size(data)
+    if (size > MAX_FILE_BYTES) throw new ActionError('Files can be up to 5 MB.')
+    const next = await ctx.update('doc', id, { file: { ...doc.file, size, ...(mime ? { mime } : {}) } })
+    await ctx.put('files', id, { id, data })
+    return { result: next, summary: `Changed${quoted(doc.title)}` }
   },
 })
 

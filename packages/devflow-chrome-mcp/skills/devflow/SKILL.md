@@ -10,6 +10,9 @@ project is connected to. You work in it through the `devflow` MCP tools.
 
 ## Start of a session
 
+The person may have several workspaces (work, personal, a client), each with its own projects. You see the one open in
+DevFlow. If the project you look for isn't there, ask them to switch to its workspace; don't make it again.
+
 1. Call `overview`. If you are in a git repo, pass its remote: `overview({ repo: "<git remote get-url origin>" })`
    gives you that project, what is in progress and what was handed off.
 2. Continuing something? `task_start` returns the task with its notes, handoff, related docs and a branch name.
@@ -23,6 +26,8 @@ project is connected to. You work in it through the `devflow` MCP tools.
 - The person may have statuses of their own (`customStatuses` in `overview`). Set one by name with
   `task_update({ id, customStatus: "Testing" })`; `status` then says which built-in one it works like.
 - Found more work? `task_create` it in the same project, with `blockedBy` if it has to wait.
+- A project's notes and docs are kept in folders (`folders` in `overview`). Put a new note or doc where it belongs
+  with `folderId`; `folder_create` makes one (with `parentId` for a folder inside another).
 - Finished: `task_finish` with what you did. Stopping early: `task_handoff`. See `references/handoff.md`.
 
 ## What needs a person
