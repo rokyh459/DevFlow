@@ -1,96 +1,82 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Archive, Bot, CircleDot, Download, ExternalLink, FileWarning, Github, History, LogOut, Palette, PanelLeft, Plug, RefreshCw, Settings as SettingsIcon, SunMoon, Trash2, TriangleAlert, X } from 'lucide-react'
+import { Archive, Bell, Boxes, Bot, ChevronRight, CircleDot, Download, ExternalLink, FileWarning, Github, HardDrive, History, LogOut, Palette, PanelLeft, Plug, RefreshCw, Settings as SettingsIcon, SunMoon, Timer, Trash2, TriangleAlert, X } from 'lucide-react'
 import { db, type Conflict } from '../../database/db'
 import { ENTITY_META, ENTITY_TYPES, type EntityRecord } from '../../core/model/schemas'
 import { getRepoAction, listGrants, setGrants, type Grant } from '../../core/actions/repoActions'
 import { resolveConflict } from '../../core/sync/engine'
-import { requestBackup } from '../../core/sync/backup'
+import { getSyncMinutes, setSyncMinutes, SYNC_CHOICES } from '../../core/sync/schedule'
+import { inTime, syncNow } from '../../app/syncNow'
 import { setAuth } from '../../core/session'
 import { Page, useBackup } from '../../app/Shell'
 import { ago, download, plural, useAuth, useNow } from '../../app/format'
-import { useBusy, useProjects } from '../../app/hooks'
+import { useBusy, useMedia, useProjects } from '../../app/hooks'
 import { useUi, type Theme } from '../../app/state'
 import { confirmAction } from '../../app/FormDialog'
 import { href, useRoute } from '../../app/router'
 import { editSidebar } from '../../app/SidebarNav'
-import { Avatar, Button, ButtonLink, Segmented } from '../../ui'
+import { Avatar, Button, ButtonLink, Segmented, Select } from '../../ui'
 import { StatusSettings } from '../statuses/StatusSettings'
 import { AgentConnect } from '../agents/AgentConnect'
 import { Connections } from './Connections'
+import { NotificationSettings } from './Notifications'
+import { Storage } from './Storage'
+import { RecentBackups, WaitingList } from './BackupLists'
 import { SetGroup, SetNote, SetRow, SetSection } from './parts'
+import { WorkspacePanel } from './Workspace'
 
 const SECTIONS = [
-  { id: 'account', label: 'GitHub', icon: Github }, { id: 'connections', label: 'Google', icon: Plug }, { id: 'backup', label: 'Backup', icon: Archive },
+  { id: 'workspace', label: 'Workspace', icon: Boxes }, { id: 'account', label: 'GitHub', icon: Github }, { id: 'connections', label: 'Google', icon: Plug }, { id: 'notifications', label: 'Notifications', icon: Bell }, { id: 'backup', label: 'Backup', icon: Archive }, { id: 'storage', label: 'Storage', icon: HardDrive },
   { id: 'agents', label: 'AI agents', icon: Bot }, { id: 'statuses', label: 'Statuses', icon: CircleDot }, { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'data', label: 'Your data', icon: Download },
 ] as const
 
-/** The gap above a section that was scrolled to (.set-nav sticks at the same height). */
-const GAP = 24
-const sectionOf = (id: string) => document.getElementById(`settings-${id}`)
+const PANELS: Record<typeof SECTIONS[number]['id'], () => React.ReactNode> = {
+  workspace: WorkspacePanel, account: AccountPanel, connections: ConnectionsPanel, notifications: NotificationsPanel, backup: BackupPanel, storage: StoragePanel,
+  agents: AgentsPanel, statuses: StatusesPanel, appearance: AppearancePanel, data: DataPanel,
+}
 
-/**
- * #/settings/backup and the like scroll to that section, and the list on the left follows the scroll. A section that
- * was picked stays picked, and in place while the ones above it load, until the person scrolls on.
- */
+/** One section at a time: #/settings/backup and the like, the list of sections beside it. */
 export function Settings() {
   const part = useRoute().path[1]
-  const [current, setCurrent] = useState<string>(part ?? 'account')
-  const main = useRef<HTMLDivElement>(null), scroller = useRef<HTMLElement | null>(null)
-  const held = useRef<string | null>(null), shown = useRef(false)
+  // A phone's width (the side panel): settings the way a phone has them, a list of sections, each a page of its own.
+  const phone = useMedia('(max-width: 40rem)')
+  const chosen = SECTIONS.find(x => x.id === part)
+  const current = chosen?.id ?? 'account'
+  const Panel = PANELS[current]
+  const main = useRef<HTMLDivElement>(null)
 
-  const align = useCallback((smooth: boolean) => {
-    const box = scroller.current, section = held.current && sectionOf(held.current)
-    if (!box || !section) return
-    const top = box.scrollTop + section.getBoundingClientRect().top - box.getBoundingClientRect().top - GAP
-    if (Math.abs(top - box.scrollTop) > 1) box.scrollTo({ top, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' })
-  }, [])
-  const pick = useCallback((id: string, smooth: boolean) => { held.current = id; setCurrent(id); align(smooth) }, [align])
-
+  // Another section starts at its top.
   useEffect(() => {
     let box = main.current?.parentElement ?? null
     while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement
-    if (!box) return
-    const el = scroller.current = box
-    const follow = () => {
-      if (held.current) return
-      const line = el.getBoundingClientRect().top + Math.min(el.clientHeight * 0.2, 112)
-      const there = SECTIONS.filter(x => sectionOf(x.id))
-      const at = [...there].reverse().find(x => sectionOf(x.id)!.getBoundingClientRect().top <= line) ?? there[0]
-      if (at) setCurrent(at.id)
-    }
-    const release = () => { held.current = null }
-    // Sections come in as their data loads, which moves the others.
-    const grown = new ResizeObserver(() => { align(false); follow() })
-    grown.observe(main.current!)
-    // And once the slide is over: what loaded during it may have moved where it was going.
-    const settle = () => align(false)
-    el.addEventListener('scrollend', settle)
-    const by = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const
-    by.forEach(e => el.addEventListener(e, release, { passive: true }))
-    el.addEventListener('scroll', follow, { passive: true })
-    return () => { grown.disconnect(); by.forEach(e => el.removeEventListener(e, release)); el.removeEventListener('scroll', follow); el.removeEventListener('scrollend', settle) }
-  }, [align])
+    box?.scrollTo({ top: 0 })
+  }, [current])
 
-  useEffect(() => {
-    const first = !shown.current
-    shown.current = true
-    if (part && SECTIONS.some(x => x.id === part)) pick(part, !first)
-    else if (!first) pick('account', true)
-  }, [part, pick])
+  if (phone && !chosen) return (
+    <Page title="Settings" icon={SettingsIcon}>
+      <nav className="set-list" aria-label="Settings sections">
+        {SECTIONS.map(({ id, label, icon: Icon }) => (
+          <a key={id} href={href(`settings/${id}`)}><span className="set-icon" aria-hidden="true"><Icon size={16} /></span><span className="set-list-label">{label}</span><ChevronRight size={16} className="set-list-go" aria-hidden="true" /></a>
+        ))}
+      </nav>
+    </Page>
+  )
+  if (phone) return (
+    <Page title={SECTIONS.find(x => x.id === current)!.label} crumbs={[{ label: 'Settings', href: href('settings') }]}>
+      <div className="set-main set-alone" ref={main}><Panel /></div>
+    </Page>
+  )
 
   return (
     <Page title="Settings" icon={SettingsIcon}>
       <div className="set-layout">
         <nav className="set-nav" aria-label="Settings sections">
           {SECTIONS.map(({ id, label, icon: Icon }) => (
-            <a key={id} href={href(`settings/${id}`)} onClick={() => { if (part === id) pick(id, true) }} aria-current={current === id ? 'true' : undefined}><Icon size={15} aria-hidden="true" />{label}</a>
+            <a key={id} href={href(`settings/${id}`)} aria-current={current === id ? 'page' : undefined}><Icon size={15} aria-hidden="true" />{label}</a>
           ))}
         </nav>
-        <div className="set-main" ref={main}>
-          <AccountPanel /><ConnectionsPanel /><BackupPanel /><AgentsPanel /><StatusesPanel /><AppearancePanel /><DataPanel />
-        </div>
+        <div className="set-main" ref={main}><Panel /></div>
       </div>
     </Page>
   )
@@ -119,17 +105,20 @@ function ConnectionsPanel() {
   )
 }
 
+function NotificationsPanel() {
+  return <SetSection id="notifications" title="Notifications" description="What DevFlow tells you about, from itself, GitHub and Google, and how: a popup, or only in the list behind the bell.">
+    <NotificationSettings />
+  </SetSection>
+}
+
 function BackupPanel() {
   const config = useLiveQuery(() => db.backup.get('backup'), [])
   const conflicts = useLiveQuery(() => db.conflicts.toArray(), []) ?? []
   const rejected = useLiveQuery(() => db.rejected.toArray(), []) ?? []
-  const { running } = useBackup()
+  const { running, waiting, nextAt } = useBackup()
+  const [minutes, setMinutes] = useState<number | null>(null)
+  useEffect(() => { getSyncMinutes().then(setMinutes) }, [])
   const [busy, run] = useBusy()
-  const now = () => run(async () => {
-    const r = await requestBackup()
-    if (!r.ok) throw new Error(r.error)
-    useUi.getState().toast({ text: r.result.pushed || r.result.pulled ? `Backed up: ${plural(r.result.pushed, 'file')} sent, ${r.result.pulled} received` : 'Everything is already backed up' })
-  })
   if (!config) return null
   const url = `https://github.com/${config.owner}/${config.repo}`
   return (
@@ -138,10 +127,15 @@ function BackupPanel() {
       {config.lastError && !config.paused && <div className="notice red"><TriangleAlert size={15} /><div><strong>The last backup failed.</strong> {config.lastError}</div></div>}
       <SetGroup>
         <SetRow icon={<Archive size={16} />} title={<a className="set-link mono" href={url} target="_blank" rel="noreferrer">{config.owner}/{config.repo}<ExternalLink size={12} /></a>}
-          hint={config.lastSyncAt ? `Backed up ${ago(config.lastSyncAt)}. It happens by itself after every change.` : 'Not backed up yet.'}>
-          <Button size="s" icon={<RefreshCw size={13} className={busy || running ? 'spin' : ''} />} disabled={busy || running} onClick={now}>Back up now</Button>
+          hint={config.lastSyncAt ? `Backed up ${ago(config.lastSyncAt)}. ${waiting ? `Changes are waiting${nextAt === null ? '' : `, next sync ${inTime(nextAt)}`}.` : 'Nothing is waiting.'}` : 'Not backed up yet.'}>
+          <Button size="s" icon={<RefreshCw size={13} className={busy || running ? 'spin' : ''} />} disabled={busy || running} onClick={() => run(syncNow)}>Sync now</Button>
         </SetRow>
+        {minutes !== null && <SetRow icon={<Timer size={16} />} title="Sync every" hint="Only when something changed. Also when Chrome opens, and when you close DevFlow or Chrome.">
+          <Select size="s" searchable={false} label="Sync every" value={String(minutes)} options={SYNC_CHOICES.map(m => ({ value: String(m), label: m === 0 ? 'Every change' : m < 60 ? `${m} minutes` : m === 1440 ? 'Day' : plural(m / 60, 'hour') }))}
+            onChange={v => { if (v === null) return; setMinutes(Number(v)); void setSyncMinutes(Number(v)) }} />
+        </SetRow>}
       </SetGroup>
+      <WaitingList waiting={waiting} nextAt={nextAt} />
       {conflicts.length > 0 && <SetGroup title={<>Changed in two places <span className="count">{conflicts.length}</span></>}>
         <SetRow title="This device’s version is in use" hint="Pick the one to keep." below={<div className="set-stack">{conflicts.map(c => <ConflictCard key={c.id} conflict={c} />)}</div>} />
       </SetGroup>}
@@ -151,8 +145,13 @@ function BackupPanel() {
           <Button size="s" variant="ghost" onClick={() => db.rejected.delete(r.id)}>Dismiss</Button>
         </SetRow>)}
       </SetGroup>}
+      <RecentBackups config={config} />
     </SetSection>
   )
+}
+
+function StoragePanel() {
+  return <SetSection id="storage" title="Storage" description="How much space DevFlow takes, and how much is left, on this computer, in your GitHub backup and in Google."><Storage /></SetSection>
 }
 
 function ConflictCard({ conflict: c }: { conflict: Conflict }) {
@@ -192,9 +191,9 @@ function AgentsPanel() {
   )
 }
 
-const StatusesPanel = () => (
-  <SetSection id="statuses" title="Statuses" description="What a task or a project can be. Add your own under the built-in one it works like."><StatusSettings /></SetSection>
-)
+function StatusesPanel() {
+  return <SetSection id="statuses" title="Statuses" description="What a task or a project can be. Add your own under the built-in one it works like."><StatusSettings /></SetSection>
+}
 
 function AppearancePanel() {
   const theme = useUi(s => s.theme)
