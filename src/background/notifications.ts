@@ -1,0 +1,122 @@
+import { databaseOf, withWorkspace, homeWorkspace } from '../core/workspace/scope'
+import { listWorkspaces, switchWorkspace, type Workspace } from '../core/workspace/registry'
+import { markRead, moveOldNotifications, notifyAll, POPUP_PREFIX, prune, updateBadge, type NotifyInput } from '../core/notify/notify'
+import { getPrefs, prefsOf, sourceOn } from '../core/notify/prefs'
+import { backupSource } from '../core/notify/sources/backup'
+import { dueSource } from '../core/notify/sources/due'
+import { githubInboxSource } from '../core/notify/sources/github'
+import { googleSource } from '../core/notify/sources/google'
+import { runsSource } from '../core/notify/sources/runs'
+import { getGoogle } from '../core/google/auth'
+import { getAuth, setLocal } from '../core/session'
+import { shared } from '../database/shared'
+import { openPage } from './pages'
+
+/*
+ * Every source, once a minute from the worker's tick, for every workspace, open or not. Each keeps its own pace and
+ * its own place. What is about a workspace (its runs, due dates, backup) is checked in it; what comes from an
+ * account (the GitHub inbox, Google) is checked once per account, and told to every workspace that uses it.
+ */
+
+const step = async (name: string, fn: () => Promise<unknown[]>) => {
+  try { await notifyAll(await fn() as never) } catch (e) { console.warn(`[DevFlow] ${name} notifications:`, (e as Error).message) }
+}
+
+let running = false
+let prunedAt = 0
+export async function checkNotifications() {
+  if (running) return
+  running = true
+  try {
+    await moveOldNotifications()
+    const list = await listWorkspaces()
+    for (const w of list) {
+      await withWorkspace(w.id, async () => {
+        const prefs = await getPrefs()
+        // The runs' place moves on even while DevFlow's own are off, so turning them on doesn't bring up the past.
+        await step('activity', runsSource)
+        if (sourceOn(prefs, 'app')) {
+          await step('due dates', () => dueSource(prefs))
+          await step('backup', backupSource)
+        }
+      }).catch(e => console.warn(`[DevFlow] ${w.name} notifications:`, (e as Error).message))
+    }
+    await accountSources(list)
+    if (Date.now() - prunedAt > 3_600_000) { prunedAt = Date.now(); await prune() }
+  } finally { running = false }
+}
+
+/** The workspaces that use each account, in the list's order, among those that want its notifications. */
+async function byAccount(list: Workspace[], account: (w: Workspace) => Promise<string | null>, source: 'github' | 'google') {
+  const groups = new Map<string, string[]>()
+  for (const w of list) {
+    const a = await account(w)
+    if (!a || !sourceOn(await prefsOf(w.id), source)) continue
+    groups.set(a, [...(groups.get(a) ?? []), w.id])
+  }
+  return [...groups.values()]
+}
+
+/** The project a repo is in, in each workspace: the one that has it is told first, with its own project. */
+async function withProject(input: NotifyInput, users: string[]): Promise<NotifyInput> {
+  const repo = input.ref?.split('#')[0]
+  if (!repo || users.length < 2) return { ...input, workspaceIds: users }
+  for (const ws of users) {
+    const p = await databaseOf(ws).projects.filter(x => !x.deletedAt && x.repo?.toLowerCase() === repo).first().catch(() => undefined)
+    if (!p) continue
+    const route = input.route ? input.route.replace(/^projects\/[^?]+/, `projects/${p.id}`) : `projects/${p.id}`
+    return { ...input, projectId: p.id, route, workspaceIds: [ws, ...users.filter(x => x !== ws)] }
+  }
+  return { ...input, workspaceIds: users }
+}
+
+async function accountSources(list: Workspace[]) {
+  // GitHub: read in the first workspace that uses the account; its project, if another has the repo, is that one's.
+  for (const users of await byAccount(list, async w => (await getAuth(w.id))?.login.toLowerCase() ?? null, 'github')) {
+    await step('GitHub', async () => {
+      const found = await withWorkspace(users[0], () => githubInboxSource())
+      return Promise.all(found.map(i => withProject(i, users)))
+    })
+  }
+  // Google: each workspace's own settings decide below; what is read follows the first one's (calendar lead, which mail).
+  for (const users of await byAccount(list, async w => (await getGoogle(w.id))?.email.trim().toLowerCase() ?? null, 'google')) {
+    await step('Google', async () => {
+      const found = await withWorkspace(users[0], async () => googleSource(await getPrefs()))
+      return found.map(i => ({ ...i, workspaceIds: users }))
+    })
+  }
+}
+
+/** Soon after a change in DevFlow: a handoff or an agent's work shouldn't wait for the minute. Called in a workspace. */
+const soon = new Map<string, ReturnType<typeof setTimeout>>()
+export function checkRunsSoon(ws: string) {
+  const old = soon.get(ws)
+  if (old) clearTimeout(old)
+  soon.set(ws, setTimeout(() => {
+    soon.delete(ws)
+    void withWorkspace(ws, async () => notifyAll(await runsSource().catch(() => [])))
+  }, 1_500))
+}
+
+/** Where the page that opens next goes, set before switching to another workspace (`app/workspace.ts`). */
+export const SWITCH_ROUTE_KEY = 'devflow_switch_route'
+
+export function handleNotificationClicks() {
+  chrome.notifications.onClicked.addListener(async id => {
+    if (!id.startsWith(POPUP_PREFIX)) return
+    const row = await shared.notifications.get(id.slice(POPUP_PREFIX.length))
+    chrome.notifications.clear(id)
+    if (!row) return
+    await markRead([row.id])
+    if (row.route) {
+      // About another workspace: DevFlow switches to it, and the page opens there.
+      if (!row.workspaceIds.includes(homeWorkspace())) {
+        await setLocal(SWITCH_ROUTE_KEY, row.route)
+        await switchWorkspace(row.workspaceIds[0])
+        setTimeout(() => void setLocal(SWITCH_ROUTE_KEY, null), 10_000)
+      }
+      await openPage(row.route)
+    } else if (row.url) await chrome.tabs.create({ url: row.url })
+  })
+  chrome.notifications.onClosed.addListener((_id, byUser) => { if (byUser) updateBadge() })
+}

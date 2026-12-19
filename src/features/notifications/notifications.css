@@ -1,0 +1,39 @@
+/* The notification centre: one card, a band per day, rows of two lines; unread ones in full colour with a dot. */
+.notif-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); }
+.notif-count { margin-left: 6px; min-width: 1.125rem; padding: 0 5px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-text); font: var(--t-meta); font-size: 0.6875rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.125rem; text-align: center; }
+.notif-list { display: grid; border: 1px solid var(--border-muted); border-radius: var(--r-card); background: var(--bg); box-shadow: var(--shadow-s); overflow: hidden; }
+.notif-day + .notif-day { border-top: 1px solid var(--border-muted); }
+.notif-day-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding: var(--s-2) var(--s-4); border-bottom: 1px solid var(--border-muted); background: var(--bg-sunk); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+.notif-day-count { font: var(--t-meta); text-transform: none; letter-spacing: 0; color: var(--text-faint); }
+.notif-rows { display: grid; gap: var(--s-1); padding: var(--s-2); }
+.notif-row { min-height: 3.5rem; padding: var(--s-2) var(--s-3) var(--s-2) var(--s-2); gap: var(--s-3); }
+.notif-dot { flex: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; }
+.notif-row[data-unread] .notif-dot { background: var(--accent); }
+.notif-icon { flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: var(--r-control); background: var(--bg-sunk); color: var(--text-faint); }
+.notif-row[data-unread] .notif-icon { background: var(--accent-soft); color: var(--accent-text); }
+.notif-row[data-unread] .notif-icon[data-source='github'] { background: color-mix(in oklch, var(--text) 10%, transparent); color: var(--text); }
+.notif-row[data-unread] .notif-icon[data-source='google'] { background: color-mix(in oklch, var(--green) 14%, transparent); color: var(--green); }
+.notif-row[data-unread][data-high] .notif-icon { background: color-mix(in oklch, var(--amber) 16%, transparent); color: var(--amber); }
+.notif-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.notif-title { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notif-row[data-unread] .notif-title { color: var(--text); font-weight: 600; }
+.notif-body { font: var(--t-meta); color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notif-body > span + span::before { content: '·'; margin-inline: var(--s-1); }
+.notif-body > span:first-child:not(:only-child) { color: var(--text-muted); }
+.notif-row .row-meta { align-self: center; min-width: 4.5rem; justify-content: flex-end; }
+/* The buttons take the time's place on hover or focus, so the row doesn't get wider. */
+.notif-actions { display: none; gap: 2px; }
+@media (hover: hover) { .notif-row:hover .notif-actions { display: flex; } .notif-row:hover time { display: none; } }
+.notif-row:focus-within .notif-actions { display: flex; }
+.notif-row:focus-within time { display: none; }
+@media (hover: none) { .notif-actions { display: flex; } }
+/* The bell in the sidebar's head. */
+.sidebar .bell-btn { position: relative; flex: none; --btn-fg: var(--side-faint); color: var(--side-faint); }
+.sidebar .bell-btn[data-current] { color: var(--side-text); }
+@media (hover: hover) { .sidebar .bell-btn:hover { background: var(--side-hover); color: var(--side-text); } }
+.bell-count { position: absolute; top: 1px; right: 1px; min-width: 0.875rem; height: 0.875rem; padding: 0 3px; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); font-size: 0.5625rem; font-weight: 700; line-height: 0.875rem; text-align: center; pointer-events: none; }
+
+/* With several workspaces: which one each is for, under its title. */
+.notif-ws { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.notif-ws-tag, .notif-ws-opt { display: inline-flex; align-items: center; gap: 5px; }
+.notif-ws-tag { color: var(--text-muted); font: var(--t-meta); }
