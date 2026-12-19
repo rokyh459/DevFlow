@@ -31,7 +31,7 @@ async function writeStatic() {
   const preamble = `import { injectIntoGlobalHook } from '${origin}/@react-refresh'\ninjectIntoGlobalHook(window)\nwindow.$RefreshReg$ = () => {}\nwindow.$RefreshSig$ = () => type => type\n`
   await writeFile(`${out}/dev-preamble.js`, preamble)
   const pages = []
-  for (const page of ['index.html', 'popup.html']) {
+  for (const page of ['index.html', 'popup.html', 'popup-app.html']) {
     const html = (await readFile(at(page), 'utf8')).replace(/<script type="module" src="(\/src\/[^"]+)"><\/script>/,
       `<script type="module" src="${origin}/@vite/client"></script>\n    <script type="module" src="/dev-preamble.js"></script>\n    <script type="module" src="${origin}$1"></script>`)
     await writeFile(`${out}/${page}`, html)
@@ -146,7 +146,7 @@ const staticChanged = () => {
 watch(at('public'), staticChanged)
 watch(at('extension'), staticChanged)
 // The folder, not the files: many editors save by replacing the file, which ends a watch on it.
-watch(root, (_event, file) => { if (file === 'index.html' || file === 'popup.html') staticChanged() })
+watch(root, (_event, file) => { if (file === 'index.html' || file === 'popup.html' || file === 'popup-app.html') staticChanged() })
 
 console.log(`
   DevFlow (dev) is ready, with hot reload.

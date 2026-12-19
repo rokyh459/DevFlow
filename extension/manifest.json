@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "DevFlow",
   "description": "Plan projects around their GitHub repos: roadmaps, tasks, notes and docs, backed up to your own private repo. AI agents can work in it too.",
-  "version": "0.6.6",
+  "version": "0.6.60",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",
@@ -10,10 +10,12 @@
     "alarms",
     "contextMenus",
     "notifications",
+    "offscreen",
     "sidePanel",
     "nativeMessaging",
     "activeTab",
-    "identity"
+    "identity",
+    "declarativeNetRequestWithHostAccess"
   ],
   "host_permissions": [
     "https://api.github.com/*",
@@ -50,7 +52,7 @@
     }
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; frame-src 'self' blob: https://docs.google.com https://accounts.google.com; img-src 'self' data: blob: https://github.com https://avatars.githubusercontent.com https://*.githubusercontent.com https://*.googleusercontent.com",
+    "extension_pages": "script-src 'self'; object-src 'self'; frame-src 'self' blob: https:; img-src 'self' data: blob: https:",
     "sandbox": "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads; default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; script-src * data: blob: 'unsafe-inline' 'unsafe-eval'; style-src * data: blob: 'unsafe-inline'; img-src * data: blob:; font-src * data: blob:; media-src * data: blob:; connect-src * data: blob:; frame-src * data: blob:; worker-src * data: blob:"
   },
   "sandbox": {
@@ -70,6 +72,7 @@
     "https://photoslibrary.googleapis.com/*",
     "https://openidconnect.googleapis.com/*",
     "https://oauth2.googleapis.com/*",
-    "https://*.googleusercontent.com/*"
+    "https://*.googleusercontent.com/*",
+    "https://www.youtube-nocookie.com/*"
   ]
 }

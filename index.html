@@ -4,13 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DevFlow</title>
+    <!-- Before the first paint, so text never shows in a fallback font first (see ui.css). -->
+    <link rel="preload" href="/fonts/outfit-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/ibm-plex-mono-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin />
     <script src="/theme-init.js"></script>
+    <!-- The page as it was before a reload, painted as soon as #root is parsed (see src/app/snapshot.ts). -->
+    <script src="/snapshot.js"></script>
   </head>
   <body>
     <!-- The frame and an empty stage, painted before the script runs: a reload never shows a blank page. React replaces it. -->
     <div id="root"><div class="boot" aria-hidden="true"><div class="boot-stage"></div></div></div>
-    <!-- The page as it was before a reload, if there is one (see src/app/snapshot.ts). -->
-    <script src="/snapshot.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

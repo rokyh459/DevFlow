@@ -35,6 +35,8 @@ export default defineConfig({
       input: {
         index: resolve(__dirname, 'index.html'),
         popup: resolve(__dirname, 'popup.html'),
+        'popup-app': resolve(__dirname, 'popup-app.html'),
+        offscreen: resolve(__dirname, 'offscreen.html'),
         background: resolve(__dirname, 'src/background/index.ts'),
       },
       output: {
