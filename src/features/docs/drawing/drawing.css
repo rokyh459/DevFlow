@@ -1,0 +1,14 @@
+/* A diagram live in the doc (Excalidraw, outside the doc's shadow root: app tokens), and the same one over the whole page. */
+.drawing-head { display: flex; gap: 0.5rem; align-items: center; padding: 0.375rem 0.5rem 0.375rem 0.875rem; border-bottom: 1px solid var(--border); }
+.drawing-name { display: flex; flex: 1; gap: 0.5rem; align-items: baseline; min-width: 0; }
+.drawing-name strong { color: var(--text); font-size: var(--fs-m); }
+.drawing-name span { overflow: hidden; color: var(--text-muted); font-size: var(--fs-s); text-overflow: ellipsis; white-space: nowrap; }
+.drawing-canvas { position: relative; flex: 1; min-height: 0; background: var(--bg-page, var(--bg)); }
+.drawing-canvas .excalidraw { --color-primary: var(--primary); --color-primary-darker: var(--primary-hover); --color-primary-darkest: var(--primary-hover); }
+.drawing-loading { display: grid; place-items: center; color: var(--text-muted); font-size: var(--fs-s); }
+
+.drawing-board { height: 100%; color: var(--text); font: 400 0.875rem/1.4 var(--font-sans, inherit); text-align: left; }
+.drawing-board.full { position: fixed; inset: 0; z-index: 1000; background: var(--bg-page, var(--bg)); }
+.drawing-board-in { display: flex; flex-direction: column; height: 100%; }
+.drawing-board .drawing-loading { flex: 1; }
+.drawing-head button svg { margin-right: 0.375rem; vertical-align: -2px; }

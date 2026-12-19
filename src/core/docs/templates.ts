@@ -68,10 +68,43 @@ export const TEMPLATES: Record<Template, { label: string; use: string; sections:
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 
-/** A new doc with its sections in place, ready to fill in. */
+const table = (cols: string[], rows = 2) => [`| ${cols.join(' | ')} |`, `| ${cols.map(() => '---').join(' | ')} |`, ...Array.from({ length: rows }, () => `|${cols.map(() => '  ').join('|')}|`)].join('\n')
+const todo = (n = 1) => Array.from({ length: n }, () => '- [ ] ').join('\n')
+const callout = (kind: string) => `> [!${kind}]\n>`
+
+/**
+ * The blocks each section starts with, in the shape its kind of doc is known by (the pictures you choose from show
+ * them filled in). A section with none starts with a line to write in. Every empty place shows, greyed, what goes there.
+ */
+const START: Record<Template, Record<string, string>> = {
+  plan: { Scope: table(['In', 'Out']), Roadmap: '::roadmap', Risks: table(['Risk', 'What we will do'], 1), 'Open questions': todo() },
+  spec: { Behaviour: table(['When', 'Then'], 3), Acceptance: todo(2) },
+  architecture: {
+    Overview: '```mermaid\nflowchart LR\n  A[Client] --> B(Service) --> C[(Database)]\n```',
+    Parts: table(['Part', 'What it owns', 'Where it lives']), 'Data flow': '1. ', Constraints: callout('WARNING'),
+  },
+  decision: { Options: table(['Option', 'Cost', 'For it', 'Against it']), Decision: callout('TIP'), Consequences: '- ' },
+  research: { Findings: `1. \n\n${callout('NOTE')}`, Sources: '- ' },
+  report: { Status: callout('TIP'), Done: todo(), Next: table(['What', 'When']) },
+  blank: {},
+}
+
+/** A new doc with its sections in place and the blocks each starts with, ready to fill in. */
 export function starter(template: Template): string {
   const { sections } = TEMPLATES[template]
-  return sections.map(s => `## ${s.title}\n\n${template === 'plan' && s.title === 'Roadmap' ? '::roadmap' : `_${s.hint}_`}\n`).join('\n')
+  return sections.map(s => `## ${s.title}\n${START[template][s.title] ? `\n${START[template][s.title]}\n` : ''}`).join('\n')
+}
+
+/** What a section of a template is for, by its heading: the editor shows it in the section until it is written. */
+export function sectionHint(template: Template, heading: string): string | null {
+  const name = heading.trim().toLowerCase()
+  return TEMPLATES[template].sections.find(s => s.title.toLowerCase() === name)?.hint ?? null
+}
+
+/** What an empty callout is for: its section's hint when it opens the section, else what the template put it there for. */
+export function calloutHint(template: Template, heading: string, first: boolean): string | null {
+  if (template === 'research' && heading.trim().toLowerCase() === 'findings' && !first) return 'How sure these are, and what each rests on.'
+  return first ? sectionHint(template, heading) : null
 }
 
 export function pageStarter(title: string): string {

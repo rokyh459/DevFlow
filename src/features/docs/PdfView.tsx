@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, Download, Minus, PanelLeft, Plus, Printer, RotateCw } from 'lucide-react'
+import { ChevronDown, Download, Minus, Plus, Printer, RotateCw } from 'lucide-react'
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { base64ToBytes } from '../../core/github/client'
-import { IconButton, Menu, cx } from '../../ui'
+import { PanelIcon, IconButton, Menu, cx } from '../../ui'
 
 /*
  * DevFlow's own PDF viewer, drawn with pdf.js: pages with selectable text, thumbnails, zoom, rotate,
@@ -140,7 +140,7 @@ export function PdfView({ data, title, onDownload }: { data: string; title: stri
   return (
     <div className={cx('pdf', thumbs && pdf && 'with-thumbs')} onKeyDown={onKey} data-testid="pdf">
       <div className="pdf-bar" role="toolbar" aria-label="PDF">
-        <IconButton small label={thumbs ? 'Hide pages' : 'Show pages'} aria-pressed={thumbs} onClick={() => setThumbs(t => !t)}><PanelLeft size={16} /></IconButton>
+        <IconButton small label={thumbs ? 'Hide pages' : 'Show pages'} aria-pressed={thumbs} onClick={() => setThumbs(t => !t)}><PanelIcon open={thumbs} /></IconButton>
         <span className="pdf-sep" />
         <label className="pdf-pageno">
           <span className="sr-only">Page</span>

@@ -23,6 +23,6 @@ export async function liveData(projectId: string | null): Promise<LiveData | nul
 
 /** A Markdown doc as one HTML file in the reader's look, with its live blocks as they are now. */
 export async function exportMarkdownDoc(doc: Pick<Doc, 'projectId' | 'title' | 'description' | 'body'>): Promise<string> {
-  const { html, toc } = renderDocMarkdown(doc.body, await liveData(doc.projectId))
+  const { html, toc } = renderDocMarkdown(doc.body, await liveData(doc.projectId), { inline: true })
   return standalone(doc.title, readerHtml({ title: doc.title, description: doc.description, body: await highlightHtml(html), toc }), readerHead())
 }
