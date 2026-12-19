@@ -6,6 +6,8 @@ import { isLive } from '../model/plan'
 import { linkSchema, TASK_STATUS, type Project, type Task, type TaskLink, type TaskStatus } from '../model/schemas'
 import { nowIso } from '../model/ids'
 import type { GitHub } from './client'
+import { notifyAll } from '../notify/notify'
+import { repoNotices } from '../notify/sources/repoDiff'
 import { cachedSnapshot, fetchSnapshot, type Pull, type RepoSnapshot } from './repo'
 
 /**
@@ -127,6 +129,7 @@ export function refreshRepo(project: Project, client?: GitHub): Promise<RepoSnap
       const { taskId, ...rest } = move
       await execute('github.apply', { id: taskId, ...rest }, { via: 'github', actor: 'GitHub' })
     }
+    await notifyAll(repoNotices(project.id, previous, snap))
     return snap
   })().finally(() => inFlight.delete(key))
   inFlight.set(key, job)

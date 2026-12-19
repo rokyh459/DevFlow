@@ -2,6 +2,7 @@ import { db } from '../../database/db'
 import { base64ToBytes, bytesToBase64 } from '../github/client'
 import { getLocal, setLocal } from '../session'
 import { writtenFile, type Doc } from '../model/schemas'
+import { wsKey } from '../workspace/scope'
 import { driveDownload, driveFolder, driveTrash, driveUpload, photosGet, type Watch } from './api'
 import { getGoogle } from './auth'
 
@@ -14,8 +15,8 @@ import { getGoogle } from './auth'
 
 export type FileStore = 'github' | 'drive'
 const KEY = 'devflow_file_store'
-export const getFileStore = async (): Promise<FileStore> => ((await getGoogle())?.services.includes('drive') ? await getLocal<FileStore>(KEY, 'github') : 'github')
-export const setFileStore = (s: FileStore) => setLocal(KEY, s)
+export const getFileStore = async (): Promise<FileStore> => ((await getGoogle())?.services.includes('drive') ? await getLocal<FileStore>(wsKey(KEY), 'github') : 'github')
+export const setFileStore = (s: FileStore) => setLocal(wsKey(KEY), s)
 
 const folderFor = async (projectId: string | null) => {
   const project = projectId ? await db.projects.get(projectId) : null

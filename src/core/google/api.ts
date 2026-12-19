@@ -4,6 +4,8 @@ import { adoptOldIds, googleIds, rememberGoogleId, shortHash } from './ids'
 import type { GoogleService } from './config'
 import { columnName } from '../docs/xlsx'
 import { excelText, parseRange, powerpointText, readExcel, wordText, writeExcel, type CellChange, type CellValue } from '../docs/office'
+import { googleSpace } from './space'
+import { currentWorkspace, DEFAULT_WORKSPACE } from '../workspace/scope'
 
 /* Google's REST APIs, only the parts DevFlow uses. Every call renews the token once if Google refuses it. */
 
@@ -64,8 +66,8 @@ async function eachOf<A, B>(list: A[], fn: (a: A) => Promise<B>, width = 8): Pro
 /* ── Drive (files DevFlow made, or the whole Drive once the person allows that) ── */
 
 const DRIVE = 'https://www.googleapis.com/drive/v3'
-export interface DriveFile { id: string; name: string; mimeType: string; size?: string; modifiedTime?: string; webViewLink?: string; parents?: string[]; starred?: boolean; trashed?: boolean; ownedByMe?: boolean; owners?: { displayName?: string }[]; capabilities?: { canEdit?: boolean; canTrash?: boolean } }
-const FIELDS = 'id,name,mimeType,size,modifiedTime,webViewLink,parents,starred,trashed,ownedByMe,owners(displayName),capabilities(canEdit,canTrash)'
+export interface DriveFile { id: string; name: string; mimeType: string; size?: string; modifiedTime?: string; webViewLink?: string; thumbnailLink?: string; parents?: string[]; starred?: boolean; trashed?: boolean; ownedByMe?: boolean; owners?: { displayName?: string }[]; capabilities?: { canEdit?: boolean; canTrash?: boolean } }
+const FIELDS = 'id,name,mimeType,size,modifiedTime,webViewLink,thumbnailLink,parents,starred,trashed,ownedByMe,owners(displayName),capabilities(canEdit,canTrash)'
 export const DRIVE_TYPE = {
   folder: 'application/vnd.google-apps.folder', doc: 'application/vnd.google-apps.document',
   sheet: 'application/vnd.google-apps.spreadsheet', slides: 'application/vnd.google-apps.presentation',
@@ -85,14 +87,18 @@ const findingFolder = new Map<string, Promise<string>>()
  * computer, one found in Drive, or a new one. Several files at once wait for the same answer.
  */
 export function driveFolder(name = ''): Promise<string> {
-  const going = findingFolder.get(name)
+  const key = `${currentWorkspace()}:${name}`
+  const going = findingFolder.get(key)
   if (going) return going
-  const p = findOrMakeFolder(name).finally(() => findingFolder.delete(name))
-  findingFolder.set(name, p)
+  const p = findOrMakeFolder(name).finally(() => findingFolder.delete(key))
+  findingFolder.set(key, p)
   return p
 }
 async function findOrMakeFolder(name: string): Promise<string> {
-  const marks = { [FOLDER_MARK]: name ? await shortHash(name) : 'root' }
+  // Each workspace's folders are its own (space.ts): the first one's are DevFlow and DevFlow/<project>.
+  const space = await googleSpace()
+  const own = space.workspace === DEFAULT_WORKSPACE
+  const marks = { [FOLDER_MARK]: name ? await shortHash(space.markPrefix + name) : space.rootMark }
   await adoptOldIds()
   const known = (await googleIds()).folders?.[name]
   if (known) {
@@ -104,17 +110,24 @@ async function findOrMakeFolder(name: string): Promise<string> {
       return known
     }
   }
-  const parent = name ? await driveFolder() : undefined
+  // A project's folder is in its workspace's folder; another workspace's folder is in DevFlow's.
+  const parent = name ? await driveFolder() : own ? undefined : await devflowTop()
   let [found] = (await driveFindMarked('drive', FOLDER_MARK, marks[FOLDER_MARK])).filter(f => !parent || f.parents?.includes(parent)).sort((a, b) => a.id.localeCompare(b.id))
   // A folder from before they were marked goes by its name, but only while DevFlow sees nothing but its own files.
-  if (!found && !seesWholeDrive(await getGoogle())) {
+  if (!found && own && !seesWholeDrive(await getGoogle())) {
     const r = await call<{ files: DriveFile[] }>('drive', `${DRIVE}/files?${q({ q: `name=${quoted(name || 'DevFlow')} and mimeType='${DRIVE_TYPE.folder}' and ${quoted(parent ?? 'root')} in parents and trashed=false`, fields: `files(${FIELDS})`, pageSize: 5 })}`)
     found = r.files.sort((a, b) => a.id.localeCompare(b.id))[0]
     if (found) await driveMark('drive', found.id, marks).catch(() => {})
   }
-  const id = found?.id ?? (await call<DriveFile>('drive', `${DRIVE}/files?fields=id`, { method: 'POST', json: { name: name || 'DevFlow', mimeType: DRIVE_TYPE.folder, appProperties: marks, ...(parent ? { parents: [parent] } : {}) } })).id
+  const id = found?.id ?? (await call<DriveFile>('drive', `${DRIVE}/files?fields=id`, { method: 'POST', json: { name: name || space.folder, mimeType: DRIVE_TYPE.folder, appProperties: marks, ...(parent ? { parents: [parent] } : {}) } })).id
   await rememberGoogleId({ folder: name, id })
   return id
+}
+
+/** DevFlow's own folder, which holds the folders of workspaces after the first: found by its mark, or made. */
+async function devflowTop(): Promise<string> {
+  const [found] = (await driveFindMarked('drive', FOLDER_MARK, 'root')).sort((a, b) => a.id.localeCompare(b.id))
+  return found?.id ?? (await call<DriveFile>('drive', `${DRIVE}/files?fields=id`, { method: 'POST', json: { name: 'DevFlow', mimeType: DRIVE_TYPE.folder, appProperties: { [FOLDER_MARK]: 'root' } } })).id
 }
 
 /** Upload a file (resumable, so 20 MB videos go through). */
@@ -134,14 +147,15 @@ export const driveDownload = async (id: string, service: GoogleService = 'drive'
   new Uint8Array(await (await call<Response>(service, `${DRIVE}/files/${id}?alt=media`, { raw: true })).arrayBuffer())
 const quoted = (v: string) => `'${v.replace(/['\\]/g, '\\$&')}'`
 export type DriveView = 'folder' | 'recent' | 'starred' | 'shared' | 'trash'
-export interface DriveQuery { view?: DriveView; folder?: string; text?: string; types?: string[]; limit?: number; page?: string }
+export interface DriveQuery { view?: DriveView; folder?: string; text?: string; types?: string[]; /** Only pictures, or only videos. */ media?: 'image' | 'video'; limit?: number; page?: string }
 /** The search Google is asked for. A search by text looks everywhere but in the trash. */
-export function driveQuery({ view = 'recent', folder = 'root', text, types }: DriveQuery) {
+export function driveQuery({ view = 'recent', folder = 'root', text, types, media }: DriveQuery) {
   const words = text?.trim()
   return [
     `trashed=${view === 'trash'}`,
     words ? `(name contains ${quoted(words)} or fullText contains ${quoted(words)})`
       : view === 'folder' ? `${quoted(folder)} in parents` : view === 'starred' ? 'starred=true' : view === 'shared' ? 'sharedWithMe=true' : '',
+    media ? `mimeType contains ${quoted(`${media}/`)}` : '',
     types?.length ? `(${types.map(t => `mimeType=${quoted(t)}`).join(' or ')})` : view === 'recent' && !words ? `mimeType!=${quoted(DRIVE_TYPE.folder)}` : '',
   ].filter(Boolean).join(' and ')
 }
@@ -178,6 +192,12 @@ export const driveReplace = (service: GoogleService, id: string, mime: string, b
 /** A Google file as another kind (a Doc as Markdown, Slides as PDF). */
 export const driveExport = async (service: GoogleService, id: string, mime: string) =>
   new Uint8Array(await (await call<Response>(service, `${DRIVE}/files/${id}/export?mimeType=${encodeURIComponent(mime)}`, { raw: true })).arrayBuffer())
+/** The account's space in bytes, shared by Drive, Gmail and Photos. `limit` is null on a plan without one. */
+export interface DriveQuota { limit: number | null; used: number; drive: number; trash: number }
+export async function driveQuota(service: GoogleService): Promise<DriveQuota> {
+  const { storageQuota: s } = await call<{ storageQuota: Record<'limit' | 'usage' | 'usageInDrive' | 'usageInDriveTrash', string | undefined> }>(service, `${DRIVE}/about?fields=storageQuota`)
+  return { limit: s.limit ? Number(s.limit) : null, used: Number(s.usage ?? 0), drive: Number(s.usageInDrive ?? 0), trash: Number(s.usageInDriveTrash ?? 0) }
+}
 export const driveGet = (service: GoogleService, id: string) => call<DriveFile>(service, `${DRIVE}/files/${id}?fields=${FIELDS}`)
 /** Moved to the Drive trash, where it can be restored for 30 days. */
 export const driveTrash = (service: GoogleService, id: string) => call(service, `${DRIVE}/files/${id}`, { method: 'PATCH', json: { trashed: true } })
@@ -468,6 +488,7 @@ export async function eventsMarked(calendarId: string, key: string, value: strin
 }
 /** A calendar of DevFlow's own (needs calendar.app.created): DevFlow may make and change it, and nothing else. */
 export const calendarCreate = (summary: string, description: string) => call<Cal>('calendar', `${CAL}/calendars`, { method: 'POST', json: { summary, description } })
+export const calendarRename = (id: string, summary: string) => call<Cal>('calendar', `${CAL}/calendars/${encodeURIComponent(id)}`, { method: 'PATCH', json: { summary } })
 export const calendarExists = (id: string) => call<Cal>('calendar', `${CAL}/calendars/${encodeURIComponent(id)}`).then(() => true, e => { if ((e as GoogleError).status === 404) return false; throw e })
 /** Quiet: for DevFlow's own calendar, where nobody is invited. */
 export const eventPut = (calendarId: string, body: Partial<CalEvent>, id?: string) =>
@@ -552,6 +573,45 @@ export async function mailThread(id: string): Promise<Mail[]> {
   const t = await call<{ messages?: any[] }>('gmail', `${GM}/threads/${id}?format=full`)
   return (t.messages ?? []).map(m => ({ ...toMail(m, true), ...readable(m) }))
 }
+/* ── For notifications: what is new since last time ── */
+
+export const mailProfile = () => call<{ historyId: string }>('gmail', `${GM}/profile`)
+/** Mail added to the inbox since `historyId`. Null when Google no longer keeps that far back: start again from now. */
+export async function mailAdded(historyId: string): Promise<{ added: { id: string; threadId: string; labels: string[] }[]; historyId: string } | null> {
+  const added: { id: string; threadId: string; labels: string[] }[] = []
+  let page: string | undefined, last = historyId
+  for (let n = 0; n < 5; n++) {
+    const r = await call<{ history?: { messagesAdded?: { message: { id: string; threadId: string; labelIds?: string[] } }[] }[]; historyId?: string; nextPageToken?: string }>('gmail', `${GM}/history?${q({ startHistoryId: historyId, historyTypes: 'messageAdded', labelId: 'INBOX', pageToken: page, maxResults: 100 })}`)
+      .catch(e => { if ((e as GoogleError).status === 404) return null; throw e })
+    if (!r) return null
+    for (const h of r.history ?? []) for (const { message: m } of h.messagesAdded ?? []) added.push({ id: m.id, threadId: m.threadId, labels: m.labelIds ?? [] })
+    last = r.historyId ?? last
+    if (!r.nextPageToken) break
+    page = r.nextPageToken
+  }
+  return { added, historyId: last }
+}
+export const mailHead = async (id: string) => toMail(await call('gmail', `${GM}/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`), false)
+
+export interface DriveChange { fileId: string; removed?: boolean; file?: { id: string; name: string; webViewLink?: string; ownedByMe?: boolean; sharedWithMeTime?: string; sharingUser?: { displayName?: string; me?: boolean }; modifiedTime?: string; trashed?: boolean } }
+export const driveStartToken = (service: GoogleService) => call<{ startPageToken: string }>(service, `${DRIVE}/changes/startPageToken`).then(r => r.startPageToken)
+/** Changes since `token`, a few pages at most, and the token to ask from next time. */
+export async function driveChanges(service: GoogleService, token: string): Promise<{ changes: DriveChange[]; token: string }> {
+  const changes: DriveChange[] = []
+  let page = token
+  for (let n = 0; n < 5; n++) {
+    const r = await call<{ changes?: DriveChange[]; nextPageToken?: string; newStartPageToken?: string }>(service, `${DRIVE}/changes?${q({ pageToken: page, pageSize: 100, spaces: 'drive', fields: 'nextPageToken,newStartPageToken,changes(fileId,removed,file(id,name,webViewLink,ownedByMe,sharedWithMeTime,sharingUser(displayName,me),modifiedTime,trashed))' })}`)
+    changes.push(...(r.changes ?? []))
+    if (r.newStartPageToken) return { changes, token: r.newStartPageToken }
+    if (!r.nextPageToken) break
+    page = r.nextPageToken
+  }
+  return { changes, token: page }
+}
+export interface DriveComment { id: string; content: string; createdTime: string; author?: { displayName?: string; me?: boolean }; replies?: { id: string; content: string; createdTime: string; author?: { displayName?: string; me?: boolean } }[] }
+export const driveComments = (service: GoogleService, fileId: string, since: string) =>
+  call<{ comments?: DriveComment[] }>(service, `${DRIVE}/files/${fileId}/comments?${q({ startModifiedTime: since, pageSize: 50, fields: 'comments(id,content,createdTime,author(displayName,me),replies(id,content,createdTime,author(displayName,me)))' })}`).then(r => r.comments ?? [])
+
 export const mailLabels = () => call<{ labels?: MailLabel[] }>('gmail', `${GM}/labels`).then(r => r.labels ?? [])
 export const labelCreate = (name: string) => call<MailLabel>('gmail', `${GM}/labels`, { method: 'POST', json: { name, labelListVisibility: 'labelShow', messageListVisibility: 'show' } })
 export const labelRename = (id: string, name: string) => call<MailLabel>('gmail', `${GM}/labels/${encodeURIComponent(id)}`, { method: 'PATCH', json: { name } })
@@ -605,7 +665,7 @@ export async function draftGet(id: string) {
 
 const PICK = 'https://photospicker.googleapis.com/v1'
 export interface PickedItem { id: string; type: 'PHOTO' | 'VIDEO' | string; mediaFile: { baseUrl: string; mimeType: string; filename: string } }
-export const pickerStart = () => call<{ id: string; pickerUri: string; pollingConfig?: { pollInterval?: string; timeoutIn?: string } }>('photos', `${PICK}/sessions`, { method: 'POST', json: {} })
+export const pickerStart = (most?: number) => call<{ id: string; pickerUri: string; pollingConfig?: { pollInterval?: string; timeoutIn?: string } }>('photos', `${PICK}/sessions`, { method: 'POST', json: most ? { pickingConfig: { maxItemCount: String(most) } } : {} })
 export const pickerState = (id: string) => call<{ mediaItemsSet?: boolean; pollingConfig?: { pollInterval?: string; timeoutIn?: string } }>('photos', `${PICK}/sessions/${id}`)
 export async function pickerItems(id: string): Promise<PickedItem[]> {
   const out: PickedItem[] = []
@@ -621,6 +681,13 @@ export const pickerEnd = (id: string) => call('photos', `${PICK}/sessions/${id}`
 /** The picked file itself: full size for a photo, the video file for a video. */
 export const pickedBytes = async (item: PickedItem) =>
   new Uint8Array(await (await call<Response>('photos', `${item.mediaFile.baseUrl}=${item.type === 'VIDEO' ? 'dv' : 'd'}`, { raw: true })).arrayBuffer())
+
+/** A picked photo as a JPEG or PNG that fits a screen, whatever the camera made (HEIC, 20 MB …). A GIF keeps moving. */
+export async function pickedPicture(item: PickedItem): Promise<{ bytes: Uint8Array; mime: string }> {
+  if (item.mediaFile.mimeType === 'image/gif') return { bytes: await pickedBytes(item), mime: 'image/gif' }
+  const r = await call<Response>('photos', `${item.mediaFile.baseUrl}=w2560-h2560`, { raw: true })
+  return { bytes: new Uint8Array(await r.arrayBuffer()), mime: r.headers.get('content-type')?.split(';')[0] || 'image/jpeg' }
+}
 
 const LIBRARY = 'https://photoslibrary.googleapis.com/v1'
 /** The upload address answers 401 whatever is wrong. The one that makes items says why, so ask that with nothing to make. */

@@ -6,7 +6,7 @@ import { noteScopes } from './scopes'
 
 export interface RepoRef { owner: string; repo: string }
 export interface Head { commitSha: string; treeSha: string }
-export interface TreeEntry { path: string; sha: string }
+export interface TreeEntry { path: string; sha: string; /** In bytes. */ size: number }
 export interface FileWrite {
   path: string
   /** null deletes the file. */
@@ -14,7 +14,7 @@ export interface FileWrite {
   /** content is base64, for files that aren't text. */
   binary?: boolean
 }
-export interface RepoInfo { fullName: string; defaultBranch: string; canPush: boolean; private: boolean }
+export interface RepoInfo { fullName: string; defaultBranch: string; canPush: boolean; private: boolean; /** In bytes, its history included. GitHub works it out now and then, so it lags. */ size: number }
 
 export class GitHubError extends Error {
   constructor(message: string, readonly status: number) { super(message) }
@@ -47,23 +47,29 @@ export class GitHub {
   /** One REST call. Statuses in `allow` answer null instead of throwing. */
   async call<T = any>(method: string, path: string, body?: unknown, allow: number[] = []): Promise<T | null> {
     let res: Response
+    const sent = body ? JSON.stringify(body) : undefined
+    // A connection that went quiet (the computer slept, the network changed) would otherwise be waited for without end.
+    // A minute, and more for a big file: as long as it takes at 50 KB a second.
+    const signal = AbortSignal.timeout(60_000 + Math.ceil((sent?.length ?? 0) / 50))
+    const late = () => new GitHubError('GitHub took too long to answer. DevFlow tries again later.', 0)
     try {
       res = await this.fetchImpl(`${GITHUB_API}${path}`, {
-        method,
+        method, signal,
         headers: {
           Accept: 'application/vnd.github+json', Authorization: `Bearer ${this.token}`, 'X-GitHub-Api-Version': '2022-11-28',
           ...(body ? { 'Content-Type': 'application/json' } : {}),
         },
-        body: body ? JSON.stringify(body) : undefined,
+        body: sent,
         cache: 'no-store',
       })
     } catch {
+      if (signal.aborted) throw late()
       throw new GitHubError('Can’t reach GitHub. Check your connection.', 0)
     }
     noteScopes(res.headers.get('x-oauth-scopes')).catch(() => {})
     if (allow.includes(res.status)) return null
     if (!res.ok) throw await this.explain(res, path)
-    return res.status === 204 || res.status === 205 ? (null as T) : ((await res.json()) as T)
+    return res.status === 204 || res.status === 205 ? (null as T) : ((await res.json().catch(e => { throw signal.aborted ? late() : e })) as T)
   }
 
   /** One page of a REST list, and whether GitHub has another after it (its Link header). */
@@ -95,6 +101,24 @@ export class GitHub {
     else if (res.status === 403 && /scope|Resource not accessible by integration|must have admin/i.test(message)) message = `GitHub refused: ${message}. Your sign-in may not allow this: sign in again to grant it.`
     else if (res.status === 403) message = `GitHub refused: ${message}`
     return new GitHubError(message, res.status)
+  }
+
+  /**
+   * A list read only when it changed since `lastModified` (GitHub doesn't count an unchanged answer against the rate
+   * limit), with how long GitHub wants us to wait before asking again.
+   */
+  async poll<T = any>(path: string, lastModified: string | null): Promise<{ changed: boolean; items: T[]; lastModified: string | null; interval: number }> {
+    let res: Response
+    try {
+      res = await this.fetchImpl(`${GITHUB_API}${path}`, {
+        headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${this.token}`, 'X-GitHub-Api-Version': '2022-11-28', ...(lastModified ? { 'If-Modified-Since': lastModified } : {}) },
+        cache: 'no-store',
+      })
+    } catch { throw new GitHubError('Can’t reach GitHub. Check your connection.', 0) }
+    const interval = Number(res.headers.get('x-poll-interval')) || 60
+    if (res.status === 304) return { changed: false, items: [], lastModified, interval }
+    if (!res.ok) throw await this.explain(res, path)
+    return { changed: true, items: res.status === 204 ? [] : await res.json(), lastModified: res.headers.get('last-modified') ?? lastModified, interval }
   }
 
   /** A path in the media type asked for (GitHub's rendered HTML, a raw file). Null when it isn't there. */
@@ -140,12 +164,18 @@ export class GitHub {
   /** null when it doesn't exist or can't be seen. */
   async getRepo({ owner, repo }: RepoRef): Promise<RepoInfo | null> {
     const r = await this.call('GET', `/repos/${owner}/${repo}`, undefined, [404])
-    return r && { fullName: r.full_name, defaultBranch: r.default_branch ?? 'main', canPush: !!r.permissions?.push, private: !!r.private }
+    return r && { fullName: r.full_name, defaultBranch: r.default_branch ?? 'main', canPush: !!r.permissions?.push, private: !!r.private, size: (r.size ?? 0) * 1024 }
   }
 
   async createRepo(name: string, opts: { private: boolean; description: string; init?: boolean }): Promise<RepoInfo> {
     const r = (await this.call('POST', '/user/repos', { name, private: opts.private, description: opts.description, auto_init: !!opts.init }))!
-    return { fullName: r.full_name, defaultBranch: r.default_branch ?? 'main', canPush: true, private: !!r.private }
+    return { fullName: r.full_name, defaultBranch: r.default_branch ?? 'main', canPush: true, private: !!r.private, size: (r.size ?? 0) * 1024 }
+  }
+
+  /** GitHub sends visitors of the old name on to the new one. */
+  async renameRepo({ owner, repo }: RepoRef, name: string): Promise<RepoInfo> {
+    const r = (await this.call('PATCH', `/repos/${owner}/${repo}`, { name }))!
+    return { fullName: r.full_name, defaultBranch: r.default_branch ?? 'main', canPush: !!r.permissions?.push, private: !!r.private, size: (r.size ?? 0) * 1024 }
   }
 
   /** The person's repos, most recently pushed first. */
@@ -170,7 +200,7 @@ export class GitHub {
   async getTree({ owner, repo }: RepoRef, treeSha: string): Promise<TreeEntry[]> {
     const t = (await this.call('GET', `/repos/${owner}/${repo}/git/trees/${treeSha}?recursive=1`))!
     if (t.truncated) throw new GitHubError('This repo has too many files to list at once.', 413)
-    return (t.tree as any[]).filter(e => e.type === 'blob').map(e => ({ path: e.path, sha: e.sha }))
+    return (t.tree as any[]).filter(e => e.type === 'blob').map(e => ({ path: e.path, sha: e.sha, size: e.size ?? 0 }))
   }
 
   async getBlob({ owner, repo }: RepoRef, sha: string, binary = false): Promise<string> {
@@ -190,6 +220,13 @@ export class GitHub {
   async history({ owner, repo }: RepoRef, path: string): Promise<{ sha: string; date: string; message: string }[]> {
     const list = (await this.call<any[]>('GET', `/repos/${owner}/${repo}/commits?path=${encodeURIComponent(path)}&per_page=50`)) ?? []
     return list.map(c => ({ sha: c.sha, date: c.commit.author?.date ?? '', message: c.commit.message.split('\n')[0] }))
+  }
+
+  /** The latest commits of a branch. `about` is the first line under the title, if there is one. */
+  async recentCommits({ owner, repo }: RepoRef, branch: string, count: number): Promise<{ sha: string; date: string; message: string; about: string }[]> {
+    // 409: the repo is empty.
+    const list = (await this.call<any[]>('GET', `/repos/${owner}/${repo}/commits?sha=${encodeURIComponent(branch)}&per_page=${count}`, undefined, [404, 409])) ?? []
+    return list.map(c => ({ sha: c.sha, date: c.commit.committer?.date ?? c.commit.author?.date ?? '', message: c.commit.message.split('\n')[0], about: c.commit.message.split('\n').slice(1).find((l: string) => l.trim()) ?? '' }))
   }
 
   /** Commit files on top of parent. Throws NonFastForwardError when the branch moved meanwhile. */

@@ -24,7 +24,7 @@ const pageOf = (repo: string, type: string, api: string | null) => {
   if (type === 'Commit' && last) return `${at}/commit/${last}`
   return at + ({ Release: '/releases', Discussion: '/discussions', CheckSuite: '/actions', WorkflowRun: '/actions', RepositoryVulnerabilityAlert: '/security/dependabot', RepositoryDependabotAlertsThread: '/security/dependabot' }[type] ?? '')
 }
-const toNotification = (n: any): Notification => {
+export const toNotification = (n: any): Notification => {
   const repo = n.repository.full_name, type = n.subject.type, last = n.subject.url?.split('/').pop()
   return {
     id: n.id, repo, title: n.subject.title, type, number: (type === 'Issue' || type === 'PullRequest') && /^\d+$/.test(last ?? '') ? Number(last) : null,

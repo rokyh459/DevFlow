@@ -1,5 +1,6 @@
 import { emitChange } from '../events'
 import { getLocal, setLocal } from '../session'
+import { wsKey } from '../workspace/scope'
 import { BASE_SCOPES, DEADLINE_SCOPE, EARLIER_SCOPES, GOOGLE_CLIENT_ID, GOOGLE_ORIGINS, PHOTOS_ADD, PHOTOS_ADD_ORIGIN, SERVICES, WHOLE_DRIVE, type AgentAccess, type GoogleService } from './config'
 
 /*
@@ -26,8 +27,10 @@ const ACCOUNT_KEY = 'devflow_google'
 const CLIENT_KEY = 'devflow_google_client'
 const TOKEN_KEY = 'google_token'
 
-export const getGoogle = () => getLocal<GoogleAccount | null>(ACCOUNT_KEY, null)
-const saveGoogle = async (a: GoogleAccount | null) => { await setLocal(ACCOUNT_KEY, a); emitChange('google') }
+/** Per workspace, like the GitHub sign-in. */
+export const GOOGLE_KEY = ACCOUNT_KEY
+export const getGoogle = (workspace?: string) => getLocal<GoogleAccount | null>(wsKey(ACCOUNT_KEY, workspace), null)
+const saveGoogle = async (a: GoogleAccount | null) => { await setLocal(wsKey(ACCOUNT_KEY), a); emitChange('google') }
 /** A client ID of the person's own, set in Settings; otherwise DevFlow's. */
 export const getClientId = async () => (await getLocal<string | null>(CLIENT_KEY, null)) || GOOGLE_CLIENT_ID
 export const setClientId = (id: string | null) => setLocal(CLIENT_KEY, id?.trim() || null)
@@ -37,13 +40,14 @@ const session = () => (typeof chrome !== 'undefined' ? chrome.storage?.session :
 let memoryToken: Token | null = null
 async function readToken(): Promise<Token | null> {
   const s = session()
-  return s ? ((await s.get(TOKEN_KEY))[TOKEN_KEY] as Token | undefined) ?? null : memoryToken
+  const key = wsKey(TOKEN_KEY)
+  return s ? ((await s.get(key))[key] as Token | undefined) ?? null : memoryToken
 }
 async function writeToken(t: Token | null) {
   const s = session()
   if (!s) { memoryToken = t; return }
-  if (t) await s.set({ [TOKEN_KEY]: t })
-  else await s.remove(TOKEN_KEY)
+  if (t) await s.set({ [wsKey(TOKEN_KEY)]: t })
+  else await s.remove(wsKey(TOKEN_KEY))
 }
 
 export class GoogleError extends Error {

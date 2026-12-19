@@ -235,7 +235,7 @@ export function MailDetail({ id }: { id: string }) {
   const mark = async (t: { id: string }, as: Mark, quiet = true) => { await googleAct('gmail.mark', { threadIds: [t.id], as }, { quiet, still: true }) }
   return (
     <aside className="sheet-content g-mail-sheet" aria-label="Conversation">
-      <Conversation id={id} google={google} inTrash={false} onBack={close} onClose={close} onMark={mark} onWrite={compose}
+      <Conversation id={id} google={google} inTrash={false} onBack={close} onMark={mark} onWrite={compose}
         onBin={async () => { if (await googleAct('gmail.trash', { threadIds: [id] }, { still: true })) close() }} />
     </aside>
   )

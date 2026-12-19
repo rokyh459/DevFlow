@@ -9,7 +9,7 @@ import { base64Size, fileFields, fileOf, sizeText } from '../actions/localFile'
 import { base64ToBytes } from '../github/client'
 import { SERVICES, type GoogleService } from './config'
 import * as api from './api'
-import { BLOCK_MINUTES, EVENT_TASK, exportRows, labelName, projectLabel } from './links'
+import { BLOCK_MINUTES, EVENT_TASK, exportRows, projectLabel, projectLabelName } from './links'
 import { isClosed, isLive, taskKey } from '../model/plan'
 
 /*
@@ -237,7 +237,7 @@ define({
   name: 'gmail.project', service: 'gmail', title: 'Put mail in a project',
   description: 'File whole conversations under a DevFlow project (remove: true takes them out of it). A conversation can be in several projects. It shows among the project’s mail, and gets the Gmail label “DevFlow/<project>” so it shows in Gmail too.',
   input: z.object({ threadIds, projectId: z.string(), remove: z.boolean().default(false) }).strict(),
-  async preview(i) { const name = await projectNamed(i.projectId); return { title: i.remove ? `Take ${conversations(i.threadIds.length)} out of ${name}` : `Put ${conversations(i.threadIds.length)} in ${name}`, details: [{ label: 'Gmail label', text: labelName(name) }, ...await named(i.threadIds)] } },
+  async preview(i) { const name = await projectNamed(i.projectId); return { title: i.remove ? `Take ${conversations(i.threadIds.length)} out of ${name}` : `Put ${conversations(i.threadIds.length)} in ${name}`, details: [{ label: 'Gmail label', text: await projectLabelName(name) }, ...await named(i.threadIds)] } },
   async run(i) {
     const project = await db.projects.get(i.projectId)
     if (!project || !isLive(project)) throw new ActionError(`There is no project ${i.projectId}.`, 'not_found')

@@ -24,7 +24,8 @@ const endOf = (e: CalEvent) => Date.parse(e.end.dateTime ?? `${e.end.date}T00:00
 function useProjectGoogle(project: Project) {
   const google = useGoogle()
   const onCal = !!google?.services.includes('calendar'), onMail = !!google?.services.includes('gmail')
-  const eventRefs = project.google.filter(r => r.kind === 'event'), mailRefs = project.google.filter(r => r.kind === 'mail')
+  const refs = project.google ?? [] // projects from before Google have none
+  const eventRefs = refs.filter(r => r.kind === 'event'), mailRefs = refs.filter(r => r.kind === 'mail')
   const events = useGoogleData<Item[]>('calendar', onCal && eventRefs.length ? `project-events:${eventRefs.map(r => r.id).join()}` : null, async () => {
     const cals = await calendars().catch(() => [])
     const cal = (id: string) => cals.find(c => c.id === id || (id === 'primary' && c.primary))

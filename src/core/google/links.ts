@@ -2,6 +2,7 @@ import { db, getKV, setKV } from '../../database/db'
 import { isLive, taskKey } from '../model/plan'
 import { statusName } from '../model/status'
 import type { Milestone, Phase, Project, Status, Task } from '../model/schemas'
+import { cleanName, googleSpace } from './space'
 import { calendars, eventGet, eventsMarked, labelCreate, labelRename, mailLabels, threadSummary, type CalEvent, type MailLabel, type MailThread } from './api'
 
 /*
@@ -14,20 +15,23 @@ export const EVENT_TASK = 'devflowTask'
 
 /* ── Gmail: one label per project, "DevFlow/<name>" ── */
 
-/** Gmail nests labels at "/", so a slash in a project's name would make a level of its own. */
-export const labelName = (projectName: string) => `DevFlow/${projectName.replace(/\//g, '∕').trim()}`
+/** A project's label, in the workspace's own place (`space.ts`). */
+export const labelName = (projectName: string, root = 'DevFlow') => `${root}/${cleanName(projectName)}`
+export const projectLabelName = async (projectName: string) => labelName(projectName, (await googleSpace()).labelRoot)
 const LABEL_KEY = (projectId: string) => `google:label:${projectId}`
 
 /** The project's label: the one it had, one with its name, or (with `make`) a new one. */
 export async function projectLabel(project: Pick<Project, 'id' | 'name'>, make: boolean): Promise<MailLabel | null> {
   const all = await mailLabels()
   const known = await getKV<string | null>(LABEL_KEY(project.id), null)
-  const found = all.find(l => l.id === known) ?? all.find(l => l.name.toLowerCase() === labelName(project.name).toLowerCase())
+  const { labelRoot } = await googleSpace()
+  const found = all.find(l => l.id === known) ?? all.find(l => l.name.toLowerCase() === labelName(project.name, labelRoot).toLowerCase())
   if (found) { if (found.id !== known) await setKV(LABEL_KEY(project.id), found.id); return found }
   if (!make) return null
-  // "DevFlow" first, so Gmail shows the projects inside it.
-  if (!all.some(l => l.name === 'DevFlow')) await labelCreate('DevFlow').catch(() => {})
-  const made = await labelCreate(labelName(project.name))
+  // "DevFlow" (and the workspace's level) first, so Gmail shows the projects inside it.
+  const levels = labelRoot.split('/').map((_, i, a) => a.slice(0, i + 1).join('/'))
+  for (const level of levels) if (!all.some(l => l.name === level)) await labelCreate(level).catch(() => {})
+  const made = await labelCreate(labelName(project.name, labelRoot))
   await setKV(LABEL_KEY(project.id), made.id)
   return made
 }
@@ -36,10 +40,11 @@ export async function followProjectNames() {
   const known = await labelProjects()
   if (!known.size) return
   const labels = new Map((await mailLabels()).map(l => [l.id, l]))
+  const { labelRoot } = await googleSpace()
   for (const [labelId, projectId] of known) {
     const p = await db.projects.get(projectId)
     const l = labels.get(labelId)
-    if (p && isLive(p) && l && l.name !== labelName(p.name)) await labelRename(labelId, labelName(p.name)).catch(() => {})
+    if (p && isLive(p) && l && l.name !== labelName(p.name, labelRoot)) await labelRename(labelId, labelName(p.name, labelRoot)).catch(() => {})
   }
 }
 /** Which project a DevFlow label belongs to. */
