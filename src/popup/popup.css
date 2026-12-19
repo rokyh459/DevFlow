@@ -1,22 +1,40 @@
 /*
- * The toolbar popup. Chrome caps popups at 800×600; DevFlow uses a 400×600 column. Same shell as the full
- * app, turned on its side: the dark frame holds the header (top) and the tabs (bottom), like the sidebar;
- * the content sits on the rounded stage between them. The active tab is stage-coloured, like the active
- * sidebar item. Built from the same tokens and components, tighter: 36px rows, one primary action per screen.
+ * The toolbar popup: the whole app, at Chrome's largest popup (800×600). Below 56rem the shell already lays pages
+ * out narrow and turns the sidebar into a drawer; the popup puts a header over the stage, on the dark frame like the
+ * sidebar, with the menu button at its left that opens the drawer.
  */
-.popup-body { width: 25rem; height: 600px; margin: 0; background: var(--frame); overflow: hidden; }
-.popup { position: relative; display: flex; flex-direction: column; height: 600px; background: var(--frame); color: var(--side-text); }
-.p-stage {
-  display: flex; flex-direction: column; flex: 1; min-height: 0; margin: 0 var(--frame-gap); overflow: hidden;
-  border-radius: 22px; background: var(--bg-page); color: var(--text);
-}
+/* The app fills the frame popup.html holds it in; that page is the one Chrome sizes (see the note there). */
+html[data-surface='popup'] { width: 100%; height: 100%; margin: 0; background: var(--frame); overflow: hidden; }
+.popup-body { width: 100%; height: 100%; margin: 0; background: var(--frame); overflow: hidden; }
+html[data-surface='popup'] .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); background: var(--frame); }
+html[data-surface='popup'] .stage { margin: 0 var(--frame-gap) var(--frame-gap); border-radius: 22px; }
+/* Pages use the whole stage. */
+html[data-surface='popup'] .page { max-width: none; }
+html[data-surface='popup'] .boot { grid-template-columns: minmax(0, 1fr); padding: 0 var(--frame-gap) var(--frame-gap); grid-template-rows: 3rem minmax(0, 1fr); background: var(--frame); }
+html[data-surface='popup'] .boot-stage { grid-column: 1; grid-row: 2; margin: 0; border-radius: 22px; }
+/* Before signing in: one step, which happens in a tab. */
+.p-center { display: grid; align-content: center; justify-items: center; gap: var(--s-3); padding: var(--s-8); text-align: center; }
+.p-center h1 { font: var(--t-title); font-size: 1.125rem; }
+.p-center .btn { margin-top: var(--s-2); }
+/* The header's menu button does what the page header's would. */
+html[data-surface='popup'] .menu-toggle { display: none !important; }
+/* The drawer opens under the header, so its menu button stays where it is to close it again. */
+html[data-surface='popup'] .sidebar { inset: 3rem auto var(--frame-gap) var(--frame-gap); border-radius: 22px; }
+html[data-surface='popup'] .nav-open .scrim { inset: 3rem var(--frame-gap) var(--frame-gap); border-radius: 22px; }
+/* Scrolling: a popup often paints without the graphics card, so nothing over the moving page may blur it
+   frame by frame: the scrollbar thumb is plain. */
+html[data-surface='popup'] .gs-thumb { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+html[data-surface='popup'] .corner { right: var(--s-5); bottom: var(--s-5); }
 
 /* ── Header: on the frame, in the sidebar's colours */
 .p-head { display: flex; align-items: center; gap: 2px; height: 3rem; padding: 0 var(--s-2) 0 calc(var(--frame-gap) + 2px); flex: none; }
+.p-menu { position: relative; margin-right: 2px; }
+.p-menu[aria-expanded='true'] { background: var(--side-hover); }
+.p-menu-dot { position: absolute; top: 5px; right: 5px; width: 6px; aspect-ratio: 1; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--frame); }
 .p-head .btn.ghost { --btn-fg: var(--side-muted); }
 @media (hover: hover) { .p-head .btn.ghost:hover:not(:disabled) { background: var(--side-hover); --btn-fg: var(--side-text); color: var(--side-text); } }
 .p-head .btn.ghost[aria-expanded='true'] { background: var(--side-hover); }
-.p-brand { display: flex; align-items: center; gap: var(--s-2); height: 2.25rem; padding: 0 var(--s-2) 0 4px; border: 0; border-radius: var(--r-control); background: none; color: var(--side-text); font: var(--t-strong); font-weight: 600; cursor: pointer; }
+.p-brand { display: flex; text-decoration: none; align-items: center; gap: var(--s-2); height: 2.25rem; padding: 0 var(--s-2) 0 4px; border: 0; border-radius: var(--r-control); background: none; color: var(--side-text); font: var(--t-strong); font-weight: 600; cursor: pointer; }
 .p-brand img { width: 1.5rem; height: 1.5rem; }
 @media (hover: hover) { .p-brand:hover { background: var(--side-hover); } }
 
@@ -27,86 +45,3 @@
 .p-sync[data-state='error'] { --dot: var(--red); }
 .p-sync[data-state='syncing'] { --dot: var(--blue); }
 
-/* ── Capture: the shared Input, large; the popup's main element, so the one raised field at the top. */
-.p-capture { display: grid; gap: 6px; padding: var(--s-3) var(--s-3) var(--s-2); flex: none; }
-.p-capture-box.control { padding: 0 6px 0 var(--s-3); box-shadow: var(--shadow-s); }
-.p-capture-box .control-adorn:first-child { color: var(--text-faint); }
-.p-capture-box .control-adorn.end { display: inline-flex; align-items: center; gap: 2px; margin-right: 0; }
-.p-capture-input { font-size: 0.9375rem; }
-.p-attach[aria-pressed='true'] { background: var(--accent-soft); --btn-fg: var(--accent-text); color: var(--accent-text); }
-/* The destination: a quiet ghost trigger, inset from the field's edge as much as from its top and bottom. */
-.p-dest.dropdown-trigger { width: auto; max-width: 8.5rem; gap: 4px; padding: 0 6px 0 var(--s-2); color: var(--text-muted); }
-.p-dest.dropdown-trigger .dropdown-value { color: inherit; }
-.p-dest.dropdown-trigger .dropdown-chevron { color: var(--text-faint); }
-@media (hover: hover) { .p-dest.dropdown-trigger:hover { background: var(--bg-hover); color: var(--text); } }
-.p-dest.dropdown-trigger[aria-expanded='true'] { background: var(--bg-hover); color: var(--text); border-color: transparent; box-shadow: none; }
-.p-capture-foot { display: flex; align-items: center; min-height: 1.25rem; padding: 0 var(--s-1); font: var(--t-meta); }
-.p-parsed { display: flex; align-items: center; gap: var(--s-1); min-width: 0; }
-.p-token { padding: 0 6px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-text); font: var(--t-meta); font-weight: 500; white-space: nowrap; }
-
-/* ── Body */
-.p-enter { animation: rise-in var(--dur-3) var(--ease-out); }
-/* ── Body */
-.p-body { flex: 1; min-height: 0; }
-.p-body-inner { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; min-height: 100%; gap: var(--s-4); padding: var(--s-1) var(--s-3) var(--s-4); }
-.p-body-inner .rows { padding: var(--s-1); border: 1px solid var(--border-muted); border-radius: var(--r-popover); background: var(--bg-raised); box-shadow: var(--shadow-s); }
-.p-body-inner .p-dest.dropdown-trigger { position: relative; z-index: 1; }
-.p-group { display: grid; gap: var(--s-1); }
-.p-group h2 { padding: 0 var(--s-2); font: var(--t-meta); font-weight: 600; color: var(--text-muted); }
-.p-center { display: grid; align-content: center; justify-items: center; gap: var(--s-3); padding: var(--s-8); text-align: center; }
-.p-center h1 { font: var(--t-title); font-size: 1.125rem; }
-.p-center .btn { margin-top: var(--s-2); }
-.p-waiting { display: flex; align-items: center; gap: var(--s-2); flex: none; margin: var(--s-3) var(--s-3) 0; padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3); border-radius: 12px; background: var(--accent-soft); }
-.p-waiting > svg { flex: none; color: var(--accent-text); }
-.p-waiting p { flex: 1; min-width: 0; display: grid; font: var(--t-meta); }
-.p-waiting p > * { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
-.p-waiting strong { font-weight: 600; }
-.p-waiting p span { color: var(--text-muted); }
-.p-this { display: flex; align-items: center; gap: var(--s-2); height: 2.125rem; padding: 0 var(--s-3); border: 0; border-radius: var(--r-control); background: none; color: var(--accent-text); font: var(--t-strong); cursor: pointer; }
-.p-this .mono { min-width: 0; font-size: var(--fs-xs); overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
-@media (hover: hover) { .p-this:hover { background: var(--bg-hover); } }
-
-/* ── Rows */
-.popup .row { min-height: 2.375rem; padding: var(--s-1) var(--s-2); gap: var(--s-2); border-radius: 11px; }
-.popup .row + .row::before { left: var(--s-2); right: var(--s-2); }
-.popup .row .row-meta { gap: var(--s-1); }
-.popup .row .row-meta > span:not(.pill) { padding: 0 2px; }
-/* Empty: the shared EmptyState, without its dashed box (it sits on the stage) */
-.popup .empty { border: 0; padding: var(--s-6) var(--s-4); }
-.popup .empty .art { width: 9rem; }
-.popup .empty h3 { font: var(--t-strong); }
-.popup .empty p { font: var(--t-meta); max-width: 18rem; }
-
-/* ── Tab bar: on the frame, like the sidebar. The current tab is stage-coloured, like the active nav item. */
-.p-tabs { --gap: 2px; position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap); flex: none; padding: var(--frame-gap); isolation: isolate; }
-/* The stage-coloured pill behind the current tab; it slides to the tab you pick, like the sidebar's notch. */
-.p-tab-thumb {
-  position: absolute; z-index: -1; top: var(--frame-gap); bottom: var(--frame-gap); left: var(--frame-gap);
-  width: calc((100% - 2 * var(--frame-gap) - 2 * var(--gap)) / 3); border-radius: var(--r-popover); background: var(--bg-page);
-  translate: calc(var(--i) * (100% + var(--gap))) 0; transition: translate 0.42s var(--ease-float);
-}
-.p-tab:focus-visible { outline-offset: -2px; }
-.p-tab {
-  display: grid; justify-items: center; gap: 2px; padding: 6px 0 5px; border: 0; border-radius: var(--r-popover); background: none;
-  color: var(--side-muted); font: 500 0.6875rem/1.2 var(--ff); cursor: pointer; transition: color var(--dur-2), background-color var(--dur-2);
-}
-.p-tab:active .p-tab-icon { transform: scale(0.9); }
-@media (hover: hover) { .p-tab:not([data-active]):hover { color: var(--side-text); background: var(--side-hover); } }
-.p-tab[data-active] { color: var(--text); transition-delay: 0.06s; }
-.p-tab[data-active] .p-tab-icon { color: var(--accent-text); }
-.p-tab-icon { position: relative; display: grid; place-items: center; width: 2.25rem; height: 1.375rem; transition: transform var(--dur-2) var(--ease-out); }
-.p-badge {
-  position: absolute; top: -4px; right: -2px; min-width: 1rem; height: 1rem; padding: 0 4px; border-radius: var(--r-pill);
-  background: var(--side-hover); color: var(--side-muted); font: 600 0.625rem/1rem var(--ff-mono); box-shadow: 0 0 0 2px var(--frame);
-}
-.p-tab[data-active] .p-badge { background: var(--bg-hover); color: var(--text-muted); box-shadow: 0 0 0 2px var(--bg-page); }
-.p-badge.attention, .p-tab[data-active] .p-badge.attention { background: var(--accent); color: var(--on-accent); }
-
-/* Toasts sit just above the tab bar */
-.p-toasts { position: fixed; z-index: 95; right: 0.75rem; bottom: 4.5rem; max-width: calc(100% - 1.5rem); }
-.p-toasts .toast { max-width: 100%; padding-left: var(--s-3); font: var(--t-meta); }
-.p-toast-text { flex: 1; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
-
-@media (prefers-reduced-motion: reduce) { .p-enter { animation: none; } }
-
-@media (prefers-reduced-motion: reduce) { .p-tab-thumb { transition: none; } }

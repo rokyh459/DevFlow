@@ -1,0 +1,63 @@
+import React from 'react'
+import ReactDOM from 'react-dom/client'
+import { GlassScroll } from 'glass-scroll'
+import { applyTheme, useUi } from './state'
+import { App } from './App'
+import { AutoTooltips, SlideRows, Windows, restoreWindows } from '../ui'
+import { saveSnapshotOnLeave } from './snapshot'
+import { syncOnLeave } from './syncNow'
+import { SURFACE, inTab, type Surface } from './surface'
+import { enterActiveWorkspace } from '../core/bootstrap'
+import { setPageDraw } from '../core/drawing/offscreen'
+import { followWorkspaceSwitch } from './workspace'
+
+const ROUTE_KEY = 'devflow-popup-route'
+
+/**
+ * One app on every surface: the full tab (and the side panel, which loads the same page) and the toolbar popup.
+ * The popup has no snapshot or saved windows (it is gone the moment it loses focus) and starts where it was left.
+ */
+export function mountApp(surface: Surface) {
+  // Pages draw diagrams themselves; the service worker asks the offscreen document.
+  setPageDraw((text, svg) => import('../core/drawing/draw').then(m => m.draw(text, svg)))
+  document.documentElement.dataset.surface = surface
+  SURFACE.current = surface
+  applyTheme(useUi.getState().theme)
+  syncOnLeave()
+  if (surface === 'popup') {
+    // Chrome opens the popup without an address: back to the page it showed last.
+    if (!location.hash.replace(/^#\/?/, '')) location.replace(localStorage.getItem(ROUTE_KEY) ?? '#/home')
+    window.addEventListener('hashchange', () => localStorage.setItem(ROUTE_KEY, location.hash))
+    // A file picker takes the focus and Chrome closes the popup under it: every one, wherever it is, opens the page in a tab
+    // instead. Pasting and dropping files still work here.
+    document.addEventListener('click', e => {
+      if (!(e.target instanceof HTMLInputElement) || e.target.type !== 'file') return
+      e.preventDefault()
+      void inTab()
+    }, true)
+  } else {
+    saveSnapshotOnLeave()
+    // The windows open last time, before the first render: the address then opens its own over them.
+    restoreWindows()
+  }
+  // Everything below reads the active workspace's database and sign-ins; a switch to another one reloads every page.
+  void enterActiveWorkspace().then(() => { followWorkspaceSwitch(); render() })
+}
+
+function render() {
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <App />
+      {/* Above every page, so a window stays open while the person moves around. */}
+      <Windows />
+      {/* Native titles and text cut off at its edge show on the same tooltip chip as <Tooltip>. */}
+      <AutoTooltips />
+      {/* Rows of tabs, filters and the like slide by dragging when they don't fit. */}
+      <SlideRows />
+      {/* Every scrollbar: glass overlays on ScrollAreas, the same look on any other scrolling element. Not in the popup:
+          watching every element there costs more than it gives; its scroll areas have their own. */}
+      {SURFACE.current === 'tab' && <GlassScroll scope="all" colorScheme="auto" />}
+    </React.StrictMode>,
+  )
+}
+
