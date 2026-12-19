@@ -72,7 +72,7 @@ A Chrome extension that holds a project's roadmap, tasks, notes and docs, and mo
     <td width="50%" align="center"><img src="docs/screenshots/popup-dark.png" width="300" alt="Toolbar popup, dark"></td>
   </tr>
   <tr>
-    <td align="center"><b>Toolbar popup</b><br><sub>Write something down or see what is next from any page.</sub></td>
+    <td align="center"><b>Toolbar popup</b><br><sub>The whole app from any page: the dashboard, your tasks and projects, every page a menu away.</sub></td>
     <td align="center"><b>Toolbar popup, dark</b><br><sub>The same popup after dark.</sub></td>
   </tr>
 </table>
@@ -116,7 +116,7 @@ npm run mcp:install        # connects your AI agents
 flowchart LR
   P[You] --> D[DevFlow in Chrome]
   A[AI agent] -->|MCP| D
-  D <-->|every change| B[(devflow-backup)]
+  D <-->|every 15 min| B[(devflow-backup)]
   D <-->|issues, PRs, commits| R[(Your project repos)]
 ```
 
