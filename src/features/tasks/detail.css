@@ -144,6 +144,22 @@
   .row:has(.task-options) .task-key { order: 1; min-width: 0; padding-left: calc(1.125rem + var(--s-3)); }
   .row:has(.task-options) .task-key ~ .row-meta { order: 2; padding-left: 0; }
 }
+/* Narrow, a row shows only the choices that are made: empty Priority, Size and Due buttons on every row would be
+   most of the list. Opening the task sets them. */
+@container rows (max-width: 42rem) {
+  .row .task-options > :is([data-empty], :has(> [data-empty]), :has(> * > [data-empty])) { display: none; }
+  /* Its menu sits at the end of the title line, so a row with nothing else to show is one line. */
+  .row:has(.task-options) { position: relative; padding-right: calc(var(--control-h-s) + var(--s-2)); }
+  .row:has(.task-options) > .row-meta { position: static; z-index: auto; }
+  .row:has(.task-options) > .row-meta > *, .row:has(.task-options) > .row-meta > .task-options > * { position: relative; z-index: 1; }
+  .row:has(.task-options) .row-meta > .btn.icon:last-child { position: absolute; top: calc(var(--s-2) - 1px); right: var(--s-1); z-index: 1; }
+}
+/* The add line's choices stay on one line and scroll sideways, the way a phone's chips do. */
+@media (max-width: 40rem) {
+  .add-task > .task-options { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: calc(-1 * var(--s-3)); padding-right: var(--s-3);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 1.5rem), transparent); }
+  .add-task > .task-options > * { flex: none; }
+}
 /* On a phone the choices and the menu fit on one line without the arrows. */
 @media (max-width: 30rem) { .row .task-options .dropdown-chevron { display: none; } }
 /* The milestone a task is in, on its row: a quiet link to it. */

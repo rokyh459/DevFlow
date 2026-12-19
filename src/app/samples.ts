@@ -29,7 +29,7 @@ export const planOf = (projectId: string) => ({ phases: phases(projectId), miles
 
 /** By type, as if they were everything in the database. */
 export const STAND_IN: { [T in EntityType]: TypeMap[T][] } = {
-  project: PROJECTS, phase: phases(PROJECTS[0].id), milestone: milestones(PROJECTS[0].id), task: TASKS, status: [],
+  project: PROJECTS, phase: phases(PROJECTS[0].id), milestone: milestones(PROJECTS[0].id), task: TASKS, status: [], folder: [],
   note: [
     ...[0, 1, 2, 3, 4, 5].map(i => make('note', i, { projectId: PROJECTS[0].id, title: title(i), body: i % 2 ? TEXT : TEXT.slice(0, 90) })),
     ...[6, 7, 8].map(i => make('note', i, { projectId: PROJECTS[0].id, kind: 'handoff', title: 'Handoff', body: handoffBody({ done: TEXT, next: TEXT.slice(0, 80) }) })),

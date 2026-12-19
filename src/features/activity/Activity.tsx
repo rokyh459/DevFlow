@@ -60,7 +60,7 @@ export function ActivityFeed({ projectId }: { projectId?: string }) {
   ], [data, projectId, projects])
   if (!data) return <Ghost><ActivityFeed projectId={projectId} /></Ghost>
   if (!data.length) return <Ghost on={false}><EmptyState art="history" title="Nothing has happened yet">Every change shows up here, yours, your agents’ and GitHub’s, with Undo.</EmptyState></Ghost>
-  const undoButton = (a: Entry) => a.undoable && <Button small variant="quiet" className="feed-undo" icon={<Undo2 size={12} />} onClick={() => undo([a.id])}>Undo</Button>
+  const undoButton = (a: Entry) => a.undoable && <Button small variant="quiet" className="feed-undo" aria-label="Undo" icon={<Undo2 size={12} />} onClick={() => undo([a.id])}>Undo</Button>
   return (
     <Ghost on={false}><DataTable label="Activity" noun={['change', 'changes']} data={data} columns={columns} filters={filters} getRowId={a => a.id} searchPlaceholder="Find a change…" persistKey={pageViewKey('activity', projectId)}
       selectable={false} cards={false} defaultView="list" pageSizes={[25, 50, 100]} defaultState={{ pageSize: 50 }} rowActions={undoButton}
@@ -99,7 +99,7 @@ export function Trash() {
     for (const type of ENTITY_TYPES) for (const record of await db.entityTable(type).filter(r => !!r.deletedAt).toArray()) all.push({ type, record })
     // What went to Trash with a project or task comes back with it, so only the top one is listed.
     const gone = new Map(all.map(i => [i.record.id, i.record.deletedAt]))
-    const withParent = (r: any) => [r.projectId, r.parentId, r.taskId].some(id => id && gone.get(id) === r.deletedAt)
+    const withParent = (r: any) => [r.projectId, r.parentId, r.taskId, r.folderId].some(id => id && gone.get(id) === r.deletedAt)
     return all.filter(i => !withParent(i.record)).sort((a, b) => b.record.deletedAt!.localeCompare(a.record.deletedAt!))
   }, [])
   const titleOf = (type: EntityType, r: any) => String(r[ENTITY_META[type].titleField] || r.body?.split('\n')[0] || ENTITY_META[type].label)

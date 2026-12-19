@@ -13,10 +13,12 @@ export function useScrollShadows(scroller: HTMLElement | null, host: HTMLElement
     const measure = () => {
       frame = 0
       const { scrollTop, scrollHeight, clientHeight, scrollLeft, scrollWidth, clientWidth } = scroller
-      host.dataset.scrollTop = String(scrollTop > 1)
-      host.dataset.scrollBottom = String(scrollTop + clientHeight < scrollHeight - 1)
-      host.dataset.scrollLeft = String(Math.abs(scrollLeft) > 1)
-      host.dataset.scrollRight = String(Math.abs(scrollLeft) + clientWidth < scrollWidth - 1)
+      // Written only when it changes: every write makes the page work out its styles again.
+      const put = (key: 'scrollTop' | 'scrollBottom' | 'scrollLeft' | 'scrollRight', on: boolean) => { if (host.dataset[key] !== String(on)) host.dataset[key] = String(on) }
+      put('scrollTop', scrollTop > 1)
+      put('scrollBottom', scrollTop + clientHeight < scrollHeight - 1)
+      put('scrollLeft', Math.abs(scrollLeft) > 1)
+      put('scrollRight', Math.abs(scrollLeft) + clientWidth < scrollWidth - 1)
     }
     const schedule = () => { if (!frame) frame = requestAnimationFrame(measure) }
     measure()

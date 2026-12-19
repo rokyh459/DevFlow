@@ -474,7 +474,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, s
   useLayoutEffect(() => {
     const el = track.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
     if (!el) return setPill(null)
-    const measure = () => setPill({ x: el.offsetLeft, w: el.offsetWidth })
+    const measure = () => { const x = el.offsetLeft, w = el.offsetWidth; setPill(p => (p && p.x === x && p.w === w ? p : { x, w })) }
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(track.current!)

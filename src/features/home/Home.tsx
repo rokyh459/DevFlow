@@ -75,12 +75,12 @@ export function Home() {
   const body = (
     <>
       {mine.length > 0 ? <>
-        <div className="home-stats">
+        <div className="home-stats-box"><div className="home-stats">
           <StatCard label="Finished in 7 days" value={week} hint={trend} />
           <StatCard label="In progress" value={stats.doing} hint={[stats.review > 0 && `${stats.review} in review`, agents > 0 && `${agents} with an agent`].filter(Boolean).join(' · ') || (stats.doing ? 'None in review' : 'Nothing started')} />
           <StatCard label="Ready to start" value={ready.length} hint={stats.waiting ? `${stats.waiting} more ${stats.waiting === 1 ? 'waits' : 'wait'} for other tasks` : 'Nothing is blocked'} />
           <StatCard label="Due in 7 days" value={stats.dueSoon} hint={stats.late ? <span className="home-late">{plural(stats.late, 'task')} late</span> : 'Nothing is late'} />
-        </div>
+        </div></div>
         <div className="home-grid home-charts"><FlowChart tasks={mine} /><StatusChart tasks={mine} /></div>
       </> : (
         <EmptyState compact art="tasks" title="No tasks yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={() => newTask(projects)}>New task</Button>}>

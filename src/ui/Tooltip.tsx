@@ -134,7 +134,8 @@ function readText(el: HTMLElement): string {
 }
 
 /** Where no tooltip of this kind belongs: in a <Tooltip>'s trigger, in a tooltip, or where text is typed. */
-const OFF_LIMITS = '[data-tip], .tooltip, [contenteditable="true"], input, textarea, select'
+// An iframe's title names it for screen readers; as a hover chip it would lie over whatever sits above the page.
+const OFF_LIMITS = '[data-tip], .tooltip, iframe, [contenteditable="true"], input, textarea, select'
 
 /** The clipped text nearest the pointer: the element under it, or one a few levels up. */
 function clippedFrom(start: Element | null): HTMLElement | null {

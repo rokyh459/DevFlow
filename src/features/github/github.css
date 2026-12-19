@@ -7,6 +7,11 @@
 /* Nothing to search: the link out stays beside the views. */
 .toolbar.gh-oneline { flex-wrap: nowrap; }
 .gh-oneline > .btn { flex: none; }
+/* Narrow: the branch and the buttons on one line, the sections under them, the whole width to scroll through. */
+@media (max-width: 40rem) {
+  .toolbar.gh-oneline { flex-wrap: wrap; row-gap: var(--s-2); }
+  .gh-oneline > .gh-views { order: 10; flex: 1 1 100%; }
+}
 .gh-summary .side-head > .pill { margin-right: var(--s-2); }
 
 /* Sized by the room the tab has, which the sidebar and an open sheet change; the window's width doesn't say. */
@@ -60,14 +65,14 @@
 /* The issue / pull request window: its facts, reactions, reviewers and review threads. */
 :is(.sheet-body, .sheet-body > .load) > :is(.gh-reactions, .review-bar, .notice) { margin-inline: var(--in); }
 .gh-label-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1px oklch(0.5 0 0 / 0.25); }
-.gh-facts { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--s-2) var(--s-3); margin-block: 0; padding: var(--s-3) var(--in); border: 1px solid var(--border-muted); border-radius: var(--r-popover); font: var(--t-meta); }
-.gh-facts dt { display: flex; align-items: center; gap: var(--s-1); min-height: 1.5rem; color: var(--text-muted); }
-.gh-facts dt .icon-btn { opacity: 0; transition: opacity var(--dur-2); }
-.gh-facts dt:hover .icon-btn, .gh-facts dt .icon-btn:focus-visible { opacity: 1; }
-@media (hover: none) { .gh-facts dt .icon-btn { opacity: 1; } }
-.gh-facts dd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); min-width: 0; min-height: 1.5rem; margin: 0; }
-.gh-facts dd > p { flex-basis: 100%; margin: 0; }
-.gh-facts .labels { display: flex; flex-wrap: wrap; gap: var(--s-1); padding: 0; }
+dl.gh-facts { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--s-2) var(--s-3); margin-block: 0; padding: var(--s-3) var(--in); border: 1px solid var(--border-muted); border-radius: var(--r-popover); font: var(--t-meta); }
+dl.gh-facts dt { display: flex; align-items: center; gap: var(--s-1); min-height: 1.5rem; color: var(--text-muted); }
+dl.gh-facts dt .icon-btn { opacity: 0; transition: opacity var(--dur-2); }
+dl.gh-facts dt:hover .icon-btn, dl.gh-facts dt .icon-btn:focus-visible { opacity: 1; }
+@media (hover: none) { dl.gh-facts dt .icon-btn { opacity: 1; } }
+dl.gh-facts dd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); min-width: 0; min-height: 1.5rem; margin: 0; }
+dl.gh-facts dd > p { flex-basis: 100%; margin: 0; }
+dl.gh-facts .labels { display: flex; flex-wrap: wrap; gap: var(--s-1); padding: 0; }
 .gh-person { display: inline-flex; align-items: center; gap: 6px; }
 .gh-person .avatar { width: 18px; height: 18px; }
 .gh-links { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; min-width: 0; flex-basis: 100%; }
@@ -99,7 +104,7 @@
 .gh-milestone progress { width: 5rem; }
 
 /* The commit graph: rows of one fixed height, so the lines of one row meet those of the next. */
-.graph { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border-muted); border-radius: var(--r-popover); overflow: clip; }
+.graph { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border-muted); border-radius: var(--r-popover); overflow: clip; }
 .graph-row { position: relative; display: flex; align-items: center; gap: var(--s-3); height: 48px; padding-right: var(--s-3); }
 .graph-row + .graph-row { box-shadow: inset 0 1px 0 var(--border-muted); }
 @media (hover: hover) { .graph-row:hover { background: var(--bg-hover); } }

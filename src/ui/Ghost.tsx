@@ -31,14 +31,18 @@ export const useGhosted = () => useContext(Depth) > 0
 export function Ghost({ on = true, quiet, children }: { on?: boolean; /** One of many at once: says nothing to a screen reader. */ quiet?: boolean; children: ReactNode }) {
   const depth = useContext(Depth)
   const [soon] = useState(() => performance.now() - lastSeen < 200), delay = soon ? 0 : DELAY
-  const [ghost, setGhost] = useState(on), since = useRef(0), last = useRef(children), came = useRef(on)
-  if (on) { last.current = children; came.current = true }
+  const [ghost, setGhost] = useState(on), since = useRef(0), last = useRef(children), faded = useRef(false)
+  // When the answer came, not when it was drawn: drawing a long page takes time too, and that is no reason to show a
+  // skeleton (on a tab switch, both the stand-in and the page can take 100 ms or more to draw).
+  const came = useRef(0)
+  if (on) { last.current = children; came.current = 0 } else if (ghost && !came.current) came.current = performance.now()
   if (on && !ghost) setGhost(true)
   useLayoutEffect(() => {
     if (on) { since.current = performance.now(); return }
     if (!ghost) return
-    const gone = performance.now() - since.current
-    const end = () => { if (gone >= delay) lastSeen = performance.now(); setGhost(false) }
+    const gone = (came.current || performance.now()) - since.current
+    // Only what took long enough to show a skeleton fades in; anything quicker just appears.
+    const end = () => { faded.current = gone >= DELAY; if (gone >= delay) lastSeen = performance.now(); setGhost(false) }
     const wait = gone < DELAY || !last.current ? 0 : delay + HOLD - gone
     if (wait <= 0) return end()
     const t = setTimeout(end, wait)
@@ -46,7 +50,7 @@ export function Ghost({ on = true, quiet, children }: { on?: boolean; /** One of
   }, [on, ghost])
   // Its own key, so nothing the stand-ins set up (what is unfolded, a scroll position) is left in the content.
   return <Depth.Provider value={ghost ? depth + 1 : depth}>
-    <div key={ghost ? 'ghost' : 'content'} className={ghost ? soon ? 'load skel soon' : 'load skel' : 'load'} data-came={(!ghost && came.current) || undefined} inert={ghost} aria-hidden={ghost || undefined}>{!ghost ? children : depth < DEEPEST ? last.current : null}</div>
+    <div key={ghost ? 'ghost' : 'content'} className={ghost ? soon ? 'load skel soon' : 'load skel' : 'load'} data-came={(!ghost && faded.current) || undefined} inert={ghost} aria-hidden={ghost || undefined}>{!ghost ? children : depth < DEEPEST ? last.current : null}</div>
     {ghost && !depth && !quiet && <span className="visually-hidden" role="status">Loading…</span>}
   </Depth.Provider>
 }

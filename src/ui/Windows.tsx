@@ -188,6 +188,8 @@ let last = ''
 function keep() { clearTimeout(timer); timer = setTimeout(save, 400) }
 function save() {
   clearTimeout(timer)
+  // The popup shares this browser's storage with the tab but keeps no windows of its own: it mustn't drop the tab's.
+  if (document.documentElement.dataset.surface === 'popup') return
   const kept: Kept[] = useWindows.getState().list.filter(w => w.restore && !w.closing)
     .map(({ id, restore, place, x, y, width, height, minimized, z }) => ({ id, restore: restore!, place, x, y, width, height, minimized, z }))
   const json = JSON.stringify(kept)
@@ -287,14 +289,7 @@ export function Windows() {
   const list = useWindows(s => s.list)
   const sideWidth = useWindows(s => s.sideWidth)
   const front = frontOf(list)?.id
-  const side = sideWindow(list)?.id
 
-  // The page makes room for the side panel (windows.css), so nothing is hidden behind it.
-  useLayoutEffect(() => {
-    const root = document.documentElement
-    root.toggleAttribute('data-side-window', !!side)
-    root.style.setProperty('--side-window', `${sideWidth}px`)
-  }, [side, sideWidth])
 
   useEffect(() => {
     const fit = () => useWindows.setState(s => ({ list: s.list.map(w => ({ ...w, ...keepIn(w.x, w.y, w.width) })), sideWidth: sideLimit(s.sideWidth) }))
@@ -433,8 +428,17 @@ function WindowFrame({ win: w, front, sideWidth }: { win: Win; front: boolean; s
     if (to !== undefined) { e.preventDefault(); setSideWidth(to) }
   }
 
+  // The opening motion waits for the window's first frame: drawing it the first time can take long enough that the
+  // motion would be over before anything is on screen, and the window would just appear.
+  const [drawn, setDrawn] = useState(false)
+  useEffect(() => {
+    let b = 0
+    const a = requestAnimationFrame(() => { b = requestAnimationFrame(() => setDrawn(true)) })
+    return () => { cancelAnimationFrame(a); cancelAnimationFrame(b) }
+  }, [])
+
   return (
-    <section ref={ref} data-window={id} role={side ? 'complementary' : 'dialog'} aria-label={w.title} tabIndex={-1} className="win" data-place={w.place}
+    <section ref={ref} data-window={id} data-drawing={drawn ? undefined : ''} role={side ? 'complementary' : 'dialog'} aria-label={w.title} tabIndex={-1} className="win" data-place={w.place}
       data-front={front || undefined} data-minimized={w.minimized || undefined} data-busy={busy ?? undefined}
       style={side ? { width: sideWidth, zIndex: w.z } : { left: w.x, top: w.y, width: w.width, height: w.height ?? undefined, maxHeight: `calc(100dvh - ${w.y + EDGE}px)`, zIndex: w.z }}
       onPointerDown={drag} onPointerDownCapture={() => raise(id)} onFocusCapture={() => raise(id)}>

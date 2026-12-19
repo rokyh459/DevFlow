@@ -29,7 +29,7 @@ function Toasts() {
 }
 
 const WORDS: Record<UploadStep, string> = {
-  waiting: 'Waiting', fetching: 'Getting from Google Photos', compressing: 'Compressing', drive: 'Uploading to Google Drive',
+  waiting: 'Waiting', fetching: 'Getting it from Google', compressing: 'Compressing', drive: 'Uploading to Google Drive',
   photos: 'Uploading to Google Photos', saving: 'Saving', backup: 'Backing up to GitHub',
 }
 

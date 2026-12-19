@@ -11,6 +11,8 @@
 .win[data-front] { box-shadow: 0 0 0 1px var(--window-line), 0 4px 12px oklch(0 0 0 / 0.1), 0 28px 70px -14px oklch(0 0 0 / 0.42); }
 :root[data-theme='dark'] .win[data-front] { box-shadow: 0 0 0 1px oklch(1 0 0 / 0.2), 0 6px 16px oklch(0 0 0 / 0.3), 0 28px 80px -8px oklch(0 0 0 / 0.75); }
 @keyframes win-in { from { opacity: 0; scale: 0.96; translate: 0 8px; } }
+/* Held at its start until the window has been drawn once (Windows.tsx). */
+.win[data-drawing] { animation-play-state: paused; }
 .win[data-minimized] { visibility: hidden; pointer-events: none; }
 .win[data-busy] { user-select: none; transition: none; }
 
@@ -65,12 +67,9 @@
 .win-edge-left:focus-visible::after, .win[data-busy='size'] .win-edge-left::after { height: 5rem; background: var(--accent); }
 @media (hover: hover) { .win-edge-left:hover::after { height: 5rem; background: var(--accent); } }
 
-/* ── At the side: inside the stage, and the page moves over for it ── */
+/* ── At the side: over the page, which keeps its width ── */
 .win[data-place='side'] { top: 16px; right: 16px; bottom: 16px; max-width: calc(100vw - 32px); animation-name: win-side; animation-duration: 0.36s; }
 @keyframes win-side { from { opacity: 0; translate: 3rem 0; } }
-.stage > .main { transition: margin-right 0.36s cubic-bezier(0.32, 0.72, 0, 1); }
-@media (min-width: 75rem) { html[data-side-window] .stage > .main { margin-right: calc(var(--side-window) + 8px); } }
-html:has(.win[data-busy='size']) .stage > .main { transition: none; }
 
 /* ── The dock ── */
 .dock {
@@ -80,8 +79,8 @@ html:has(.win[data-busy='size']) .stage > .main { transition: none; }
   transition: opacity var(--dur-3), translate var(--dur-3) var(--ease-out), left 0.36s cubic-bezier(0.32, 0.72, 0, 1);
 }
 @media (min-width: 56.01rem) { .dock { left: calc(50% + var(--side-now, var(--sidebar-w)) / 2); max-width: calc(100vw - var(--sidebar-w) - 4rem); } }
-@media (min-width: 75rem) { html[data-side-window] .dock { left: calc(50% + (var(--sidebar-w) - var(--side-window)) / 2); max-width: calc(100vw - var(--sidebar-w) - var(--side-window) - 5rem); } }
-.dock[data-empty] { opacity: 0; translate: -50% 1rem; pointer-events: none; }
+/* Gone, not just faded: an invisible blur over the page still makes every scrolled frame blur what is under it. */
+.dock[data-empty] { opacity: 0; translate: -50% 1rem; pointer-events: none; visibility: hidden; backdrop-filter: none; transition: opacity var(--dur-3), translate var(--dur-3) var(--ease-out), visibility 0s var(--dur-3); }
 .dock ul { display: flex; gap: 4px; min-width: 0; margin: 0; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; }
 .dock li { display: flex; align-items: center; flex: 0 1 13rem; min-width: 7.5rem; border-radius: 11px; background: color-mix(in oklab, var(--text) 7%, transparent); animation: fade-in 0.25s; }
 .dock button { color: inherit; }
@@ -109,7 +108,7 @@ html:has(.win[data-busy='size']) .stage > .main { transition: none; }
   .dock[data-empty] { translate: 0 1rem; }
   .dock ul { flex: 1; }
 }
-@media (prefers-reduced-motion: reduce) { .win, .win[data-place] { animation: fade-in 0.2s; } .stage > .main, .dock { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .win, .win[data-place] { animation: fade-in 0.2s; } .dock { transition: none; } }
 @media (forced-colors: active) { .win, .dock, .win-card { border: 1px solid CanvasText; } }
 
 /* Room for the dock under the end of a page, and the bar for selected rows goes above it. */

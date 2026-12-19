@@ -1,3 +1,5 @@
+import { useLayoutEffect, useState } from 'react'
+
 /**
  * Reload without anything moving. On pagehide the page's markup and scroll positions are saved to
  * sessionStorage; public/snapshot.js paints them before any script runs. The app renders underneath, and once
@@ -12,12 +14,43 @@ const GIVE_UP_MS = 2500
 const SETTLE_MS = 1400 // > glass-scroll's 1100ms hide delay
 const USER_EVENTS = ['wheel', 'pointerdown', 'keydown', 'touchstart'] as const
 
-interface Snapshot { hash: string; theme?: string; sidebar?: string; w: number; h: number; at: number; html: string; scroll: number[] }
+interface Snapshot { hash: string; theme?: string; sidebar?: string; w: number; h: number; at: number; html: string; scroll: number[]; frame?: boolean }
+/** The sidebar and an empty page, kept for good: what a reload without a snapshot (a new tab, a resized window) shows. */
+const FRAME_KEY = 'devflow-frame'
+
+/**
+ * What is still being read for the page (database queries, mostly). The snapshot stays until none is left, so a list
+ * that is empty for a moment after a reload is never shown empty. See useHoldSnapshot.
+ */
+const reading = new Set<object>()
+let changed = () => {}
+export function holdSnapshot(token: object, busy: boolean) {
+  if (busy) reading.add(token); else if (reading.delete(token)) changed()
+}
+/** A component that is still reading what it shows keeps the pre-reload snapshot up until it has it. */
+export function useHoldSnapshot(busy: boolean) {
+  const [token] = useState(() => ({}))
+  useLayoutEffect(() => { holdSnapshot(token, busy) }, [busy])
+  useLayoutEffect(() => () => holdSnapshot(token, false), [])
+}
+
+let forgotten = false
+/** The page leaves for another workspace: what it shows now must not paint over that one. */
+export function forgetSnapshots() {
+  forgotten = true
+  try { sessionStorage.removeItem(KEY); localStorage.removeItem(FRAME_KEY) } catch { /* not there */ }
+}
 
 export function saveSnapshotOnLeave() {
   addEventListener('pagehide', () => {
     const root = document.getElementById('root')
-    if (!root || document.documentElement.classList.contains('restoring')) return
+    if (!root || forgotten) return
+    // Reloaded again before the last snapshot was let go: that one still shows the page best.
+    const before = (window as unknown as { __devflowSnapshot?: Snapshot }).__devflowSnapshot
+    if (document.documentElement.classList.contains('restoring')) {
+      if (before && !before.frame) try { sessionStorage.setItem(KEY, JSON.stringify({ ...before, at: Date.now() })) } catch { /* full: skip */ }
+      return
+    }
     // Open dialogs and anything in the top layer can't be painted statically: leave them out.
     const copy = root.cloneNode(true) as HTMLElement
     copy.querySelectorAll('dialog, .boot').forEach(el => el.remove())
@@ -29,6 +62,13 @@ export function saveSnapshotOnLeave() {
       w: innerWidth, h: innerHeight, at: Date.now(), html, scroll,
     }
     try { sessionStorage.setItem(KEY, JSON.stringify(s)) } catch { /* full: skip */ }
+    // The frame: the same, with the page itself left empty and no page marked as the current one.
+    const shell = copy.querySelector('.shell')
+    if (shell) {
+      shell.querySelectorAll('.main-inner').forEach(el => { el.innerHTML = '' })
+      shell.querySelectorAll('[aria-current]').forEach(el => el.removeAttribute('aria-current'))
+      try { localStorage.setItem(FRAME_KEY, JSON.stringify({ ...s, hash: '', html: copy.innerHTML, scroll: [...root.querySelectorAll<HTMLElement>('.scroll-area-inner')].map(el => (el.closest('.stage') ? 0 : el.scrollTop)), frame: true })) } catch { /* full: skip */ }
+    }
   })
 }
 
@@ -41,6 +81,7 @@ export function releaseSnapshotWhenSettled() {
   let quiet: ReturnType<typeof setTimeout>
   const done = () => {
     mo.disconnect()
+    changed = () => {}
     removeEventListener('hashchange', done)
     clearTimeout(quiet)
     clearTimeout(giveUp)
@@ -64,12 +105,16 @@ export function releaseSnapshotWhenSettled() {
       html.classList.remove('restoring')
     }))
   }
-  const mo = new MutationObserver(() => { clearTimeout(quiet); quiet = setTimeout(done, QUIET_MS) })
+  // Quiet means nothing changed for a moment, nothing is still being read and no skeleton is waiting for its answer.
+  const busy = () => reading.size > 0 || !!root.querySelector('.load.skel')
+  const wait = () => { clearTimeout(quiet); quiet = setTimeout(() => (busy() ? wait() : done()), QUIET_MS) }
+  changed = wait
+  const mo = new MutationObserver(wait)
   // Content and state only: style attributes change on every scrollbar or animation frame and would never settle.
   mo.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'aria-current', 'data-on', 'data-state'] })
-  quiet = setTimeout(done, QUIET_MS)
+  wait()
   const giveUp = setTimeout(done, GIVE_UP_MS)
   // Going to another page right after a reload: the old picture mustn't cover it.
   addEventListener('hashchange', done)
-  if (saved && saved.hash !== location.hash) done()
+  if (saved && !saved.frame && saved.hash !== location.hash) done()
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useHoldSnapshot } from './snapshot'
 import { AUTH_KEY, getAuth, type GitHubAuth } from '../core/session'
 import type { Tone } from '../ui'
 
@@ -11,11 +12,12 @@ export const useAuth = () => {
     let live = true
     const load = () => getAuth().then(a => { if (live) setAuth(a) })
     load()
-    const listener = (changes: Record<string, unknown>) => { if (AUTH_KEY in changes) load() }
+    const listener = (changes: Record<string, unknown>) => { if (Object.keys(changes).some(k => k === AUTH_KEY || k.startsWith(`${AUTH_KEY}@`))) load() }
     const storage = typeof chrome !== 'undefined' ? chrome.storage?.onChanged : undefined
     storage?.addListener(listener)
     return () => { live = false; storage?.removeListener(listener) }
   }, [])
+  useHoldSnapshot(auth === undefined)
   return auth
 }
 
@@ -65,7 +67,8 @@ export function dueLabel(due: string | null, done = false, time?: string | null)
 }
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`
-export const fileSize = (n: number) => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`)
+export const fileSize = (n: number) => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math.round(n / 1024)} KB` : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(1)} MB`
+  : n < 1024 ** 4 ? `${(n / 1024 ** 3).toFixed(1)} GB` : `${(n / 1024 ** 4).toFixed(1)} TB`)
 
 export function download(name: string, content: BlobPart, type: string) {
   const a = document.createElement('a')

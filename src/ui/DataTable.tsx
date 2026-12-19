@@ -524,8 +524,8 @@ function Toolbar<T>(p: {
             options={p.views.map(v => ({ value: v.id, label: <span className="sr-only">{v.label}</span>, icon: <span className="dt-view-icon" title={v.label}>{v.icon}</span> }))} />
         )}
         {p.options && <ViewOptions {...p} />}
-        {p.actions && <div className="dt-actions-slot">{p.actions}</div>}
         </div>
+        {p.actions && <div className="dt-actions-slot">{p.actions}</div>}
       </div>
       {chips.length > 0 && (
         <ul className="dt-chips" aria-label="Active filters">

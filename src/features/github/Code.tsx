@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { BookMarked, ChevronRight, Copy, FolderOpen, PanelLeftClose, PanelLeftOpen, Search, Download, ExternalLink, File, FileCode2, FileCog, FileImage, FileJson, FileLock2, FilePlus, FileText, Folder, History, Pencil, Trash2 } from 'lucide-react'
+import { BookMarked, ChevronRight, Copy, FolderOpen, Search, Download, ExternalLink, File, FileCode2, FileCog, FileImage, FileJson, FileLock2, FilePlus, FileText, Folder, History, Pencil, Trash2 } from 'lucide-react'
 import { languageOf } from '../../core/github/diff'
 import { commits as readCommits, file as readFile, folderCommits, readKey, tree as readTree, type FileContent, type TreeItem } from '../../core/github/reads'
 import type { RepoSnapshot } from '../../core/github/repo'
@@ -9,7 +9,7 @@ import { ago, plural } from '../../app/format'
 import { repoAct } from '../../app/hooks'
 import { confirmAction } from '../../app/FormDialog'
 import { setParam, setParams, useRoute } from '../../app/router'
-import { Avatar, Button, ButtonLink, Checkbox, Dropdown, Ghost, ScrollArea, EmptyState, Field, IconButton, Input, Segmented, TextArea, WindowForm, openWindow, useGhosted } from '../../ui'
+import { PanelIcon, Avatar, Button, ButtonLink, Checkbox, Dropdown, Ghost, ScrollArea, EmptyState, Field, IconButton, Input, Segmented, TextArea, WindowForm, openWindow, useGhosted } from '../../ui'
 import { COMMITS } from '../../app/samples'
 import { RenderedMarkdown, renderMarkdown } from './Readme'
 import { FILE, lastOf, treeAround } from './samples'
@@ -68,7 +68,7 @@ export function Code({ project, snap }: { project: Project; snap: RepoSnapshot }
           <div className={`gh-file-layout${treeOpen ? '' : ' tree-hidden'}`}>
             {treeOpen && <Ghost on={tree.loading}><FileTree items={shown} path={path} onOpen={go} /></Ghost>}
             <FileView project={project} snap={snap} refName={ref} path={path} editable={snap.canPush && isBranch}
-              treeToggle={<IconButton small label={treeOpen ? 'Hide the files' : 'Show the files'} aria-pressed={treeOpen} onClick={() => toggleTree()}>{treeOpen ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}</IconButton>} />
+              treeToggle={<IconButton small label={treeOpen ? 'Hide the files' : 'Show the files'} aria-pressed={treeOpen} onClick={() => toggleTree()}><PanelIcon open={treeOpen} /></IconButton>} />
           </div>
         )
           : path && !here && !tree.loading ? <EmptyState art="repo" title="Not on this branch">{path} isn’t on {ref}. <button type="button" className="link-btn" onClick={() => go('')}>Go to the top</button></EmptyState>

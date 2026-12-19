@@ -1,27 +1,51 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Check, ChevronRight, FlaskConical, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Pencil, Search, ShieldCheck, type LucideIcon } from 'lucide-react'
+import { Bell, ChevronRight, FlaskConical, Menu as MenuIcon, Pencil, RefreshCw, RotateCw, Search, ShieldCheck, Timer, type LucideIcon } from 'lucide-react'
 import type { GlassScrollAreaHandle } from 'glass-scroll'
 import { db } from '../database/db'
-import { backupState } from '../core/sync/backup'
-import { Avatar, ButtonLink, IconButton, Kbd, ScrollArea, Tooltip } from '../ui'
-import logo from '../image/logo-48.png'
+import { backupState, type BackupState } from '../core/sync/backup'
+import { restart, useUpdate } from './update'
+import { clockTo, inTime, syncNow } from './syncNow'
+import { PanelIcon, Avatar, Button, ButtonLink, IconButton, Kbd, ScrollArea, Tooltip } from '../ui'
 import { ago, plural, useAuth, useNow } from './format'
 import { projectHref, useApprovals, useMedia, useProjects, useRecords } from './hooks'
 import { APPROVALS, NAV, SETTINGS, type NavItem, navPath } from './nav'
-import { href, useRoute } from './router'
+import { href, navigate, useRoute } from './router'
+import { Crash } from './Crash'
 import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_SNAP, useNavLayout, useSidebar } from './sidebar'
 import { SidebarNav, editSidebar, type NavEntries } from './SidebarNav'
 import { useUi } from './state'
 import { useGoogle } from './google'
 import { ProjectMark } from './options'
+import { inPopup } from './surface'
+import { PopupHead, usePopupScroll } from './PopupFrame'
+import { shared } from '../database/shared'
+import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 
 /** A project's mark: its key on its colour. */
 export { ProjectMark }
 
 export function Shell({ children }: { children: ReactNode }) {
-  const navOpen = useUi(s => s.navOpen)
+  const asked = useUi(s => s.navOpen)
   const setNav = useUi(s => s.setNav)
+  // The popup opens fresh every time, so its sidebar (behind the menu button) is built once the popup is quiet, not
+  // before the page shows. Asked for sooner, it is built closed and opens a frame later: built already open, it would
+  // be there at once instead of sliding in.
+  const [built, setBuilt] = useState(!inPopup())
+  const [navOpen, setOpen] = useState(asked)
+  useEffect(() => {
+    if (built) return
+    const id = requestIdleCallback(() => setBuilt(true), { timeout: 2000 })
+    return () => cancelIdleCallback(id)
+  }, [built])
+  useEffect(() => {
+    if (!asked) return setOpen(false)
+    if (built) return setOpen(true)
+    setBuilt(true)
+    let b = 0
+    const a = requestAnimationFrame(() => { b = requestAnimationFrame(() => setOpen(true)) })
+    return () => { cancelAnimationFrame(a); cancelAnimationFrame(b) }
+  }, [asked])
   const route = useRoute()
   // Settings is one page: it scrolls to its sections itself.
   const key = route.path[0] === 'settings' ? 'settings' : route.path.join('/')
@@ -37,13 +61,39 @@ export function Shell({ children }: { children: ReactNode }) {
     : route.path[0] === 'inbox' && route.path[1] === 'docs' && route.path[2] ? 'inbox/docs/doc'
       : key
   const firstPage = useRef(page)
-  useEffect(() => { main.current?.scrollTo({ top: 0 }) }, [key])
+  // A new page starts at its top; the popup's first page is where it was left (usePopupScroll).
+  const firstKey = useRef(key)
+  useEffect(() => {
+    if (inPopup() && key === firstKey.current) return
+    firstKey.current = ''
+    main.current?.scrollTo({ top: 0 })
+  }, [key])
+
+  // Where the pinned header ends, for the fade of what slides under it (shell.css). It only moves over the first few
+  // pixels of a scroll, so it is hardly ever written.
+  useEffect(() => {
+    const el = document.getElementById('main')
+    if (!el) return
+    let frame = 0, last = -1
+    const measure = () => {
+      frame = 0
+      const head = el.querySelector('.page-top')
+      const at = head ? Math.max(0, Math.round(head.getBoundingClientRect().bottom - el.getBoundingClientRect().top)) : 0
+      if (at !== last) { last = at; el.style.setProperty('--head', `${at}px`) }
+    }
+    const soon = () => { if (!frame) frame = requestAnimationFrame(measure) }
+    measure()
+    el.addEventListener('scroll', soon, { passive: true })
+    const size = new ResizeObserver(soon)
+    size.observe(el)
+    return () => { cancelAnimationFrame(frame); el.removeEventListener('scroll', soon); size.disconnect() }
+  }, [])
 
   // "[" collapses or expands the sidebar (when not typing).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== '[' || e.metaKey || e.ctrlKey || e.altKey) return
-      if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) return
+      if ((e.composedPath()[0] as HTMLElement).closest?.('input, textarea, select, [contenteditable="true"]')) return
       e.preventDefault()
       useSidebar.getState().toggle()
     }
@@ -53,11 +103,13 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className={['shell', navOpen && 'nav-open'].filter(Boolean).join(' ')}>
-      <Sidebar />
+      {built && <Sidebar />}
+      {inPopup() && <PopupHead />}
       <div className="stage">
         <ScrollArea ref={main} as="main" className="main" innerClassName="main-inner" id="main" focusable={false}>
+          <UpdateBanner />
           {route.path[0] !== 'approvals' && <ApprovalBanner />}
-          <div className={page === firstPage.current ? undefined : 'page-enter'} key={page}>{children}</div>
+          <div className={page === firstPage.current ? undefined : 'page-enter'} key={page}><Crash place={page}>{children}</Crash></div>
         </ScrollArea>
       </div>
       <div className="scrim" onClick={() => setNav(false)} />
@@ -65,17 +117,35 @@ export function Shell({ children }: { children: ReactNode }) {
   )
 }
 
+/** The background still runs the version from before an update: backups and agents wait for a restart. */
+function UpdateBanner() {
+  const update = useUpdate()
+  const [busy, setBusy] = useState(false)
+  if (!update) return null
+  return (
+    <div className="approval-banner" role="status">
+      <span className="approval-banner-icon"><RotateCw size={16} /></span>
+      <p><strong>Restart DevFlow to finish updating to {update.to}</strong>
+        <span className="approval-banner-what">Until then, backups and agents still run on {update.from}</span></p>
+      <Button size="s" variant="primary" loading={busy} onClick={() => { setBusy(true); void restart() }}>Restart</Button>
+    </div>
+  )
+}
+
 /** On every page, so a waiting agent isn't missed. Deciding happens on the approvals page, where the change is shown. */
 function ApprovalBanner() {
   const waiting = useApprovals()
-  useNow(30_000)
+  const now = useNow(30_000)
   if (!waiting.length) return null
   const [first] = waiting
+  // The soonest to expire: once it does, the agent's change is dropped.
+  const minutes = Math.max(0, Math.ceil((Math.min(...waiting.map(w => Date.parse(w.expiresAt))) - now) / 60_000))
   return (
     <div className="approval-banner" role="status">
-      <ShieldCheck size={16} />
+      <span className="approval-banner-icon"><ShieldCheck size={16} /></span>
       <p><strong>{waiting.length === 1 ? `${first.agent} wants to change ${first.repo}` : `${waiting.length} requests are waiting for you`}</strong>
-        <span>{waiting.length === 1 ? (first.items.length === 1 ? first.items[0].title : plural(first.items.length, 'change')) : waiting.map(w => w.repo).filter((r, i, a) => a.indexOf(r) === i).join(', ')}</span></p>
+        <span className="approval-banner-what">{waiting.length === 1 ? (first.items.length === 1 ? first.items[0].title : plural(first.items.length, 'change')) : waiting.map(w => w.repo).filter((r, i, a) => a.indexOf(r) === i).join(', ')}</span></p>
+      <span className="approval-banner-time hide-narrow">{minutes < 1 ? 'Expires now' : `${minutes} min left`}</span>
       <ButtonLink size="s" variant="primary" href={href('approvals', waiting.length === 1 ? { id: first.id } : undefined)}>Review</ButtonLink>
     </div>
   )
@@ -109,7 +179,8 @@ function Sidebar() {
   return (
     <aside className="sidebar" aria-label="Sidebar" data-rail={rail || undefined}>
       <div className="sidebar-head">
-        <a className="brand" href={href('home')} aria-label="DevFlow home"><img src={logo} alt="" /><span className="ws-name">DevFlow</span></a>
+        <WorkspaceSwitcher rail={rail} />
+        {!rail && <NotificationBell />}
         {!rail && !editing && <IconButton small className="edit-nav-btn" label="Edit sidebar" tooltipSide="bottom" onClick={() => editSidebar()}><Pencil size={15} /></IconButton>}
         {!rail && <CollapseButton rail={false} />}
       </div>
@@ -122,10 +193,11 @@ function Sidebar() {
 
       <ScrollArea className="nav-scroll" focusable={false}>
         <SidebarNav rail={rail} current={openId ? projectHref(openId) : navPath(route.path)} entries={entries} noProjects={!!loaded && !projects.length}
-          pinned={waiting ? [APPROVALS.path, entry(APPROVALS, waiting, true)] : undefined} />
+          pinned={[APPROVALS.path, entry(APPROVALS, waiting, waiting > 0)]} />
       </ScrollArea>
 
       <div className="sidebar-foot">
+        {rail && <NotificationBell rail />}
         {rail && <CollapseButton rail />}
         {/* In development only: where UI candidates are compared. */}
         {import.meta.env.DEV && (
@@ -149,12 +221,23 @@ function Sidebar() {
   )
 }
 
+function NotificationBell({ rail }: { rail?: boolean }) {
+  const unread = useLiveQuery(() => shared.notifications.where('read').equals(0).filter(n => !n.hidden).count(), []) ?? 0
+  const here = useRoute().path[0] === 'notifications'
+  const label = unread ? `Notifications, ${unread} unread` : 'Notifications'
+  return (
+    <IconButton small className="bell-btn" label={label} tooltipSide={rail ? 'right' : 'bottom'} data-current={here || undefined} onClick={() => navigate('notifications')}>
+      <Bell size={15} />{unread > 0 && <span className="bell-count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+    </IconButton>
+  )
+}
+
 function CollapseButton({ rail }: { rail: boolean }) {
   return (
     <Tooltip content={rail ? 'Expand sidebar' : 'Collapse sidebar'} side="right" shortcut="[" labelOnly>
       <IconButton small className="collapse-btn" label={rail ? 'Expand sidebar' : 'Collapse sidebar'} tooltip={false}
         aria-expanded={!rail} onClick={() => useSidebar.getState().toggle()}>
-        {rail ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+        <PanelIcon open={!rail} />
       </IconButton>
     </Tooltip>
   )
@@ -162,19 +245,20 @@ function CollapseButton({ rail }: { rail: boolean }) {
 
 export type BackupLook = { state: 'ok' | 'syncing' | 'attention' | 'error'; text: string; detail: string }
 /** The backup's state in words, for the sidebar, the popup and Settings. */
-export function useBackup(): BackupLook & { running: boolean } {
+export function useBackup(): BackupLook & BackupState {
   const config = useLiveQuery(() => db.backup.get('backup'), [])
   const conflicts = useLiveQuery(() => db.conflicts.count(), []) ?? 0
-  const [running, setRunning] = useState(false)
+  const [sync, setSync] = useState<BackupState>({ running: false, waiting: false, nextAt: null })
+  const { running, waiting, nextAt } = sync
   useNow(30_000)
   useEffect(() => {
-    const poll = () => backupState().then(s => setRunning(s.running))
+    const poll = () => backupState().then(s => setSync(old => (old.running === s.running && old.waiting === s.waiting && old.nextAt === s.nextAt ? old : s)))
     poll()
     const t = setInterval(poll, 2000)
     return () => clearInterval(t)
   }, [config?.lastSyncAt])
-  const detail = config ? `${config.owner}/${config.repo}` : 'The backup repo isn’t set up yet'
-  const look = (state: BackupLook['state'], text: string) => ({ state, text, detail, running })
+  const detail = config ? `${config.owner}/${config.repo} · ${waiting ? `changes waiting${nextAt === null ? '' : `, next sync ${inTime(nextAt)}`}` : 'nothing waiting'}` : 'The backup repo isn’t set up yet'
+  const look = (state: BackupLook['state'], text: string) => ({ state, text, detail, ...sync })
   if (!config) return look('attention', 'Not backed up')
   if (running) return look('syncing', 'Backing up…')
   if (config.paused) return look('error', 'Backup paused')
@@ -183,14 +267,25 @@ export function useBackup(): BackupLook & { running: boolean } {
   return config.lastSyncAt ? look('ok', `Backed up ${ago(config.lastSyncAt)}`) : look('syncing', 'Waiting for first backup')
 }
 
+/** Counts down to the next sync. On its own, so only this is drawn again every second. */
+function SyncTimer({ at, waiting }: { at: number; waiting: boolean }) {
+  const now = useNow(1000)
+  const what = waiting ? `Your changes are sent ${inTime(at, now)}` : `Next sync ${inTime(at, now)}. Nothing of yours is waiting`
+  return <Tooltip content={what} side="top"><span className="sync-timer" data-waiting={waiting || undefined}><Timer size={12} aria-hidden="true" />{clockTo(at, now)}</span></Tooltip>
+}
+
 function BackupPill({ rail }: { rail: boolean }) {
-  const { state, text, detail } = useBackup()
+  const { state, text, detail, running, waiting, nextAt } = useBackup()
+  const [busy, setBusy] = useState(false)
+  const sync = async () => { setBusy(true); try { await syncNow() } finally { setBusy(false) } }
   return (
-    <Tooltip content={rail ? `${text} · ${detail}` : detail} side={rail ? 'right' : 'top'}>
-      <a className="sync-pill" data-state={state} href={href('settings/backup')} aria-label={rail ? text : undefined}>
-        <span className="dot" /><span className="nav-text">{text}</span>{state === 'ok' && <Check size={12} className="faint nav-text" />}
-      </a>
-    </Tooltip>
+    <div className="sync-pill" data-state={state}>
+      <Tooltip content={rail ? `${text} · ${detail}` : detail} side={rail ? 'right' : 'top'}>
+        <a href={href('settings/backup')} aria-label={rail ? text : undefined}><span className="dot" /><span className="nav-text">{text}</span></a>
+      </Tooltip>
+      {!rail && !running && nextAt !== null && <SyncTimer at={nextAt} waiting={waiting} />}
+      {!rail && <IconButton small label="Sync now" tooltipSide="top" disabled={busy || running} onClick={sync}><RefreshCw size={13} className={busy || running ? 'spin' : ''} /></IconButton>}
+    </div>
   )
 }
 
@@ -263,7 +358,7 @@ export function Page({ title, icon: Icon, subtitle, crumbs, actions, views, coun
   const setNav = useUi(s => s.setNav)
   return (
     <div className={`page ${narrow ? 'narrow' : ''}`}>
-      <div className="page-top">
+      <div className="page-top sticky-head">
         <header className="page-head" data-tabs={tabs ? true : undefined}>
           <IconButton small label="Open navigation" className="menu-toggle" onClick={() => setNav(true)}><MenuIcon size={16} /></IconButton>
           {crumbs ? (

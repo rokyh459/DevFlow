@@ -18,6 +18,8 @@ export interface DropdownOption<T extends string = string> {
   count?: number
   /** A line above it: an option that does something else than choose (“New status…”). */
   divided?: boolean
+  /** Small buttons at its end that do something else with it (edit it), without choosing it. They close the list, unless `keepOpen`. */
+  actions?: { label: string; icon: ReactNode; run: () => void; keepOpen?: boolean }[]
 }
 
 type OptionInput<T extends string> = T | DropdownOption<T>
@@ -291,6 +293,12 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
                           {o.description && <span className="dropdown-desc">{o.description}</span>}
                         </span>
                         {o.count !== undefined && <span className="dropdown-count">{o.count}</span>}
+                        {o.actions?.map(a => (
+                          // mousedown: focus stays in the list, so the arrow keys and Enter still work on it.
+                          <button key={a.label} type="button" className="dropdown-action" tabIndex={-1} aria-label={a.label} title={a.label}
+                            onMouseDown={e => e.preventDefault()}
+                            onClick={e => { e.stopPropagation(); if (!a.keepOpen) close(); a.run() }}>{a.icon}</button>
+                        ))}
                         {!multiple && isSelected && <Check size={14} className="dropdown-tick" aria-hidden="true" />}
                       </div>
                     </React.Fragment>

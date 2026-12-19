@@ -1,6 +1,9 @@
+import { useHoldSnapshot } from './snapshot'
+import { inPopup, inTab } from './surface'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
-import { connectGoogle, getGoogle, GoogleError, type GoogleAccount } from '../core/google/auth'
+import { connectGoogle, getGoogle, GOOGLE_KEY, GoogleError, type GoogleAccount } from '../core/google/auth'
+import { wsKey } from '../core/workspace/scope'
 import { SERVICES, type GoogleService } from '../core/google/config'
 import { getFileStore, type FileStore } from '../core/google/files'
 import { runRepoAction } from '../core/actions/repoActions'
@@ -18,10 +21,11 @@ export function useGoogle(): GoogleAccount | null | undefined {
     let live = true
     const read = () => getGoogle().then(a => { if (live) setAccount(a) })
     read()
-    const onStore = (changes: Record<string, unknown>) => { if ('devflow_google' in changes) read() }
+    const onStore = (changes: Record<string, unknown>) => { if (wsKey(GOOGLE_KEY) in changes) read() }
     storage()?.onChanged.addListener(onStore)
     return () => { live = false; storage()?.onChanged.removeListener(onStore) }
   }, [])
+  useHoldSnapshot(account === undefined)
   return account
 }
 
@@ -42,6 +46,8 @@ export function useFileStore(): FileStore {
 export async function connectServices(services: GoogleService[], opts: { wholeDrive?: boolean; deadlines?: boolean; addPhotos?: boolean } = {}): Promise<boolean> {
   const toast = useUi.getState().toast
   const names = (list: GoogleService[]) => new Intl.ListFormat('en').format(list.map(s => SERVICES[s].label))
+  // Google's window would take the focus and close the popup halfway: it goes on in a tab.
+  if (inPopup()) { await inTab(); return false }
   try {
     const { connected, missing } = await connectGoogle(services, opts)
     touch('all')

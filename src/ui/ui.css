@@ -1,7 +1,15 @@
-@import '@fontsource-variable/outfit/wght.css';
-@import '@fontsource/ibm-plex-mono/400.css';
-@import '@fontsource/ibm-plex-mono/500.css';
 @import './tokens.css';
+/* The fonts from fixed paths (public/fonts, copied from @fontsource), so index.html can preload them before the first
+   paint, and `block`, so text is never drawn in a fallback first and swapped a moment later. They come from the
+   extension itself, so the wait is a few milliseconds. */
+@font-face { font-family: 'Outfit Variable'; font-style: normal; font-display: block; font-weight: 100 900; src: url('/fonts/outfit-latin-ext-wght-normal.woff2') format('woff2'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: 'Outfit Variable'; font-style: normal; font-display: block; font-weight: 100 900; src: url('/fonts/outfit-latin-wght-normal.woff2') format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-display: block; font-weight: 400; src: url('/fonts/ibm-plex-mono-symbols2-400-normal.woff2') format('woff2'); unicode-range: U+2000-2001,U+2004-2008,U+200A,U+23B8-23BD,U+2500-259F; }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-display: block; font-weight: 400; src: url('/fonts/ibm-plex-mono-latin-ext-400-normal.woff2') format('woff2'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-display: block; font-weight: 400; src: url('/fonts/ibm-plex-mono-latin-400-normal.woff2') format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-display: block; font-weight: 500; src: url('/fonts/ibm-plex-mono-symbols2-500-normal.woff2') format('woff2'); unicode-range: U+2000-2001,U+2004-2008,U+200A,U+23B8-23BD,U+2500-259F; }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-display: block; font-weight: 500; src: url('/fonts/ibm-plex-mono-latin-ext-500-normal.woff2') format('woff2'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-display: block; font-weight: 500; src: url('/fonts/ibm-plex-mono-latin-500-normal.woff2') format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
 
 /* ════════════════════════════ Base ════════════════════════════ */
 *, *::before, *::after { box-sizing: border-box; }
@@ -92,7 +100,7 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
 .scroll-shadows[data-axis='x'][data-scroll-left='true'] { --fade-left: var(--fade); }
 .scroll-shadows[data-axis='x'][data-scroll-right='true'] { --fade-right: var(--fade); }
 /* A sticky header covers the top edge itself: content slides under it, so no fade there. Mark it .sticky-head. */
-.scroll-shadows:has(.sticky-head)[data-scroll-top='true'] { --fade-top: 0px; }
+.scroll-shadows:not(.main):has(.sticky-head)[data-scroll-top='true'] { --fade-top: 0px; }
 .scroll-shadows .scroll-area-inner {
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
   mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
@@ -284,6 +292,11 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
   border-radius: var(--r-xs); cursor: pointer; transition: background-color var(--dur-1) var(--ease-out);
 }
 .dropdown-option.active { background: var(--bg-hover); }
+/* A button at an option's end (edit it): seen on the option under the pointer or keys, always on touch screens. */
+.dropdown-action { display: grid; place-items: center; flex: none; width: 1.625rem; height: 1.625rem; margin: -2px -4px -2px 0; border: 0; border-radius: var(--r-xs); background: none; color: var(--text-muted); cursor: pointer; opacity: 0; transition: opacity var(--dur-1), background-color var(--dur-1), color var(--dur-1); }
+.dropdown-option.active .dropdown-action, .dropdown-option[aria-selected='true'] .dropdown-action { opacity: 1; }
+.dropdown-action:hover { background: color-mix(in oklab, var(--text) 12%, transparent); color: var(--text); }
+@media (hover: none) { .dropdown-action { opacity: 1; } }
 .dropdown-list:focus-visible .dropdown-option.active, .dropdown-pop:has(input:focus-visible) .dropdown-option.active { box-shadow: inset 0 0 0 1.5px var(--focus); }
 .dropdown-option[aria-selected='true'] { font-weight: 500; }
 .dropdown-option[aria-disabled='true'] { opacity: 0.45; cursor: not-allowed; }
@@ -1030,6 +1043,9 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 .gh-main .mono { font-size: 0.8125rem; }
 
 /* Fold: content whose height eases open and shut (see Fold.tsx). */
+.panel-icon-side { transition: width var(--dur-3) var(--ease-out); }
+.panel-icon:not([data-open]) .panel-icon-side { width: 2px; }
+.panel-icon[data-open] .panel-icon-side { width: 5.5px; }
 .fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--dur-3) var(--ease-float), opacity var(--dur-2) var(--ease-out); }
 .fold[data-open] { grid-template-rows: 1fr; opacity: 1; }
 .fold-inner { min-height: 0; overflow: hidden; }
