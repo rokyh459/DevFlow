@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import type {
-  Activity, Doc, EntityRecord, EntityType, Milestone, Note, Phase, Project, Snippet, Status, Task, Via,
+  Activity, Doc, EntityRecord, EntityType, Folder, Milestone, Note, Phase, Project, Snippet, Status, Task, Via,
 } from '../core/model/schemas'
 import { ENTITY_META } from '../core/model/schemas'
 import type { RepoSnapshot } from '../core/github/repo'
@@ -60,6 +60,8 @@ export interface BackupConfig {
   branch: string
   lastCommit: string | null
   lastSyncAt: string | null
+  /** The last time something was sent, not only looked at. */
+  lastPushedAt?: string | null
   lastError: string | null
   /** Set when the repo is no longer private: nothing is pushed until it is again. */
   paused: 'public' | null
@@ -89,6 +91,39 @@ export interface Approval {
   error?: string
 }
 
+/**
+ * One notification, on this device only, in the shared database (`shared.ts`) with those of every workspace. Each
+ * workspace's settings for them are in its kv (notify:prefs) and its backup. The `notifications` table here holds
+ * only what was there before workspaces, moved to the shared one once.
+ */
+export interface NotificationRow {
+  id: string
+  /** The workspaces it is for: one, or each that uses the GitHub or Google account it came from. */
+  workspaceIds: string[]
+  source: 'app' | 'github' | 'google'
+  kind: string
+  projectId: string | null
+  title: string
+  body: string
+  /** A DevFlow page (`projects/…?task=…`), opened on click; else `url`. */
+  route: string | null
+  url: string | null
+  at: string
+  /** The same key is never sent twice. */
+  dedupeKey: string
+  /** What it is about, as `owner/repo#12`: one popup for the same thing from two sources. */
+  ref: string | null
+  /** 0 or 1: IndexedDB can't index booleans. */
+  read: 0 | 1
+  priority: 'high' | 'normal' | 'low'
+  /** Raised as a system popup. */
+  popup: boolean
+  /** The popup stays until it is answered (an approval). */
+  sticky?: boolean
+  /** Taken off the list; kept a while so it isn't sent again. */
+  hidden?: boolean
+}
+
 export interface KV {
   key: string
   value: unknown
@@ -99,6 +134,7 @@ export class DevFlowDB extends Dexie {
   phases!: Table<Phase, string>
   milestones!: Table<Milestone, string>
   tasks!: Table<Task, string>
+  folders!: Table<Folder, string>
   notes!: Table<Note, string>
   docs!: Table<Doc, string>
   snippets!: Table<Snippet, string>
@@ -113,6 +149,7 @@ export class DevFlowDB extends Dexie {
   approvals!: Table<Approval, string>
   repoCache!: Table<RepoSnapshot, string>
   kv!: Table<KV, string>
+  notifications!: Table<NotificationRow, string>
 
   constructor(name = 'devflow-v3') {
     super(name)
@@ -138,6 +175,17 @@ export class DevFlowDB extends Dexie {
     // The "Designed" doc format is gone; its docs go with it. Their backup files are removed on the next push.
     this.version(2).stores({}).upgrade(tx => tx.table('docs').filter((d: { format?: string }) => d.format === 'html').delete())
     this.version(3).stores({ statuses: 'id' })
+    // Projects, tasks and notes from before Google get their empty list of links, as new ones are made with.
+    this.version(4).stores({}).upgrade(tx => Promise.all(['projects', 'tasks', 'notes'].map(name =>
+      tx.table(name).toCollection().modify((r: { google?: unknown }) => { if (!Array.isArray(r.google)) r.google = [] }))))
+    this.version(5).stores({ notifications: 'id, at, read, dedupeKey, ref, kind' })
+    // Notes and docs start again, in folders. Every note but a handoff goes, and every doc with its file; what was kept in
+    // Google Drive or Photos stays there, only DevFlow's record of it goes. Their backup files are removed on the next push.
+    this.version(6).stores({ folders: 'id, projectId, parentId', notes: 'id, projectId, taskId, folderId', docs: 'id, projectId, folderId' }).upgrade(async tx => {
+      await tx.table('notes').filter((n: { kind?: string }) => n.kind !== 'handoff').delete()
+      await tx.table('docs').clear()
+      await tx.table('files').clear()
+    })
   }
 
   entityTable(type: EntityType): Table<EntityRecord, string> {

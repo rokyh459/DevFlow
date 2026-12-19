@@ -119,8 +119,19 @@ export const taskSchema = record({
   applied: z.array(z.string()).default([]).describe('GitHub events already applied. Managed by DevFlow'),
 })
 
+/** A folder of a project's notes and docs. Folders hold folders; notes and docs are listed on their own tabs, in the same folders. */
+export const folderSchema = record({
+  projectId: ref,
+  parentId: ref.nullable().default(null).describe('The folder it is in; null: at the top of the project'),
+  name: z.string().trim().min(1).max(120),
+  order: z.number().default(0),
+})
+
+const folderRef = ref.nullable().default(null).describe('The folder it is in (a folder of the same project); null: at the top')
+
 export const noteSchema = record({
   projectId: ref.nullable().default(null).describe('null: in Unsorted, outside any project'),
+  folderId: folderRef,
   taskId: ref.nullable().default(null),
   title: z.string().default(''),
   kind: z.enum(NOTE_KIND).default('note'),
@@ -132,6 +143,7 @@ export const noteSchema = record({
 
 export const docSchema = record({
   projectId: ref.nullable().default(null).describe('null: in Unsorted, outside any project'),
+  folderId: folderRef,
   title: z.string().trim().min(1),
   description: z.string().trim().max(300).optional().describe('One sentence under the title: what the doc is for'),
   template: z.enum(DOC_TEMPLATE).default('blank'),
@@ -175,6 +187,7 @@ export const ENTITY_SCHEMAS = {
   phase: phaseSchema,
   milestone: milestoneSchema,
   task: taskSchema,
+  folder: folderSchema,
   note: noteSchema,
   doc: docSchema,
   snippet: snippetSchema,
@@ -190,6 +203,7 @@ export const ENTITY_META: Record<EntityType, { table: string; text?: boolean; ti
   phase: { table: 'phases', titleField: 'title', label: 'Phase' },
   milestone: { table: 'milestones', titleField: 'title', label: 'Milestone' },
   task: { table: 'tasks', titleField: 'title', label: 'Task' },
+  folder: { table: 'folders', titleField: 'name', label: 'Folder' },
   note: { table: 'notes', text: true, titleField: 'title', label: 'Note' },
   doc: { table: 'docs', text: true, titleField: 'title', label: 'Doc' },
   snippet: { table: 'snippets', text: true, titleField: 'title', label: 'Snippet' },
@@ -220,6 +234,7 @@ export type Project = z.infer<typeof projectSchema>
 export type Phase = z.infer<typeof phaseSchema>
 export type Milestone = z.infer<typeof milestoneSchema>
 export type Task = z.infer<typeof taskSchema>
+export type Folder = z.infer<typeof folderSchema>
 export type Note = z.infer<typeof noteSchema>
 export type Doc = z.infer<typeof docSchema>
 /** The file a written doc becomes in Google Drive. */
@@ -233,6 +248,6 @@ export type Activity = z.infer<typeof activitySchema>
 export type TaskStatus = (typeof TASK_STATUS)[number]
 export type Via = (typeof VIA)[number]
 
-export interface TypeMap { project: Project; phase: Phase; milestone: Milestone; task: Task; note: Note; doc: Doc; snippet: Snippet; status: Status }
+export interface TypeMap { project: Project; phase: Phase; milestone: Milestone; task: Task; folder: Folder; note: Note; doc: Doc; snippet: Snippet; status: Status }
 export type EntityRecord = TypeMap[EntityType]
 export type BaseRecord = z.infer<z.ZodObject<typeof baseShape>>

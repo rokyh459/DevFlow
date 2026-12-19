@@ -4,11 +4,20 @@ import { buildPlan, isClosed, isLive, progressOf, taskKey } from '../model/plan'
 import { statusName } from '../model/status'
 import { ENTITY_META, ENTITY_SCHEMAS, ENTITY_TYPES } from '../model/schemas'
 import { FORMAT_VERSION, pathFor } from './files'
+import { currentWorkspace } from '../workspace/scope'
+import { getWorkspace } from '../workspace/registry'
+
+/** Which workspace the repo is the backup of, so no other workspace ever uses it, and how it looks for a restore. */
+async function workspaceMeta() {
+  const id = currentWorkspace()
+  const ws = await getWorkspace(id)
+  return { id, name: ws?.name ?? 'Personal', emoji: ws?.logo.emoji ?? null, image: ws?.logo.image ?? null, color: ws?.color ?? 'blue' }
+}
 
 /** Files DevFlow writes into the backup repo for people and agents reading it there. */
 export async function generatedFiles(): Promise<Record<string, string>> {
   const files: Record<string, string> = {
-    'devflow.json': `${JSON.stringify({ app: 'devflow', format: FORMAT_VERSION }, null, 2)}\n`,
+    'devflow.json': `${JSON.stringify({ app: 'devflow', format: FORMAT_VERSION, workspace: await workspaceMeta() }, null, 2)}\n`,
     'AGENTS.md': AGENTS,
     'README.md': await readme(),
   }
@@ -74,5 +83,7 @@ can undo what you do. Edit these files only when the tools aren't available.
 - To edit, change only the fields you mean to. To delete, set \`deletedAt\` to the current ISO time.
 - Files that don't match the schema are not applied; DevFlow shows them to the person under Settings → Backup.
 - \`google.json\` says which Google calendar and Drive folders are DevFlow's. Leave it as it is.
+- \`notifications.json\` holds the person's notification settings. Change it only when they ask; leave out what you don't change.
+- \`sounds/\` holds notification sounds the person added: \`<id>.json\` (name, the part that plays in seconds, volume) and the audio file \`<id>.<ext>\` beside it. Leave them alone unless asked.
 - \`README.md\`, \`AGENTS.md\`, \`devflow.json\`, \`schema/\` and \`activity/\` are generated. Don't edit them.
 `
