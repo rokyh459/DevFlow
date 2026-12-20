@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineAction } from '../actions/registry'
-import { getPrefs, PREFS_KEY, prefsSchema, type NotifyPrefs } from './prefs'
+import { getPrefs, kindSoundValue, PREFS_KEY, prefsSchema, type NotifyPrefs } from './prefs'
 import { kindDef, SOURCE_LABEL, type NotifySource } from './catalog'
 import { CUSTOM_SOUND, isCustom, SOUND_LABEL, SOUND_NAMES, type SoundId, type SoundName } from './sounds'
 
@@ -14,7 +14,8 @@ export const prefsPatch = z.object({
   soundName: z.union([z.enum(SOUND_NAMES), z.string().regex(CUSTOM_SOUND)]).transform(v => v as SoundId).optional(),
   badge: z.enum(['all', 'high', 'off']).optional(),
   sources: z.object({ app: z.boolean(), github: z.boolean(), google: z.boolean() }).partial().optional(),
-  kinds: z.record(z.string(), z.object({ on: z.boolean(), popup: z.boolean() }).partial()).optional().describe('By kind, as notifications_settings lists them'),
+  kinds: z.record(z.string(), z.object({ on: z.boolean(), popup: z.boolean(), sound: z.union([kindSoundValue, z.literal('default')]) }).partial()).optional()
+    .describe('By kind, as notifications_settings lists them. sound: its own popup sound (a sound name or custom:<id>), "off" for silent, "default" for the main sound'),
   muteProject: z.object({ id: z.string(), muted: z.boolean() }).optional(),
   quiet: z.object({ on: z.boolean(), from: hhmm, to: hhmm, days: z.array(z.number().int().min(0).max(6)) }).partial().optional(),
   dueLead: z.number().int().min(0).max(1440).optional(),
@@ -27,7 +28,13 @@ export type PrefsPatch = z.infer<typeof prefsPatch>
 export function applyPatch(p: NotifyPrefs, patch: PrefsPatch): NotifyPrefs {
   const { muteProject, sources, kinds, quiet, ...rest } = patch
   const next: NotifyPrefs = { ...p, ...rest, sources: { ...p.sources, ...sources }, quiet: { ...p.quiet, ...quiet }, kinds: { ...p.kinds } }
-  for (const [kind, v] of Object.entries(kinds ?? {})) next.kinds[kind] = { ...next.kinds[kind], ...v }
+  for (const [kind, { sound, ...v }] of Object.entries(kinds ?? {})) {
+    const entry = { ...next.kinds[kind], ...v }
+    // "default" takes the kind's own sound away: it plays the main one again.
+    if (sound === 'default') delete entry.sound
+    else if (sound !== undefined) entry.sound = sound
+    next.kinds[kind] = entry
+  }
   if (muteProject) next.mutedProjects = muteProject.muted ? [...new Set([...p.mutedProjects, muteProject.id])] : p.mutedProjects.filter(id => id !== muteProject.id)
   return prefsSchema.parse(next)
 }
@@ -45,6 +52,7 @@ function describe(patch: PrefsPatch, projectName?: string): string {
     const label = kindDef(k)?.label ?? k
     if (v.on !== undefined) parts.push(`“${label}” ${onOff(v.on)}`)
     if (v.popup !== undefined) parts.push(`“${label}” ${v.popup ? 'pops up' : 'only listed'}`)
+    if (v.sound !== undefined) parts.push(`“${label}” sound: ${v.sound === 'default' ? 'the main one' : v.sound === 'off' ? 'none' : isCustom(v.sound) ? 'your own' : SOUND_LABEL[v.sound as SoundName]}`)
   }
   if (patch.muteProject) parts.push(`${projectName ?? 'a project'} ${patch.muteProject.muted ? 'muted' : 'unmuted'}`)
   if (patch.quiet) parts.push('quiet hours')

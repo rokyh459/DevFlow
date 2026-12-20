@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import React, { useEffect, useMemo, useRef } from 'react'
 import { Marked } from 'marked'
 import DOMPurify from 'dompurify'
 
@@ -22,7 +22,17 @@ export const renderMarkdown = (source: string) =>
     FORBID_ATTR: ['style'],
   })
 
-export function Markdown({ source, className = '', onDoubleClick }: { source: string; className?: string; onDoubleClick?: () => void }) {
+export function Markdown({ source, className = '', onDoubleClick, onTick }: { source: string; className?: string; onDoubleClick?: () => void; /** Its checkboxes can be ticked: which of them, out of how many. */ onTick?: (index: number, on: boolean, total: number) => void }) {
+  const box = useRef<HTMLDivElement>(null)
   const html = useMemo(() => renderMarkdown(source), [source])
-  return <div className={`markdown ${className}`} onDoubleClick={onDoubleClick} dangerouslySetInnerHTML={{ __html: html }} />
+  const checks = () => [...box.current!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+  const ticks = !!onTick
+  // Marked writes them disabled, and without a name.
+  useEffect(() => { if (ticks) checks().forEach(c => { c.disabled = false; c.setAttribute('aria-label', [...c.parentElement!.childNodes].filter(n => !/^(UL|OL)$/.test(n.nodeName)).map(n => n.textContent).join('').trim() || 'To do') }) }, [html, ticks])
+  return <div ref={box} className={`markdown ${className}`} data-ticks={ticks || undefined} onDoubleClick={onDoubleClick && (e => { if (!(e.target as Element).matches('input, a, a *')) onDoubleClick() })}
+    onClick={onTick && (e => {
+      const at = checks().indexOf(e.target as HTMLInputElement)
+      // What it shows comes from the text, once that has changed.
+      if (at >= 0) { const on = (e.target as HTMLInputElement).checked; e.preventDefault(); onTick(at, on, checks().length) }
+    })} dangerouslySetInnerHTML={{ __html: html }} />
 }

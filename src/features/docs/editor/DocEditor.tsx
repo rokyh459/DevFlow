@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { EditorView } from '@tiptap/pm/view'
+import type { Transaction } from '@tiptap/pm/state'
 import { liveData } from '../../../core/docs/load'
 import { followToc } from '../../../core/docs/followToc'
 import { readerCss } from '../../../core/docs/readerAssets'
@@ -11,15 +12,19 @@ import type { LiveData } from '../../../core/docs/render'
 import { bytesToBase64 } from '../../../core/github/client'
 import { MAX_FILE_BYTES } from '../../../core/actions/entities'
 import type { Doc } from '../../../core/model/schemas'
+import { embeddedFiles } from '../../../core/docs/embedded'
+import { db } from '../../../database/db'
 import { act } from '../../../app/hooks'
 import { useUi } from '../../../app/state'
 import { fileSize } from '../../../app/format'
 import { docToMarkdown, markdownToDoc } from './convert'
 import { docExtensions, LiveContext } from './nodes'
-import { DocContext } from './media'
+import { DocContext, DrawnContext } from './media'
+import { takeIn } from './takeIn'
 import { attachFiles } from '../Docs'
 import { BlockHandle, blockItems, SelectionBar, SlashCommand, SlashMenu, slash, TableBar } from './menus'
 import editorCss from './editor.css?raw'
+import menusCss from './menus.css?raw'
 
 /**
  * A Markdown doc, written where it is read: the reader's look, with the text editable in place, as in Notion. It saves by
@@ -34,7 +39,7 @@ const SAVE_AFTER = 1200
 
 export function DocEditor({ doc, onState }: { doc: Doc; onState?: (s: SaveState) => void }) {
   const live = useLiveQuery(() => liveData(doc.projectId), [doc.projectId])
-  return <ShadowFrame css={`${readerCss}\n${editorCss}`}><EditorBody doc={doc} live={live ?? null} onState={onState} /></ShadowFrame>
+  return <ShadowFrame css={`${readerCss}\n${editorCss}\n${menusCss}`}><EditorBody doc={doc} live={live ?? null} onState={onState} /></ShadowFrame>
 }
 
 /**
@@ -84,20 +89,60 @@ function EditorBody({ doc, live, onState }: { doc: Doc; live: LiveData | null; o
   report.current = onState
   const items = useMemo(() => blockItems(), [])
 
-  const save = useCallback(async (editor: Editor) => {
+  // What this editor wrote last, and is writing now: seeing it come back is no change made somewhere else.
+  const wrote = useRef({ sending: new Set<string>(), all: new Set<string>(), at: '' })
+  // New drawings made here, by their files.
+  const made = useRef(new Set<string>())
+  const saveNow = useCallback(async (editor: Editor, md = docToMarkdown(editor.getJSON())) => {
     clearTimeout(timer.current)
-    const md = docToMarkdown(editor.getJSON())
     if (md === savedMd.current) { localStorage.removeItem(draftKey(doc.id)); setProblems([]); report.current?.({ state: 'saved' }); return }
     const found = docProblems({ format: 'md', template: doc.template, body: md })
     setProblems(found)
     localStorage.setItem(draftKey(doc.id), md)
     if (found.length) { report.current?.({ state: 'waiting', problems: found }); return }
     report.current?.({ state: 'saving' })
-    const ok = await act('doc.update', { id: doc.id, body: md }, { quiet: true })
-    if (!ok) { report.current?.({ state: 'failed' }); return }
+    wrote.current.sending.add(md); wrote.current.all.add(md)
+    const ok = await act<Doc>('doc.update', { id: doc.id, body: md }, { quiet: true })
+    if (!ok) { wrote.current.sending.delete(md); report.current?.({ state: 'failed' }); return }
     savedBody.current = md; savedMd.current = md
+    wrote.current.at = ok.updatedAt ?? ''
+    wrote.current.sending.delete(md)
+    setConflict(false)
     if (docToMarkdown(editor.getJSON()) === md) { localStorage.removeItem(draftKey(doc.id)); report.current?.({ state: 'saved' }) }
   }, [doc.id, doc.template])
+  // One at a time, each with what the doc says when its turn comes.
+  const turn = useRef<Promise<void>>(Promise.resolve())
+  const save = useCallback((editor: Editor) => { clearTimeout(timer.current); return (turn.current = turn.current.then(() => saveNow(editor)).catch(() => report.current?.({ state: 'failed' }))) }, [saveNow])
+
+  const drawn = useCallback(async (id: string) => {
+    made.current.add(id)
+    const editor = editorRef.current
+    if (!editor) return
+    if (!editor.isDestroyed) {
+      // The block was moved or made again meanwhile: it is the one still waiting for its drawing. Gone, and so is the drawing.
+      if (!embeddedFiles([{ body: docToMarkdown(editor.getJSON()) }]).has(id)) {
+        let at: number | null = null
+        editor.state.doc.descendants((n, pos) => { if (at === null && n.type.name === 'image' && n.attrs.drawing && !n.attrs.src) at = pos })
+        if (at === null) { made.current.delete(id); await act('doc.delete', { id }, { quiet: true }); return }
+        editor.view.dispatch(editor.state.tr.setNodeAttribute(at, 'src', `file:${id}`).setNodeAttribute(at, 'drawing', false).setMeta('addToHistory', false))
+      }
+      return save(editor)
+    }
+    // The doc was left before the drawing was kept: it goes where it was drawn, or at the end if the doc was changed since.
+    const put = turn.current.then(async () => {
+      const now = (await db.docs.get(doc.id))?.body ?? '', left = editor.getJSON()
+      const mine = docToMarkdown(left)
+      let found = false
+      const fill = (n: any): any => {
+        if (!found && n.type === 'image' && n.attrs?.drawing && !n.attrs.src) { found = true; return { ...n, attrs: { ...n.attrs, src: `file:${id}`, drawing: false } } }
+        return n.content ? { ...n, content: n.content.map(fill) } : n
+      }
+      const filled = fill(left)
+      await saveNow(editor, found && (now === savedBody.current || mine !== savedMd.current) ? docToMarkdown(filled) : `${now.trimEnd()}\n\n![](file:${id})\n`)
+    })
+    turn.current = put.catch(() => {})
+    await put
+  }, [doc.id, save, saveNow])
 
   /** Pictures go in as they are; videos are compressed first and kept in the GitHub backup (the video block offers Drive). */
   const insertPictures = async (view: EditorView, files: File[], at: number) => {
@@ -151,17 +196,29 @@ function EditorBody({ doc, live, onState }: { doc: Doc; live: LiveData | null; o
   useEffect(() => {
     savedMd.current = docToMarkdown(markdownToDoc(doc.body))
     if (localStorage.getItem(draftKey(doc.id))) void save(editor)
-    return () => { clearTimeout(timer.current); void save(editor); slash.set(null) }
+    return () => {
+      clearTimeout(timer.current); slash.set(null)
+      // A drawing made here whose block was taken out again belongs to nothing: it goes to Trash with the undo that could bring it back.
+      const left = docToMarkdown(editor.getJSON()), mine = [...made.current]
+      void save(editor).then(async () => {
+        const used = embeddedFiles([{ body: left }, ...await db.docs.filter(d => !d.deletedAt).toArray()])
+        for (const id of mine) if (!used.has(id)) { made.current.delete(id); await act('doc.delete', { id }, { quiet: true }) }
+      })
+    }
   }, [editor])
 
   // Changed somewhere else (an agent, another device): taken in when nothing here is waiting to be saved.
   useEffect(() => {
-    if (doc.body === savedBody.current) return
+    if (doc.body === savedBody.current || wrote.current.sending.has(doc.body) || (wrote.current.all.has(doc.body) && doc.updatedAt < wrote.current.at)) return
+    // Only the blocks that were changed there are replaced, also while something here is waiting to be saved.
     const pending = docToMarkdown(editor.getJSON()) !== savedMd.current
-    if (pending) { setConflict(true); return }
+    const tr = takeIn(editor.state, savedBody.current, doc.body)
+    if (tr) editor.view.dispatch(tr)
+    else if (pending) { setConflict(true); return }
+    else editor.commands.setContent(markdownToDoc(doc.body), { emitUpdate: false })
     savedBody.current = doc.body
     savedMd.current = docToMarkdown(markdownToDoc(doc.body))
-    editor.commands.setContent(markdownToDoc(doc.body), { emitUpdate: false })
+    if (pending) { clearTimeout(timer.current); timer.current = setTimeout(() => void save(editor), SAVE_AFTER) }
   }, [doc.body])
   const takeTheirs = () => {
     localStorage.removeItem(draftKey(doc.id))
@@ -175,7 +232,7 @@ function EditorBody({ doc, live, onState }: { doc: Doc; live: LiveData | null; o
   const [surface, setSurface] = useState<HTMLDivElement | null>(null)
   const toc = useToc(editor)
   return (
-    <LiveContext.Provider value={live}><DocContext.Provider value={doc}>
+    <LiveContext.Provider value={live}><DocContext.Provider value={doc}><DrawnContext.Provider value={drawn}>
       <div className="reader-wrap"><div className={`reader${toc.length > 1 ? ' has-toc' : ''}`}>
         <article className="reader-main">
           <Header doc={doc} onEnter={() => editor.commands.focus('start')} />
@@ -191,7 +248,7 @@ function EditorBody({ doc, live, onState }: { doc: Doc; live: LiveData | null; o
       <SlashMenu editor={editor} />
       <SelectionBar editor={editor} />
       <TableBar editor={editor} />
-    </DocContext.Provider></LiveContext.Provider>
+    </DrawnContext.Provider></DocContext.Provider></LiveContext.Provider>
   )
 }
 
@@ -229,9 +286,10 @@ function useToc(editor: Editor) {
   }
   const [toc, setToc] = useState(read)
   useEffect(() => {
-    const on = () => setToc(prev => { const next = read(); return JSON.stringify(next) === JSON.stringify(prev) ? prev : next })
-    editor.on('update', on)
-    return () => { editor.off('update', on) }
+    const on = ({ transaction: t }: { transaction: Transaction }) => t.docChanged && setToc(prev => { const next = read(); return JSON.stringify(next) === JSON.stringify(prev) ? prev : next })
+    // Also a change that came from somewhere else, which isn't an "update" made here.
+    editor.on('transaction', on)
+    return () => { editor.off('transaction', on) }
   }, [editor])
   return toc
 }

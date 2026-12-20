@@ -1,3 +1,4 @@
+import { isDrawing } from '../../core/drawing/scene'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { base64ToBytes } from '../../core/github/client'
@@ -96,7 +97,7 @@ export function FileContents({ data, name, mime, title, projectId = null, onDown
     setUrl(u)
     return () => URL.revokeObjectURL(u)
   }, [data, mime])
-  if (isImage) return url ? <ImageViewer src={url} title={title} onDownload={onDownload} /> : null
+  if (isImage) return url ? <ImageViewer src={url} title={title} drawing={isDrawing({ name, mime })} onDownload={onDownload} /> : null
   if (mime === 'application/pdf' || /\.pdf$/i.test(name)) return <PdfView data={data} title={title} onDownload={onDownload} />
   if (isMedia) return url ? (mime.startsWith('audio/') ? <AudioPlayer src={url} data={data} title={name} onDownload={onDownload} /> : <VideoPlayer src={url} title={title} onDownload={onDownload} />) : null
   if (/\.xls[xm]$/i.test(name) || mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') return <ExcelView data={data} title={title} />

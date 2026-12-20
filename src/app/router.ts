@@ -48,3 +48,42 @@ export const setParams = (values: Record<string, string | null>, replace = false
   if (replace) location.replace(to)
   else location.hash = to
 }
+
+/*
+ * Where "back" goes: each history entry this tab made is numbered (in history.state) and its address kept, so the
+ * page before this one is known, even after a reload. Opening a side panel or a filter changes only the query, not the
+ * page, so back skips those steps and lands on the page itself, as it was left.
+ */
+const TRAIL_KEY = 'devflow:trail'
+const trail: Record<number, string> = (() => { try { return JSON.parse(sessionStorage.getItem(TRAIL_KEY) ?? '{}') } catch { return {} } })()
+let step = 0
+const pageOf = (hash: string) => hash.replace(/^#\/?/, '').split('?')[0].replace(/\/+$/, '') || 'home'
+const mark = () => {
+  const known = (history.state as { devflowStep?: number } | null)?.devflowStep
+  if (typeof known === 'number') step = known
+  else {
+    step += 1
+    history.replaceState({ ...(history.state ?? {}), devflowStep: step }, '', location.href)
+    // A new step forgets the ones that were ahead of it, as the browser does.
+    for (const k of Object.keys(trail)) if (Number(k) > step) delete trail[Number(k)]
+  }
+  trail[step] = location.hash
+  try { sessionStorage.setItem(TRAIL_KEY, JSON.stringify(trail)) } catch { /* private mode: back still works this session */ }
+}
+mark()
+window.addEventListener('hashchange', mark)
+
+/** The page before this one, as its address, and how many steps back it is; null when this tab started here. */
+const previous = (): { hash: string; steps: number } | null => {
+  const here = pageOf(location.hash)
+  for (let s = step - 1; s >= 1; s--) {
+    const h = trail[s]
+    if (h === undefined) return null
+    if (pageOf(h) !== here) return { hash: h, steps: step - s }
+  }
+  return null
+}
+
+/** The page "back" would open, as path parts ([projects, abc, board]), or null. Changes with the route. */
+export const useBack = () => { useRoute(); const p = previous(); return p && { path: pageOf(p.hash).split('/').map(decodeURIComponent) } }
+export const goBack = () => { const p = previous(); if (p) history.go(-p.steps) }

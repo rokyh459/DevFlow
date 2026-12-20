@@ -3,6 +3,7 @@ import { ArrowUpRight, BookOpen, ChevronDown, Download, FileText, GitPullRequest
 import { base64ToBytes, github } from '../../core/github/client'
 import { exportMarkdownDoc } from '../../core/docs/load'
 import { embeddedFiles } from '../../core/docs/embedded'
+import { isDrawing } from '../../core/drawing/scene'
 import { docProblems } from '../../core/docs/validate'
 import { TEMPLATES } from '../../core/docs/templates'
 import { deserializeRecord, pathFor } from '../../core/sync/files'
@@ -10,7 +11,7 @@ import type { Doc, Project } from '../../core/model/schemas'
 import { DOC_ICONS, type DocIcon } from '../../core/docs/markdown'
 import { db } from '../../database/db'
 import { Page } from '../../app/Shell'
-import { ago, download } from '../../app/format'
+import { ago, download, personOf, useAuth } from '../../app/format'
 import { act, copyLocation, inScope, placeHref, projectHref, repoAct, useBusy, useRecord, useRecords, type Scope } from '../../app/hooks'
 import { PutInProject } from '../projects/PutInProject'
 import { confirmAction, openForm } from '../../app/FormDialog'
@@ -26,11 +27,12 @@ import { DocEditor, type SaveState } from './editor/DocEditor'
 
 /** Where the doc is shown: in its project, or with `scope` on the page of all docs, beside every doc that page lists. */
 export function DocPage({ project, id, scope }: { project: Project | null; id: string; scope?: Scope }) {
+  const me = useAuth()
   const read = useRecord('doc', id)
   const all = useRecords('doc', d => (scope ? inScope(scope, d.projectId) : d.projectId === (project?.id ?? null)), [project?.id, scope])
-  // What a doc shows inside itself isn't listed beside it, unless it is the one open.
+  // What a doc shows inside itself isn't listed beside it, unless it is the one open. A drawing is always part of a doc.
   const inside = useMemo(() => embeddedFiles(all ?? []), [all])
-  const siblings = all?.filter(d => d.format !== 'file' || d.id === id || !inside.has(d.id))
+  const siblings = all?.filter(d => d.format !== 'file' || d.id === id || !(inside.has(d.id) || isDrawing(d.file)))
     // As the docs list orders them: what was written first, then the files.
     .sort((a, b) => (scope ? Number(a.format === 'file') - Number(b.format === 'file') : 0) || a.order - b.order)
   // Another doc from the list is already here with it: only the doc changes then, with no loading in between.
@@ -52,7 +54,7 @@ export function DocPage({ project, id, scope }: { project: Project | null; id: s
   const link = (d: Doc | undefined) => d && { title: d.title, href: href(docsHref(d.id)) }
   const pager = at >= 0 ? { prev: link(siblings![at - 1]), next: link(siblings![at + 1]) } : undefined
   const nav = siblings && { title: scope ? 'All docs' : project?.name ?? 'No project', heading: 'Docs', items: siblings.map(d => ({ ...link(d)!, current: d.id === id, icon: docIcon(d) })) }
-  const meta = `${doc.updatedBy ?? 'You'} · ${ago(doc.updatedAt)}`
+  const meta = `${personOf(doc.updatedBy, me?.login)} · ${ago(doc.updatedAt)}`
   const saveFile = async () => {
     if (doc.format === 'file') { const row = await db.files.get(doc.id); if (row) download(doc.file!.name, base64ToBytes(row.data) as BlobPart, doc.file!.mime) }
     else download(`${slug}.html`, await asHtml(), 'text/html')
@@ -106,7 +108,7 @@ export function DocPage({ project, id, scope }: { project: Project | null; id: s
     </div>
   )
   return (
-    <Page title={doc.title} crumbs={crumbs} meta={doc.format === 'md' && saving.state !== 'saved' ? SAVE_TEXT[saving.state] : `${doc.updatedBy ?? 'You'} · ${ago(doc.updatedAt)}`} actions={<>
+    <Page title={doc.title} crumbs={crumbs} meta={doc.format === 'md' && saving.state !== 'saved' ? SAVE_TEXT[saving.state] : `${personOf(doc.updatedBy, me?.login)} · ${ago(doc.updatedAt)}`} actions={<>
       {!doc.projectId && <PutInProject type="doc" id={id} title={doc.title} onMoved={p => { if (!scope) navigate(placeHref(p, 'docs', id)) }} />}
       {doc.format === 'page' && <Button icon={<Pencil size={13} />} onClick={() => setParam('edit', '1')}>Edit</Button>}
       <Menu label="Doc actions" placement="bottom-end" onPick={pick} items={[
@@ -121,9 +123,8 @@ export function DocPage({ project, id, scope }: { project: Project | null; id: s
         'divider', { value: 'trash', label: linked ? 'Take out of the project' : 'Move to Trash', icon: <Trash2 size={14} />, danger: true },
       ]} trigger={p => <IconButton small label="Doc actions" {...p}><MoreHorizontal size={16} /></IconButton>} /></>}>
       {/* Every format sits in the same place: the project's docs on the left, the doc beside them. Each scrolls by itself. */}
-      {nav && nav.items.length > 1
-        ? <div className="doc-split"><DocNav nav={nav} /><ScrollArea key={id} className="doc-scroll">{shown}</ScrollArea></div>
-        : <div>{shown}</div>}
+      {/* With one doc or many, in the same place: the list coming or going must not open the doc again while it is written. */}
+      <div className="doc-split">{nav && nav.items.length > 1 && <DocNav nav={nav} />}<ScrollArea key={id} className="doc-scroll">{shown}</ScrollArea></div>
     </Page>
   )
 }
@@ -257,8 +258,9 @@ function Versions({ doc: opened, onClose }: { doc: Doc; onClose: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [picked, setPicked] = useState<{ sha: string; body: string } | null>(null)
   const [busy, run] = useBusy()
-  const source = async () => { const c = await db.backup.get('backup'); if (!c) throw new Error('There is no backup yet.'); return { gh: await github(), ref: { owner: c.owner, repo: c.repo } } }
-  useEffect(() => { source().then(({ gh, ref }) => gh.history(ref, pathFor('doc', doc))).then(setList, e => setError((e as Error).message)) }, [doc.id])
+  const source = async () => { const c = await db.backup.get('backup'); if (!c) throw new Error('There is no backup yet.'); return { gh: await github(), ref: { owner: c.owner, repo: c.repo }, branch: c.branch } }
+  // On the workspace's own branch: a repo can hold several workspaces' backups.
+  useEffect(() => { source().then(({ gh, ref, branch }) => gh.history(ref, pathFor('doc', doc), branch)).then(setList, e => setError((e as Error).message)) }, [doc.id])
   const open = (sha: string) => run(async () => {
     const { gh, ref } = await source()
     const text = await gh.getFile(ref, pathFor('doc', doc), sha)

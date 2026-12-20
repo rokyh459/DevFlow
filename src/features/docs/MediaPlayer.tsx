@@ -235,7 +235,7 @@ export function AudioPlayer({ src, data, title, onDownload }: { src: string; dat
 }
 
 /** A picture, centred on a stage that fills the page's height, with a full-screen button. F or a double click toggles it. */
-export function ImageViewer({ src, title, onDownload }: { src: string; title: string; onDownload?: () => void }) {
+export function ImageViewer({ src, title, drawing, onDownload }: { src: string; title: string; /** Dark lines on nothing: turned round in the dark theme. */ drawing?: boolean; onDownload?: () => void }) {
   const box = useRef<HTMLDivElement>(null)
   const [full, setFull] = useState(false)
   const [size, setSize] = useState<React.CSSProperties>()
@@ -248,7 +248,7 @@ export function ImageViewer({ src, title, onDownload }: { src: string; title: st
   return (
     <div ref={box} className={cx('img-stage', full && 'full')} style={size} tabIndex={0} aria-label={title}
       onKeyDown={e => { if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); fullscreen() } }}>
-      <img src={src} alt={title} onLoad={e => setSize(shape(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))} onDoubleClick={fullscreen} />
+      <img src={src} alt={title} className={drawing ? 'drawing' : undefined} onLoad={e => setSize(shape(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))} onDoubleClick={fullscreen} />
       <div className="img-tools">
         {onDownload && <IconButton small label="Download" onClick={onDownload}><Download size={16} /></IconButton>}
         <IconButton small label={full ? 'Exit full screen' : 'Full screen'} onClick={fullscreen}>{full ? <Minimize size={16} /> : <Maximize size={16} />}</IconButton>

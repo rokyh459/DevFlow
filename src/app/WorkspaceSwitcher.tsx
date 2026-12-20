@@ -30,14 +30,13 @@ export function newWorkspace() {
 type Pick = { go: string } | 'new' | 'settings'
 
 /**
- * The top of the sidebar: the workspace open here, and the way to the others. With one workspace it is DevFlow's
- * own mark, so nothing changes for someone who never makes a second.
+ * The top of the sidebar: the workspace open here, and the way to the others. The menu always lists the workspaces,
+ * the default included, and the button shows the one open here (DevFlow's own mark only until it has loaded).
  */
 export function WorkspaceSwitcher({ rail }: { rail: boolean }) {
   const list = useWorkspaces()
   const here = currentWorkspace()
   const ws = list?.find(w => w.id === here)
-  const many = (list?.length ?? 0) > 1
   // Unread, per workspace, for the ones not open: what is waiting there.
   const unread = useLiveQuery(async () => {
     const counts = new Map<string, number>()
@@ -54,14 +53,14 @@ export function WorkspaceSwitcher({ rail }: { rail: boolean }) {
   ]
   return (
     <Menu<Pick> label="Workspaces" placement="bottom-start"
-      items={[...(many ? [{ heading: 'Workspaces' }, ...items, 'divider' as const] : []),
+      items={[...(items.length ? [{ heading: 'Workspaces' }, ...items, 'divider' as const] : []),
         { value: 'new', label: 'New workspace…', icon: <Plus size={15} /> },
-        { value: 'settings', label: many ? `${ws?.name ?? 'Workspace'} settings` : 'Workspace settings', icon: <SettingsIcon size={15} /> }]}
+        { value: 'settings', label: `${ws?.name ?? 'Workspace'} settings`, icon: <SettingsIcon size={15} /> }]}
       onPick={p => { if (p === 'new') newWorkspace(); else if (p === 'settings') navigate('settings/workspace'); else void openWorkspace(p.go) }}
       trigger={t => (
-        <button {...t} type="button" className="brand ws-switch" aria-label={`Workspace: ${many && ws ? ws.name : 'DevFlow'}. Switch or add one`}>
-          {many && ws ? <WorkspaceMark ws={ws} size="l" /> : <img src={logo} alt="" />}
-          <span className="ws-name">{many && ws ? ws.name : 'DevFlow'}</span>
+        <button {...t} type="button" className="brand ws-switch" aria-label={`Workspace: ${ws ? ws.name : 'DevFlow'}. Switch or add one`}>
+          {ws ? <WorkspaceMark ws={ws} size="l" /> : <img src={logo} alt="" />}
+          <span className="ws-name">{ws ? ws.name : 'DevFlow'}</span>
           {!rail && <ChevronsUpDown size={14} className="ws-chevron" aria-hidden="true" />}
           {elsewhere > 0 && <span className="ws-dot" aria-label={`${elsewhere} unread in other workspaces`} />}
         </button>

@@ -5,6 +5,8 @@ const META = new Set(['updatedAt', 'updatedBy', 'via'])
 const SETS = new Set(['labels', 'tags', 'links', 'blockedBy', 'aliases', 'applied'])
 /** Not worth asking about: the newer side wins. */
 const NEWER_WINS = new Set(['order', 'claim', 'completedAt', 'number', 'pinned', 'deletedAt', 'repoSince'])
+/** A field whose two values a person has to choose between. */
+export const asksAbout = (field: string) => !META.has(field) && !SETS.has(field) && !NEWER_WINS.has(field)
 const str = (a: unknown) => JSON.stringify(a ?? null)
 const same = (a: unknown, b: unknown) => str(a) === str(b)
 

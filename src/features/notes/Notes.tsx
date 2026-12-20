@@ -3,7 +3,7 @@ import { Pin } from 'lucide-react'
 import { taskKey } from '../../core/model/plan'
 import { type Note, type Project } from '../../core/model/schemas'
 import { inScope, useProjects, useRecords, useTasks, type Scope } from '../../app/hooks'
-import { ago } from '../../app/format'
+import { ago, personOf, useAuth } from '../../app/format'
 import { setParam } from '../../app/router'
 import { DataTable, EmptyState, Ghost, pageViewKey, type TableColumn, type TableFilter } from '../../ui'
 import { AddNote, KIND, NOTE_KINDS, NoteItem, NoteMenu, previewOf } from './NoteItem'
@@ -11,6 +11,7 @@ import { FolderGrid, FolderPath, NewFolderButton, useFolders } from '../folders/
 
 /** A project's notes (or, with null, those of every project and of none, as `scope` says): its own, and what was written on its tasks. Pinned first. Handoffs have their own tab. */
 export function ProjectNotes({ project, scope = 'all' }: { project: Project | null; scope?: Scope }) {
+  const me = useAuth()
   const projectId = project?.id ?? null
   const all = useRecords('note', n => (projectId ? n.projectId === projectId : inScope(scope, n.projectId)) && n.kind !== 'handoff', [projectId, scope])
   // In a project: what is in the open folder. On the page of every note, all of them.
@@ -29,17 +30,17 @@ export function ProjectNotes({ project, scope = 'all' }: { project: Project | nu
       { id: 'kind', header: 'Kind', width: '8rem', sortValue: n => KIND[n.kind].label, searchValue: () => '', cell: n => <span data-kind={n.kind}><span className="note-kind">{React.createElement(KIND[n.kind].icon, { size: 13 })}{KIND[n.kind].label}</span></span> },
       ...(!project && scope !== 'none' ? [{ id: 'project', header: 'Project', width: '10rem', sortValue: (n: Note) => projectOf(n)?.name, searchValue: () => '', cell: (n: Note) => projectOf(n)?.name ?? <span className="faint">None</span> }] : []),
       { id: 'task', header: 'Task', width: '7rem', sortValue: n => taskOf(n)?.number, cell: n => { const t = taskOf(n); return t ? <button type="button" className="key link-btn" title={t.title} onClick={() => setParam('task', t.id)}>{taskKey(t, projectOf(n))}</button> : <span className="faint">—</span> } },
-      { id: 'by', header: 'Written by', width: '9rem', sortValue: n => n.createdBy ?? 'You', cell: n => n.createdBy ?? 'You' },
+      { id: 'by', header: 'Written by', width: '9rem', sortValue: n => personOf(n.createdBy, me?.login), cell: n => personOf(n.createdBy, me?.login) },
       { id: 'created', header: 'Written', width: '8rem', align: 'end', sortValue: n => new Date(n.createdAt), cell: n => <span className="muted">{ago(n.createdAt)}</span> },
     ]
-  }, [tasks, project, projectOf, scope])
+  }, [tasks, project, projectOf, scope, me?.login])
   const onTasks = rows.some(n => n.taskId)
   const filters = useMemo<TableFilter<Note>[]>(() => [
     { id: 'kind', label: 'Kind', options: NOTE_KINDS.map(k => ({ value: k, label: KIND[k].label })), value: n => n.kind },
     ...(onTasks ? [{ id: 'on', label: 'Written on', options: [{ value: 'here', label: project ? 'The project' : 'Not on a task' }, { value: 'task', label: 'A task' }], value: (n: Note) => (n.taskId ? 'task' : 'here') }] : []),
-    { id: 'by', label: 'By', options: [...new Set(rows.map(n => n.createdBy ?? 'You'))].sort().map(v => ({ value: v, label: v })), value: n => n.createdBy ?? 'You' },
+    { id: 'by', label: 'By', options: [...new Set(rows.map(n => personOf(n.createdBy, me?.login)))].sort().map(v => ({ value: v, label: v })), value: n => personOf(n.createdBy, me?.login) },
     { kind: 'date-range', id: 'created', label: 'Written', value: n => new Date(n.createdAt) },
-  ], [rows, onTasks, project])
+  ], [rows, onTasks, project, me?.login])
   if (!notes || !tasks || (project && !folders)) return <Ghost><ProjectNotes project={project} scope={scope} /></Ghost>
   const here = folders?.current
   const add = <div className="rows"><AddNote projectId={projectId} folderId={here?.id ?? null} listed={id => inScope(scope, id)} autoFocus={!notes.length}

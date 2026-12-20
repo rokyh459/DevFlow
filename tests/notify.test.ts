@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { KINDS } from '../src/core/notify/catalog'
 import { decide, inQuiet } from '../src/core/notify/gate'
 import { notify } from '../src/core/notify/notify'
-import { DEFAULT_PREFS, getPrefs, prefsFile, takePrefs, type NotifyPrefs } from '../src/core/notify/prefs'
+import { DEFAULT_PREFS, getPrefs, kindSound, prefsFile, readPrefs, takePrefs, type NotifyPrefs } from '../src/core/notify/prefs'
 import { applyPatch } from '../src/core/notify/actions'
 import { repoNotices } from '../src/core/notify/sources/repoDiff'
 import { dueNotices } from '../src/core/notify/sources/due'
@@ -166,3 +166,31 @@ describe('The popup sound', () => {
     await expect(execute('notify.prefs.update', { soundName: 'trumpet' })).rejects.toThrow()
   })
 })
+
+describe('A sound per kind', () => {
+  it('plays the main sound until a kind has its own, and none when it is silent', () => {
+    let p = applyPatch({ ...DEFAULT_PREFS, soundName: 'chime' }, { kinds: { 'app.approval': { sound: 'bell' }, 'app.handoff': { sound: 'off' } } })
+    expect(kindSound(p, 'app.approval')).toBe('bell')
+    expect(kindSound(p, 'app.handoff')).toBeNull()
+    expect(kindSound(p, 'app.backup_failed')).toBe('chime')
+    // Its level changes, its sound stays.
+    p = applyPatch(p, { kinds: { 'app.approval': { popup: false } } })
+    expect(p.kinds['app.approval']).toEqual({ popup: false, sound: 'bell' })
+    // "default" gives it the main sound again.
+    p = applyPatch(p, { kinds: { 'app.approval': { sound: 'default' } } })
+    expect(kindSound(p, 'app.approval')).toBe('chime')
+    expect(p.kinds['app.approval']).toEqual({ popup: false })
+  })
+
+  it('are all quiet while Sound is off', () => {
+    const p = applyPatch(DEFAULT_PREFS, { sound: false, kinds: { 'app.approval': { sound: 'bell' } } })
+    expect(kindSound(p, 'app.approval')).toBeNull()
+  })
+
+  it('are kept in the backup, and a bad one read from it is dropped', async () => {
+    const p = applyPatch(DEFAULT_PREFS, { kinds: { 'app.approval': { sound: 'custom:my-tone' } } })
+    expect(readPrefs(JSON.parse(JSON.stringify(p))).kinds['app.approval'].sound).toBe('custom:my-tone')
+    expect(readPrefs({ kinds: { 'app.approval': { sound: 'not a sound' } } })).toEqual(DEFAULT_PREFS)
+  })
+})
+

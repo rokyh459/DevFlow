@@ -16,7 +16,7 @@ import { Button, Checkbox, Dropdown, IconButton, Menu, Select, TagInput, TaskChe
 import { Markdown } from '../../ui/Markdown'
 import { act, copyLocation, projectHref, repoAct, useBusy, useProjects, useRecord, useRecords, useSnapshot, useTasks } from '../../app/hooks'
 import { ago } from '../../app/format'
-import { href, setParam } from '../../app/router'
+import { href, navigate, setParam, useRoute } from '../../app/router'
 import { EditableText } from '../../app/EditableText'
 import { useUi } from '../../app/state'
 import { NoteItem, NoteComposer } from '../notes/NoteItem'
@@ -137,7 +137,7 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
         {project?.repo && <>
           <dt><Link2 size={14} />GitHub</dt>
           <dd className="links">
-            {task.links.map(l => <LinkPill key={`${l.kind}${l.ref}`} link={l} onRemove={() => act('task.unlink', { id: task.id, link: l })} />)}
+            {task.links.map(l => <LinkPill key={`${l.kind}${l.ref}`} link={l} project={project} onRemove={() => act('task.unlink', { id: task.id, link: l })} />)}
             <LinkPicker task={task} project={project} items={[
               ...(snap?.pulls ?? []).map(p => ({ kind: 'pr' as const, ref: String(p.number), title: p.title, open: p.state === 'open' })),
               ...(snap?.issues ?? []).map(i => ({ kind: 'issue' as const, ref: String(i.number), title: i.title, open: i.state === 'open' })),
@@ -231,11 +231,21 @@ function Acceptance({ task, update }: { task: Task; update: (p: Partial<Task>) =
 }
 
 const LINK_ICON = { issue: CircleDot, pr: GitPullRequest, branch: GitBranch, commit: GitCommitHorizontal }
-export function LinkPill({ link, onRemove }: { link: TaskLink; onRemove?: () => void }) {
+/** A pull request, issue or commit of the project's own repo opens in DevFlow; anything else on GitHub. */
+export function LinkPill({ link, project, onRemove }: { link: TaskLink; project?: Project | null; onRemove?: () => void }) {
   const Icon = LINK_ICON[link.kind]
+  const here = !!project?.repo && link.kind !== 'branch' && link.repo.toLowerCase() === project.repo.toLowerCase()
+  const route = useRoute()
+  const open = (e: React.MouseEvent) => {
+    if (!here || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
+    e.preventDefault()
+    if (route.path[0] === 'projects' && route.path[1] === project!.id) setParam(link.kind, link.ref)
+    else navigate(projectHref(project!, 'github'), { [link.kind]: link.ref })
+  }
   return (
     <span className="link-pill">
-      <a href={linkUrl(link)} target="_blank" rel="noreferrer" title={`${link.repo} ${linkLabel(link)}`}><Icon size={13} /><span>{linkLabel(link)}</span></a>
+      <a href={here ? href(projectHref(project!, 'github'), { [link.kind]: link.ref }) : linkUrl(link)} {...(here ? {} : { target: '_blank', rel: 'noreferrer' })} onClick={open}
+        title={here ? `Open ${linkLabel(link)}` : `${link.repo} ${linkLabel(link)} on GitHub`}><Icon size={13} /><span>{linkLabel(link)}</span></a>
       {onRemove && <button type="button" aria-label={`Remove link to ${linkLabel(link)}`} onClick={onRemove}><X size={11} /></button>}
     </span>
   )

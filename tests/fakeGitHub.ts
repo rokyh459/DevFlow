@@ -208,6 +208,7 @@ export class FakeGitHub {
     }
     if (method !== 'GET' && !repo.canPush) return no(403, 'Resource not accessible')
     let x: RegExpExecArray | null
+    if (rest === '/branches' && method === 'GET') return ok([...repo.refs.keys()].map(name => ({ name })))
     if ((x = /^\/git\/ref\/heads\/(.+)$/.exec(rest))) {
       if (!repo.refs.size) return no(409, 'Git Repository is empty.')
       const sha = repo.refs.get(x[1])
@@ -222,7 +223,7 @@ export class FakeGitHub {
     if ((x = /^\/git\/blobs\/(\w+)$/.exec(rest))) { await this.onBlob?.(); const b = this.blobs.get(x[1]); return b ? ok({ encoding: 'base64', content: b.toString('base64') }) : no(404) }
     if (rest === '/git/blobs') return ok({ sha: this.blob(Buffer.from(body.content, 'base64')) }, 201)
     if (rest === '/git/trees') {
-      const next = new Map(this.trees.get(body.base_tree)!)
+      const next = new Map(body.base_tree ? this.trees.get(body.base_tree)! : [])
       for (const e of body.tree) {
         if (e.sha === null) { if (!next.delete(e.path)) return no(422, 'GitRPC::BadObjectState') } else next.set(e.path, e.sha ?? this.blob(Buffer.from(e.content)))
       }
@@ -230,7 +231,7 @@ export class FakeGitHub {
       this.trees.set(sha, next)
       return ok({ sha }, 201)
     }
-    if (rest === '/git/commits') { const sha = `k${++this.n}`; this.loose.set(sha, { tree: body.tree, message: body.message, parent: body.parents[0] }); return ok({ sha }, 201) }
+    if (rest === '/git/commits') { const sha = `k${++this.n}`; this.loose.set(sha, { tree: body.tree, message: body.message, parent: body.parents[0] ?? null }); return ok({ sha }, 201) }
     if (rest === '/git/refs' && body.ref.startsWith('refs/tags/')) {
       const name = body.ref.slice('refs/tags/'.length)
       if (repo.tags.has(name)) return no(422, 'Reference already exists')
@@ -241,6 +242,12 @@ export class FakeGitHub {
     if (rest === '/git/refs') {
       const name = body.ref.replace('refs/heads/', '')
       if (repo.refs.has(name)) return no(422, 'Reference already exists')
+      // A commit made with the git API (a new branch's first): kept as a pushed one would be.
+      const c = this.loose.get(body.sha)
+      if (c) {
+        this.trees.set(`tree-${body.sha}`, this.trees.get(c.tree)!)
+        repo.commits.set(body.sha, { files: this.trees.get(c.tree)!, message: c.message, date: this.now(), parent: c.parent })
+      }
       repo.refs.set(name, body.sha)
       return ok({}, 201)
     }
@@ -491,7 +498,8 @@ export class FakeGitHub {
       }
       return ok(g)
     }
-    if ((x = /^\/repos\/([^/]+\/[^/]+)(\/topics)?$/.exec(path)) && method !== 'GET') {
+    // A rename (PATCH with a name) is the repo's own route, below.
+    if ((x = /^\/repos\/([^/]+\/[^/]+)(\/topics)?$/.exec(path)) && method !== 'GET' && !(method === 'PATCH' && !x[2] && body?.name)) {
       const now = (me.settings[x[1].toLowerCase()] ??= {})
       if (now.archived && body.archived !== false) return { status: 403, body: { message: 'Repository was archived so is read-only.' } }
       Object.assign(now, x[2] ? { topics: body.names } : body)

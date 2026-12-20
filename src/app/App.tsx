@@ -4,6 +4,7 @@ import { db } from '../database/db'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Shell } from './Shell'
 import { navigate, useRoute } from './router'
+import { useSearchKeys } from '../features/search/open'
 import { NAV, navPath } from './nav'
 import { Corner } from './Corner'
 import { useAuth } from './format'
@@ -20,7 +21,6 @@ const InboxPage = React.lazy(() => import('../features/inbox/Inbox').then(m => (
 const Projects = React.lazy(() => import('../features/projects/Projects').then(m => ({ default: m.Projects })))
 const NotificationsPage = React.lazy(() => import('../features/notifications/Notifications').then(m => ({ default: m.NotificationsPage })))
 const SignIn = React.lazy(() => import('../features/onboarding/SignIn').then(m => ({ default: m.SignIn })))
-const CommandPalette = React.lazy(() => import('./CommandPalette').then(m => ({ default: m.CommandPalette })))
 const DetailWindows = React.lazy(() => import('./DetailWindows').then(m => ({ default: m.DetailWindows })))
 const ProjectPage = React.lazy(() => import('../features/projects/ProjectPage').then(m => ({ default: m.ProjectPage })))
 const Snippets = React.lazy(() => import('../features/snippets/Snippets').then(m => ({ default: m.Snippets })))
@@ -69,6 +69,7 @@ function Routed() {
   const project = useRecord('project', projectId)
   useEffect(() => { if (!route.path.length) navigate('home') }, [route.path.length])
   const later = useIdle()
+  useSearchKeys()
 
   const Current = PAGES[section] ?? Home
   const page = <React.Suspense fallback={null}>{projectId ? <ProjectPage key={projectId} id={projectId} /> : <Current />}</React.Suspense>
@@ -81,7 +82,7 @@ function Routed() {
     <>
       <Shell>{page}</Shell>
       {/* After the page has shown, unless the address opens a window right away. */}
-      {(later || route.params.size > 0) && <React.Suspense fallback={null}><DetailWindows /><CommandPalette /></React.Suspense>}
+      {(later || route.params.size > 0) && <React.Suspense fallback={null}><DetailWindows /></React.Suspense>}
       <Corner />
     </>
   )

@@ -6,7 +6,7 @@ const G = 'application/vnd.google-apps.'
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64url')
 const at = (days: number, h = 9, m = 0) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d }
 const day = (days: number) => { const d = at(days, 12); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
-const SCOPES = ['drive.file', 'calendar.events', 'calendar.calendarlist.readonly', 'gmail.modify', 'photospicker.mediaitems.readonly']
+export const SCOPES = ['drive.file', 'calendar.events', 'calendar.calendarlist.readonly', 'gmail.modify', 'photospicker.mediaitems.readonly']
 
 interface File { id: string; name: string; mimeType: string; parents: string[]; size?: string; starred?: boolean; trashed?: boolean; modifiedTime: string; ownedByMe: boolean; owners: { displayName: string }[]; text?: string; appProperties?: Record<string, string> }
 interface Msg { id: string; threadId: string; labelIds: string[]; internalDate: string; from: string; to: string; cc?: string; subject: string; text: string; html?: string; file?: { name: string; size: number } }

@@ -14,11 +14,9 @@ interface Toast {
 
 interface UiState {
   theme: Theme
-  paletteOpen: boolean
   navOpen: boolean
   toasts: Toast[]
   setTheme(theme: Theme): void
-  setPalette(open: boolean): void
   setNav(open: boolean): void
   toast(t: Omit<Toast, 'id'>): void
   dismiss(id: number): void
@@ -27,8 +25,7 @@ interface UiState {
 let toastId = 0
 
 export const useUi = create<UiState>((set, get) => ({
-  theme: (localStorage.getItem('devflow-theme') as Theme) || 'system',
-  paletteOpen: false,
+  theme: (globalThis.localStorage?.getItem('devflow-theme') as Theme) || 'system',
   navOpen: false,
   toasts: [],
   setTheme: theme => {
@@ -36,7 +33,6 @@ export const useUi = create<UiState>((set, get) => ({
     applyTheme(theme)
     set({ theme })
   },
-  setPalette: paletteOpen => set({ paletteOpen }),
   setNav: navOpen => set({ navOpen }),
   toast: t => {
     const id = ++toastId
@@ -46,9 +42,10 @@ export const useUi = create<UiState>((set, get) => ({
   dismiss: id => set({ toasts: get().toasts.filter(t => t.id !== id) }),
 }))
 
-const media = window.matchMedia('(prefers-color-scheme: dark)')
+// Optional, so the store also loads where there is no window (the tests).
+const media = globalThis.matchMedia?.('(prefers-color-scheme: dark)')
 export function applyTheme(theme: Theme) {
-  const dark = theme === 'dark' || (theme === 'system' && media.matches)
+  const dark = theme === 'dark' || (theme === 'system' && !!media?.matches)
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
 }
-media.addEventListener('change', () => applyTheme(useUi.getState().theme))
+media?.addEventListener('change', () => applyTheme(useUi.getState().theme))

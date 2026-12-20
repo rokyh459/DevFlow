@@ -1,7 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react'
-import { ArrowRightLeft, FolderKanban, Gavel, Heading, MoreHorizontal, Check, MapPin, RotateCcw, Pencil, Pin, PinOff, StickyNote, Trash2, TrendingUp } from 'lucide-react'
+import { ArrowRightLeft, FolderKanban, Gavel, Heading, ListTodo, MoreHorizontal, Check, MapPin, RotateCcw, Pencil, Pin, PinOff, StickyNote, Trash2, TrendingUp } from 'lucide-react'
 import { NOTE_KIND, type Note, type Project, type Task } from '../../core/model/schemas'
 import { readHandoff } from '../../core/model/handoff'
+import { tasksIn } from '../../core/notes/tasks'
 import { taskKey } from '../../core/model/plan'
 import { act, copyLocation, useProjects } from '../../app/hooks'
 import { ago, useAuth } from '../../app/format'
@@ -12,6 +13,8 @@ import { PutInProject } from '../projects/PutInProject'
 import { renderMarkdown } from '../../ui/Markdown'
 import { projectOptions } from '../../app/options'
 import { moveItem, moveToFolder, type FolderView } from '../folders/Folders'
+import { makeNoteTasks } from './NoteTasks'
+import { NoteText } from './NoteText'
 
 export const KIND = {
   note: { label: 'Note', plural: 'Notes', icon: StickyNote, tone: '' }, decision: { label: 'Decision', plural: 'Decisions', icon: Gavel, tone: 'green' },
@@ -47,10 +50,15 @@ export function previewOf(note: Note): { heading: string | null; text: string } 
   return rest.join('').trim() ? { heading: plain(first) || null, text: plain(rest.join('\n')) } : { heading: null, text: plain(first) }
 }
 
+/** Whether it has lists to make tasks of. */
+const hasTasks = (note: Note) => note.kind !== 'handoff' && tasksIn(note).length > 0
+
 /** What can be done with a note, on its card and in its row. */
 export function NoteMenu({ note, project, folders }: { note: Note; /** With these, it can be put in another folder. */ project?: Project; folders?: FolderView }) {
+  const tasks = useMemo(() => hasTasks(note), [note])
   const pick = (v: string) => {
     if (v === 'folder' && project && folders) moveToFolder({ type: 'note', id: note.id, title: previewOf(note).heading ?? 'this note', folderId: folders.placeOf(note) }, project, folders.all)
+    else if (v === 'tasks') makeNoteTasks({ id: note.id })
     else if (v === 'edit') setParams({ note: note.id, noteEdit: '1' })
     else if (v === 'pin') act('note.update', { id: note.id, pinned: !note.pinned }, { quiet: true })
     else if (v === 'done' || v === 'reopen') act('handoff.done', { id: note.id, done: v === 'done' })
@@ -61,6 +69,7 @@ export function NoteMenu({ note, project, folders }: { note: Note; /** With thes
   return (
     <Menu label="Note actions" placement="bottom-end" onPick={pick} items={[
       { value: 'edit', label: 'Edit', icon: <Pencil size={14} /> },
+      ...(tasks ? [{ value: 'tasks', label: 'Make tasks…', icon: <ListTodo size={14} /> }] : []),
       { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> },
       ...(project && folders?.all.length && note.kind !== 'handoff' ? [moveItem] : []),
       ...(note.kind === 'handoff' ? [{ value: note.doneAt ? 'reopen' : 'done', label: note.doneAt ? 'Open it again' : 'Mark as done', icon: note.doneAt ? <RotateCcw size={14} /> : <Check size={14} /> }] : [
@@ -76,6 +85,7 @@ export function NoteMenu({ note, project, folders }: { note: Note; /** With thes
 export function NoteItem({ note, task, project, showProject, folders }: { note: Note; task?: Task | null; project?: Project; /** Say which project it is in: the list has several. */ showProject?: boolean; folders?: FolderView }) {
   const Kind = KIND[note.kind]
   const { heading, text } = useMemo(() => previewOf(note), [note])
+  const tasks = useMemo(() => hasTasks(note), [note])
   const me = useAuth()
   // Your own name on every card says nothing; an agent's or a teammate's does.
   const by = me !== undefined && note.createdBy && note.createdBy !== me?.login ? note.createdBy : null
@@ -95,9 +105,10 @@ export function NoteItem({ note, task, project, showProject, folders }: { note: 
         <NoteMenu note={note} project={folders ? project : undefined} folders={folders} />
       </header>
       {text && <p className="note-text" data-all={!heading || undefined}>{text}</p>}
-      {(loose || task || (showProject && project)) && <footer>
+      {(loose || task || tasks || (showProject && project)) && <footer>
         {loose ? <PutInProject type="note" id={note.id} title={note.title || 'this note'} /> : showProject && project && <span className="note-project"><ProjectMark project={project} /><span>{project.name}</span></span>}
         {task && <button type="button" className="key link-btn" title={task.title} onClick={() => setParam('task', task.id)}>{taskKey(task, project)}</button>}
+        {tasks && <button type="button" className="note-make" onClick={() => makeNoteTasks({ id: note.id })}><ListTodo size={13} aria-hidden="true" />Make tasks</button>}
       </footer>}
     </article>
   )
@@ -111,21 +122,22 @@ export function AddNote({ projectId, folderId = null, kind: startKind = 'note', 
   const [kind, setKind] = useState<Note['kind']>(startKind)
   const [pinned, setPinned] = useState(false)
   const [into, setInto] = useState<string | null>(null)
-  const box = useRef<HTMLTextAreaElement>(null)
+  const form = useRef<HTMLFormElement>(null)
+  const write = () => form.current?.querySelector<HTMLElement>('[aria-label="Note"]')?.focus()
   const ready = !!(body.trim() || title?.trim())
   const save = async () => {
-    if (!ready) return box.current?.focus()
+    if (!ready) return write()
     // One that doesn't show up in this list: say where it went.
     if (!(await act('note.create', { projectId: projectId ?? into, ...(projectId && folderId ? { folderId } : {}), title: title?.trim() ?? '', body: body.trim(), kind, pinned }, { quiet: !!projectId || listed(into) }))) return
-    setBody(''); setTitle(null); setPinned(false); setInto(null); setKind(startKind); box.current?.focus()
+    setBody(''); setTitle(null); setPinned(false); setInto(null); setKind(startKind); write()
   }
   return (
-    <form className="quick-add add-task" onSubmit={e => { e.preventDefault(); save() }}
+    <form ref={form} className="quick-add add-task" onSubmit={e => { e.preventDefault(); save() }}
       onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save() } }}>
       {title !== null && <div className="add-task-line add-title"><span className="quick-add-plus" aria-hidden /><input className="input bare" autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder="Title" aria-label="Title" /></div>}
       <div className="add-task-line">
         <span className="quick-add-plus" aria-hidden>+</span>
-        <textarea ref={box} className="input bare add-text" rows={1} value={body} onChange={e => setBody(e.target.value)} placeholder="Write a note…" autoFocus={autoFocus} aria-label="Note" title="Markdown works here. ⌘↵ or Ctrl+↵ adds it." />
+        <NoteText className="input bare add-text" value={body} onChange={setBody} placeholder="Write a note, or type “/” for lists" autoFocus={autoFocus} />
         <Button small type="submit" variant={ready ? 'primary' : undefined} disabled={!ready}>Add note</Button>
       </div>
       <div className="task-options">
@@ -155,7 +167,7 @@ export function NoteComposer({ projectId, taskId }: { projectId: string | null; 
   return (
     <form className="note-composer" onSubmit={e => { e.preventDefault(); save() }}
       onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save() } if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close() } }}>
-      <textarea autoFocus value={body} onChange={e => setBody(e.target.value)} placeholder="Markdown works here" aria-label="Note" rows={Math.min(20, Math.max(3, body.split('\n').length + 1))} />
+      <NoteText autoFocus value={body} onChange={setBody} />
       <footer>
         <Segmented size="s" label="Kind of note" value={kind} onChange={setKind} options={NOTE_KINDS.map(k => ({ value: k as Note['kind'], label: KIND[k].label }))} />
         <span className="page-spacer" />

@@ -12,6 +12,8 @@ import { CUSTOM_SOUND, SOUND_NAMES, type SoundId } from './sounds'
 export const PREFS_KEY = 'notify:prefs'
 export const PREFS_PATH = 'notifications.json'
 
+/** A kind's own sound: one of the sounds, or 'off' for a silent popup. */
+export const kindSoundValue = z.union([z.enum(SOUND_NAMES), z.string().regex(CUSTOM_SOUND), z.literal('off')]).transform(v => v as SoundId | 'off')
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM')
 export const prefsSchema = z.object({
   enabled: z.boolean().default(true).describe('Every notification, all at once'),
@@ -20,8 +22,8 @@ export const prefsSchema = z.object({
   soundName: z.union([z.enum(SOUND_NAMES), z.string().regex(CUSTOM_SOUND)]).default('system').transform(v => v as SoundId).describe('The popup’s sound: the system’s own, one of DevFlow’s, or custom:<id>, a file added on a computer'),
   badge: z.enum(['all', 'high', 'off']).default('all').describe('What the number on the toolbar icon counts'),
   sources: z.object({ app: z.boolean().default(true), github: z.boolean().default(true), google: z.boolean().default(true) }).prefault({}),
-  /** Only what differs from the catalog's defaults. */
-  kinds: z.record(z.string(), z.object({ on: z.boolean().optional(), popup: z.boolean().optional() })).default({}),
+  /** Only what differs from the catalog's defaults. `sound`: this kind's own popup sound, or 'off' for none; unset uses `soundName`. */
+  kinds: z.record(z.string(), z.object({ on: z.boolean().optional(), popup: z.boolean().optional(), sound: kindSoundValue.optional() })).default({}),
   mutedProjects: z.array(z.string()).default([]).describe('Projects that send nothing'),
   quiet: z.object({
     on: z.boolean().default(false),
@@ -48,6 +50,13 @@ export const prefsOf = async (workspace: string) =>
   workspace === currentWorkspace() ? getPrefs() : readPrefs((await databaseOf(workspace).kv.get(PREFS_KEY).catch(() => undefined))?.value ?? {})
 
 export const sourceOn = (p: NotifyPrefs, s: NotifySource) => p.enabled && p.sources[s]
+
+/** The sound a popup of this kind makes, or null for none. The main switch silences every kind. */
+export const kindSound = (p: NotifyPrefs, kind: string): SoundId | null => {
+  if (!p.sound) return null
+  const own = p.kinds[kind]?.sound
+  return own === 'off' ? null : own ?? p.soundName
+}
 
 /* ── In the backup ── */
 

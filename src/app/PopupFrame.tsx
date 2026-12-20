@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react'
-import { Maximize2, PanelRight, RefreshCw } from 'lucide-react'
+import { Maximize2, RefreshCw } from 'lucide-react'
 import { IconButton, PanelIcon } from '../ui'
 import logo from '../image/logo-48.png'
 import { openPage } from '../background/pages'
@@ -8,8 +8,8 @@ import { useApprovals } from './hooks'
 import { navigate } from './router'
 import { useUi } from './state'
 import { closePopup } from './surface'
-import { useBackup } from './Shell'
-import { useCurrentWorkspace, useWorkspaces } from './workspace'
+import { NotificationBell, useBackup } from './Shell'
+import { useCurrentWorkspace } from './workspace'
 import { WorkspaceMark } from './WorkspaceMark'
 
 /*
@@ -26,7 +26,6 @@ export function PopupHead() {
   const navOpen = useUi(s => s.navOpen)
   const setNav = useUi(s => s.setNav)
   const waiting = useApprovals().length
-  const many = (useWorkspaces()?.length ?? 0) > 1
   const ws = useCurrentWorkspace()
   const panel = async () => {
     const win = await chrome.windows.getCurrent()
@@ -42,11 +41,12 @@ export function PopupHead() {
       <IconButton small label={navOpen ? 'Close the menu' : 'Menu: every page'} tooltipSide="right" className="p-menu" aria-expanded={navOpen} onClick={() => setNav(!navOpen)}>
         <PanelIcon open={navOpen} size={16} />{waiting > 0 && <span className="p-menu-dot" aria-label={`${waiting} waiting for you`} />}
       </IconButton>
-      {/* With several workspaces, the one open here; switching is in the menu, at the top of the sidebar. */}
-      <a className="p-brand" href="#/home" onClick={() => setNav(false)}>{many && ws ? <><WorkspaceMark ws={ws} />{ws.name}</> : <><img src={logo} alt="" />DevFlow</>}</a>
+      {/* The workspace open here; switching is in the menu, at the top of the sidebar. */}
+      <a className="p-brand" href="#/home" onClick={() => setNav(false)}>{ws ? <><WorkspaceMark ws={ws} />{ws.name}</> : <><img src={logo} alt="" />DevFlow</>}</a>
       <span className="page-spacer" />
+      <NotificationBell size={14} onOpen={() => setNav(false)} />
       <IconButton small label={backup.state === 'ok' ? `Sync now · ${backup.text}` : backup.text} className="p-sync" data-state={backup.state} disabled={backup.running} onClick={backUp}><RefreshCw size={14} className={backup.running ? 'spin' : ''} /><span className="p-sync-dot" /></IconButton>
-      <IconButton small label="Open side panel" onClick={panel}><PanelRight size={14} /></IconButton>
+      <IconButton small label="Open side panel" className="p-side" onClick={panel}><PanelIcon open={false} side="right" size={16} /></IconButton>
       <IconButton small label="Open this page in a tab" tooltipSide="left" onClick={() => toTab(location.hash)}><Maximize2 size={14} /></IconButton>
     </header>
   )

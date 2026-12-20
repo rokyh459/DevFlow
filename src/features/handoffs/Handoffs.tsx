@@ -4,7 +4,7 @@ import { currentHandoffs, handoffBody, handoffPrompt, readHandoff, type HandoffP
 import { activeClaim, isClosed, taskKey } from '../../core/model/plan'
 import type { Note, Project, Task } from '../../core/model/schemas'
 import { openForm } from '../../app/FormDialog'
-import { ago } from '../../app/format'
+import { ago, personOf, useAuth } from '../../app/format'
 import { act, useRecords, useTasks } from '../../app/hooks'
 import { setParam, setParams } from '../../app/router'
 import { Button, DataTable, EmptyState, Ghost, IconButton, Menu, Pill, pageViewKey, type TableColumn, type TableFilter } from '../../ui'
@@ -16,6 +16,7 @@ import './handoffs.css'
 
 /** Where to pick up: what the last session on each unfinished task, and on the project, left for the next one. */
 export function Handoffs({ project }: { project: Project }) {
+  const me = useAuth()
   const notes = useRecords('note', n => n.projectId === project.id && n.kind === 'handoff', [project.id])
   const tasks = useTasks()
   const list = useMemo(() => {
@@ -33,15 +34,15 @@ export function Handoffs({ project }: { project: Project }) {
     { id: 'next', header: 'Next', hideable: false, sortValue: h => h.next, searchValue: h => h.note.body, cell: h => <button type="button" className="cell-open" onClick={() => setParam('note', h.note.id)}><span className="clamp-2">{h.next}</span></button> },
     { id: 'about', header: 'About', width: '11rem', sortValue: h => h.about, searchValue: h => `${h.about} ${h.task ? taskKey(h.task, project) : ''}`, cell: h => (h.task ? <button type="button" className="handoff-about" onClick={() => setParam('task', h.task!.id)}><span className="key">{taskKey(h.task, project)}</span><span>{h.task.title}</span></button> : h.about) },
     { id: 'state', header: 'State', width: '7.5rem', sortValue: h => h.why, searchValue: () => '', cell: h => <span className={h.waiting ? undefined : 'muted'}>{h.why}</span> },
-    { id: 'by', header: 'By', width: '7rem', sortValue: h => h.note.createdBy ?? 'You', cell: h => h.note.createdBy ?? 'You' },
+    { id: 'by', header: 'By', width: '7rem', sortValue: h => personOf(h.note.createdBy, me?.login), cell: h => personOf(h.note.createdBy, me?.login) },
     { id: 'written', header: 'Written', width: '7rem', align: 'end', sortValue: h => new Date(h.note.createdAt), cell: h => <span className="muted">{ago(h.note.createdAt)}</span> },
-  ], [project])
+  ], [project, me?.login])
   const filters = useMemo<TableFilter<Handoff>[]>(() => [
     { id: 'state', label: 'State', options: [{ value: 'waiting', label: 'Waiting' }, { value: 'past', label: 'Earlier' }], value: h => (h.waiting ? 'waiting' : 'past') },
     { id: 'about', label: 'About', options: [{ value: 'project', label: 'The whole project' }, { value: 'task', label: 'A task' }], value: h => (h.note.taskId ? 'task' : 'project') },
-    { id: 'by', label: 'By', options: [...new Set((list ?? []).map(h => h.note.createdBy ?? 'You'))].sort().map(v => ({ value: v, label: v })), value: h => h.note.createdBy ?? 'You' },
+    { id: 'by', label: 'By', options: [...new Set((list ?? []).map(h => personOf(h.note.createdBy, me?.login)))].sort().map(v => ({ value: v, label: v })), value: h => personOf(h.note.createdBy, me?.login) },
     { kind: 'date-range', id: 'written', label: 'Written', value: h => new Date(h.note.createdAt) },
-  ], [list])
+  ], [list, me?.login])
   if (!list || !tasks) return <Ghost><Handoffs project={project} /></Ghost>
 
   const write = () => openForm({
@@ -95,6 +96,7 @@ function HandoffMenu({ item: { note, waiting } }: { item: Handoff }) {
 
 /** One handoff to pick up. The next step is its headline: that is what the reader came for, and what tells two apart. */
 function HandoffCard({ item, project }: { item: Handoff; project: Project }) {
+  const me = useAuth()
   const { note, task, waiting, why } = item
   const parts = useMemo(() => readHandoff(note.body), [note.body])
   const claim = task && activeClaim(task)
@@ -104,7 +106,7 @@ function HandoffCard({ item, project }: { item: Handoff; project: Project }) {
         <header className="handoff-meta">
           {task ? <button type="button" className="handoff-about" onClick={() => setParam('task', task.id)}><span className="key">{taskKey(task, project)}</span><span>{task.title}</span></button>
             : <span className="handoff-about"><FolderKanban size={14} aria-hidden="true" /><span>The whole project</span></span>}
-          <span>{note.createdBy ?? 'You'}, <time dateTime={note.createdAt} title={new Date(note.createdAt).toLocaleString()}>{ago(note.createdAt)}</time></span>
+          <span>{personOf(note.createdBy, me?.login)}, <time dateTime={note.createdAt} title={new Date(note.createdAt).toLocaleString()}>{ago(note.createdAt)}</time></span>
           {!waiting ? <Pill outline>{why}</Pill> : claim ? <Pill tone="accent"><Bot size={13} aria-hidden="true" />{claim.agent} is on it</Pill> : task?.status === 'In Review' && <Pill outline><StatusLabel record={task} /></Pill>}
         </header>
         {parts.next ? <HandoffBrief parts={parts} clamp /> : <Markdown source={note.body} />}

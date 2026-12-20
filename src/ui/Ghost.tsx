@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { locked } from './locked'
 
 /** An answer this quick shows no skeleton at all (ui.css waits as long before painting it). */
 const DELAY = 120
@@ -50,7 +51,7 @@ export function Ghost({ on = true, quiet, children }: { on?: boolean; /** One of
   }, [on, ghost])
   // Its own key, so nothing the stand-ins set up (what is unfolded, a scroll position) is left in the content.
   return <Depth.Provider value={ghost ? depth + 1 : depth}>
-    <div key={ghost ? 'ghost' : 'content'} className={ghost ? soon ? 'load skel soon' : 'load skel' : 'load'} data-came={(!ghost && faded.current) || undefined} inert={ghost} aria-hidden={ghost || undefined}>{!ghost ? children : depth < DEEPEST ? last.current : null}</div>
+    <div key={ghost ? 'ghost' : 'content'} className={ghost ? soon ? 'load skel soon' : 'load skel' : 'load'} data-came={(!ghost && faded.current) || undefined} {...locked(ghost)} aria-hidden={ghost || undefined}>{!ghost ? children : depth < DEEPEST ? last.current : null}</div>
     {ghost && !depth && !quiet && <span className="visually-hidden" role="status">Loading…</span>}
   </Depth.Provider>
 }

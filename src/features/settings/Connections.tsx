@@ -5,6 +5,7 @@ import { agentAccess, disconnectGoogle, getClientId, leaveWholeDrive, needsMoreA
 import { GOOGLE_CLIENT_ID, SERVICES, SERVICE_IDS, type AgentAccess, type GoogleService } from '../../core/google/config'
 import { setFileStore } from '../../core/google/files'
 import { connectServices, forgetGoogle, touch, useGoogle, useFileStore } from '../../app/google'
+import { useSharedWith } from '../../app/format'
 import { GOOGLE } from '../../app/nav'
 import { href } from '../../app/router'
 import { confirmAction } from '../../app/FormDialog'
@@ -24,6 +25,7 @@ const ACCESS: { value: AgentAccess; label: string; description: string }[] = [
  */
 export function Connections() {
   const google = useGoogle()
+  const shared = useSharedWith()
   const store = useFileStore()
   const [busy, setBusy] = useState<GoogleService | 'all' | null>(null)
   const [clientId, setId] = useState<string | null>(null)
@@ -46,7 +48,7 @@ export function Connections() {
       <SetGroup label="Google services">
         {google && (
           <SetRow icon={<Avatar login={null} name={google.name ?? google.email} url={google.picture} />} title={google.name ?? google.email} hint={google.email}>
-            <Button size="s" icon={<LogOut size={13} />} onClick={() => confirmAction('Disconnect Google?', 'Every Google service is turned off on this computer and DevFlow gives its access back to Google. Files kept in Drive stay there; open them again after reconnecting.', 'Disconnect', () => disconnectGoogle())}>Disconnect</Button>
+            <Button size="s" icon={<LogOut size={13} />} onClick={() => confirmAction('Disconnect Google?', `Every Google service is turned off on this computer${shared ? `, in ${shared} too,` : ''} and DevFlow gives its access back to Google. Files kept in Drive stay there; open them again after reconnecting.`, 'Disconnect', () => disconnectGoogle())}>Disconnect</Button>
           </SetRow>
         )}
         {allRow}

@@ -15,7 +15,7 @@ import './windows.css'
  *   openWindow(close => <SnippetForm onClose={close} />, { icon: <Code2 size={16} /> })
  *
  * and what's opened renders a `WindowForm` or a `WindowPanel` (details). <Windows /> is rendered once, in main.tsx.
- * A yes or no is one too: `<WindowForm question>`. Only the command palette is still a Modal.
+ * A yes or no is one too: `<WindowForm question>`. So is the search (features/search).
  */
 
 export type WindowPlace = 'float' | 'side'
@@ -86,7 +86,7 @@ let count = 0
 
 /** Text that isn't saved yet: in a form window, or in a form among some details (a comment). */
 export const hasDraft = (id: string) => !!findWindow(id)?.touched
-  || !!element(id)?.querySelector('form:not([data-clean], .win-form) :is(input:not([type="checkbox"], [type="radio"]), textarea):not(:placeholder-shown)')
+  || !!element(id)?.querySelector('form:not([data-clean], .win-form) :is(input:not([type="checkbox"], [type="radio"]), textarea):not(:placeholder-shown), form:not([data-clean], .win-form) [data-written]')
 
 /** There's one side: what was there goes to the dock. */
 const clearSide = (but: string) => useWindows.getState().list.forEach(w => { if (w.id !== but && w.place === 'side' && shown(w)) set(w.id, { minimized: true }) })

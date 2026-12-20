@@ -31,7 +31,6 @@
 .sidebar .bell-btn { position: relative; flex: none; --btn-fg: var(--side-faint); color: var(--side-faint); }
 .sidebar .bell-btn[data-current] { color: var(--side-text); }
 @media (hover: hover) { .sidebar .bell-btn:hover { background: var(--side-hover); color: var(--side-text); } }
-.bell-count { position: absolute; top: 1px; right: 1px; min-width: 0.875rem; height: 0.875rem; padding: 0 3px; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); font-size: 0.5625rem; font-weight: 700; line-height: 0.875rem; text-align: center; pointer-events: none; }
 
 /* With several workspaces: which one each is for, under its title. */
 .notif-ws { display: flex; flex-wrap: wrap; gap: var(--s-2); }

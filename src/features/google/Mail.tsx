@@ -234,10 +234,11 @@ export function MailDetail({ id }: { id: string }) {
   if (!google?.services.includes('gmail')) return <WindowPanel label="Conversation"><p className="muted">Connect Gmail in <a href={href('settings/connections')}>Settings → Connections</a> to read this conversation.</p></WindowPanel>
   const mark = async (t: { id: string }, as: Mark, quiet = true) => { await googleAct('gmail.mark', { threadIds: [t.id], as }, { quiet, still: true }) }
   return (
-    <aside className="sheet-content g-mail-sheet" aria-label="Conversation">
+    // Bare: the window's card holds it at the window's height, and the conversation scrolls inside on its own.
+    <WindowPanel label="Conversation" bare className="g-mail-sheet">
       <Conversation id={id} google={google} inTrash={false} onBack={close} onMark={mark} onWrite={compose}
         onBin={async () => { if (await googleAct('gmail.trash', { threadIds: [id] }, { still: true })) close() }} />
-    </aside>
+    </WindowPanel>
   )
 }
 

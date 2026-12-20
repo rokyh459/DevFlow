@@ -5,7 +5,7 @@ import { listWorkspaces } from '../workspace/registry'
 import { newId, nowIso } from '../model/ids'
 import { kindDef, SOURCE_LABEL } from './catalog'
 import { decide } from './gate'
-import { prefsOf, type NotifyPrefs } from './prefs'
+import { kindSound, prefsOf, type NotifyPrefs } from './prefs'
 import { playsOwn, soundForPopup } from './sounds'
 
 /*
@@ -108,17 +108,18 @@ export async function notifyAll(inputs: NotifyInput[]) {
 
 async function raise(row: NotificationRow, prefs: NotifyPrefs) {
   if (!hasChrome() || !chrome.notifications) return
-  // The system's own sound, or DevFlow's chosen one in its place.
-  const own = prefs.sound && await playsOwn(prefs.soundName)
+  // This kind's sound, else the main one: the system's own, or DevFlow's chosen one in its place.
+  const sound = kindSound(prefs, row.kind)
+  const own = !!sound && await playsOwn(sound)
   // With more than one workspace, which one it is for.
   const list = await listWorkspaces()
   const names = list.length > 1 ? row.workspaceIds.map(id => list.find(w => w.id === id)?.name).filter(Boolean) : []
   await chrome.notifications.create(POPUP_PREFIX + row.id, {
     type: 'basic', iconUrl: chrome.runtime.getURL('images/logo-128.png'),
     title: row.title, message: row.body || ' ', contextMessage: [names.join(', '), SOURCE_LABEL[row.source]].filter(Boolean).join(' · '),
-    priority: row.priority === 'high' ? 2 : 0, silent: !prefs.sound || own, requireInteraction: !!row.sticky,
+    priority: row.priority === 'high' ? 2 : 0, silent: !sound || own, requireInteraction: !!row.sticky,
   }).catch(() => {})
-  if (own) await soundForPopup(prefs.soundName)
+  if (own) await soundForPopup(sound!)
 }
 
 const clearPopups = (ids: string[]) => { if (hasChrome() && chrome.notifications) for (const id of ids) chrome.notifications.clear(POPUP_PREFIX + id).catch(() => {}) }

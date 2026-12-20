@@ -19,11 +19,14 @@ import { db } from '../database/db'
 import { announceApprovals } from './approvals'
 import { checkNotifications, checkRunsSoon, handleNotificationClicks } from './notifications'
 import { connectBridge, reconnectBridge } from './mcpBridge'
+import { connectLink, whenTaken } from './link'
 import { openPage } from './pages'
+import { askPeer } from '../core/link/ask'
 
 const TICK = 'devflow-tick'
 
-const ready = bootstrap()
+// The desktop app's sign-ins first, if it is installed: it may have renewed a token this side still has the old one of.
+const ready = bootstrap().then(connectLink)
 handleNotificationClicks()
 ready.then(() => inEach(async () => { await tidyApprovals(true); await announceApprovals() }))
 ready.then(connectBridge)
@@ -56,8 +59,11 @@ function later(name: string, delay: number | null, fn: () => Promise<unknown>) {
 /* ── Backup: when schedule.ts says. The tick below starts what a stopped worker's timer didn't. ── */
 
 const canBackUp = async () => !!(await getAuth()) && !!(await db.backup.get('backup'))
+/** While the desktop app runs it backs up for both, what is made here too: null when it doesn't. */
+const appsBackup = () => askPeer('backupState', {}, currentWorkspace())
+const backupState = async () => ({ running: isBackingUp(), waiting: !!(await syncState()).waiting, nextAt: (await canBackUp()) ? await nextBackup() : null })
 async function backUp() {
-  if (isBackingUp() || !(await canBackUp())) return
+  if (isBackingUp() || !(await canBackUp()) || await appsBackup()) return
   await runBackup().catch(e => console.warn('[DevFlow] backup:', (e as Error).message))
   await planBackup()
 }
@@ -83,6 +89,7 @@ const changed = () => noteChange().then(planBackup)
 /* ── The DevFlow calendar: shortly after a dated record changes, and every 5 minutes for moves made in Google. ── */
 /** The backup first when dates have to change: computers share this calendar, so each needs the others' changes before it touches it. */
 async function deadlinesInStep() {
+  if (await appsBackup()) return void await askPeer('deadlines', {}, currentWorkspace())
   await syncDeadlines(async () => {
     if (!(await canBackUp())) return
     if (isBackingUp()) await runBackup().catch(() => {}) // may have started before the change that brought us here
@@ -109,9 +116,34 @@ onChange(tables => {
   if (tables.includes('activity')) checkRunsSoon(currentWorkspace())
 })
 
+/*
+ * What the extension and the desktop app send each other. Only the app backs it up, when its next backup is due: what
+ * came from it to the extension is its to send.
+ */
+const isApp = typeof window !== 'undefined'
+whenTaken((ws, tables) => {
+  if (!isApp || !tables.some(t => BACKED_UP.includes(t) || t === 'kv' || t === 'backup')) return
+  void ready.then(() => withWorkspace(ws, async () => {
+    await changed()
+    if (tables.some(t => ['tasks', 'milestones', 'projects'].includes(t))) syncDeadlinesSoon()
+  }))
+})
+/** The app's answers to the extension. */
+const forWorkspace = <T>(fn: () => Promise<T>) => async (_: unknown, ws: string) => {
+  await ready
+  if (!(await listWorkspaces()).some(w => w.id === ws)) return null
+  return withWorkspace(ws, async () => ((await canBackUp()) ? fn() : null))
+}
+export const appAnswers = {
+  backup: forWorkspace(runBackup),
+  backupState: forWorkspace(backupState),
+  deadlines: forWorkspace(async () => { deadlinesAt.set(currentWorkspace(), Date.now()); await deadlinesInStep(); return true as const }),
+}
+
 async function tick() {
   await ready
   connectBridge()
+  void connectLink()
   await inEach(async () => {
     await tidyApprovals()
     await announceApprovals()
@@ -187,8 +219,9 @@ chrome.commands.onCommand.addListener(command => {
 /* ── Messages from DevFlow's own pages ── */
 
 const handlers: Record<string, (m: any) => Promise<unknown>> = {
-  'devflow:backup-now': async () => ({ result: await runBackup() }),
-  'devflow:backup-state': async () => ({ running: isBackingUp(), waiting: !!(await syncState()).waiting, nextAt: (await canBackUp()) ? await nextBackup() : null }),
+  'devflow:backup-now': async () => ({ result: await askPeer('backup', {}, currentWorkspace()) ?? await runBackup() }),
+  'devflow:backup-state': async () => (await appsBackup()) ?? backupState(),
+  'devflow:link-ask': async m => ({ answer: await askPeer(m.method, m.params, currentWorkspace()) }),
   'devflow:mcp-connect': async () => { await connectBridge() },
   'devflow:decide': async m => ({ approval: await decideApproval(m.id, m.decision) }),
   'devflow:deadlines-now': async () => { deadlinesAt.set(currentWorkspace(), Date.now()); await deadlinesInStep() },

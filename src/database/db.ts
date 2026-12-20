@@ -53,6 +53,13 @@ export interface SyncBase {
   ignored?: boolean
 }
 
+/** What the desktop app last had of something, in the extension (core/link/records.ts). */
+export interface LinkBase {
+  key: string
+  hash: string
+  value?: unknown
+}
+
 export interface BackupConfig {
   id: 'backup'
   owner: string
@@ -150,6 +157,7 @@ export class DevFlowDB extends Dexie {
   repoCache!: Table<RepoSnapshot, string>
   kv!: Table<KV, string>
   notifications!: Table<NotificationRow, string>
+  linkBase!: Table<LinkBase, string>
 
   constructor(name = 'devflow-v3') {
     super(name)
@@ -186,6 +194,7 @@ export class DevFlowDB extends Dexie {
       await tx.table('docs').clear()
       await tx.table('files').clear()
     })
+    this.version(7).stores({ linkBase: 'key' })
   }
 
   entityTable(type: EntityType): Table<EntityRecord, string> {

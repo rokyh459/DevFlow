@@ -378,7 +378,7 @@ export function agentTools(host: ToolHost): AgentTool[] {
   add('trash', 'Move to Trash', 'Move a record to Trash. A project takes everything in it along, a task its subtasks and notes. restore brings them back.',
     z.object({ type: anyType, id: z.string() }).strict(), { destructiveHint: true }, byType('delete'), ENTITY_TYPES.map(t => `${t}.delete`))
   add('restore', 'Restore from Trash', 'Bring a record back from Trash.', z.object({ type: anyType, id: z.string() }).strict(), {}, byType('restore'), ENTITY_TYPES.map(t => `${t}.restore`))
-  const ordered = ['project', 'phase', 'milestone', 'task', 'doc'] as const
+  const ordered = ['project', 'phase', 'milestone', 'task', 'folder', 'doc'] as const
   add('reorder', 'Reorder', 'Put the records of one list in a new order.', z.object({ type: z.enum(ordered), ids: z.array(z.string()).min(1) }).strict(), { idempotentHint: true },
     async ({ type, ids }, agent) => write(`${type}.reorder`, { ids: type === 'task' ? await Promise.all(ids.map(taskId)) : ids }, agent), ordered.map(t => `${t}.reorder`))
   action('doc.attach', 'doc_attach')

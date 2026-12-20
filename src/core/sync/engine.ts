@@ -281,7 +281,7 @@ async function syncOnce(config: BackupConfig, client: GitHub, head: Head | null)
  * Two computers can give the same number or key to different things while offline. The older one keeps it;
  * the other gets the next free one and remembers its old key.
  */
-async function settleKeys() {
+export async function settleKeys() {
   const projects = (await db.projects.toArray()).sort((a, b) => a.id.localeCompare(b.id))
   const keys = new Set<string>()
   for (const p of projects) {
@@ -303,6 +303,41 @@ async function settleKeys() {
       await db.tasks.update(t.id, { number, aliases: t.number ? [...t.aliases, `${p.key}-${t.number}`] : t.aliases, updatedAt: nowIso() })
     }
   }
+}
+
+/** Settle them if there is anything to settle. */
+export async function settleIfNeeded() {
+  const twice = (list: unknown[]) => new Set(list).size !== list.length
+  const [projects, tasks] = await Promise.all([db.projects.toArray(), db.tasks.toArray()])
+  if (twice(projects.map(p => p.key)) || twice(tasks.filter(t => t.number && t.projectId).map(t => `${t.projectId}/${t.number}`))) await db.transaction('rw', db.tables, settleKeys)
+}
+
+/**
+ * The desktop app backed up what this side has too. Remember it as if it had been done here, so the next backup from
+ * here starts from that one and nothing looks changed on both sides. Only what is the same here counts; true when
+ * that is everything.
+ */
+export async function adoptBackup(config: Pick<BackupConfig, 'owner' | 'repo' | 'branch' | 'lastCommit' | 'lastSyncAt' | 'lastPushedAt'>, shas: Record<string, string>): Promise<boolean> {
+  const mine = await db.backup.get('backup')
+  if (!mine || mine.owner !== config.owner || mine.repo !== config.repo || mine.branch !== config.branch) return false
+  const local = await localFiles()
+  let all = true
+  const rows: SyncBase[] = []
+  for (const [path, sha] of Object.entries(shas)) {
+    const file = local.get(path)
+    if (kindOf(path) === 'generated') rows.push({ path, sha, content: '' })
+    else if (file && (await shaOf(file)) === sha) rows.push({ path, sha, content: file.kind === 'record' || file.kind === 'ids' || file.kind === 'prefs' ? file.content : '' })
+    else all = false
+  }
+  for (const [path, file] of local) if (file.kind !== 'generated' && !(path in shas)) all = false
+  await db.transaction('rw', db.syncBase, db.backup, async () => {
+    const gone = (await db.syncBase.toCollection().primaryKeys()).filter(p => !(p in shas) && !local.has(p))
+    await db.syncBase.bulkDelete(gone)
+    await db.syncBase.bulkPut(rows)
+    // Without all of it the repo is looked through again, whatever its last commit is.
+    await db.backup.update('backup', { lastCommit: all ? config.lastCommit : null, lastSyncAt: config.lastSyncAt, lastPushedAt: config.lastPushedAt ?? null, lastError: null, paused: null })
+  })
+  return all
 }
 
 /** Ids for files added under a name of their own, remembered so a retry doesn't make a second record. */
