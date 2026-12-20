@@ -2,10 +2,12 @@ import { db, setKV } from '../../database/db'
 import { execute } from '../actions/registry'
 import { isClosed, isLive, taskKey } from '../model/plan'
 import { getLocal, setLocal } from '../session'
+import { currentWorkspace, wsKey } from '../workspace/scope'
 import { calendarCreate, calendarExists, calendars, eventPut, eventRemove, eventsMarked, type CalEvent } from './api'
 import { getGoogle, grantedScopes } from './auth'
 import { DEADLINE_SCOPE } from './config'
 import { adoptOldIds, googleIds, rememberGoogleId } from './ids'
+import { googleSpace } from './space'
 
 /*
  * Task due dates and milestone target dates as all-day events in a calendar of DevFlow's own, so Google's
@@ -16,7 +18,7 @@ import { adoptOldIds, googleIds, rememberGoogleId } from './ids'
 
 const ON_KEY = 'devflow_deadline_calendar'
 const ABOUT = 'Due dates of tasks and target dates of milestones, from DevFlow. Move one here and it moves in DevFlow too.'
-export const deadlinesOn = () => getLocal<boolean>(ON_KEY, false)
+export const deadlinesOn = () => getLocal<boolean>(wsKey(ON_KEY), false)
 
 /** A dated thing as the calendar shows it. `changedAt`: when the record last changed. */
 /** `date` is the day it is due (a milestone's target); `from`, when given, the first day of a stretch that ends on it. */
@@ -61,7 +63,7 @@ async function datedItems(): Promise<DeadlineItem[]> {
     ...tasks.map(t => {
       const p = t.projectId ? projects.get(t.projectId) : undefined
       const key = p ? taskKey(t, p) : null
-      return { key: `task:${t.id}`, date: t.dueDate!, changedAt: t.updatedAt, title: `✓ ${key ? `${key} ` : ''}${t.title}`, description: `Due in DevFlow${p ? `, ${p.name}` : ''}.\n${pageUrl(`${p ? `projects/${p.id}/tasks` : 'inbox'}?task=${t.id}`)}` }
+      return { key: `task:${t.id}`, date: t.dueDate!, changedAt: t.updatedAt, title: `✓ ${key ? `${key} ` : ''}${t.title}`, description: `Due${t.dueTime ? ` at ${t.dueTime}` : ''} in DevFlow${p ? `, ${p.name}` : ''}.\n${pageUrl(`${p ? `projects/${p.id}/tasks` : 'inbox'}?task=${t.id}`)}` }
     }),
     ...milestones.map(m => ({ key: `milestone:${m.id}`, date: m.targetDate!, from: m.startDate && m.startDate < m.targetDate! ? m.startDate : null, changedAt: m.updatedAt, title: `◆ ${m.title}`, description: `Milestone in DevFlow, ${projects.get(m.projectId)!.name}.${m.finishLine ? `\nFinished when: ${m.finishLine}` : ''}\n${pageUrl(`projects/${m.projectId}/roadmap?milestone=${m.id}`)}` })),
   ]
@@ -79,8 +81,10 @@ export async function deadlineCalendar(make = true): Promise<string | null> {
   const known = (await googleIds()).calendar
   if (known && await calendarExists(known)) return known
   if (!make) return null
-  const found = (await calendars()).filter(c => c.accessRole === 'owner' && c.description === ABOUT).sort((a, b) => a.id.localeCompare(b.id))[0]
-  const { id } = found ?? await calendarCreate('DevFlow', ABOUT)
+  const space = await googleSpace()
+  const about = ABOUT + space.tag
+  const found = (await calendars()).filter(c => c.accessRole === 'owner' && c.description === about).sort((a, b) => a.id.localeCompare(b.id))[0]
+  const { id } = found ?? await calendarCreate(space.calendar, about)
   await rememberGoogleId({ calendar: id })
   return id
 }
@@ -94,10 +98,32 @@ export interface DeadlineStatus { at: string; ok: boolean; count?: number; error
 export const STATUS_KEY = 'google:deadlinesStatus'
 const report = (s: Omit<DeadlineStatus, 'at'>) => setKV(STATUS_KEY, { at: new Date().toISOString(), ...s })
 
-let running: Promise<DeadlinePlan | null> | null = null
-/** Bring the DevFlow calendar in line. Does nothing unless it is turned on and allowed. One at a time. */
-export function syncDeadlines(): Promise<DeadlinePlan | null> {
-  running ??= (async () => {
+/** Per workspace: one sync at a time in each. */
+const runningIn = new Map<string, Promise<DeadlinePlan | null>>()
+const hasWork = (p: DeadlinePlan) => p.create.length + p.update.length + p.remove.length + p.pull.length > 0
+/** What the calendar holds against what DevFlow has now. */
+async function readPlan(cal: string): Promise<DeadlinePlan> {
+  const events = (await eventsMarked(cal, 'devflowItem', null)).flatMap((e): DeadlineEvent[] => {
+    const p = e.extendedProperties?.private ?? {}
+    if (!p.devflowItem || !e.start.date) return []
+    // Its last day is the due date; a longer event is a stretch that starts earlier.
+    const last = e.end?.date ? shift(e.end.date, -1) : e.start.date
+    const date = last > e.start.date ? last : e.start.date
+    return [{ id: e.id, key: p.devflowItem, date, from: date > e.start.date ? e.start.date : null, synced: p.devflowDate ?? null, title: e.summary ?? '', updated: e.updated ?? '1970-01-01' }]
+  })
+  const ids = new Set([...(await db.tasks.toCollection().primaryKeys()).map(id => `task:${id}`), ...(await db.milestones.toCollection().primaryKeys()).map(id => `milestone:${id}`)])
+  return planDeadlines(await datedItems(), events, key => ids.has(key))
+}
+/**
+ * Bring the DevFlow calendar in line. Does nothing unless it is turned on and allowed. One at a time.
+ * `before` runs only when there is something to change, and what to change is then worked out again: it takes in
+ * other computers' changes, which share this calendar.
+ */
+export function syncDeadlines(before?: () => Promise<unknown>): Promise<DeadlinePlan | null> {
+  const ws = currentWorkspace()
+  const going = runningIn.get(ws)
+  if (going) return going
+  const running = (async () => {
     try {
       if (!(await deadlinesOn())) return null
       if (!(await canSyncDeadlines())) {
@@ -105,17 +131,11 @@ export function syncDeadlines(): Promise<DeadlinePlan | null> {
         await report({ ok: false, error: !a?.services.includes('calendar') ? 'Google Calendar isn’t connected.' : 'Google hasn’t let DevFlow keep a calendar of its own yet. Turn this off and on to ask again.' })
         return null
       }
-      const cal = (await deadlineCalendar())!
-      const events = (await eventsMarked(cal, 'devflowItem', null)).flatMap((e): DeadlineEvent[] => {
-        const p = e.extendedProperties?.private ?? {}
-        if (!p.devflowItem || !e.start.date) return []
-        // Its last day is the due date; a longer event is a stretch that starts earlier.
-        const last = e.end?.date ? shift(e.end.date, -1) : e.start.date
-        const date = last > e.start.date ? last : e.start.date
-        return [{ id: e.id, key: p.devflowItem, date, from: date > e.start.date ? e.start.date : null, synced: p.devflowDate ?? null, title: e.summary ?? '', updated: e.updated ?? '1970-01-01' }]
-      })
-      const ids = new Set([...(await db.tasks.toCollection().primaryKeys()).map(id => `task:${id}`), ...(await db.milestones.toCollection().primaryKeys()).map(id => `milestone:${id}`)])
-      const plan = planDeadlines(await datedItems(), events, key => ids.has(key))
+      const known = before ? await deadlineCalendar(false) : null
+      let plan = known ? await readPlan(known) : null
+      if (before && (!plan || hasWork(plan))) { await before(); plan = null }
+      const cal = plan ? known! : (await deadlineCalendar())!
+      plan ??= await readPlan(cal)
       for (const { key, date, from } of plan.pull) {
         const [type, id] = key.split(':')
         await execute(type === 'task' ? 'task.update' : 'milestone.update', { id, [type === 'task' ? 'dueDate' : 'targetDate']: date, ...(type === 'milestone' && from ? { startDate: from } : {}) }, { via: 'system', actor: 'Google Calendar' }).catch(() => {})
@@ -129,19 +149,20 @@ export function syncDeadlines(): Promise<DeadlinePlan | null> {
     } catch (e) {
       await report({ ok: false, error: (e as Error).message })
       throw e
-    } finally { running = null }
+    } finally { runningIn.delete(ws) }
   })()
+  runningIn.set(ws, running)
   return running
 }
 
 /** Turned on: the calendar is made and filled. Turned off: the calendar and everything in it stay until the person deletes it in Google. */
 /** Turned on, the background worker fills the calendar: it alone syncs, so two never run at once. */
 export async function setDeadlinesOn(on: boolean) {
-  await setLocal(ON_KEY, on)
+  await setLocal(wsKey(ON_KEY), on)
   if (on) return syncDeadlinesNow()
 }
 /** Ask the background worker to sync now, and wait for how it went. */
 export async function syncDeadlinesNow(): Promise<{ ok: boolean; error?: string }> {
-  const r = await chrome.runtime.sendMessage({ type: 'devflow:deadlines-now' }).catch((e: Error) => ({ ok: false, error: e.message }))
+  const r = await chrome.runtime.sendMessage({ type: 'devflow:deadlines-now', workspace: currentWorkspace() }).catch((e: Error) => ({ ok: false, error: e.message }))
   return r ?? { ok: false, error: 'DevFlow’s background worker didn’t answer. Reload the extension and try again.' }
 }

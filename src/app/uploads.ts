@@ -36,6 +36,9 @@ export class Sending {
   private patch(p: Partial<Upload>) { useUploads.setState(s => ({ list: s.list.map(u => (u.id === this.id ? { ...u, ...p } : u)) })) }
 }
 
+/** How long a file's row waits for the backup. The file is safe here by then, and the sidebar says how the backup is doing. */
+const PATIENCE_MS = 3 * 60_000
+
 /** Files just attached to the GitHub backup: sent there now rather than with the next backup, their rows staying until they are. */
 export async function backUpFiles(sent: { doc: Doc; row: Sending }[]) {
   if (!sent.length) return
@@ -46,7 +49,9 @@ export async function backUpFiles(sent: { doc: Doc; row: Sending }[]) {
     const missing = async () => (await db.syncBase.bulkGet(sent.map(s => filePath(s.doc)))).some(b => !b)
     // A backup that was already running may have started before these were here: then once more.
     for (let n = 0; n < 2 && await missing(); n++) {
-      const r = await requestBackup()
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const r = await Promise.race([requestBackup(), new Promise<null>(ok => { timer = setTimeout(ok, PATIENCE_MS, null) })]).finally(() => clearTimeout(timer))
+      if (!r) { useUi.getState().toast({ text: `${sent.length === 1 ? `${sent[0].doc.title} is` : `${sent.length} files are`} saved on this computer. The backup is taking long and goes on by itself: Settings → Backup says when it is done.` }); return }
       if (!r.ok) { useUi.getState().toast({ text: `${sent.length === 1 ? `${sent[0].doc.title} is` : `${sent.length} files are`} saved on this computer, but not backed up yet: ${r.error}`, tone: 'error' }); return }
     }
   } finally { for (const { row } of sent) row.done() }

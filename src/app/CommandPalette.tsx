@@ -4,9 +4,9 @@ import { Archive, ArrowRight, ArrowRightLeft, CheckSquare, Code2, CornerDownLeft
 import { statusName } from '../core/model/status'
 import { db } from '../database/db'
 import { isLive, taskKey } from '../core/model/plan'
-import { requestBackup } from '../core/sync/backup'
+import { syncNow } from './syncNow'
 import { Dialog, Kbd, ScrollArea } from '../ui'
-import { APPROVALS, NAV, SETTINGS, UNSORTED } from './nav'
+import { APPROVALS, GITHUB, NAV, SETTINGS, UNSORTED } from './nav'
 import { act, placeHref, projectHref } from './hooks'
 import { navigate, setParam } from './router'
 import { editSidebar } from './SidebarNav'
@@ -26,7 +26,7 @@ export function CommandPalette() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen(!useUi.getState().paletteOpen) }
-      const typing = (e.target as HTMLElement).closest('input, textarea, select, [contenteditable]')
+      const typing = (e.composedPath()[0] as HTMLElement).closest?.('input, textarea, select, [contenteditable]')
       if (!typing && !e.metaKey && !e.ctrlKey && e.key === '/') { e.preventDefault(); setOpen(true) }
     }
     window.addEventListener('keydown', onKey)
@@ -73,10 +73,10 @@ function PaletteBody({ close }: { close: () => void }) {
     const commands: Item[] = [
       ...(term ? [{ id: 'new-task', label: `Add “${parseQuickAdd(q).title}” to Unsorted`, icon: <Plus size={14} />, group: 'Commands', run: go(() => act('task.create', { ...parseQuickAdd(q).fields, title: parseQuickAdd(q).title })) }] : []),
       { id: 'new-project', label: 'New project…', icon: <Plus size={14} />, group: 'Commands', run: go(newProject) },
-      { id: 'backup', label: 'Back up now', icon: <Archive size={14} />, group: 'Commands', run: go(() => requestBackup().then(r => useUi.getState().toast(r.ok ? { text: 'Backed up' } : { text: r.error, tone: 'error' }))) },
+      { id: 'backup', label: 'Sync now', icon: <Archive size={14} />, group: 'Commands', run: go(() => void syncNow()) },
       { id: 'theme', label: 'Switch light and dark', icon: <Moon size={14} />, group: 'Commands', run: go(() => useUi.getState().setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')) },
       { id: 'edit-sidebar', label: 'Edit sidebar', hint: 'Groups, order, names', icon: <PanelLeft size={14} />, group: 'Commands', run: go(() => editSidebar()) },
-      ...[...NAV.filter(n => !n.path.startsWith('google/') || google?.services.some(x => n.path === `google/${x}`)).map(n => (UNSORTED.includes(n) ? { ...n, label: `all ${n.label.toLowerCase()}` } : n)), APPROVALS, { path: 'activity', label: 'Activity' }, { path: 'trash', label: 'Trash' }, SETTINGS]
+      ...[...NAV.filter(n => !n.path.startsWith('google/') || google?.services.some(x => n.path === `google/${x}`)).map(n => (UNSORTED.includes(n) ? { ...n, label: `all ${n.label.toLowerCase()}` } : GITHUB.includes(n) ? { ...n, label: `GitHub ${n.label.toLowerCase()}` } : n)), APPROVALS, { path: 'notifications', label: 'Notifications' }, { path: 'activity', label: 'Activity' }, { path: 'trash', label: 'Trash' }, SETTINGS]
         .map(n => ({ id: `go-${n.path}`, label: `Go to ${n.label}`, icon: <ArrowRight size={14} />, group: 'Go to', run: go(() => navigate(n.path)) })),
     ]
     if (!term) return [...commands.filter(c => c.group !== 'Go to').slice(0, 4), ...commands.filter(c => c.group === 'Go to')]

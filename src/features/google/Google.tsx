@@ -15,17 +15,20 @@ import { MailPage } from './Mail'
 import { PhotosPage } from './Photos'
 import './google.css'
 
-const ART: Record<GoogleService, ArtName> = { drive: 'docs', docs: 'docs', calendar: 'timeline', gmail: 'notes', photos: 'docs' }
+/** Contacts and Forms have no page: they work inside mail and events, and for agents. */
+type WithPage = Exclude<GoogleService, 'contacts' | 'forms'>
+const ART: Record<WithPage, ArtName> = { drive: 'docs', docs: 'docs', calendar: 'timeline', gmail: 'notes', photos: 'docs' }
 
 /** #/google/<service>: one page for each connected Google service, showing what Google has in DevFlow's own look. */
 export function Google() {
   const route = useRoute()
   const google = useGoogle()
-  const service = route.path[1] as GoogleService | undefined
-  const known = service && service in SERVICES
+  const service = route.path[1] as WithPage | undefined
+  const known = service && service in ART
   useEffect(() => {
     if (google === undefined || known) return
-    navigate(google?.services.length ? `google/${GOOGLE.map(g => g.path.split('/')[1]).find(s => google.services.includes(s as GoogleService))}` : 'settings/connections')
+    const first = GOOGLE.find(g => google?.services.includes(g.path.split('/')[1] as GoogleService))
+    navigate(first?.path ?? 'settings/connections')
   }, [google, known])
   useFollowAgents()
   // Nothing of one account may be shown under another.

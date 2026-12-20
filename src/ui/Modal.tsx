@@ -1,28 +1,10 @@
-import React, { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import React, { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { PortalProvider, cx, reducedMotion, tabbables, useStableId } from './core'
-import { Button, IconButton } from './Button'
+import { IconButton } from './Button'
 import { ScrollArea } from './ScrollArea'
 
 let openCount = 0
-
-const Presence = createContext<{ open: boolean; onExited: () => void } | null>(null)
-
-/**
- * For a dialog that only exists while it's needed: `<ModalPresence>{editing && <EditDialog />}</ModalPresence>`.
- * Without this, React removes the dialog the moment the condition turns false and it vanishes instead of
- * animating out. This keeps the last one rendered until its Modal has finished leaving. Every opening starts
- * with fresh state.
- */
-export function ModalPresence({ children }: { children: ReactNode }) {
-  const open = !!children
-  const [kept, setKept] = useState<{ node: ReactNode; opening: number; open: boolean }>({ node: children, opening: 0, open })
-  if (open ? kept.node !== children || !kept.open : kept.open) {
-    setKept({ node: open ? children : kept.node, opening: open && !kept.open ? kept.opening + 1 : kept.opening, open })
-  }
-  const value = useMemo(() => ({ open, onExited: () => setKept(k => (k.open ? k : { ...k, node: null })) }), [open])
-  return kept.node ? <Presence.Provider key={kept.opening} value={value}>{kept.node}</Presence.Provider> : null
-}
 
 export interface ModalProps {
   open: boolean
@@ -57,13 +39,11 @@ export interface ModalProps {
  * - Escape and a press on the backdrop close it, unless `dismissible` is false;
  * - the page behind doesn't scroll; nested modals stack;
  * - it's labelled by its title and described by its description;
- * - it scales in and fades out (reduced motion: a plain fade). Rendered conditionally, it needs ModalPresence
- *   around it for the way out.
+ * - it scales in and fades out (reduced motion: a plain fade).
+ * Forms, details and questions are windows instead (Windows.tsx): those can be moved, put at the side and minimized.
  */
-export function Modal({ open: wanted, onClose, title, description, children, footer, size = 'm', dismissible = true, hideClose,
+export function Modal({ open, onClose, title, description, children, footer, size = 'm', dismissible = true, hideClose,
   initialFocus, onSubmit, className, label, bare }: ModalProps) {
-  const presence = useContext(Presence)
-  const open = wanted && presence?.open !== false
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useStableId()
   const descId = useStableId()
@@ -79,8 +59,7 @@ export function Modal({ open: wanted, onClose, title, description, children, foo
       setMounted(true)
       return
     }
-    const leaving = wanted  // closed by ModalPresence, which is waiting to unmount it
-    if (!el?.open) { if (leaving) presence?.onExited(); return }
+    if (!el?.open) return
     el.dataset.state = 'closing'
     // Done with: a second Enter, or the next thing typed, must not land in a form that was already sent.
     const panel = el.querySelector<HTMLElement>('.modal-panel')
@@ -94,7 +73,6 @@ export function Modal({ open: wanted, onClose, title, description, children, foo
       panel?.removeAttribute('inert')
       anims.forEach(a => a.cancel())
       setMounted(false)
-      if (leaving) presence?.onExited()
     }
     // Animated in script, and closed when the animation has really finished: a timer would cut the fade short
     // whenever the page is busy and the first frame comes late.
@@ -147,7 +125,7 @@ export function Modal({ open: wanted, onClose, title, description, children, foo
       onPointerDown={e => { pressedBackdrop.current = e.target === ref.current }}
       onClick={e => { if (dismissible && pressedBackdrop.current && e.target === ref.current) onClose(); pressedBackdrop.current = false }}>
       {mounted && (
-        <Presence.Provider value={null}><PortalProvider value={ref.current}>
+        <PortalProvider value={ref.current}>
           <div className="modal-panel" tabIndex={-1}>
             {bare ? children : <>
             <header className="modal-head">
@@ -163,7 +141,7 @@ export function Modal({ open: wanted, onClose, title, description, children, foo
             </Body>
             </>}
           </div>
-        </PortalProvider></Presence.Provider>
+        </PortalProvider>
       )}
     </dialog>
   )
@@ -177,18 +155,3 @@ export function Dialog({ open, onClose, children, label }: { open: boolean; onCl
     </Modal>
   )
 }
-
-/** Confirmation for something destructive. Focus starts on Cancel, the safe choice. */
-export function ConfirmModal({ open, onClose, onConfirm, title, description, confirmLabel, busy }: {
-  open: boolean; onClose: () => void; onConfirm: () => void; title: ReactNode; description: ReactNode; confirmLabel: string; busy?: boolean
-}) {
-  const cancel = useRef<HTMLButtonElement>(null)
-  return (
-    <Modal open={open} onClose={onClose} title={title} description={description} size="s" initialFocus={cancel}
-      footer={<>
-        <Button ref={cancel} variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button variant="danger" solid loading={busy} onClick={onConfirm}>{confirmLabel}</Button>
-      </>} />
-  )
-}
-

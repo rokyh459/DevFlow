@@ -10,6 +10,8 @@ import { ProjectMark } from '../../app/Shell'
 import { Button, IconButton, Menu, Segmented, Select } from '../../ui'
 import { PutInProject } from '../projects/PutInProject'
 import { renderMarkdown } from '../../ui/Markdown'
+import { projectOptions } from '../../app/options'
+import { moveItem, moveToFolder, type FolderView } from '../folders/Folders'
 
 export const KIND = {
   note: { label: 'Note', plural: 'Notes', icon: StickyNote, tone: '' }, decision: { label: 'Decision', plural: 'Decisions', icon: Gavel, tone: 'green' },
@@ -46,9 +48,10 @@ export function previewOf(note: Note): { heading: string | null; text: string } 
 }
 
 /** What can be done with a note, on its card and in its row. */
-export function NoteMenu({ note }: { note: Note }) {
+export function NoteMenu({ note, project, folders }: { note: Note; /** With these, it can be put in another folder. */ project?: Project; folders?: FolderView }) {
   const pick = (v: string) => {
-    if (v === 'edit') setParams({ note: note.id, noteEdit: '1' })
+    if (v === 'folder' && project && folders) moveToFolder({ type: 'note', id: note.id, title: previewOf(note).heading ?? 'this note', folderId: folders.placeOf(note) }, project, folders.all)
+    else if (v === 'edit') setParams({ note: note.id, noteEdit: '1' })
     else if (v === 'pin') act('note.update', { id: note.id, pinned: !note.pinned }, { quiet: true })
     else if (v === 'done' || v === 'reopen') act('handoff.done', { id: note.id, done: v === 'done' })
     else if (v === 'locate') copyLocation('note', note.id)
@@ -59,6 +62,7 @@ export function NoteMenu({ note }: { note: Note }) {
     <Menu label="Note actions" placement="bottom-end" onPick={pick} items={[
       { value: 'edit', label: 'Edit', icon: <Pencil size={14} /> },
       { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> },
+      ...(project && folders?.all.length && note.kind !== 'handoff' ? [moveItem] : []),
       ...(note.kind === 'handoff' ? [{ value: note.doneAt ? 'reopen' : 'done', label: note.doneAt ? 'Open it again' : 'Mark as done', icon: note.doneAt ? <RotateCcw size={14} /> : <Check size={14} /> }] : [
         { value: 'pin', label: note.pinned ? 'Unpin' : note.projectId ? 'Pin to the project' : 'Pin to the top', icon: note.pinned ? <PinOff size={14} /> : <Pin size={14} /> },
         'divider' as const, { heading: 'Kind' }, ...NOTE_KINDS.map(k => ({ value: k as string, label: KIND[k].label, icon: React.createElement(KIND[k].icon, { size: 14 }), checked: k === note.kind }))]),
@@ -68,8 +72,8 @@ export function NoteMenu({ note }: { note: Note }) {
   )
 }
 
-/** A note in a list, read from the top: what it is about, what kind and how old, a few lines, then where it belongs. A click opens all of it (NoteDialog). */
-export function NoteItem({ note, task, project, showProject }: { note: Note; task?: Task | null; project?: Project; /** Say which project it is in: the list has several. */ showProject?: boolean }) {
+/** A note in a list, read from the top: what it is about, what kind and how old, a few lines, then where it belongs. A click opens all of it in a window (NoteDetail). */
+export function NoteItem({ note, task, project, showProject, folders }: { note: Note; task?: Task | null; project?: Project; /** Say which project it is in: the list has several. */ showProject?: boolean; folders?: FolderView }) {
   const Kind = KIND[note.kind]
   const { heading, text } = useMemo(() => previewOf(note), [note])
   const me = useAuth()
@@ -84,11 +88,11 @@ export function NoteItem({ note, task, project, showProject }: { note: Note; tas
       <header>
         <span className={`dt-card-tile ${Kind.tone}`} aria-hidden="true"><Kind.icon size={16} /></span>
         <div className="note-titles">
-          <h3>{heading ?? Kind.label}</h3>
+          <h3 className="fade-end" title={heading ?? undefined}>{heading ?? Kind.label}</h3>
           <p className="note-meta">{what && <><span>{what}</span> · </>}<time dateTime={note.createdAt} title={new Date(note.createdAt).toLocaleString()}>{ago(note.createdAt)}</time></p>
         </div>
         {note.pinned && <Pin size={14} className="note-pin" aria-label="Pinned" />}
-        <NoteMenu note={note} />
+        <NoteMenu note={note} project={folders ? project : undefined} folders={folders} />
       </header>
       {text && <p className="note-text" data-all={!heading || undefined}>{text}</p>}
       {(loose || task || (showProject && project)) && <footer>
@@ -100,7 +104,7 @@ export function NoteItem({ note, task, project, showProject }: { note: Note; tas
 }
 
 /** The add line of a notes page, like the one for tasks: write, with the options under it. ⌘↵ adds. */
-export function AddNote({ projectId, kind: startKind = 'note', autoFocus, listed = id => !id }: { /** Whether the list shows what goes to that project (or none). */ listed?: (projectId: string | null) => boolean; projectId: string | null; kind?: Note['kind']; autoFocus?: boolean }) {
+export function AddNote({ projectId, folderId = null, kind: startKind = 'note', autoFocus, listed = id => !id, extra }: { /** Whether the list shows what goes to that project (or none). */ listed?: (projectId: string | null) => boolean; projectId: string | null; /** The open folder of the project, where it goes. */ folderId?: string | null; kind?: Note['kind']; autoFocus?: boolean; /** More options at the end of the line. */ extra?: React.ReactNode }) {
   const projects = useProjects()
   const [body, setBody] = useState('')
   const [title, setTitle] = useState<string | null>(null) // null: no title field
@@ -112,7 +116,7 @@ export function AddNote({ projectId, kind: startKind = 'note', autoFocus, listed
   const save = async () => {
     if (!ready) return box.current?.focus()
     // One that doesn't show up in this list: say where it went.
-    if (!(await act('note.create', { projectId: projectId ?? into, title: title?.trim() ?? '', body: body.trim(), kind, pinned }, { quiet: !!projectId || listed(into) }))) return
+    if (!(await act('note.create', { projectId: projectId ?? into, ...(projectId && folderId ? { folderId } : {}), title: title?.trim() ?? '', body: body.trim(), kind, pinned }, { quiet: !!projectId || listed(into) }))) return
     setBody(''); setTitle(null); setPinned(false); setInto(null); setKind(startKind); box.current?.focus()
   }
   return (
@@ -130,7 +134,8 @@ export function AddNote({ projectId, kind: startKind = 'note', autoFocus, listed
         <button type="button" className="option-toggle" aria-pressed={title !== null} onClick={() => setTitle(t => (t === null ? '' : null))}><Heading size={13} />Title</button>
         <button type="button" className="option-toggle" aria-pressed={pinned} onClick={() => setPinned(p => !p)}><Pin size={13} />{pinned ? 'Pinned' : 'Pin'}</button>
         {!projectId && !!projects?.length && <Select size="s" icon={<FolderKanban size={13} />} label="Project" prefix={into ? undefined : 'Project'} allowEmpty="Unsorted" value={into}
-          options={projects.map(p => ({ value: p.id, label: p.name }))} onChange={setInto} />}
+          options={projectOptions(projects)} onChange={setInto} />}
+        {extra}
       </div>
     </form>
   )

@@ -69,6 +69,9 @@ Raw HTML is shown as text, never run. On top of that, these blocks (the same syn
 | Live roadmap | `::roadmap` on its own line | The project's phases and milestones, always current |
 | Live tasks | `::tasks` or `::tasks{show="all" milestone="<id>"}` | The project's open (or all) tasks, always current |
 | Attached image | `![caption](file:<doc id>)` | An image attached to the project (`doc_attach`) |
+| Sized image | `::image{src="file:<doc id>" alt="caption" width="60"}` | The same, at a share of the page's width (20–99) |
+| Video | `::video{src="file:<doc id>" width="80"}` | A video attached to the project (`doc_attach`, or `store: "drive"`), or one at an `https://` address |
+| Embed | `::embed{src="https://…" width="80" height="420"}` | A YouTube, Vimeo or Loom video, a Figma file, a Google Doc, Sheet, Slides or Map, a CodePen, or any https page. `width` and `height` are optional |
 
 A block closes on a line with the same number of colons it opened with, so the outer block of a nested pair
 (`::::tabs`, `::::cards`) has one more colon than the inner ones.
@@ -96,7 +99,23 @@ flowchart LR
 ```
 
 `LR` runs across (up to four steps; longer ones are drawn down the page), `TD` runs down. `[box]` `(rounded)` `{choice}` `[(store)]`; `-->` `---` `-.->`. Labels of one to four
-words. For anything else, use a table or steps, or a page.
+words. Colour a few boxes when it means something: `class A,B green` (`blue`, `green`, `amber`, `red`).
+DevFlow draws it as an Excalidraw drawing the person can move around and sketch on; you never place anything. For anything else, use a table or steps, or a page.
+
+**Changing a diagram.** In a doc you read, each drawing is such a block, with which drawing it is on its first line:
+
+````
+```mermaid drawing="01J…" rev="k3x9a" title="How it fits"
+flowchart LR
+  A[Browser] --> bX4f2[Their new box]
+  %% also in the drawing, kept as it is: 2 sketches; text “ask Ana”
+```
+````
+
+Leave the first line as it is and edit the text below it, then send the whole body with `doc_update`. Only what you changed
+is changed: boxes keep their place, and everything in the `%% also` line stays. Keep the ids (the part before the bracket):
+a new id is a new box. Swapping `LR` and `TD` lays all the boxes out again. If the person changed the drawing since you read
+it, the update is refused: `get` the doc again.
 
 ## Writing
 

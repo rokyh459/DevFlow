@@ -10,7 +10,8 @@ import { Button, IconButton } from './Button'
 import { cx, usePresence, useStableId } from './core'
 import { Dropdown } from './Dropdown'
 import { Checkbox, SearchField, Segmented } from './fields'
-import { Modal } from './Modal'
+import { WindowPanel, openWindow, refreshWindow } from './Windows'
+import { Ghost, useGhosted } from './Ghost'
 import { Popover } from './Popover'
 import { ScrollArea } from './ScrollArea'
 import { Tooltip } from './Tooltip'
@@ -86,6 +87,8 @@ export interface DataTableProps<T> {
   defaultView?: TableView
   /** Offer the cards view (default true). */
   cards?: boolean
+  /** Offer the table view (default true). With `cards` off too and one own view, there is no view switch. */
+  table?: boolean
   /** The picture that leads a row's card: what kind of thing it is, in its colour. The title's own icon then steps aside. */
   cardIcon?: (row: T) => { icon: ReactNode; tone?: CardTone }
   /** The screen's own card, in place of the one made of the columns. */
@@ -96,6 +99,8 @@ export interface DataTableProps<T> {
   views?: TableCustomView<T>[]
   /** Between the toolbar and the rows: the line that adds one. */
   top?: ReactNode
+  /** First in the toolbar, before the search: a switch that picks what the table holds. */
+  lead?: ReactNode
   /** Names the CSV/JSON download; without it the table offers none (the selection dock still can). */
   exportName?: string
   /** Remembers view, density and hidden columns in this browser under this key. */
@@ -123,11 +128,16 @@ const INTERACTIVE = 'a, button, input, select, textarea, label, [role="checkbox"
  * Keyboard: ↑ ↓ move between rows, Enter opens one, Space ticks it; Escape clears the selection.
  */
 export function DataTable<T>(props: DataTableProps<T>) {
+  // Another key is another table: it starts from its own remembered view, not the one that was here before it.
+  return <KeyedTable key={props.persistKey} {...props} />
+}
+
+function KeyedTable<T>(props: DataTableProps<T>) {
   const {
     data, columns, getRowId, label, noun = ['row', 'rows'], filters = [], searchable = true, searchPlaceholder = 'Search…',
     renderDetail, onRowOpen, rowActions, selectable = true, bulkActions, actions, groupBy, pageSizes = PAGE_SIZES,
-    defaultState, onStateChange, defaultView = 'table', cards = true, exportName, persistKey, loading: firstLoad, error, onReload, reloading,
-    empty, maxHeight, className, renderCard, cardIcon, cardsClassName, views, top, remoteSearch, more, pageKey,
+    defaultState, onStateChange, defaultView = 'table', cards = true, table = true, exportName, persistKey, loading: firstLoad, error, onReload, reloading,
+    empty, maxHeight, className, renderCard, cardIcon, cardsClassName, views, top, lead: leadSlot, remoteSearch, more, pageKey,
   } = props
   const uid = useStableId()
 
@@ -153,8 +163,8 @@ export function DataTable<T>(props: DataTableProps<T>) {
     if (persistKey) writePrefs(persistKey, next)
     return next
   })
-  const offered = [...(views ?? []).map(v => v.id), 'table', ...(cards ? ['cards'] : [])]
-  const view: TableView = offered.includes(prefs.view) ? prefs.view : offered.includes(defaultView) ? defaultView : 'table'
+  const offered = [...(views ?? []).map(v => v.id), ...(table ? ['table'] : []), ...(cards ? ['cards'] : [])]
+  const view: TableView = offered.includes(prefs.view) ? prefs.view : offered.includes(defaultView) ? defaultView : (offered[0] as TableView) ?? 'table'
   const own = views?.find(v => v.id === view)
   const visible = columns.filter(c => !prefs.hidden.includes(c.id))
   // The leading column (the card title, else the first) keeps a readable width; the table scrolls rather than crush it.
@@ -176,8 +186,12 @@ export function DataTable<T>(props: DataTableProps<T>) {
   const pageRows = rows.slice((page - 1) * state.pageSize, page * state.pageSize)
   const pageIds = pageRows.map(getRowId)
   const short = !!more && !more.failed && !firstLoad && total < page * state.pageSize
-  useEffect(() => { if (short && !more!.loading) more!.load() }, [short, more?.loading, total])
-  const loading = firstLoad || (short && !pageRows.length)
+  const ghosted = useGhosted()
+  useEffect(() => { if (short && !more!.loading && !ghosted) more!.load() }, [short, more?.loading, total])
+  // With rows while it is still loading, those are stand-ins: they are drawn as the skeleton.
+  const standIn = !!firstLoad && data.length > 0, waited = useRef(standIn)
+  if (standIn) waited.current = true
+  const loading = (firstLoad && !standIn) || (short && !pageRows.length)
   const groups = groupBy
     ? [...new Set(pageRows.map(groupBy))].map(g => ({ group: g, rows: pageRows.filter(r => groupBy(r) === g) }))
     : [{ group: '', rows: pageRows }]
@@ -301,7 +315,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                   <li key={id} className="dt-card-li">
                     <RowCard row={row} id={id} columns={visible} selectable={selectable} selected={selected.has(id)}
                       onTick={on => tick(id, on)} tickProps={tickCell(id)} rowActions={rowActions} renderDetail={renderDetail} icon={cardIcon?.(row)}
-                      open={expanded.has(id)} onToggle={() => toggleOpen(id)} detailId={detailId(id)} handlers={rowHandlers(row, id)}
+                      windowId={detailId(id)} handlers={rowHandlers(row, id)}
                       clickable={!!onRowOpen} />
                   </li>
                 )
@@ -410,15 +424,15 @@ export function DataTable<T>(props: DataTableProps<T>) {
         canReset={canReset} onReset={reset} onReload={onReload} reloading={reloading}
         view={view} onView={offered.length > 1 ? v => setPref({ view: v }) : undefined}
         views={[...(views ?? []), { id: 'table', label: 'Table', icon: <Rows3 size={14} /> }, ...(cards ? [{ id: 'cards', label: 'Cards', icon: <LayoutGrid size={14} /> }] : [])]}
-        options={view === 'table' || (view === 'cards' && !renderCard)} ownSort={view !== 'table' && own?.sortable !== false}
+        options={view === 'table' || (view === 'cards' && !renderCard)} canSort={own?.sortable !== false}
         columns={columns} hidden={prefs.hidden} onHidden={hidden => setPref({ hidden })}
         density={prefs.density} onDensity={density => setPref({ density })}
         expand={renderDetail && view === 'table' ? { all: () => setExpanded(new Set(pageIds)), none: () => setExpanded(new Set()), any: expanded.size > 0 } : undefined}
-        exports={exportName ? exportRows(rows) : undefined} total={total} noun={noun} actions={actions}
+        exports={exportName ? exportRows(rows) : undefined} total={total} noun={noun} actions={actions} lead={leadSlot}
         sortable={columns.filter(isSortable)} sort={state.sort} onSort={sort}
       />
       {top}
-      {body}
+      {waited.current ? <Ghost on={standIn}>{body}</Ghost> : body}
       {(view === 'cards' || own?.paged) && !firstLoad && !error && total > 0 && (
         <Pager page={page} open={!!more} pageCount={pageCount} pageSize={state.pageSize} pageSizes={pageSizes} total={total} noun={noun} detached
           onPage={p => update({ page: p })} onPageSize={s => update({ pageSize: s, page: 1 })} />
@@ -441,13 +455,13 @@ function Toolbar<T>(p: {
   onFilter: (id: string, values: string[]) => void; onClearFilters: () => void
   canReset: boolean; onReset: () => void; onReload?: () => void; reloading?: boolean
   view: TableView; onView?: (v: TableView) => void; views: { id: string; label: string; icon: ReactNode }[]
-  /** Columns and density mean something in this view; and it has no headers to sort by. */
-  options: boolean; ownSort: boolean
+  /** Columns and density mean something in this view; and so does an order. */
+  options: boolean; canSort: boolean
   columns: TableColumn<T>[]; hidden: string[]; onHidden: (hidden: string[]) => void
   density: TableDensity; onDensity: (d: TableDensity) => void
   expand?: { all: () => void; none: () => void; any: boolean }
   exports?: { csv: () => void; json: () => void }
-  total: number; noun: readonly [string, string]; actions?: ReactNode
+  total: number; noun: readonly [string, string]; actions?: ReactNode; lead?: ReactNode
   sortable: TableColumn<T>[]; sort: TableSort | null; onSort: (s: TableSort | null) => void
 }) {
   // A typed search is applied a beat later, so a long list doesn't re-filter on every keystroke.
@@ -475,6 +489,7 @@ function Toolbar<T>(p: {
   return (
     <div className="dt-toolbar">
       <div className="dt-head">
+        {p.lead && <div className="dt-lead">{p.lead}</div>}
         {p.searchable && (
           <SearchField wrapperClassName="dt-search" value={text} onChange={setText} placeholder={p.searchPlaceholder} aria-label="Search" size="s" />
         )}
@@ -493,7 +508,7 @@ function Toolbar<T>(p: {
         </ScrollArea>
         )}
         <div className="dt-tools">
-        {p.ownSort && p.sortable.length > 0 && (
+        {p.canSort && p.sortable.length > 0 && (
           <Dropdown size="s" variant="ghost" className="dt-filter" prefix="Sort" label="Sort by" allowEmpty="Usual order"
             value={p.sort ? `${p.sort.id}:${p.sort.direction}` : null}
             onChange={v => { if (!v) return p.onSort(null); const [id, direction] = v.split(':'); p.onSort({ id, direction: direction as 'asc' | 'desc' }) }}
@@ -509,8 +524,8 @@ function Toolbar<T>(p: {
             options={p.views.map(v => ({ value: v.id, label: <span className="sr-only">{v.label}</span>, icon: <span className="dt-view-icon" title={v.label}>{v.icon}</span> }))} />
         )}
         {p.options && <ViewOptions {...p} />}
-        {p.actions && <div className="dt-actions-slot">{p.actions}</div>}
         </div>
+        {p.actions && <div className="dt-actions-slot">{p.actions}</div>}
       </div>
       {chips.length > 0 && (
         <ul className="dt-chips" aria-label="Active filters">
@@ -627,10 +642,10 @@ function DetailRow({ id, open, colSpan, lead, children }: { id: string; open: bo
   )
 }
 
-function RowCard<T>({ row, id, columns, selectable, selected, onTick, tickProps, rowActions, renderDetail, open, onToggle, detailId, handlers, clickable, icon }: {
+function RowCard<T>({ row, id, columns, selectable, selected, onTick, tickProps, rowActions, renderDetail, windowId, handlers, clickable, icon }: {
   row: T; id: string; columns: TableColumn<T>[]; selectable: boolean; selected: boolean; onTick: (on: boolean) => void
   tickProps: Record<string, unknown>; rowActions?: (row: T) => ReactNode; renderDetail?: (row: T) => ReactNode
-  open: boolean; onToggle: () => void; detailId: string; handlers: Record<string, unknown>; clickable: boolean
+  windowId: string; handlers: Record<string, unknown>; clickable: boolean
   icon?: { icon: ReactNode; tone?: CardTone }
 }) {
   const title = columns.find(c => c.card === 'title') ?? columns[0]
@@ -640,8 +655,15 @@ function RowCard<T>({ row, id, columns, selectable, selected, onTick, tickProps,
   // Only what there is to say: a column with nothing for this row isn't on its card.
   const filled = (cols: TableColumn<T>[]) => cols.map(c => ({ c, value: show(c) })).filter(x => x.value !== null && x.value !== undefined && x.value !== '' && x.value !== false)
   const meta = filled([...(subtitle ? [subtitle] : []), ...columns.filter(c => c.card === 'meta')])
+  const when = meta.length > 1 && meta[meta.length - 1].c.align === 'end' ? meta.pop() : undefined
   const plain = filled(columns.filter(c => c.card === 'plain'))
   const fields = filled(columns.filter(c => c !== title && (!c.card || c.card === 'field')))
+  const named = title?.sortValue?.(row)
+  const details = renderDetail && <WindowPanel label="Details" name={typeof named === 'string' ? named : undefined} width={640} header={<span className="fade-end">{title?.cell(row)}</span>}>
+    {subtitle && <div className="muted">{subtitle.cell(row)}</div>}
+    <div className="dt-modal-detail">{renderDetail(row)}</div>
+  </WindowPanel>
+  useEffect(() => { if (details) refreshWindow(windowId, details) }, [row])
   return (
     <article className="item-card dt-card" data-row={id} data-selected={selected || undefined} data-clickable={clickable ? '' : undefined} data-icon={icon ? '' : undefined} {...handlers}>
       <div className="dt-card-head">
@@ -651,8 +673,11 @@ function RowCard<T>({ row, id, columns, selectable, selected, onTick, tickProps,
           {selectable && <span className="dt-card-tick" {...tickProps}><Checkbox aria-label="Select" checked={selected} onChange={onTick} tabIndex={-1} /></span>}
         </span>}
         <div className="dt-card-titles">
-          <h3 className="dt-card-title">{title?.cell(row)}</h3>
-          {meta.length > 0 && <p className="dt-card-meta">{meta.map(({ c, value }) => <span key={c.id}>{value}</span>)}</p>}
+          <h3 className="dt-card-title fade-end">{title?.cell(row)}</h3>
+          {meta.length > 0 && <div className="dt-card-meta">
+            <div className="dt-card-facts fade-end">{meta.map(({ c, value }) => <span key={c.id}>{value}</span>)}</div>
+            {when && <span className="dt-card-when">{when.value}</span>}
+          </div>}
         </div>
         {badge && <span className="dt-card-badge">{show(badge)}</span>}
         {rowActions && <span className="dt-card-actions">{rowActions(row)}</span>}
@@ -662,16 +687,10 @@ function RowCard<T>({ row, id, columns, selectable, selected, onTick, tickProps,
       </dl>}
       {plain.length > 0 && <div className="dt-card-plain">{plain.map(({ c, value }) => <React.Fragment key={c.id}>{value}</React.Fragment>)}</div>}
       {renderDetail && <div className="dt-card-foot">
-        {/* Details open in a dialog: unfolding inside the grid would stretch or shove the neighbouring cards. */}
-          <button type="button" className="dt-card-more" aria-haspopup="dialog" aria-expanded={open} onClick={onToggle}>
-            Details<ChevronRight size={14} />
-          </button>
-          {/* React bubbles events out of the dialog to the card: keep its clicks and keys from opening or ticking the row. */}
-          <div style={{ display: 'contents' }} onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
-          <Modal open={open} onClose={onToggle} title={title?.cell(row)} description={subtitle?.cell(row)} size="l" className="dt-detail-modal">
-            <div className="dt-modal-detail" id={detailId}>{renderDetail(row)}</div>
-          </Modal>
-          </div>
+        {/* Details open in a window: unfolding inside the grid would stretch or shove the neighbouring cards. */}
+        <button type="button" className="dt-card-more" aria-haspopup="dialog" onClick={() => openWindow(details!, { id: windowId })}>
+          Details<ChevronRight size={14} />
+        </button>
       </div>}
     </article>
   )

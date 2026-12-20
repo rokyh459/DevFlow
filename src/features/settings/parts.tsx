@@ -10,7 +10,7 @@ export function SetSection({ id, title, description, children }: { id: string; t
   return (
     <section className="set-section" id={`settings-${id}`} aria-labelledby={`settings-${id}-title`}>
       <header className="set-head"><h2 id={`settings-${id}-title`}>{title}</h2><p>{description}</p></header>
-      {children}
+      <div className="set-body">{children}</div>
     </section>
   )
 }

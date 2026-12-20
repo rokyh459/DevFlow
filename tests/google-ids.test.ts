@@ -130,6 +130,18 @@ describe('One DevFlow calendar for every computer', () => {
     await another(); await turnOn(); await syncDeadlines()
     expect(cals).toHaveLength(1)
   })
+  it('backs up first only when dates have to change', async () => {
+    const p = await project(); await task(p.id, 'Ship', { dueDate: '2026-12-20' })
+    await start(); await turnOn()
+    let backups = 0
+    const before = async () => { backups++; await sync() }
+    await syncDeadlines(before)
+    expect([backups, events.length]).toEqual([1, 1])
+    await syncDeadlines(before)
+    expect(backups).toBe(1)
+    await task(p.id, 'More', { dueDate: '2026-12-21' }); await syncDeadlines(before)
+    expect([backups, events.length]).toEqual([2, 2])
+  })
   it('leaves dates of things it doesn’t know', () => {
     const event = { id: 'e1', key: 'task:1', title: 'x', date: '2026-12-20', synced: '2026-12-20', updated: '2026-12-10T10:00:00Z' }
     expect(planDeadlines([], [event], () => false).remove).toEqual([])

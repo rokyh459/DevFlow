@@ -60,18 +60,29 @@ export function Heatmap({ days, noun, onEarlier }: { days: ContributionDay[]; no
   const seen = view && weeks[view.to] && weeks[view.from] ? days.slice(weeks[view.from].first, weeks[view.to].first + weeks[view.to].days.length) : []
   const sum = seen.reduce((n, d) => n + d.count, 0), active = seen.filter(d => d.count).length
   const long = (date: string) => noon(date).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
-  // One tooltip for all of it, placed over the square the pointer is on.
+  // One tooltip for all of it, placed over the square the pointer is on. Followed on pointermove, once a frame: squares
+  // sliding under a still pointer while the page scrolls send pointerover, which would draw the chart again each frame.
+  const frame = useRef(0), over = useRef<HTMLElement | null>(null)
   const point = (e: React.PointerEvent) => {
-    const cell = (e.target as HTMLElement).closest<HTMLElement>('[data-day]'), box = plot.current?.getBoundingClientRect()
-    if (!cell || !box) return setTip(null)
-    const r = cell.getBoundingClientRect()
-    setTip({ day: days[Number(cell.dataset.day)], x: r.left + r.width / 2 - box.left, y: r.top - box.top })
+    const target = e.target as HTMLElement
+    if (frame.current) cancelAnimationFrame(frame.current)
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0
+      const cell = target.closest<HTMLElement>('[data-day]')
+      if (cell === over.current) return
+      over.current = cell
+      const box = plot.current?.getBoundingClientRect()
+      if (!cell || !box) return setTip(null)
+      const r = cell.getBoundingClientRect()
+      setTip({ day: days[Number(cell.dataset.day)], x: r.left + r.width / 2 - box.left, y: r.top - box.top })
+    })
   }
+  const away = () => { if (frame.current) cancelAnimationFrame(frame.current); frame.current = 0; over.current = null; setTip(t => (t ? null : t)) }
   return (
     <>
       <div className="heat" ref={plot}>
         <SideScroll label={`${name} by day. Scroll left for earlier.`} onView={look}
-          onPointerOver={point} onPointerLeave={() => setTip(null)} onScroll={() => setTip(null)}>
+          onPointerMove={point} onPointerLeave={away} onScroll={away}>
           <div className="heat-grid" aria-hidden="true">
             <div className="heat-week heat-days"><span /><span /><span>Mon</span><span /><span>Wed</span><span /><span>Fri</span><span /></div>
             {grid}

@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } f
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { cx } from './core'
 import { Popover } from './Popover'
+import { TimeField, timeText } from './TimeField'
 import './calendar.css'
 
 /* Dates are "2026-12-20" strings. Math runs at noon UTC, so no time zone or clock change can move a day. */
@@ -132,17 +133,23 @@ export function Calendar({ value, range, onPick, min, max, label }: {
 
 const SOON: [string, number][] = [['Today', 0], ['Tomorrow', 1], ['Next week', 7]]
 
-/** A date: a control that opens the calendar, with the days people pick most on top. Looks like a Select next to one. */
-export function DateField({ value, onChange, label, name, placeholder = 'Pick a date', format, icon, variant = 'field', size = 'm', className, min, max, id, disabled, required, ...aria }: {
+/** A date: a control that opens the calendar, with the days people pick most on top. Looks like a Select next to one.
+ *  Given `onTimeChange`, it also takes a time of day: the panel then stays open after a day is picked, so a time can follow. */
+export function DateField({ value, onChange, time = null, onTimeChange, label, name, placeholder = 'Pick a date', format, icon, variant = 'field', size = 'm', className, min, max, id, disabled, required, ...aria }: {
   value: string | null; onChange: (date: string | null) => void
+  /** HH:MM, with `onTimeChange`. */
+  time?: string | null
+  /** A time was set or taken away. It comes with its day, today when none was picked yet, so both can be saved at once. */
+  onTimeChange?: (time: string | null, date: string) => void
   /** For screen readers, when there is no visible label. */
   label?: string
   /** What an empty one is called ("Due"), in place of the placeholder. */
   name?: string
-  placeholder?: string; format?: (date: string) => string; icon?: ReactNode; variant?: 'field' | 'ghost'; size?: 's' | 'm'; className?: string
+  placeholder?: string; format?: (date: string, time: string | null) => string; icon?: ReactNode; variant?: 'field' | 'ghost'; size?: 's' | 'm'; className?: string
   min?: string; max?: string; id?: string; disabled?: boolean; required?: boolean; 'aria-describedby'?: string; 'aria-invalid'?: boolean
 }) {
-  const shown = value ? (format ?? (d => text(d, { month: 'short', day: 'numeric', year: 'numeric' })))(value) : null
+  const timed = onTimeChange ? time : null
+  const shown = value ? (format ?? ((d, t) => text(d, { month: 'short', day: 'numeric', year: 'numeric' }) + (t ? `, ${timeText(t)}` : '')))(value, timed) : null
   const now = today()
   return (
     <Popover label={label ?? 'Choose a date'} placement="bottom-start" whole className="cal-pop" trigger={t => (
@@ -154,12 +161,13 @@ export function DateField({ value, onChange, label, name, placeholder = 'Pick a 
       </button>
     )}>
       {close => {
-        const pick = (d: string | null) => { onChange(d); close() }
+        const pick = (d: string | null) => { onChange(d); if (!onTimeChange || !d) close() }
         return <>
           <div className="cal-soon">
             {SOON.map(([name, n]) => { const d = plusDays(now, n); return <button key={name} type="button" aria-pressed={d === value} disabled={!!((min && d < min) || (max && d > max))} onClick={() => pick(d)}>{name}</button> })}
           </div>
           <Calendar label={label ?? 'Date'} value={value} onPick={pick} min={min} max={max} />
+          {onTimeChange && <div className="cal-time"><TimeField value={time} onChange={t => onTimeChange(t, value ?? now)} onPicked={close} /></div>}
           {value && !required && <button type="button" className="cal-clear" onClick={() => pick(null)}>Remove date</button>}
         </>
       }}

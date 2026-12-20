@@ -8,11 +8,12 @@ import { useApprovals } from '../../app/hooks'
 import { useRoute } from '../../app/router'
 import { useUi } from '../../app/state'
 import { Button, EmptyState, Menu, Pill, type Tone } from '../../ui'
+import { currentWorkspace } from '../../core/workspace/scope'
 
 /** Runs in the service worker, so closing this page can't cut a change off halfway. */
 async function decide(id: string, decision: 'once' | 'hour' | 'deny') {
   const toast = useUi.getState().toast
-  const r = await chrome.runtime.sendMessage({ type: 'devflow:decide', id, decision }).catch(e => ({ ok: false, error: (e as Error).message }))
+  const r = await chrome.runtime.sendMessage({ type: 'devflow:decide', id, decision, workspace: currentWorkspace() }).catch(e => ({ ok: false, error: (e as Error).message }))
   if (!r?.ok) return toast({ text: r?.error ?? 'DevFlow’s background worker didn’t answer. Try again.', tone: 'error' })
   const a = r.approval as Approval
   if (a.status === 'done') toast({ text: (a.result as any)?.summary ?? 'Done' })
@@ -34,7 +35,7 @@ export function Approvals() {
   return (
     <Page title="Approvals" icon={ShieldCheck} narrow>
       {sorted.length ? sorted.map(a => <ApprovalCard key={a.id} approval={a} />) : (
-        <EmptyState art="approvals" title="Nothing is waiting">When an agent wants to change a project’s GitHub repo or a connected Google service, it asks here first.</EmptyState>
+        <EmptyState art="approvals" title="Nothing is waiting">When an agent wants to change a project’s GitHub repo, your GitHub account or a connected Google service, it asks here first.</EmptyState>
       )}
       {past.length > 0 && (
         <Section title="Earlier">

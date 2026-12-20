@@ -1,0 +1,116 @@
+/* Windows (Windows.tsx): a frame that carries the title bar and the buttons, with the contents on a card set into it. */
+.windows { position: fixed; inset: 0; z-index: 50; pointer-events: none; }
+.win {
+  --win-r: 18px; --win-gap: 6px; --win-in: calc(var(--win-r) - var(--win-gap)); /* the card's corner follows the frame's */
+  position: absolute; display: flex; flex-direction: column; min-height: 0; border-radius: var(--win-r); outline: none; pointer-events: auto;
+  background: var(--window-frame); color: var(--text);
+  box-shadow: 0 0 0 1px var(--window-line), 0 2px 6px oklch(0 0 0 / 0.08), 0 10px 28px -8px oklch(0 0 0 / 0.22);
+  transition: box-shadow var(--dur-3) var(--ease-out);
+  animation: win-in 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+}
+.win[data-front] { box-shadow: 0 0 0 1px var(--window-line), 0 4px 12px oklch(0 0 0 / 0.1), 0 28px 70px -14px oklch(0 0 0 / 0.42); }
+:root[data-theme='dark'] .win[data-front] { box-shadow: 0 0 0 1px oklch(1 0 0 / 0.2), 0 6px 16px oklch(0 0 0 / 0.3), 0 28px 80px -8px oklch(0 0 0 / 0.75); }
+@keyframes win-in { from { opacity: 0; scale: 0.96; translate: 0 8px; } }
+/* Held at its start until the window has been drawn once (Windows.tsx). */
+.win[data-drawing] { animation-play-state: paused; }
+.win[data-minimized] { visibility: hidden; pointer-events: none; }
+.win[data-busy] { user-select: none; transition: none; }
+
+/* ── The title bar ── */
+.win-bar { display: flex; align-items: center; gap: var(--s-2); flex: none; min-height: 2.75rem; padding: 0 var(--s-2) 0 var(--s-4); border-radius: var(--win-r) var(--win-r) 0 0; cursor: grab; touch-action: none; user-select: none; }
+.win[data-busy='move'] .win-bar { cursor: grabbing; }
+.win-bar:focus-visible { outline: none; }
+.win-bar:focus-visible::before { content: ''; position: absolute; top: 5px; left: 50%; width: 2.5rem; height: 3px; translate: -50% 0; border-radius: 2px; background: var(--accent); }  /* held by the keyboard */
+.win-bar h2 { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; animation: fade-end linear both; animation-timeline: scroll(self inline); font: var(--t-body); font-weight: 600; }
+.win-icon { display: grid; place-items: center; color: var(--text-muted); }
+.win:not([data-front]) .win-bar h2 { color: var(--text-muted); }
+.win-tools { display: flex; gap: 2px; }
+.win-tools .icon-btn { border-color: transparent; border-radius: 8px; background: none; box-shadow: none; color: var(--text-muted); }
+@media (hover: hover) { .win-tools .icon-btn:hover { background: color-mix(in oklab, var(--text) 10%, transparent); color: var(--text); } }
+
+/* A question is read before it's answered: its whole title, on as many lines as it takes. */
+.win:has(> .win-form[data-question]) .win-bar { align-items: flex-start; }
+.win:has(> .win-form[data-question]) .win-bar h2 { padding-block: 0.6875rem; white-space: normal; overflow-wrap: anywhere; animation: none; }
+.win:has(> .win-form[data-question]) :is(.win-icon, .win-tools) { height: 2.75rem; align-items: center; }
+
+/* ── The card and the buttons ── */
+.win-form { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0 var(--win-gap) var(--win-gap); }
+.win-card { flex: 1 1 auto; min-height: 0; border-radius: var(--win-in); background: var(--window-card); box-shadow: 0 0 0 1px var(--window-line), 0 1px 3px oklch(0 0 0 / 0.08); overflow: hidden; }
+.win-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--field-gap); padding: var(--s-5) var(--s-4); }
+.win-about { color: var(--text-muted); text-wrap: pretty; }
+/* Details: what's in the title bar replaces the title, and the contents scroll inside the card. */
+.win-slot { display: none; flex: 1; align-items: center; gap: var(--s-1); min-width: 0; }
+.win-slot:not(:empty) { display: flex; }
+.win-bar:has(> .win-slot:not(:empty)) > :is(h2, .win-icon) { display: none; }
+.win-slot .icon-btn, .win-slot .btn.ghost { color: var(--text-muted); }
+.win-panel { flex: 1; display: flex; flex-direction: column; margin: 0 var(--win-gap) var(--win-gap); container: sheet / inline-size; }
+.sheet-scroll { flex: 1; min-height: 0; }
+.sheet-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s-5); padding: var(--s-5) var(--s-6) var(--s-8); }
+.win-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2); flex: none; padding: var(--win-gap) 0 0 var(--s-3); }
+.win-foot .btn { border-radius: var(--win-in); }
+
+/* ── Edges to drag ── */
+.win-edge { position: absolute; touch-action: none; }
+.win-edge:is(.win-edge-n, .win-edge-s) { left: 14px; right: 14px; height: 10px; cursor: ns-resize; }
+.win-edge:is(.win-edge-e, .win-edge-w) { top: 14px; bottom: 14px; width: 10px; cursor: ew-resize; }
+.win-edge:is(.win-edge-ne, .win-edge-se, .win-edge-sw, .win-edge-nw) { width: 19px; height: 19px; }
+.win-edge:is(.win-edge-ne, .win-edge-sw) { cursor: nesw-resize; }
+.win-edge:is(.win-edge-se, .win-edge-nw) { cursor: nwse-resize; }
+.win-edge:is(.win-edge-n, .win-edge-ne, .win-edge-nw) { top: -5px; }
+.win-edge:is(.win-edge-s, .win-edge-se, .win-edge-sw) { bottom: -5px; }
+.win-edge:is(.win-edge-e, .win-edge-ne, .win-edge-se) { right: -5px; }
+.win-edge:is(.win-edge-w, .win-edge-nw, .win-edge-sw) { left: -5px; }
+/* The edge to drag: a small grip that's always there, so it can be found. */
+.win-edge-left { top: var(--s-5); bottom: var(--s-5); left: -7px; width: 12px; cursor: col-resize; }
+.win-edge-left::after { content: ''; position: absolute; top: 50%; left: 5px; width: 4px; height: 2.25rem; translate: 0 -50%; border-radius: 2px; background: var(--border-strong); transition: height var(--dur-3) var(--ease-out), background-color var(--dur-2); }
+.win-edge-left:focus { outline: none; }
+.win-edge-left:focus-visible::after, .win[data-busy='size'] .win-edge-left::after { height: 5rem; background: var(--accent); }
+@media (hover: hover) { .win-edge-left:hover::after { height: 5rem; background: var(--accent); } }
+
+/* ── At the side: over the page, which keeps its width ── */
+.win[data-place='side'] { top: 16px; right: 16px; bottom: 16px; max-width: calc(100vw - 32px); animation-name: win-side; animation-duration: 0.36s; }
+@keyframes win-side { from { opacity: 0; translate: 3rem 0; } }
+
+/* ── The dock ── */
+.dock {
+  position: fixed; z-index: 58; left: 50%; bottom: 18px; translate: -50% 0; display: flex; align-items: center; gap: 4px; max-width: min(56rem, calc(100vw - 2rem)); padding: 5px;
+  border-radius: 16px; background: color-mix(in oklab, var(--bg-float) 88%, transparent); backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--text) 13%, transparent), 0 12px 36px -6px oklch(0 0 0 / 0.35);
+  transition: opacity var(--dur-3), translate var(--dur-3) var(--ease-out), left 0.36s cubic-bezier(0.32, 0.72, 0, 1);
+}
+@media (min-width: 56.01rem) { .dock { left: calc(50% + var(--side-now, var(--sidebar-w)) / 2); max-width: calc(100vw - var(--sidebar-w) - 4rem); } }
+/* Gone, not just faded: an invisible blur over the page still makes every scrolled frame blur what is under it. */
+.dock[data-empty] { opacity: 0; translate: -50% 1rem; pointer-events: none; visibility: hidden; backdrop-filter: none; transition: opacity var(--dur-3), translate var(--dur-3) var(--ease-out), visibility 0s var(--dur-3); }
+.dock ul { display: flex; gap: 4px; min-width: 0; margin: 0; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; }
+.dock li { display: flex; align-items: center; flex: 0 1 13rem; min-width: 7.5rem; border-radius: 11px; background: color-mix(in oklab, var(--text) 7%, transparent); animation: fade-in 0.25s; }
+.dock button { color: inherit; }
+.dock-open { display: flex; align-items: center; gap: var(--s-2); flex: 1; min-width: 0; height: 2.25rem; padding: 0 2px 0 0.75rem; border: 0; border-radius: inherit; background: none; font: var(--t-meta); font-weight: 500; cursor: pointer; }
+.dock-open > span:first-child { display: grid; color: var(--text-muted); }
+.dock-open .dock-name { overflow: hidden; white-space: nowrap; animation: fade-end linear both; animation-timeline: scroll(self inline); color: var(--text); }
+.dock-draft { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.dock-close { display: grid; place-items: center; flex: none; width: 1.5rem; height: 1.5rem; margin-right: 6px; border: 0; border-radius: 6px; background: none; color: var(--text-muted) !important; cursor: pointer; }
+.dock button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (hover: hover) {
+  .dock li:hover { background: color-mix(in oklab, var(--text) 12%, transparent); }
+  .dock-close:hover { background: color-mix(in oklab, var(--text) 14%, transparent); color: var(--text) !important; }
+}
+
+/* ── Narrow: windows fill the width from the bottom, over the dock ── */
+@media (max-width: 56rem) {
+  .win, .win[data-place='side'] { inset: auto 8px 8px !important; width: auto !important; height: auto !important; max-width: none; max-height: calc(100dvh - 3rem) !important; animation-name: win-rise; }
+  .win[data-place='side'] { top: 8px !important; max-height: none !important; }
+  html:has(.dock:not([data-empty])) .win { bottom: 72px !important; }
+  html:has(.dock:not([data-empty])) .win:not([data-place='side']) { max-height: calc(100dvh - 6rem) !important; }
+  @keyframes win-rise { from { translate: 0 calc(100% + 1rem); } }
+  .win-edge, .win-place { display: none; }
+  .win-bar { cursor: default; touch-action: auto; }
+  .dock { left: 8px; right: 8px; bottom: 10px; translate: 0 0; max-width: none; }
+  .dock[data-empty] { translate: 0 1rem; }
+  .dock ul { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .win, .win[data-place] { animation: fade-in 0.2s; } .dock { transition: none; } }
+@media (forced-colors: active) { .win, .dock, .win-card { border: 1px solid CanvasText; } }
+
+/* Room for the dock under the end of a page, and the bar for selected rows goes above it. */
+html:has(.dock:not([data-empty])) .main-inner { padding-bottom: 6rem; }
+html:has(.dock:not([data-empty])) .dt-dock-wrap { bottom: 80px; }

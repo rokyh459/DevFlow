@@ -2,6 +2,7 @@ import { Marked, type Tokens } from 'marked'
 import createDOMPurify from 'dompurify'
 import { diagramHtml, roadmapHtml, taskTableHtml, type LiveData } from './render'
 import { escapeHtml as esc } from './format'
+import { embedOf, heightOf, widthOf } from './embed'
 
 /**
  * Doc Markdown: GitHub's flavour plus the blocks the loadbearing reader has, written the same way:
@@ -9,14 +10,16 @@ import { escapeHtml as esc } from './format'
  *   :::steps (### per step)   ::::tabs + :::tab{title="…"}   :::accordion{title="…"}   ::::cards + :::card{title="…" href="…"}
  *   ```mermaid   a diagram        ```ts title="file.ts"   a titled code block
  *   ::roadmap   ::tasks{show="all" milestone="…"}   live from the project
- *   ![caption](file:<doc id>)   an image attached to the project
+ *   ![caption](file:<doc id>)   an image attached to the project; ::image{src="…" alt="…" width="60"} one at a set width
+ *   ::embed{src="https://…" width="80" height="420"}   a page or player (YouTube, Figma, Google Docs …)
+ *   ::video{src="file:<doc id>" width="80"}   a video attached to the project, or one at an https address
  * Raw HTML is shown as text. A container closes on a line with the same number of colons it opened with.
  */
 
 export interface TocItem { id: string; text: string; depth: number }
 export interface RenderedDoc { html: string; toc: TocItem[] }
 
-const ALERTS: Record<string, string> = { NOTE: 'info', IMPORTANT: 'info', TIP: 'success', WARNING: 'warning', CAUTION: 'danger' }
+const ALERTS: Record<string, string> = { NOTE: 'info', IMPORTANT: 'important', TIP: 'success', WARNING: 'warning', CAUTION: 'danger' }
 const ALERT = /^\[!(NOTE|IMPORTANT|TIP|WARNING|CAUTION)\][ \t]*\n?/
 const slugify = (s: string) => s.toLowerCase().replace(/<[^>]+>/g, '').replace(/&[a-z#0-9]+;/g, '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'section'
 const attrsOf = (s = '') => Object.fromEntries([...s.matchAll(/([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'}]+))/g)].map(m => [m[1], m[2] ?? m[3] ?? m[4] ?? '']))
@@ -72,14 +75,14 @@ function build() {
       },
       {
         name: 'live', level: 'block',
-        start: (src: string) => src.match(/^::(roadmap|tasks)\b/m)?.index,
+        start: (src: string) => src.match(/^::(roadmap|tasks|embed|video|image)\b/m)?.index,
         tokenizer(src: string) {
-          const m = /^::(roadmap|tasks)(?:\{([^}\n]*)\})?[ \t]*(?:\n|$)/.exec(src)
+          const m = /^::(roadmap|tasks|embed|video|image)(?:\{([^}\n]*)\})?[ \t]*(?:\n|$)/.exec(src)
           return m ? { type: 'live', raw: m[0], name: m[1], attrs: attrsOf(m[2]) } : undefined
         },
+        // Filled in after sanitising (fillLive): what it shows is DevFlow's own HTML.
         renderer(token) {
-          const a = token.attrs as Record<string, string>
-          return `<div class="live" data-live="${token.name}" data-show="${esc(a.show ?? '')}" data-milestone="${esc(a.milestone ?? '')}"></div>`
+          return `<div class="live" data-live="${token.name}" data-attrs="${encodeURIComponent(JSON.stringify(token.attrs))}"></div>`
         },
       },
     ],
@@ -127,6 +130,8 @@ function build() {
 }
 
 const engine = build()
+/** A doc's Markdown as tokens, with DevFlow's blocks (`container`, `live`) among GitHub's. The editor builds on them. */
+export const lexDoc = (source: string) => engine.marked.lexer(source)
 let purifier: ReturnType<typeof createDOMPurify> | null = null
 // The renderer already writes only safe HTML (raw HTML is escaped, links and images checked); DOMPurify is the
 // second line. Without a DOM (the service worker, tests) the first line stands alone.
@@ -136,25 +141,74 @@ const purify = (html: string) => {
   return purifier.sanitize(html, { FORBID_TAGS: ['style', 'form', 'script', 'iframe'], FORBID_ATTR: ['style'], ADD_ATTR: ['target'] })
 }
 
+/** An attached file's contents, to show: a blob address in the app, the bytes themselves in a page that stands alone. */
+function fileUrl(file: { doc: { file: { mime: string } | null }; data: string }, inline: boolean) {
+  const mime = file.doc.file!.mime
+  if (inline || typeof URL.createObjectURL !== 'function' || typeof atob !== 'function') return `data:${mime};base64,${file.data}`
+  const key = `${mime}:${file.data.length}:${file.data.slice(0, 64)}:${file.data.slice(-64)}`
+  let url = blobs.get(key)
+  if (!url) {
+    const bin = atob(file.data), bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    url = URL.createObjectURL(new Blob([bytes], { type: mime }))
+    blobs.set(key, url)
+  }
+  return url
+}
+const blobs = new Map<string, string>()
+
+/** A drawing (an SVG saved from the drawing editor) is drawn dark on light: in the dark theme it is turned round. */
+const drawingClass = (file: { name: string; mime: string } | null) => (file && file.mime === 'image/svg+xml' && /\.excalidraw\.svg$/i.test(file.name) ? ' class="drawing"' : '')
+
+const sized = (width: unknown) => { const w = widthOf(width); return w ? ` style="width:${w}%"` : '' }
+
+/** A picture, video or embedded page, as the reader shows it. */
+function mediaHtml(name: string, a: Record<string, string>, live: LiveData | null, inline: boolean): string {
+  const file = /^file:([\w-]+)$/.exec(a.src ?? '')?.[1]
+  const found = file ? live?.files.get(file) : undefined
+  if (name === 'embed') {
+    const e = embedOf(a.src ?? '')
+    if (!e) return `<p class="missing">Only https links can be embedded.</p>`
+    const h = heightOf(a.height)
+    return `<figure class="embed"${sized(a.width)}><iframe src="${esc(e.src)}" title="${esc(e.provider)}" style="${h ? `height:${h}px` : `aspect-ratio:${e.ratio.toFixed(4)}`}" loading="lazy" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation allow-forms"></iframe></figure>`
+  }
+  if (name === 'video') {
+    if (file && !found?.doc.file) return `<p class="missing">This video isn’t on this device yet. Open the doc in DevFlow to fetch it.</p>`
+    const src = found ? fileUrl(found, inline) : /^https:\/\//.test(a.src ?? '') ? a.src : ''
+    if (!src) return ''
+    return `<figure class="media"${sized(a.width)}><video src="${esc(src)}" controls preload="metadata"></video></figure>`
+  }
+  // image
+  if (file && !found?.doc.file) return `<span class="missing">The attached file ${esc(file)} isn’t here any more.</span>`
+  const src = found ? (/^image\//.test(found.doc.file!.mime) ? fileUrl(found, true) : '') : /^(https:\/\/|data:image\/(png|jpeg|gif|webp|avif);)/i.test(a.src ?? '') ? a.src : ''
+  if (!src) return ''
+  const img = `<img src="${esc(src)}" alt="${esc(a.alt ?? '')}"${found ? drawingClass(found.doc.file) : ''}>`
+  return `<figure class="media"${sized(a.width)}>${img}${a.alt ? `<figcaption>${esc(a.alt)}</figcaption>` : ''}</figure>`
+}
+
 /** Fill the live blocks and attached images from the project, after sanitising: this HTML is DevFlow's own. */
-function fillLive(html: string, live: LiveData | null, diagrams: string[]) {
+function fillLive(html: string, live: LiveData | null, diagrams: string[], inline = false) {
   return html
     .replace(/<p>DFDIAGRAM(\d+)X<\/p>/g, (_, n) => diagrams[Number(n)] ?? '')
-    .replace(/<div class="live" data-live="(roadmap|tasks)" data-show="([^"]*)" data-milestone="([^"]*)"><\/div>/g, (_, name, show, milestone) =>
-      `<div class="live">${!live ? '' : name === 'roadmap' ? roadmapHtml(live) : taskTableHtml(live, { show, milestone })}</div>`)
+    .replace(/<div class="live" data-live="(roadmap|tasks|embed|video|image)" data-attrs="([^"]*)"><\/div>/g, (_, name: string, raw: string) => {
+      let a: Record<string, string> = {}
+      try { a = JSON.parse(decodeURIComponent(raw)) } catch { /* shown without its settings */ }
+      if (name === 'roadmap' || name === 'tasks') return `<div class="live">${!live ? '' : name === 'roadmap' ? roadmapHtml(live) : taskTableHtml(live, { show: a.show ?? '', milestone: a.milestone ?? '' })}</div>`
+      return mediaHtml(name, a, live, inline)
+    })
     .replace(/<img data-file="([\w-]+)" alt="([^"]*)">/g, (_, id, alt) => {
       const file = live?.files.get(id)
       if (!file?.doc.file) return `<span class="missing">The attached file ${esc(id)} isn’t here any more.</span>`
       // SVG can carry scripts; as an <img> it never runs them.
-      return /^image\/(png|jpeg|gif|webp|avif|svg\+xml)$/.test(file.doc.file.mime) ? `<img src="data:${file.doc.file.mime};base64,${file.data}" alt="${alt}">` : `<span class="missing">${esc(file.doc.title)}</span>`
+      return /^image\/(png|jpeg|gif|webp|avif|svg\+xml)$/.test(file.doc.file.mime) ? `<img src="data:${file.doc.file.mime};base64,${file.data}" alt="${alt}"${drawingClass(file.doc.file)}>` : `<span class="missing">${esc(file.doc.title)}</span>`
     })
 }
 
 /** A doc's Markdown as safe HTML, and its "On this page" entries. */
-export function renderDocMarkdown(source: string, live: LiveData | null = null): RenderedDoc {
+export function renderDocMarkdown(source: string, live: LiveData | null = null, opts: { /** For a page that stands alone: files carried in it. */ inline?: boolean } = {}): RenderedDoc {
   const raw = engine.marked.parse(source) as string
   const toc = engine.toc()
-  return { html: fillLive(purify(raw), live, engine.diagrams()), toc }
+  return { html: fillLive(purify(raw), live, engine.diagrams(), opts.inline), toc }
 }
 
 const DOCS_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg>'

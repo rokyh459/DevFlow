@@ -1,5 +1,5 @@
 /**
- * npm run dev:extension: DevFlow with hot reload, as its own extension in dist-dev-extension/.
+ * npm run dev: DevFlow with hot reload, as its own extension in dist-dev-extension/.
  *
  * - The pages load from a Vite dev server on this computer, so an edit shows up in place (Chrome allows that for
  *   unpacked extensions only).
@@ -12,7 +12,7 @@ import { watch } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 import { build, createServer } from 'vite'
-import { DEV_KEY } from './extension-keys.mjs'
+import { DEV_ID, DEV_KEY } from './extension-keys.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const out = resolve(root, 'dist-dev-extension')
@@ -31,7 +31,7 @@ async function writeStatic() {
   const preamble = `import { injectIntoGlobalHook } from '${origin}/@react-refresh'\ninjectIntoGlobalHook(window)\nwindow.$RefreshReg$ = () => {}\nwindow.$RefreshSig$ = () => type => type\n`
   await writeFile(`${out}/dev-preamble.js`, preamble)
   const pages = []
-  for (const page of ['index.html', 'popup.html']) {
+  for (const page of ['index.html', 'popup.html', 'popup-app.html']) {
     const html = (await readFile(at(page), 'utf8')).replace(/<script type="module" src="(\/src\/[^"]+)"><\/script>/,
       `<script type="module" src="${origin}/@vite/client"></script>\n    <script type="module" src="/dev-preamble.js"></script>\n    <script type="module" src="${origin}$1"></script>`)
     await writeFile(`${out}/${page}`, html)
@@ -146,13 +146,16 @@ const staticChanged = () => {
 watch(at('public'), staticChanged)
 watch(at('extension'), staticChanged)
 // The folder, not the files: many editors save by replacing the file, which ends a watch on it.
-watch(root, (_event, file) => { if (file === 'index.html' || file === 'popup.html') staticChanged() })
+watch(root, (_event, file) => { if (file === 'index.html' || file === 'popup.html' || file === 'popup-app.html') staticChanged() })
 
 console.log(`
   DevFlow (dev) is ready, with hot reload.
 
   The first time: chrome://extensions, Developer mode, Load unpacked, and choose
   ${out}
+  It shows up as "DevFlow (dev)", next to the normal DevFlow.
+
+  Field candidates: chrome-extension://${DEV_ID}/index.html#/sandbox/forms
 
   Keep this running while you work. Ctrl+C stops it.
 `)

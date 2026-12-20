@@ -8,6 +8,8 @@ interface Toast {
   tone?: 'error'
   /** Runs that Undo takes back. */
   undo?: string[]
+  /** Another way back that isn't an Undo of DevFlow's own (restoring a deleted branch on GitHub). */
+  action?: { label: string; run: () => void }
 }
 
 interface UiState {

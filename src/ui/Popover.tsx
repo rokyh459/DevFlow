@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState, type ReactNode } from 'react'
 import { autoUpdate, flip, offset, shift, size, useFloating, type Placement } from '@floating-ui/react-dom'
-import { Portal, cx, useOutsidePress, usePlaceAgain, usePresence, useStableId } from './core'
+import { InnerFloatingProvider, Portal, cx, useOutsidePress, usePlaceAgain, usePresence, useStableId } from './core'
 
 /**
  * A panel anchored to a trigger, for settings that stay open while you change several of them (a table's
  * columns and density, a date range). Unlike a Menu it doesn't close on a click inside. Same placement and
  * motion as menus and dropdowns; Escape or a press outside closes it and focus returns to the trigger.
- * Don't put a Dropdown inside: its list is portalled and a press on it would count as outside.
+ * Don't put a Dropdown inside: its list is portalled and a press on it would count as outside (a TimeField's list
+ * says it belongs here, so that one may).
  */
 export function Popover({ trigger, children, label, placement = 'bottom-end', className, width, whole }: {
   trigger: (props: {
@@ -40,7 +41,8 @@ export function Popover({ trigger, children, label, placement = 'bottom-end', cl
   const { mounted } = usePresence(open, 140)
   usePlaceAgain(open, isPositioned, update)
   const close = (focus = true) => { setOpen(false); if (focus) triggerEl.current?.focus({ preventScroll: true }) }
-  useOutsidePress(open, [triggerEl, panel], () => close(false))
+  const [inner] = useState(() => new Set<HTMLElement>())
+  useOutsidePress(open, [triggerEl, panel], () => close(false), inner)
   // Focus moves into the panel once it's placed (hidden until then, and a hidden element can't take focus).
   useEffect(() => {
     if (!open || !isPositioned) return
@@ -65,7 +67,7 @@ export function Popover({ trigger, children, label, placement = 'bottom-end', cl
             data-side={final.split('-')[0]} data-align={final.split('-')[1]} data-placed={isPositioned || !open || undefined}
             style={{ ...floatingStyles, width }}
             onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close() } }}>
-            {typeof children === 'function' ? children(() => close()) : children}
+            <InnerFloatingProvider value={inner}>{typeof children === 'function' ? children(() => close()) : children}</InnerFloatingProvider>
           </div>
         </Portal>
       )}

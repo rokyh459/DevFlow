@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { GOOGLE, NAV, UNSORTED } from './nav'
+import { GITHUB, GOOGLE, NAV, UNSORTED } from './nav'
 
 /**
  * The sidebar's width and collapsed state, kept in localStorage so it looks the same after a reload.
@@ -69,6 +69,10 @@ export const PROJECTS_GROUP = 'projects'
 /** All tasks, docs and notes, in a project or not. (Its id is from when it held only what had no project.) */
 export const UNSORTED_GROUP = 'unsorted'
 const LOOSE = UNSORTED.map(i => i.path)
+/** The person's GitHub account. */
+export const GITHUB_GROUP = 'github'
+const ACCOUNT = GITHUB.map(i => i.path)
+const githubGroup = (name = 'GitHub'): NavSection => ({ id: GITHUB_GROUP, name, items: [...ACCOUNT] })
 /** The connected Google services. */
 export const GOOGLE_GROUP = 'google'
 const SERVICES = GOOGLE.map(i => i.path)
@@ -76,13 +80,14 @@ const googleGroup = (): NavSection => ({ id: GOOGLE_GROUP, name: 'Google', items
 const unsortedGroup = (name = 'Everything'): NavSection => ({ id: UNSORTED_GROUP, name, items: [...LOOSE] })
 
 export const defaultLayout = (): NavLayout => ({
-  sections: [{ id: 'top', name: '', items: PAGES.filter(p => !LOOSE.includes(p) && !SERVICES.includes(p)) }, unsortedGroup(), { id: PROJECTS_GROUP, name: 'Your projects', items: [] }, googleGroup()],
+  sections: [{ id: 'top', name: '', items: PAGES.filter(p => ![...LOOSE, ...ACCOUNT, ...SERVICES].includes(p)) }, unsortedGroup(), { id: PROJECTS_GROUP, name: 'Your projects', items: [] }, githubGroup(), googleGroup()],
   labels: {}, hidden: [], folded: [],
 })
 
 /** Where something that has no place yet goes: pages to the first group, the rest to their own. */
 const homeOf = (path: string, sections: NavSection[]) => {
   if (LOOSE.includes(path)) return Math.max(0, sections.findIndex(s => s.id === UNSORTED_GROUP))
+  if (ACCOUNT.includes(path)) return Math.max(0, sections.findIndex(s => s.id === GITHUB_GROUP))
   if (SERVICES.includes(path)) return Math.max(0, sections.findIndex(s => s.id === GOOGLE_GROUP))
   if (!isProject(path)) return 0
   const i = sections.findIndex(s => s.id === PROJECTS_GROUP)
@@ -131,13 +136,34 @@ function withEverything(old: NavLayout): NavLayout {
   return { ...old, sections }
 }
 
+/** In version 6 the GitHub account was one page with tabs. It becomes a group below the projects, with the name it had; hidden stays hidden. */
+function withGitHub(old: NavLayout): NavLayout {
+  const { github, ...labels } = old.labels ?? {}
+  const sections = old.sections.map(g => ({ ...g, items: g.items.filter(p => !ACCOUNT.includes(p)) }))
+  const at = sections.findIndex(g => g.id === PROJECTS_GROUP)
+  sections.splice(at < 0 ? sections.length : at + 1, 0, githubGroup(github))
+  return { ...old, sections, labels, hidden: old.hidden.includes('github') ? [...old.hidden.filter(p => !ACCOUNT.includes(p)), ...ACCOUNT] : old.hidden }
+}
+
+/** Version 8 added what waits for the person in every repo: right under their profile, wherever they put it. Where the whole group was hidden, they are too. */
+const WAITING = ['github/notifications', 'github/pulls', 'github/issues', 'github/search']
+function withWaiting(old: NavLayout): NavLayout {
+  if (ACCOUNT.every(p => WAITING.includes(p) || old.hidden.includes(p))) return { ...old, hidden: [...old.hidden, ...WAITING] }
+  const at = old.sections.findIndex(g => g.items.some(p => ACCOUNT.includes(p)))
+  if (at < 0) return old
+  const items = [...old.sections[at].items], profile = items.indexOf('github')
+  items.splice(profile < 0 ? items.findIndex(p => ACCOUNT.includes(p)) : profile + 1, 0, ...WAITING)
+  return { ...old, sections: old.sections.map((g, i) => (i === at ? { ...g, items } : g)) }
+}
+
 function saved(): NavLayout {
   try {
     const s = JSON.parse(localStorage.getItem(NAV_KEY) ?? 'null')
-    if (s?.version === 6 && Array.isArray(s.sections) && Array.isArray(s.hidden)) return s
-    if (s?.version === 5 && Array.isArray(s.sections) && Array.isArray(s.hidden)) return withEverything(s)
-    if (s?.version === 4 && Array.isArray(s.sections) && Array.isArray(s.hidden)) return withEverything(withGoogle(s))
-    if (s?.version === 3 && Array.isArray(s.sections) && Array.isArray(s.hidden)) return withEverything(withGoogle(withUnsorted(s)))
+    if (s?.version >= 3 && Array.isArray(s.sections) && Array.isArray(s.hidden)) {
+      // Each step takes it one version further.
+      const steps = [withUnsorted, withGoogle, withEverything, withGitHub, withWaiting]
+      return steps.slice(s.version - 3).reduce((layout, step) => step(layout), s as NavLayout)
+    }
     // Version 2 arranged pages that are gone. Names given to the ones that stayed carry over.
     if (s?.version === 2) {
       const { inbox, ...labels } = s.labels ?? {}
@@ -179,7 +205,7 @@ export const useNavLayout = create<NavLayoutState>((set, get) => {
     const { sections, labels, hidden, folded } = { ...get(), ...next }
     const layout = normalize({ sections, labels, hidden, folded }, get().projects)
     set(layout)
-    localStorage.setItem(NAV_KEY, JSON.stringify({ version: 6, ...layout }))
+    localStorage.setItem(NAV_KEY, JSON.stringify({ version: 8, ...layout }))
   }
   const without = (path: string) => get().sections.map(sec => ({ ...sec, items: sec.items.filter(p => p !== path) }))
   return {

@@ -6,8 +6,8 @@ import type { Doc } from '../../core/model/schemas'
 import { GoogleError } from '../../core/google/auth'
 import { useGoogle, useGoogleData } from '../../app/google'
 import { act } from '../../app/hooks'
-import { Button, ButtonLink, EmptyState, Segmented, Skeleton } from '../../ui'
-import { DocView } from '../docs/DocView'
+import { Button, ButtonLink, EmptyState, Ghost, Segmented } from '../../ui'
+import { DocView, FileShape } from '../docs/DocView'
 import { EXPORTED, Shown } from './FilePage'
 import { saveDriveFile } from './Files'
 import { Connect, Trouble } from './Google'
@@ -45,7 +45,7 @@ function Body({ doc, google }: { doc: Doc; google: GoogleAccount }) {
       It was deleted in Google Drive, or the person who shared it took it back. Removing it here leaves Drive as it is.
     </EmptyState>
   }
-  if (!f) return meta.error ? <Trouble error={meta.error} service={service} retry={meta.reload} /> : <Skeleton rows={6} />
+  if (!f) return meta.error ? <Trouble error={meta.error} service={service} retry={meta.reload} /> : <Ghost><FileShape name={doc.file!.name} mime={EXPORTED[doc.file!.mime] ?? doc.file!.mime} /></Ghost>
   const editable = f.capabilities?.canEdit !== false && !f.trashed
   return (
     <div className="g-linked">
@@ -58,9 +58,9 @@ function Body({ doc, google }: { doc: Doc; google: GoogleAccount }) {
       {body.error && <Trouble error={body.error} service={service} retry={body.reload} />}
       {inGoogle ? <GoogleEditor file={f} url={editor} /> : sheet ? <SheetView id={id} canEdit={editable && google.services.includes('docs')} service={service} />
         : other || big ? <div className="card file-other"><p>{big ? 'This file is too big to show here.' : 'DevFlow can’t show this kind of Google file.'}</p>{f.webViewLink && <ButtonLink href={f.webViewLink} target="_blank" rel="noreferrer">Open in Google</ButtonLink>}</div>
-          : !body.data ? !body.error && <Skeleton rows={8} />
+          : (body.data || !body.error) && <Ghost on={!body.data}>{!body.data ? <FileShape name={f.name} mime={EXPORTED[f.mimeType] ?? f.mimeType} />
             : f.mimeType === DRIVE_TYPE.doc ? <DocView doc={{ projectId: doc.projectId, title: f.name, format: 'md', body: new TextDecoder().decode(body.data) }} copyable />
-              : <Shown file={f} bytes={body.data} onDownload={() => saveDriveFile(service, f)} />}
+              : <Shown file={f} bytes={body.data} onDownload={() => saveDriveFile(service, f)} />}</Ghost>}
     </div>
   )
 }

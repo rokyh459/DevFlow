@@ -1,4 +1,4 @@
-import { pickedBytes, pickerEnd, pickerItems, pickerStart, pickerState } from './api'
+import { pickedBytes, pickedPicture, pickerEnd, pickerItems, pickerStart, pickerState } from './api'
 import { GoogleError } from './auth'
 
 /*
@@ -8,8 +8,9 @@ import { GoogleError } from './auth'
 
 const seconds = (d?: string, fallback = 3) => (d ? parseFloat(d) || fallback : fallback)
 
-export async function pickFromPhotos(opts: { signal?: AbortSignal; onWaiting?: () => void; onProgress?: (done: number, total: number) => void } = {}): Promise<File[]> {
-  const session = await pickerStart()
+/** `forDoc`: one only, and a photo in a size and kind a doc can show. */
+export async function pickFromPhotos(opts: { forDoc?: boolean; signal?: AbortSignal; onWaiting?: () => void; onProgress?: (done: number, total: number) => void } = {}): Promise<File[]> {
+  const session = await pickerStart(opts.forDoc ? 1 : undefined)
   const tab = typeof chrome !== 'undefined' && chrome.tabs
     ? await chrome.tabs.create({ url: `${session.pickerUri}/autoclose` })
     : (window.open(`${session.pickerUri}/autoclose`, '_blank'), null)
@@ -35,6 +36,12 @@ export async function pickFromPhotos(opts: { signal?: AbortSignal; onWaiting?: (
     for (const [i, item] of items.entries()) {
       if (opts.signal?.aborted) throw new DOMException('Cancelled', 'AbortError')
       opts.onProgress?.(i, items.length)
+      if (opts.forDoc && item.type !== 'VIDEO') {
+        const { bytes, mime } = await pickedPicture(item)
+        const name = (item.mediaFile.filename || `photo-${i + 1}`).replace(/\.[^.]+$/, '')
+        files.push(new File([bytes as BlobPart], `${name}.${mime.split('/')[1].replace('jpeg', 'jpg')}`, { type: mime }))
+        continue
+      }
       const bytes = await pickedBytes(item)
       files.push(new File([bytes as BlobPart], item.mediaFile.filename || `photo-${i + 1}`, { type: item.mediaFile.mimeType }))
     }

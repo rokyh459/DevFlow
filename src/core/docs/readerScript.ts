@@ -1,10 +1,13 @@
+import { followToc } from './followToc'
+
 /**
  * What the reader does with a script: tabs become a tab list, code blocks get a copy button, "On this page"
  * marks the section being read, and #links scroll inside the doc. Self-contained on purpose: the page kit and
- * exported docs carry it as text (`enhanceReader.toString()`), so it must not use anything from outside.
+ * exported docs carry it as text (`enhanceReader.toString()`), so it must not use anything from outside:
+ * what follows the reading comes in as `follow`.
  * Returns a function that undoes the listeners.
  */
-export function enhanceReader(root: Document | ShadowRoot): () => void {
+export function enhanceReader(root: Document | ShadowRoot, follow = followToc): () => void {
   const cleanups: (() => void)[] = []
 
   root.querySelectorAll<HTMLElement>('.tabs:not([data-enhanced])').forEach((tabs, n) => {
@@ -74,20 +77,10 @@ export function enhanceReader(root: Document | ShadowRoot): () => void {
   root.addEventListener('click', onClick)
   cleanups.push(() => root.removeEventListener('click', onClick))
 
-  const links = Array.from(root.querySelectorAll<HTMLAnchorElement>('.toc a[href^="#"]'))
-  const headings = links.map(a => byId(decodeURIComponent(a.getAttribute('href')!.slice(1)))).filter((h): h is HTMLElement => !!h)
-  if (headings.length && typeof IntersectionObserver !== 'undefined') {
-    const visible = new Set<Element>()
-    const mark = (h: Element) => links.forEach(a => { if (a.getAttribute('href') === `#${h.id}`) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current') })
-    mark(headings[0])
-    // A heading counts as current once it reaches the top quarter of the screen, where the eye is.
-    const io = new IntersectionObserver(entries => {
-      for (const e of entries) { if (e.isIntersecting) visible.add(e.target); else visible.delete(e.target) }
-      const first = headings.find(h => visible.has(h))
-      if (first) mark(first)
-    }, { rootMargin: '0px 0px -75% 0px' })
-    headings.forEach(h => io.observe(h))
-    cleanups.push(() => io.disconnect())
+  const nav = root.querySelector<HTMLElement>('.toc')
+  if (nav) {
+    const headings = Array.from(nav.querySelectorAll('a[href^="#"]')).map(a => byId(decodeURIComponent(a.getAttribute('href')!.slice(1))))
+    cleanups.push(follow(nav, i => headings[i]).undo)
   }
   return () => cleanups.forEach(f => f())
 }

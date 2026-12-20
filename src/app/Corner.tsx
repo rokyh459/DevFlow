@@ -20,6 +20,7 @@ function Toasts() {
         <div key={t.id} className={`toast ${t.tone ?? ''}`}>
           <span>{t.text}</span>
           {!!t.undo?.length && <Button small variant="quiet" onClick={() => { dismiss(t.id); undo(t.undo!) }}>Undo</Button>}
+          {t.action && <Button small variant="quiet" onClick={() => { dismiss(t.id); t.action!.run() }}>{t.action.label}</Button>}
           <IconButton small label="Dismiss" onClick={() => dismiss(t.id)}><X size={12} /></IconButton>
         </div>
       ))}
@@ -28,7 +29,7 @@ function Toasts() {
 }
 
 const WORDS: Record<UploadStep, string> = {
-  waiting: 'Waiting', fetching: 'Getting from Google Photos', compressing: 'Compressing', drive: 'Uploading to Google Drive',
+  waiting: 'Waiting', fetching: 'Getting it from Google', compressing: 'Compressing', drive: 'Uploading to Google Drive',
   photos: 'Uploading to Google Photos', saving: 'Saving', backup: 'Backing up to GitHub',
 }
 

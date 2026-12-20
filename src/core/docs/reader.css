@@ -12,6 +12,7 @@
   --bg: oklch(0.995 0.001 255);
   --surface: oklch(1 0 0);
   --muted: oklch(0.965 0.004 255);
+  --raised: oklch(1 0 0);
   --hover: oklch(0.945 0.006 255);
   --fg: oklch(0.2 0.012 255);
   --fg-muted: oklch(0.46 0.012 255);
@@ -23,6 +24,7 @@
   --on-primary: oklch(0.99 0 0);
   --success: oklch(0.55 0.13 155);
   --warning: oklch(0.62 0.14 65);
+  --important: oklch(0.52 0.17 300);
   --danger: oklch(0.55 0.18 25);
   --r-sm: 6px;
   --r-md: 8px;
@@ -41,6 +43,7 @@
   --bg: oklch(0.198 0.007 255);
   --surface: oklch(0.218 0.007 255);
   --muted: oklch(0.245 0.008 255);
+  --raised: oklch(0.31 0.01 255);
   --hover: oklch(0.27 0.009 255);
   --fg: oklch(0.94 0.004 255);
   --fg-muted: oklch(0.74 0.01 255);
@@ -52,6 +55,7 @@
   --on-primary: oklch(0.17 0.02 255);
   --success: oklch(0.76 0.14 155);
   --warning: oklch(0.8 0.13 75);
+  --important: oklch(0.77 0.13 300);
   --danger: oklch(0.72 0.15 25);
   color-scheme: dark;
 }
@@ -60,6 +64,7 @@
     --bg: oklch(0.198 0.007 255);
     --surface: oklch(0.218 0.007 255);
     --muted: oklch(0.245 0.008 255);
+    --raised: oklch(0.31 0.01 255);
     --hover: oklch(0.27 0.009 255);
     --fg: oklch(0.94 0.004 255);
     --fg-muted: oklch(0.74 0.01 255);
@@ -71,6 +76,7 @@
     --on-primary: oklch(0.17 0.02 255);
     --success: oklch(0.76 0.14 155);
     --warning: oklch(0.8 0.13 75);
+    --important: oklch(0.77 0.13 300);
     --danger: oklch(0.72 0.15 25);
     color-scheme: dark;
   }
@@ -149,17 +155,27 @@
 .reader-btn:hover { background: var(--hover); color: var(--fg); }
 .reader-btn svg { width: 0.875rem; height: 0.875rem; }
 
-/* "On this page": the current section in a tinted pill, as Fumadocs does it. */
-.toc { font-size: 0.875rem; }
-.toc-title { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.625rem; padding: 0 0.5rem; color: var(--fg-muted); }
-.toc-title svg { width: 0.875rem; height: 0.875rem; }
-.toc ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.125rem; }
+/*
+ * "On this page": a line from section to section that bends with the headings' levels and fills as the doc is read
+ * (followToc.ts draws it). The accent is the line's alone: the section being read is the brightest text.
+ */
+.toc { position: relative; padding-bottom: 0.5rem; font-size: 0.8125rem; }
+.toc-title { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.625rem; color: var(--fg); font-size: 0.8125rem; font-weight: 600; }
+.toc-title svg { width: 0.875rem; height: 0.875rem; color: var(--fg-muted); }
+.toc-read { margin-left: auto; padding-right: 0.5rem; color: var(--fg-muted); font-size: 0.75rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.toc ul { list-style: none; margin: 0; padding: 0; }
 .toc li { margin: 0; }
-.toc a { display: block; padding: 0.3125rem 0.5rem; border-radius: var(--r-sm); color: var(--fg-muted); line-height: 1.35; text-decoration: none; transition: color var(--dur) var(--ease), background var(--dur) var(--ease); }
-.toc a:hover { color: var(--fg); background: var(--muted); }
-.toc [data-depth='1'] a { padding-left: 1.25rem; }
-.toc [data-depth='2'] a { padding-left: 2rem; }
-.toc a[aria-current='location'] { background: var(--primary-soft); color: var(--primary); font-weight: 500; }
+.toc a { display: block; margin-left: 1.125rem; padding: 0.375rem 0.5rem; border-radius: var(--r-sm); color: var(--fg-muted); line-height: 1.4; text-decoration: none; transition: color 0.2s var(--ease), background 0.2s var(--ease); }  /* beside the line, so its hover and ring never cross it */
+.toc [data-depth='1'] a { margin-left: 1.875rem; }
+.toc [data-depth='2'] a { margin-left: 2.625rem; }
+.toc a:hover { background: var(--hover); color: var(--fg); }
+.toc a:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+/* Heavier without taking more room, so the list never moves. */
+.toc a[aria-current='location'] { color: var(--fg); -webkit-text-stroke: 0.35px currentColor; }
+.toc-line { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.toc-track { stroke: var(--border); }
+.toc-ink stop { stop-color: var(--primary); }
+.toc-dot { fill: var(--primary); stroke: var(--bg); stroke-width: 3; paint-order: stroke; }
 
 /* A small card under the contents: who changed the doc last, and a way back up. */
 .aside-card { margin-top: 1.25rem; padding: 0.75rem 0.875rem; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); font-size: 0.8125rem; line-height: 1.5; color: var(--fg-muted); }
@@ -177,7 +193,8 @@
 .reader-foot { margin-top: 2.5rem; color: var(--fg-faint); font-size: 0.8125rem; }
 
 /* ── Prose */
-.prose { min-width: 0; overflow-wrap: break-word; }
+/* Outfit has no italics of its own: the browser slants it (the app turns that off elsewhere). */
+.prose { min-width: 0; overflow-wrap: break-word; font-synthesis-style: auto; }
 .prose > :first-child { margin-top: 0; }
 .prose > :last-child { margin-bottom: 0; }
 .prose :is(h1, h2, h3, h4) { scroll-margin-top: 4rem; color: var(--fg); font-weight: 600; line-height: 1.3; text-wrap: balance; }
@@ -210,29 +227,43 @@
 .prose figure { margin: 1.5rem 0; }
 .prose figcaption { margin-top: 0.5rem; color: var(--fg-muted); font-size: 0.875rem; text-align: center; }
 
-/* ── Callouts: tinted, the tone on the left edge. From > [!NOTE] and friends. */
-.callout { display: flex; flex-direction: column; gap: 0.25rem; margin: 1.5rem 0; padding: 0.75rem 1rem; border: 1px solid var(--border); border-left-width: 4px; border-radius: var(--r-md); background: var(--surface); color: var(--fg); font-size: 0.875rem; line-height: 1.65; }
+/* ── Callouts: a tint and an icon in the tone's colour, the text beside it. From > [!NOTE] and friends. */
+.callout { --tone: var(--primary); --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 16v-4M12 8h.01'/%3E%3C/svg%3E"); position: relative; margin: 1.25rem 0; padding: 0.75rem 1rem 0.75rem 2.75rem; border: 1px solid color-mix(in oklab, var(--tone) 22%, transparent); border-radius: var(--r-lg); background: color-mix(in oklab, var(--tone) 8%, transparent); color: var(--fg); font-size: 0.9375rem; line-height: 1.6; }
+.callout::before { content: ''; position: absolute; left: 1rem; top: calc(0.75rem + 0.8em - 0.5625rem); width: 1.125rem; height: 1.125rem; background: var(--tone); mask: var(--icon) center / contain no-repeat; }
 .prose .callout > * { margin: 0; }
 .prose .callout > * + * { margin-top: 0.5rem; }
-.callout-info { background: color-mix(in oklab, var(--primary) 8%, var(--surface)); border-color: color-mix(in oklab, var(--primary) 26%, var(--border)); border-left-color: var(--primary); }
-.callout-success { background: color-mix(in oklab, var(--success) 10%, var(--surface)); border-color: color-mix(in oklab, var(--success) 28%, var(--border)); border-left-color: var(--success); }
-.callout-warning { background: color-mix(in oklab, var(--warning) 12%, var(--surface)); border-color: color-mix(in oklab, var(--warning) 30%, var(--border)); border-left-color: var(--warning); }
-.callout-danger { background: color-mix(in oklab, var(--danger) 10%, var(--surface)); border-color: color-mix(in oklab, var(--danger) 28%, var(--border)); border-left-color: var(--danger); }
+.callout-success { --tone: var(--success); --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4'/%3E%3C/svg%3E"); }
+.callout-important { --tone: var(--important); --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM12 7v2M12 13h.01'/%3E%3C/svg%3E"); }
+.callout-warning { --tone: var(--warning); --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01'/%3E%3C/svg%3E"); }
+.callout-danger { --tone: var(--danger); --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16h.01M12 8v4M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z'/%3E%3C/svg%3E"); }
 
-/* ── Tabs. Without a script every panel shows under its title; with one, a tab list. */
-.tabs { margin: 1.5rem 0; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
+/* ── Tabs: a strip of names, the open one raised. Without a script every panel shows under its title. */
+.tabs { margin: 1.25rem 0; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
 .tabs-panel { padding: 1rem; }
 .tabs-panel + .tabs-panel { border-top: 1px solid var(--border); }
 .tabs-title { margin: 0 0 0.5rem; color: var(--fg-muted); font-size: 0.875rem; font-weight: 600; }
 .tabs[data-enhanced] .tabs-title { display: none; }
 .tabs[data-enhanced] .tabs-panel + .tabs-panel { border-top: 0; }
-.tabs-list { display: flex; gap: 0.25rem; padding: 0.25rem 0.5rem 0; border-bottom: 1px solid var(--border); background: var(--muted); overflow-x: auto; overflow-y: hidden; }
-.tabs-tab { margin-bottom: -1px; padding: 0.5rem 0.75rem; border: 1px solid transparent; border-radius: var(--r-md) var(--r-md) 0 0; background: transparent; color: var(--fg-muted); font: inherit; font-size: 0.875rem; cursor: pointer; }
+/* As in a browser: the open tab is one piece with the page under it and flares out at its feet; the others lie flat on a
+   darker strip with a hairline between them, and a soft shape under the one pointed at. */
+.tabs-list { display: flex; align-items: flex-end; height: 2.625rem; padding: 0 0.625rem; background: light-dark(oklch(0.925 0.007 255), oklch(0.16 0.007 255)); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.tabs-tab { position: relative; isolation: isolate; flex: none; min-width: 6.5rem; max-width: 15rem; height: 2.125rem; padding: 0 0.75rem; border: 0; border-radius: 10px 10px 0 0; background: none; color: var(--fg-muted); font: 500 0.8125rem/2.125rem var(--ff); text-align: left; white-space: nowrap; cursor: pointer; transition: color var(--dur) var(--ease); }
 .tabs-tab:hover { color: var(--fg); }
-.tabs-tab[aria-selected='true'] { border-color: var(--border); border-bottom-color: var(--surface); background: var(--surface); color: var(--fg); font-weight: 500; }
+.tabs-tab:not([aria-selected='true'])::before { content: ''; position: absolute; z-index: -1; inset: 0 2px 5px; border-radius: var(--r-md); background: color-mix(in oklab, var(--fg) 9%, transparent); opacity: 0; transition: opacity var(--dur) var(--ease); }
+.tabs-tab:not([aria-selected='true']):hover::before { opacity: 1; }
+.tabs-tab:not([aria-selected='true'])::after { content: ''; position: absolute; right: 0; top: 0.5rem; width: 1px; height: 0.875rem; background: var(--border-strong); transition: opacity var(--dur) var(--ease); }
+.tabs-tab:is(:hover, :has(+ .tabs-tab:hover), :has(+ [aria-selected='true']))::after { opacity: 0; }
+.tabs-tab[aria-selected='true'] { z-index: 1; background: var(--surface); color: var(--fg); }
+.tabs-tab[aria-selected='true']::before, .tabs-tab[aria-selected='true']::after { content: ''; position: absolute; bottom: 0; width: 10px; height: 10px; pointer-events: none; }
+.tabs-tab[aria-selected='true']::before { right: 100%; background: radial-gradient(circle at 0 0, transparent 9.5px, var(--surface) 10px); }
+.tabs-tab[aria-selected='true']::after { left: 100%; opacity: 1; background: radial-gradient(circle at 100% 0, transparent 9.5px, var(--surface) 10px); }
+.tabs-tab:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .tabs-panel > :first-child, .tabs-panel > .tabs-title + * { margin-top: 0; }
 .tabs-panel > :last-child { margin-bottom: 0; }
-.tabs-panel > .code-block { margin: 0; }
+/* A tab that is only code is the code: no box in a box. */
+.tabs-panel:has(> .tabs-title + .code-block:last-child) { padding: 0; }
+.tabs-panel > .tabs-title + .code-block:last-child { margin: 0; border: 0; border-radius: 0; }
+.tabs:not([data-enhanced]) .tabs-panel:has(> .tabs-title + .code-block:last-child) > .tabs-title { padding: 0.75rem 1rem 0; }
 
 /* ── Steps: each ### inside is numbered down a rail. */
 .steps { position: relative; margin: 1.5rem 0; padding-left: 3rem; counter-reset: step; }
@@ -241,12 +272,19 @@
 .prose .steps > h3:first-child { margin-top: 0; }
 .prose .steps h3::before { content: counter(step); position: absolute; top: 50%; left: -3rem; display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; transform: translateY(-50%); border: 1px solid var(--border); border-radius: 50%; background: var(--muted); color: var(--fg); font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-/* ── Accordion: a <details>, no script. */
-.accordion { margin: 1rem 0; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
-.accordion-summary { padding: 0.75rem 1rem; color: var(--fg); font-weight: 500; cursor: pointer; }
-.accordion[open] > .accordion-summary { border-bottom: 1px solid var(--border); }
-.accordion > :not(summary) { margin: 0.75rem 1rem; }
-.prose .accordion + .accordion { margin-top: -0.5rem; }
+/* ── Accordion: a <details>, no script. Its arrow turns as it opens. */
+.accordion { margin: 0.75rem 0; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); interpolate-size: allow-keywords; }
+.accordion-summary { display: flex; align-items: center; gap: 0.5rem; padding: 0.625rem 1rem 0.625rem 0.75rem; border-radius: inherit; color: var(--fg); font-weight: 500; cursor: pointer; list-style: none; transition: background var(--dur) var(--ease); }
+.accordion-summary::-webkit-details-marker { display: none; }
+.accordion-summary:hover { background: var(--muted); }
+summary.accordion-summary::before { content: ''; flex: none; width: 1rem; height: 1rem; background: var(--fg-muted); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat; transition: rotate 0.2s var(--ease); }
+.accordion[open] > summary.accordion-summary::before { rotate: 90deg; }
+.accordion::details-content { height: 0; overflow: hidden; transition: height 0.25s var(--ease), content-visibility 0.25s allow-discrete; }
+.accordion[open]::details-content { height: auto; }
+.prose details.accordion > :not(summary) { margin: 0.625rem 1rem 0.625rem 2.25rem; }
+.prose details.accordion > summary + * { margin-top: 0.25rem; }
+.prose details.accordion > :last-child:not(summary) { margin-bottom: 0.875rem; }
+.prose .accordion + .accordion { margin-top: -0.25rem; }
 
 /* ── Cards: a grid; a card with a link is the link. */
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 1rem; margin: 1.5rem 0; }
@@ -277,12 +315,18 @@ a.card:hover { border-color: color-mix(in oklab, var(--border) 60%, var(--fg)); 
 .diagram svg { display: block; max-width: 100%; height: auto; margin-inline: auto; font: 500 13px/1 var(--ff); }
 .diagram svg.wide { min-width: 34rem; }
 .diagram text { fill: var(--fg); text-anchor: middle; }
-.diagram .d-label { fill: var(--fg-muted); font-size: 12px; font-weight: 400; paint-order: stroke; stroke: var(--surface); stroke-width: 5px; }
+.diagram .d-label { text-anchor: middle; fill: var(--fg-muted); font-size: 12px; font-weight: 400; paint-order: stroke; stroke: var(--surface); stroke-width: 5px; }
 .diagram .beside { text-anchor: start; }
 .diagram .d-node { fill: var(--muted); stroke: var(--border-strong); stroke-width: 1; }
 .diagram .choice { stroke: var(--primary); stroke-dasharray: 5 3; }
 .diagram .d-edge { fill: none; stroke: var(--fg-faint); stroke-width: 1.25; }
 .diagram .dashed { stroke-dasharray: 4 4; }
+.diagram .thick { stroke-width: 2.5; }
+.tone-blue { --tone: oklch(0.58 0.16 257); }
+.tone-green { --tone: oklch(0.6 0.14 155); }
+.tone-amber { --tone: oklch(0.7 0.15 70); }
+.tone-red { --tone: oklch(0.6 0.19 25); }
+.diagram .d-node[class*='tone-'] { fill: color-mix(in oklab, var(--tone) 15%, var(--surface)); stroke: var(--tone); }
 .diagram marker path { fill: var(--fg-faint); }
 .diagram figcaption { margin-top: 0.75rem; }
 
@@ -322,3 +366,19 @@ a.card:hover { border-color: color-mix(in oklab, var(--border) 60%, var(--fg)); 
   .prose :is(h2, h3) { break-after: avoid; }
   .prose :is(figure, .callout, .code-block, .card, tr, li) { break-inside: avoid; }
 }
+/* Names cut off at the edge fade out, only when there is more. Browsers without scroll timelines keep the "…". */
+@supports (animation-timeline: scroll()) {
+  :is(.doc-nav a, .reader-pop > summary) span { text-overflow: clip; animation: fade-end linear both; animation-timeline: scroll(self inline); }
+}
+@keyframes fade-end { from, to { mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); } }
+
+/* Pictures, videos and embedded pages: centred, as wide as they were made. */
+.prose :is(.media, .embed) { margin: 1.5rem auto; max-width: 100%; }
+.prose .media :is(img, video) { display: block; width: 100%; height: auto; border-radius: var(--r-lg); background: var(--muted); }
+.prose .embed iframe { display: block; width: 100%; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--muted); }
+
+/* A drawing is shown at its own size, never stretched. */
+.prose img.drawing { width: auto; max-width: 100%; margin-inline: auto; background: none; }
+/* Drawings are saved dark on light; in the dark theme they are turned round, as Excalidraw does. */
+:host([data-theme='dark']) img.drawing { filter: invert(0.93) hue-rotate(180deg); }
+@media (prefers-color-scheme: dark) { :root img.drawing { filter: invert(0.93) hue-rotate(180deg); } }

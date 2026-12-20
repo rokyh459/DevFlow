@@ -221,6 +221,9 @@ export function download(name: string, text: string, type: string) {
 export interface TablePrefs { view: TableView; density: TableDensity; hidden: string[] }
 const PREFIX = 'devflow-table:'
 
+/** The `persistKey` of a list that every project has: each project's page remembers its own view. */
+export const pageViewKey = (list: string, projectId?: string | null) => (projectId ? `${list}:${projectId}` : list)
+
 export function readPrefs(key: string): Partial<TablePrefs> {
   try {
     const raw = JSON.parse(localStorage.getItem(PREFIX + key) ?? '{}') as Partial<TablePrefs>

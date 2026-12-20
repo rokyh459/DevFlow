@@ -115,7 +115,9 @@ function useNotch(list: React.RefObject<HTMLElement | null>, deps: unknown[], re
   return box
 }
 
-/** `current` is the open page's or project's path; `pinned` shows above everything and can't be moved or hidden. */
+const PIN_AFTER = 'snippets'
+
+/** `current` is the open page's or project's path; `pinned` (Approvals, always there) shows right under Snippets (on top if Snippets is hidden) and can't be moved or hidden. */
 export function SidebarNav({ rail, current, entries, pinned, noProjects }: {
   rail: boolean; current: string; entries: NavEntries; pinned?: [path: string, entry: NavEntry]; noProjects: boolean
 }) {
@@ -134,13 +136,15 @@ export function SidebarNav({ rail, current, entries, pinned, noProjects }: {
   // Entering or leaving edit mode swaps the whole list: start at its top (scroll anchoring would otherwise keep
   // the clicked "Edit sidebar" link's spot and land mid-list).
   useLayoutEffect(() => { list.current?.closest('.scroll-area-inner')?.scrollTo({ top: 0 }) }, [editing])
+  const pinnedLink = pinned && <NavLink path={pinned[0]} entry={pinned[1]} current={current === pinned[0]} rail={rail} editable={false} />
+  const pinAfter = entries[PIN_AFTER] && layout.sections.some(sec => sec.items.includes(PIN_AFTER)) ? PIN_AFTER : undefined
 
   return (
     <nav ref={list} className="nav" aria-label="Main" data-editing={editing || undefined}>
       <span className="notch" aria-hidden="true" data-on={(!!notch && !editing) || undefined} data-animate={(notchMoves && !notch?.follow) || undefined}
         style={notch ? { transform: `translateY(${notch.top}px)`, height: notch.height } : undefined} />
       {editing ? <EditNav entries={entries} /> : <>
-        {pinned && <div className="nav-group"><div className="nav-items"><NavLink path={pinned[0]} entry={pinned[1]} current={current === pinned[0]} rail={rail} editable={false} /></div></div>}
+        {pinned && !pinAfter && <div className="nav-group"><div className="nav-items">{pinnedLink}</div></div>}
         {layout.sections.map(sec => {
           const items = sec.items.filter(p => entries[p])
           // With no projects yet, their group is the way to the first one.
@@ -163,11 +167,12 @@ export function SidebarNav({ rail, current, entries, pinned, noProjects }: {
                 </div>
               )}
               <div className="nav-items">
-                {items.map(p => (
+                {items.flatMap(p => [
                   <div key={p} className="nav-item-fold" data-folded={(folded && p !== current) || undefined}>
                     <div><NavLink path={p} entry={withName(p, entries, layout.labels)} current={current === p} rail={rail} /></div>
-                  </div>
-                ))}
+                  </div>,
+                  p === pinAfter && pinnedLink && <React.Fragment key={pinned![0]}>{pinnedLink}</React.Fragment>,
+                ])}
                 {first && !rail && !folded && <button type="button" className="nav-empty" onClick={newProject}><Plus size={18} /><span className="nav-text">New project</span></button>}
               </div>
             </div>

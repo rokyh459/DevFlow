@@ -1,4 +1,5 @@
 import { db, getKV, setKV } from '../database/db'
+import { wsKey } from './workspace/scope'
 
 /** Per-device state. The GitHub token never leaves this device and is never backed up. */
 
@@ -32,9 +33,39 @@ export interface GitHubAuth {
   /** Signed in with a code: the token lasts 8 hours and is renewed with this one, which works once. */
   refreshToken?: string
   expiresAt?: number
+  /** What GitHub says the token may do (its X-OAuth-Scopes). Missing: not known yet, or a fine-grained token, which says nothing. */
+  scopes?: string[]
 }
 
+/**
+ * Per workspace: `wsKey(AUTH_KEY)` is the one of the workspace being worked in. A workspace that uses another one's
+ * GitHub account keeps only `{ sameAs }`: the two share one sign-in, since a renewal makes the other's token stop working.
+ */
 export const AUTH_KEY = 'devflow_auth'
-export const getAuth = () => getLocal<GitHubAuth | null>(AUTH_KEY, null)
-export const setAuth = (auth: GitHubAuth | null) => setLocal(AUTH_KEY, auth)
+interface SameAs { sameAs: string }
+const isLink = (v: unknown): v is SameAs => !!v && typeof (v as SameAs).sameAs === 'string'
+/** The key the workspace's sign-in is really kept under. */
+export async function authKeyOf(workspace?: string) {
+  const own = wsKey(AUTH_KEY, workspace)
+  const stored = await getLocal<GitHubAuth | SameAs | null>(own, null)
+  return isLink(stored) ? wsKey(AUTH_KEY, stored.sameAs) : own
+}
+export async function getAuth(workspace?: string): Promise<GitHubAuth | null> {
+  const stored = await getLocal<GitHubAuth | SameAs | null>(wsKey(AUTH_KEY, workspace), null)
+  if (!isLink(stored)) return stored
+  const shared = await getLocal<GitHubAuth | SameAs | null>(wsKey(AUTH_KEY, stored.sameAs), null)
+  return isLink(shared) ? null : shared
+}
+/** Signing out of a shared sign-in signs out only this workspace; renewing it renews it for both. */
+export async function setAuth(auth: GitHubAuth | null) {
+  if (auth === null) return setLocal(wsKey(AUTH_KEY), null)
+  return setLocal(await authKeyOf(), auth)
+}
+/** This workspace uses another one's GitHub sign-in. */
+export const shareAuth = (from: string) => setLocal(wsKey(AUTH_KEY), { sameAs: from } satisfies SameAs)
+/** The workspace whose sign-in this one uses, if not its own. */
+export async function authSharedWith(workspace?: string) {
+  const stored = await getLocal<unknown>(wsKey(AUTH_KEY, workspace), null)
+  return isLink(stored) ? stored.sameAs : null
+}
 export const currentLogin = async () => (await getAuth())?.login ?? null

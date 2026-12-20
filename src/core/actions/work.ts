@@ -123,6 +123,7 @@ const planTask = z.object({
   labels: z.array(z.string()).optional(),
   acceptance: z.array(z.union([z.string().min(1), acceptanceSchema])).optional(),
   dueDate: z.string().optional(),
+  dueTime: z.string().optional().describe('HH:MM, with dueDate'),
   blockedBy: z.array(z.string()).optional().describe('refs from this call, or ids of existing tasks'),
   subtasks: z.array(z.object({ title: z.string().trim().min(1), description: z.string().optional(), size: z.enum(SIZE).optional() }).strict()).optional(),
 }).strict()

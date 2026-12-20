@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, ChevronRight, Download, File, FileImage, FileInput, FolderKanban, FileSpreadsheet, FileText, FileVideo, Folder, FolderInput, FolderPlus, HardDrive, MapPin, MoreHorizontal, Pencil, Plus, Presentation, RotateCcw, Star, TextCursorInput, Trash2, Upload, type LucideIcon } from 'lucide-react'
-import { DRIVE_TYPE, driveBrowse, driveDownload, driveExport, drivePath, driveUpload, type DriveFile, type DriveView } from '../../core/google/api'
+import { DRIVE_TYPE, OFFICE_TYPE, driveBrowse, driveDownload, driveExport, drivePath, driveUpload, type DriveFile, type DriveView } from '../../core/google/api'
 import { seesWholeDrive, type GoogleAccount } from '../../core/google/auth'
 import type { GoogleService } from '../../core/google/config'
 import { confirmAction, openForm } from '../../app/FormDialog'
@@ -11,10 +11,11 @@ import { href, navigate, setParam, useRoute } from '../../app/router'
 import { Page } from '../../app/Shell'
 import { useUi } from '../../app/state'
 import { Sending } from '../../app/uploads'
-import { Button, DataTable, IconButton, Menu, Modal, ModalPresence, Segmented, Skeleton, TabNav, type BulkAction, type CardTone, type TableColumn } from '../../ui'
+import { Button, DataTable, Ghost, IconButton, Menu, Segmented, TabNav, WindowForm, openWindow, type BulkAction, type CardTone, type TableColumn } from '../../ui'
 import { FilePage } from './FilePage'
 import { AgentNote, Connect, Reload, Trouble } from './Google'
 import { editorUrl, mayEdit } from './GoogleEditor'
+import { DRIVE } from './samples'
 import { pickProject, useFilePlaces, type FilePlace } from './links-ui'
 import { act, copyGoogleLocation, placeHref } from '../../app/hooks'
 import type { Doc } from '../../core/model/schemas'
@@ -32,6 +33,9 @@ export function kindOf(f: Pick<DriveFile, 'mimeType' | 'name'>): { label: string
   if (m === DRIVE_TYPE.sheet) return { label: 'Google Sheet', icon: FileSpreadsheet, tone: 'green' }
   if (m === DRIVE_TYPE.slides) return { label: 'Google Slides', icon: Presentation, tone: 'amber' }
   if (m.startsWith('application/vnd.google-apps.')) return { label: 'Google file', icon: File }
+  if (OFFICE_TYPE.doc.includes(m)) return { label: 'Word document', icon: FileText, tone: 'blue' }
+  if (OFFICE_TYPE.sheet.includes(m)) return { label: 'Excel sheet', icon: FileSpreadsheet, tone: 'green' }
+  if (OFFICE_TYPE.slides.includes(m)) return { label: 'PowerPoint', icon: Presentation, tone: 'amber' }
   if (m.startsWith('image/')) return { label: 'Image', icon: FileImage, tone: 'violet' }
   if (m.startsWith('video/')) return { label: 'Video', icon: FileVideo, tone: 'violet' }
   if (m === 'application/pdf') return { label: 'PDF', icon: FileText, tone: 'red' }
@@ -44,7 +48,9 @@ const VIEWS: { id: DriveView; label: string; whole?: boolean }[] = [
   { id: 'folder', label: 'My Drive' }, { id: 'recent', label: 'Recent' }, { id: 'starred', label: 'Starred' },
   { id: 'shared', label: 'Shared with me', whole: true }, { id: 'trash', label: 'Trash' },
 ]
-const DOC_TYPES = { all: [DRIVE_TYPE.doc, DRIVE_TYPE.sheet, DRIVE_TYPE.slides], docs: [DRIVE_TYPE.doc], sheets: [DRIVE_TYPE.sheet], slides: [DRIVE_TYPE.slides] }
+/** What each kind covers: Google's own files, and the Office files Google opens in the same editor. */
+const DOC_KINDS = { docs: [DRIVE_TYPE.doc, ...OFFICE_TYPE.doc], sheets: [DRIVE_TYPE.sheet, ...OFFICE_TYPE.sheet], slides: [DRIVE_TYPE.slides, ...OFFICE_TYPE.slides] }
+const DOC_TYPES = { all: Object.values(DOC_KINDS).flat(), ...DOC_KINDS }
 
 const EMPTY: Record<DriveView, { title: string; body?: string }> = {
   folder: { title: 'This folder is empty', body: 'Drop files here, or use New.' }, recent: { title: 'No files yet' },
@@ -72,7 +78,6 @@ function FileList({ service, google, folder, view, text }: { service: Service; g
   const list = useGooglePages<DriveFile>('files', `${whole}:${service}:${view}:${folder}:${type}:${text}`, page => driveBrowse(service, { view, folder, text, types, page }).then(r => ({ items: r.files, next: r.nextPageToken })))
   const inFolder = view === 'folder' && folder !== 'root'
   const trail = useGoogleData('files', inFolder ? `path:${folder}` : null, () => drivePath(service, folder))
-  const [moving, setMoving] = useState<DriveFile[] | null>(null)
   const [over, setOver] = useState(false)
   const upload = useRef<HTMLInputElement>(null)
   const here = view === 'folder' ? folder : 'root'
@@ -131,7 +136,7 @@ function FileList({ service, google, folder, view, text }: { service: Service; g
   const bulk = (rows: DriveFile[]): BulkAction<DriveFile>[] => (view === 'trash'
     ? [{ id: 'restore', label: 'Take out of the trash', icon: <RotateCcw size={14} />, run: (r, clear) => { void each(r, 'drive.restore', f => ({ fileId: f.id }), 'Restored'); clear() } }]
     : [
-      { id: 'move', label: 'Move', icon: <FolderInput size={14} />, run: (r, clear) => { setMoving(r); clear() } },
+      { id: 'move', label: 'Move', icon: <FolderInput size={14} />, run: (r, clear) => { moveFiles(r, service); clear() } },
       { id: 'trash', label: 'Move to trash', icon: <Trash2 size={14} />, danger: true, disabled: rows.some(f => f.capabilities?.canTrash === false), run: (r, clear) => { void each(r, 'drive.trash', f => ({ fileId: f.id }), 'Moved to the trash:'); clear() } },
     ])
   const showView = (v: DriveView) => href('google/drive', { view: v === 'folder' ? null : v })
@@ -149,9 +154,14 @@ function FileList({ service, google, folder, view, text }: { service: Service; g
         onDragOver={e => { if (service === 'drive' && view !== 'trash' && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={() => setOver(false)}
         onDrop={e => { if (!over) return; e.preventDefault(); setOver(false); void send([...e.dataTransfer.files]) }}>
         {!whole && (
-          <div className="notice g-scope"><HardDrive size={15} />
-            <p><strong>You see the files DevFlow made.</strong> To see everything, let DevFlow into your whole Drive. Agents you gave access to {service === 'docs' ? 'Docs and Sheets' : 'Drive'} can then read all of it too; every change still asks you.</p>
-            <Connect size="s" variant="secondary" services={[service]} wholeDrive>Show my whole Drive</Connect></div>
+          <div className="notice g-scope">
+            <span className="g-scope-icon"><HardDrive size={16} aria-hidden="true" /></span>
+            <div className="g-scope-text">
+              <strong>Only files made with DevFlow are shown</strong>
+              <p>Open your whole Drive to see the rest. Agents with access to {service === 'docs' ? 'Docs and Sheets' : 'Drive'} can then read all of it too, but every change still asks you.</p>
+            </div>
+            <Connect size="s" variant="secondary" services={[service]} wholeDrive>Show my whole Drive</Connect>
+          </div>
         )}
         {inFolder && (
           <nav className="g-path" aria-label="Folder"><a href={href('google/drive')}>My Drive</a>
@@ -159,15 +169,14 @@ function FileList({ service, google, folder, view, text }: { service: Service; g
         )}
         {list.error && <Trouble error={list.error} service={service} retry={list.reload} />}
         {(list.items || !list.error) && (
-          <DataTable label={nav.label} noun={['file', 'files']} data={list.items ?? []} loading={!list.items} columns={columns} getRowId={f => f.id} persistKey={`google-${service}`} cardIcon={f => { const k = kindOf(f); return { icon: <k.icon size={18} />, tone: k.tone } }}
+          <DataTable label={nav.label} noun={['file', 'files']} data={list.items ?? DRIVE} loading={!list.items} columns={columns} getRowId={f => f.id} persistKey={`google-${service}`} cardIcon={f => { const k = kindOf(f); return { icon: <k.icon size={18} />, tone: k.tone } }}
             remoteSearch={{ value: text, onSearch: t => setParam('q', t || null) }} searchPlaceholder={service === 'docs' ? 'Search your documents…' : 'Search Drive…'}
             more={list.more && { load: list.more, loading: list.loading, failed: !!list.error }} pageKey={`${view}:${folder}:${type}:${text}`}
             pageSizes={[50, 100]} defaultState={{ pageSize: 50 }} bulkActions={bulk} onRowOpen={f => openFile(service, f)}
-            rowActions={f => <FileMenu file={f} places={places.get(f.id)} service={service} onMove={() => setMoving([f])} />}
+            rowActions={f => <FileMenu file={f} places={places.get(f.id)} service={service} onMove={() => moveFiles([f], service)} />}
             empty={{ art: text ? 'search' : view === 'trash' ? 'trash' : 'docs', title: empty.title, body: empty.body }} />
         )}
       </div>
-      <ModalPresence>{moving && <MoveTo files={moving} service={service} onClose={() => setMoving(null)} />}</ModalPresence>
     </Page>
   )
 }
@@ -242,8 +251,11 @@ export function FileMenu({ file: f, places = [], service, markdown, onMove, onGo
   )
 }
 
+export const moveFiles = (files: DriveFile[], service: Service) =>
+  openWindow(close => <MoveTo files={files} service={service} onClose={close} />, { id: `move-${files.map(f => f.id).join('-')}`, icon: <FolderInput size={16} /> })
+
 /** Pick the folder to move into, by walking through them. */
-export function MoveTo({ files, service, onClose }: { files: DriveFile[]; service: Service; onClose: () => void }) {
+function MoveTo({ files, service, onClose }: { files: DriveFile[]; service: Service; onClose: () => void }) {
   const [trail, setTrail] = useState<{ id: string; name: string }[]>([{ id: 'root', name: 'My Drive' }])
   const [busy, setBusy] = useState(false)
   const at = trail[trail.length - 1]
@@ -259,13 +271,13 @@ export function MoveTo({ files, service, onClose }: { files: DriveFile[]; servic
     onClose()
   }
   return (
-    <Modal open onClose={onClose} title={files.length === 1 ? `Move “${files[0].name}”` : `Move ${files.length} files`} size="m"
+    <WindowForm title={files.length === 1 ? `Move “${files[0].name}”` : `Move ${files.length} files`}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={already} onClick={move}>{already ? 'Already here' : `Move to ${at.name}`}</Button></>}>
       <nav className="g-path" aria-label="Folder">{trail.map((t, i) => <React.Fragment key={t.id}>{i > 0 && <ChevronRight size={13} aria-hidden="true" />}{i === trail.length - 1 ? <span aria-current="page">{t.name}</span> : <button type="button" onClick={() => setTrail(trail.slice(0, i + 1))}>{t.name}</button>}</React.Fragment>)}</nav>
-      {error ? <Trouble error={error} service={service} retry={reload} /> : !folders ? <Skeleton rows={4} /> : !folders.length ? <p className="muted">No folders in here.</p> : (
-        <div className="g-folders">{folders.map(f => <button key={f.id} type="button" onClick={() => setTrail([...trail, { id: f.id, name: f.name }])}><Folder size={16} className="g-folder" /><span>{f.name}</span><ChevronRight size={14} className="faint" /></button>)}
+      {error ? <Trouble error={error} service={service} retry={reload} /> : <Ghost on={!folders}>{folders && !folders.length ? <p className="muted">No folders in here.</p> : (
+        <div className="g-folders">{(folders ?? DRIVE.slice(0, 4)).map(f => <button key={f.id} type="button" onClick={() => setTrail([...trail, { id: f.id, name: f.name }])}><Folder size={16} className="g-folder" /><span>{f.name}</span><ChevronRight size={14} className="faint" /></button>)}
           {more && <Button size="s" variant="ghost" onClick={more}>Show more folders</Button>}</div>
-      )}
-    </Modal>
+      )}</Ghost>}
+    </WindowForm>
   )
 }

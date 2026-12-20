@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures'
+import { settled, test, expect } from './fixtures'
 
 test('sign in, plan a project without a repo, connect one, and a merged PR finishes its task', async ({ app, github }) => {
   // Signing in made the private backup repo.
@@ -48,8 +48,8 @@ test('sign in, plan a project without a repo, connect one, and a merged PR finis
   await tabs.getByRole('link', { name: 'GitHub' }).click()
   await app.getByRole('button', { name: 'Connect a repo' }).click()
   await app.getByRole('combobox', { name: 'Repository' }).click()
-  // The list has to open inside the dialog, or it ends up behind it.
-  await app.getByRole('dialog', { name: /Connect Shop/ }).getByRole('option', { name: 'octo/shop' }).click()
+  // The list has to open above the window, or it can't be clicked.
+  await app.getByRole('option', { name: 'octo/shop' }).click()
   await app.getByRole('button', { name: 'Connect repo' }).click()
   const imports = app.getByRole('dialog', { name: 'Make tasks from open issues?' })
   await imports.getByRole('button', { name: 'Add 1 task' }).click()
@@ -60,7 +60,7 @@ test('sign in, plan a project without a repo, connect one, and a merged PR finis
   await app.getByRole('button', { name: 'Check GitHub now' }).click()
   await expect(app.getByRole('button', { name: /Open pull request/ })).toBeVisible()
   await tabs.getByRole('link', { name: 'Tasks' }).click()
-  await expect(app.getByRole('region', { name: 'In Review' }).or(app.locator('.section', { hasText: 'In Review' })).getByText('Card payments')).toBeVisible()
+  await expect(app.getByRole('region', { name: 'In Review' }).or(app.locator('#main .section', { hasText: 'In Review' })).getByText('Card payments')).toBeVisible()
 
   await tabs.getByRole('link', { name: 'GitHub' }).click()
   await app.getByRole('button', { name: /Open pull request/ }).click()
@@ -74,7 +74,8 @@ test('sign in, plan a project without a repo, connect one, and a merged PR finis
 
   // Everything is in the backup repo, as files.
   await app.getByRole('link', { name: /Settings, signed in/ }).click()
-  await app.getByRole('button', { name: 'Back up now' }).click()
+  await app.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Backup' }).click()
+  await app.locator('#settings-backup').getByRole('button', { name: 'Sync now' }).click()
   await expect.poll(() => Object.values(github.files('octo/devflow-backup')).some(f => f.includes('Stripe looks right'))).toBe(true)
   await expect.poll(() => Object.keys(github.files('octo/devflow-backup')).filter(p => p.startsWith('tasks/')).length).toBe(3)
 })
@@ -98,22 +99,21 @@ test('a second browser restores everything from the backup', async ({ app, githu
   } finally { await other.close() }
 })
 
-test('the sheet floats over the page, resizes, and closes on a click outside but not over a draft', async ({ app }) => {
+test('details sit beside the page, resize, stay while the page is used, minimize, and keep a draft', async ({ app }) => {
   await app.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Tasks/ }).click()
+  await expect(app.locator('.main .skel')).toHaveCount(0) // a skeleton takes no input
   await app.getByLabel(/Write down anything/).fill('Sort the photos !high')
   await app.getByRole('combobox', { name: 'Size' }).click()
   await app.getByRole('option', { name: 'S', exact: true }).click()
   await app.getByRole('button', { name: 'Add', exact: true }).click()
   const row = app.getByTestId('task-row')
   await expect(row).toContainText('High')
-  const before = await row.boundingBox()
 
   await app.getByRole('button', { name: 'Open Sort the photos' }).click()
   const sheet = app.getByRole('complementary', { name: 'Task details' })
   await expect(sheet).toBeVisible()
-  expect(await row.boundingBox()).toEqual(before)
   // Its edge can be taken hold of once it has slid in.
-  await expect.poll(() => app.locator('.sheet').evaluate(el => el.getAnimations().length)).toBe(0)
+  await expect.poll(() => app.locator('.win').evaluate(el => el.getAnimations().length)).toBe(0)
 
   const edge = app.getByRole('separator', { name: 'Resize the panel' })
   const width = async () => Number(await edge.getAttribute('aria-valuenow'))
@@ -127,22 +127,40 @@ test('the sheet floats over the page, resizes, and closes on a click outside but
   await app.reload()
   await expect.poll(width).toBeGreaterThan(was + 90)
 
-  const main = (await app.locator('#main').boundingBox())!
-  const empty = () => app.mouse.click(main.x + 12, main.y + main.height - 12)
+  // The page next to it can be used meanwhile.
+  await app.getByRole('button', { name: 'Collapse sidebar' }).click()
+  await expect(app.getByRole('button', { name: 'Expand sidebar' })).toBeVisible()
+  await expect(sheet).toBeVisible()
+
+  // Minimized, it leaves the address and waits in the dock with what was typed.
   const subtask = sheet.getByLabel(/Add a subtask/)
   await subtask.fill('Half typed')
-  await empty()
+  await app.getByRole('button', { name: 'Minimize' }).click()
+  await expect(sheet).toBeHidden()
+  await expect.poll(() => app.url()).not.toContain('task=')
+  await app.getByRole('navigation', { name: 'Minimized windows' }).getByRole('button', { name: /^Sort the photos/ }).click()
   await expect(subtask).toHaveValue('Half typed')
-  await subtask.fill('')
-  await empty()
-  await expect(sheet).toHaveCount(0)
+  await expect.poll(() => app.url()).toContain('task=')
 
-  // A button outside does its own thing and closes it too.
-  await app.getByRole('button', { name: 'Open Sort the photos' }).click()
+  // Pulled by its title bar, even where the bar holds the task's key, it becomes a floating window that can be moved.
+  await settled(app)
+  const bar = (await app.locator('.win-slot').boundingBox())!
+  await app.mouse.move(bar.x + 5, bar.y + bar.height / 2)
+  await app.mouse.down()
+  await app.mouse.move(bar.x - 195, bar.y + 60, { steps: 6 })
+  await app.mouse.up()
+  const floating = app.getByRole('dialog', { name: 'Task details' })
+  await expect(floating.getByLabel(/Add a subtask/)).toHaveValue('Half typed')
+  await app.getByRole('button', { name: 'Put at the side' }).click()
   await expect(sheet).toBeVisible()
-  await app.getByRole('button', { name: 'Collapse sidebar' }).click()
+
+  await subtask.fill('')
+  await app.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(sheet).toHaveCount(0)
-  await expect(app.getByRole('button', { name: 'Expand sidebar' })).toBeVisible()
+  await expect.poll(() => app.url()).not.toContain('task=')
+  // Back shows it again.
+  await app.goBack()
+  await expect(sheet).toBeVisible()
 })
 
 test('Everything folds, and keeps docs and notes that belong to no project', async ({ app }) => {
@@ -167,14 +185,30 @@ test('Everything folds, and keeps docs and notes that belong to no project', asy
   await expect(menu).toHaveAttribute('aria-expanded', 'false')
 })
 
-test('a due date comes from the calendar, by mouse or keyboard', async ({ app }) => {
+test('a due date and time come from the calendar, by mouse or keyboard', async ({ app }) => {
   await app.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Tasks/ }).click()
   const due = app.locator('.add-task').getByRole('button', { name: /^Due date/ })
   await due.click()
   const calendar = app.getByRole('dialog', { name: 'Due date' })
   await calendar.getByRole('button', { name: 'Tomorrow' }).click()
-  await expect(calendar).toHaveCount(0)
+  // It stays open for a time; Enter in the time keeps it and closes.
   await expect(due).toContainText('Tomorrow')
+  // A time is typed the way people say it, or picked from the list under the box; either closes the panel.
+  const time = calendar.getByRole('combobox', { name: 'Time' })
+  await time.fill('2:30pm')
+  await expect(app.getByRole('option').first()).toHaveText(/2:30|14:30/)
+  await time.press('Enter')
+  await expect(calendar).toHaveCount(0)
+  await expect(due).toContainText(/Tomorrow (2:30|14:30)/)
+  await due.click()
+  await time.click()
+  await app.getByRole('listbox', { name: 'Time' }).getByRole('option', { name: /^(9:00 AM|09:00)$/ }).click()
+  await expect(calendar).toHaveCount(0)
+  await expect(due).toContainText(/Tomorrow (9:00|09:00)/)
+  await due.click()
+  await calendar.getByRole('button', { name: 'Remove time' }).click()
+  await expect(due).toHaveText('Tomorrow')
+  await app.keyboard.press('Escape')
 
   // Opens on the chosen day; a week on is one arrow down.
   await due.press('Enter')
@@ -184,6 +218,7 @@ test('a due date comes from the calendar, by mouse or keyboard', async ({ app })
   expect((Date.parse(after!) - Date.parse(before!)) / 864e5).toBe(7)
   await app.keyboard.press('Enter')
   await expect(due).not.toContainText('Tomorrow')
+  await app.keyboard.press('Escape')
   await expect(due).toBeFocused()
   await due.click()
   const month = calendar.locator('.cal-title')
@@ -257,11 +292,11 @@ test('a dialog that exists only while open animates out, and opens fresh the nex
   await expect(app.locator('.tooltip')).toContainText('Tasks become HT-1')
   // Record what happens to the <dialog> from the click on: it has to be seen leaving before it's gone.
   const opacities = app.evaluate(() => new Promise<number[]>(ok => {
-    const el = document.querySelector('dialog[open]')!
+    const el = document.querySelector('.win')!
     const seen: number[] = []
     const frame = () => {
       if (!el.isConnected) return ok(seen)
-      if ((el as HTMLElement).dataset.state === 'closing') seen.push(Number(getComputedStyle(el).opacity))
+      if ((el as HTMLElement).inert) seen.push(Number(getComputedStyle(el).opacity))
       requestAnimationFrame(frame)
     }
     frame()
@@ -284,7 +319,6 @@ test('a dialog that is closing takes nothing more: a second Enter doesn’t add 
   await app.getByRole('button', { name: 'Add the first phase' }).click()
   await app.getByRole('dialog').getByLabel('Name').fill('Build')
   await app.keyboard.press('Enter')
-  await app.locator('.modal[data-state="closing"]').waitFor({ state: 'attached', timeout: 2000 }).catch(() => {})
   await app.keyboard.type('x')
   await app.keyboard.press('Enter')
   await expect(app.getByRole('dialog')).toHaveCount(0)
@@ -301,7 +335,7 @@ test('a web-page doc runs its own scripts in the sandbox, apart from DevFlow', a
   await app.getByLabel('Name of the new doc').fill('Live chart')
   await app.getByRole('combobox', { name: 'Format' }).click()
   await app.getByRole('option', { name: /Web page/ }).click()
-  await expect(app.getByRole('combobox', { name: 'Template' })).toHaveCount(0)
+  await expect(app.getByRole('button', { name: /^Template:/ })).toHaveCount(0)
   await app.getByRole('button', { name: 'Create doc' }).click()
   await app.locator('textarea.code-edit').fill('<!DOCTYPE html><h1 id="t">Waiting</h1><script>document.getElementById("t").textContent = typeof chrome !== "undefined" && chrome.storage ? "Has extension APIs" : "Ran, sandboxed"</script>')
   const preview = app.frameLocator('.doc-preview iframe').frameLocator('iframe')
@@ -458,4 +492,114 @@ test('a long list has pages, and the view and search work on all of it', async (
   await app.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Table' }).click()
   await app.getByPlaceholder('Find a note…').fill('shelf 13')
   await expect(app.locator('tbody tr')).toHaveCount(1)
+})
+
+test('each page remembers its own view, and an order can be picked in all of them', async ({ app }) => {
+  const view = (name: string) => app.getByRole('group', { name: 'View' }).getByRole('button', { name })
+  const sort = app.getByRole('combobox', { name: 'Sort by', exact: true })
+  await app.getByRole('link', { name: 'Notes' }).first().click()
+  for (const text of ['Banana', 'Apple']) {
+    await app.getByRole('textbox', { name: 'Note', exact: true }).fill(text)
+    await app.keyboard.press('ControlOrMeta+Enter')
+    await expect(app.getByRole('textbox', { name: 'Note', exact: true })).toHaveValue('')
+  }
+  await sort.click()
+  await app.getByRole('option', { name: 'Note ↑' }).click()
+  await view('Table').click()
+  await expect(sort).toContainText('Note ↑')
+  await expect(app.locator('tbody tr').first()).toContainText('Apple')
+
+  await app.getByRole('link', { name: 'Docs' }).first().click()
+  await app.getByRole('link', { name: 'Notes' }).first().click()
+  await expect(view('Table')).toHaveAttribute('aria-pressed', 'true')
+  await app.reload()
+  await expect(view('Table')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('beside the list of docs each side scrolls by itself, and a picture fits its frame', async ({ app }) => {
+  await app.setViewportSize({ width: 1280, height: 700 })
+  await app.evaluate(() => { location.hash = '#/inbox/docs' })
+  await app.getByRole('heading', { level: 1, name: 'Docs' }).waitFor()
+  await expect(app.locator('.main .skel')).toHaveCount(0) // a skeleton takes no input
+  // A picture much taller than the screen, a long text, and enough docs for a long list.
+  const png = await app.evaluate(() => { const c = document.createElement('canvas'); c.width = 1200; c.height = 2400; const x = c.getContext('2d')!; x.fillStyle = '#335'; x.fillRect(0, 0, 1200, 2400); return c.toDataURL('image/png').split(',')[1] })
+  const long = Array.from({ length: 120 }, (_, i) => `Line ${i}\n\n`).join('')
+  await app.locator('input[type="file"]').first().setInputFiles([
+    { name: 'tall.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') }, { name: 'long.md', mimeType: 'text/markdown', buffer: Buffer.from(long) },
+    { name: 'rows.csv', mimeType: 'text/csv', buffer: Buffer.from(['Name,Size', ...Array.from({ length: 45 }, (_, i) => `Row ${i},${i}`)].join('\n')) },
+    ...Array.from({ length: 24 }, (_, i) => ({ name: `note-${i}.txt`, mimeType: 'text/plain', buffer: Buffer.from(`note ${i}`) })),
+  ])
+  const side = app.getByRole('navigation', { name: 'Docs', exact: true })
+  const open = async (name: string) => app.evaluate(async name => {
+    const docs = await new Promise<any[]>(ok => { const r = indexedDB.open('devflow-v3'); r.onsuccess = () => { const q = r.result.transaction('docs').objectStore('docs').getAll(); q.onsuccess = () => ok(q.result) } })
+    const id = docs.find(d => (d.file?.name ?? d.title) === name || d.title === name.replace(/\.md$/, ''))?.id
+    if (id) location.hash = `#/inbox/docs/${id}`
+    return !!id
+  }, name)
+  const tops = () => app.evaluate(() => ['.main', '.doc-side-list', '.doc-scroll'].map(s => Math.round(document.querySelector(`${s} .scroll-area-inner`)!.scrollTop)))
+
+  await expect.poll(() => open('note-23.txt'), { timeout: 20_000 }).toBe(true) // the last of them is in
+  await expect.poll(() => open('tall.png')).toBe(true)
+  const frame = app.locator('.img-stage'), picture = frame.locator('img')
+  await expect(picture).toBeVisible()
+  const f = (await frame.boundingBox())!, p = (await picture.boundingBox())!
+  expect(p.y).toBeGreaterThan(f.y)
+  expect(p.y + p.height).toBeLessThan(f.y + f.height)
+  expect(f.y + f.height).toBeLessThanOrEqual(700)
+
+  await expect.poll(() => open('long.md')).toBe(true)
+  await expect(app.getByText('Line 3', { exact: true })).toBeVisible()
+  const before = (await tops())[1]
+  await app.mouse.move(800, 400)
+  await app.mouse.wheel(0, 300)
+  await expect.poll(async () => (await tops())[2]).toBeGreaterThan(200)
+  expect((await tops()).slice(0, 2)).toEqual([0, before])
+  const read = (await tops())[2]
+  await side.hover()
+  await app.mouse.wheel(0, before ? -5000 : 5000)
+  await expect.poll(async () => (await tops())[1]).not.toBe(before)
+  await app.waitForTimeout(300)
+  expect([(await tops())[0], (await tops())[2]]).toEqual([0, read])
+  // Out of list to scroll: the doc still stays where it was.
+  await app.mouse.wheel(0, before ? -5000 : 5000)
+  await app.waitForTimeout(300)
+  expect([(await tops())[0], (await tops())[2]]).toEqual([0, read])
+
+  // The wheel over a table moves the doc too.
+  await open('rows.csv')
+  await expect(app.getByRole('cell', { name: 'Row 3', exact: true })).toBeVisible()
+  await app.mouse.move(800, 400)
+  await app.mouse.wheel(0, 400)
+  await expect.poll(async () => (await tops())[2]).toBeGreaterThan(200)
+
+  // Another doc changes only the doc: the header and the list are the same ones, and nothing of them loads.
+  await app.evaluate(() => {
+    const keep = ['.page-head', '.doc-side', '.doc-side-list .scroll-area-inner'].map(s => document.querySelector(s)!)
+    const w = window as any
+    w.broken = []
+    const look = () => { if (keep.some(el => !el.isConnected)) w.broken.push('rebuilt'); if (document.querySelector('.page-head .skel, .doc-side .skel, .page > .skel')) w.broken.push('loading'); w.looking = requestAnimationFrame(look) }
+    look()
+  })
+  for (const name of ['note-3.txt', 'tall.png', 'rows.csv']) { await side.getByRole('link', { name }).click(); await expect(app.getByRole('heading', { level: 1 })).toContainText(name.split('.')[0]); await app.waitForTimeout(700) }
+  expect(await app.evaluate(() => { cancelAnimationFrame((window as any).looking); return (window as any).broken })).toEqual([])
+
+  // The list can be hidden: the doc takes its room, the next doc and a reload keep it so, and the same button brings it back.
+  const wide = async () => (await app.locator('#root .doc-scroll').boundingBox())!.width
+  const was = await wide()
+  await side.getByRole('button', { name: 'Hide the list of docs' }).click()
+  await expect(side.getByRole('link')).toHaveCount(0)
+  await expect.poll(wide).toBeGreaterThan(was + 100)
+  await open('note-3.txt')
+  await app.reload()
+  await expect(app.locator('#snapshot')).toHaveCount(0)
+  await expect(side.getByRole('button', { name: 'Show the list of docs' })).toBeVisible()
+  await expect(side.getByRole('link')).toHaveCount(0)
+  await side.getByRole('button', { name: 'Show the list of docs' }).press('Enter')
+  await expect(side.getByRole('link', { name: 'note-3.txt' })).toBeInViewport()
+  await expect.poll(wide).toBe(was)
+  if (process.env.OUT) {
+    for (const [n, name, w] of [['img', 'tall.png', 1280], ['md', 'long.md', 1280], ['txt', 'note-3.txt', 1280], ['csv', 'rows.csv', 1280], ['img-narrow', 'tall.png', 420], ['md-narrow', 'long.md', 420]] as const) {
+      await app.setViewportSize({ width: w, height: 700 }); await open(name); await app.waitForTimeout(900); await app.screenshot({ path: `${process.env.OUT}/doc-${n}.png` })
+    }
+  }
 })

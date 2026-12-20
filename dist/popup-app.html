@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" data-surface="popup">
+  <head>
+    <meta charset="UTF-8" />
+    <title>DevFlow</title>
+    <link rel="preload" href="./fonts/outfit-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <script src="./theme-init.js"></script>
+    <!-- The app inside the popup (popup.html holds it in a frame of a fixed size). Its frame colour before any stylesheet. -->
+    <style>
+      html { width: 100%; height: 100%; overflow: hidden; background: oklch(0.175 0.01 255); }
+      html[data-theme='dark'] { background: oklch(0.225 0.009 255); }
+      body { height: 100%; margin: 0; }
+    </style>
+    <script type="module" crossorigin src="./assets/popup-app-DyblH9fM.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/sounds-CkONI-1j.js">
+    <link rel="modulepreload" crossorigin href="./assets/floating-ui.react-dom-D4EmVjWM.js">
+    <link rel="modulepreload" crossorigin href="./assets/_commonjs-dynamic-modules-TDtrdbi3.js">
+    <link rel="modulepreload" crossorigin href="./assets/actions-WuqChnhE.js">
+    <link rel="modulepreload" crossorigin href="./assets/mount-T-7Tfec3.js">
+    <link rel="stylesheet" crossorigin href="./assets/mount-P6oipBu9.css">
+    <link rel="stylesheet" crossorigin href="./assets/popup-app-CgttYL0q.css">
+  </head>
+  <body class="popup-body">
+    <!-- The frame and an empty stage until the app is up, so the popup never opens blank. -->
+    <div id="root"><div class="boot" aria-hidden="true"><div class="boot-stage"></div></div></div>
+  </body>
+</html>

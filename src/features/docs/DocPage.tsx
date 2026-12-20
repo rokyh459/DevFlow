@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { ArrowUpRight, BookOpen, ChevronDown, Download, FileText, GitPullRequest, History, MapPin, MoreHorizontal, Pencil, Printer, RotateCcw, Trash2, TriangleAlert } from 'lucide-react'
 import { base64ToBytes, github } from '../../core/github/client'
 import { exportMarkdownDoc } from '../../core/docs/load'
+import { embeddedFiles } from '../../core/docs/embedded'
 import { docProblems } from '../../core/docs/validate'
 import { TEMPLATES } from '../../core/docs/templates'
 import { deserializeRecord, pathFor } from '../../core/sync/files'
@@ -10,36 +11,47 @@ import { DOC_ICONS, type DocIcon } from '../../core/docs/markdown'
 import { db } from '../../database/db'
 import { Page } from '../../app/Shell'
 import { ago, download } from '../../app/format'
-import { act, copyLocation, placeHref, projectHref, repoAct, useBusy, useRecord, useRecords } from '../../app/hooks'
+import { act, copyLocation, inScope, placeHref, projectHref, repoAct, useBusy, useRecord, useRecords, type Scope } from '../../app/hooks'
 import { PutInProject } from '../projects/PutInProject'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { href, navigate, setParam, useRoute } from '../../app/router'
-import { Button, EmptyState, IconButton, Menu, Modal, ModalPresence, ScrollArea, Skeleton } from '../../ui'
-import { DocView, FileView } from './DocView'
+import { Button, EmptyState, Ghost, IconButton, Menu, PanelIcon, ScrollArea, WindowForm, openWindow, useFolded } from '../../ui'
+import { DocView, FileShape, FileView } from './DocView'
 import { PageFrame, type PageFrameHandle } from './PageFrame'
 import { withKit } from '../../core/docs/pageKit'
 import { googleAct, useGoogle } from '../../app/google'
 import { driveFindMarked } from '../../core/google/api'
 import { moveToPhotos, moveDocFile, placeItems } from './Docs'
+import { DocEditor, type SaveState } from './editor/DocEditor'
 
-export function DocPage({ project, id }: { project: Project | null; id: string }) {
-  const doc = useRecord('doc', id)
-  const siblings = useRecords('doc', d => d.projectId === (project?.id ?? null), [project?.id])?.sort((a, b) => a.order - b.order)
+/** Where the doc is shown: in its project, or with `scope` on the page of all docs, beside every doc that page lists. */
+export function DocPage({ project, id, scope }: { project: Project | null; id: string; scope?: Scope }) {
+  const read = useRecord('doc', id)
+  const all = useRecords('doc', d => (scope ? inScope(scope, d.projectId) : d.projectId === (project?.id ?? null)), [project?.id, scope])
+  // What a doc shows inside itself isn't listed beside it, unless it is the one open.
+  const inside = useMemo(() => embeddedFiles(all ?? []), [all])
+  const siblings = all?.filter(d => d.format !== 'file' || d.id === id || !inside.has(d.id))
+    // As the docs list orders them: what was written first, then the files.
+    .sort((a, b) => (scope ? Number(a.format === 'file') - Number(b.format === 'file') : 0) || a.order - b.order)
+  // Another doc from the list is already here with it: only the doc changes then, with no loading in between.
+  const doc = read?.id === id ? read : siblings?.find(d => d.id === id) ?? (read ? undefined : read)
+  const docsHref = (docId = '') => (scope ? ['inbox/docs', docId].filter(Boolean).join('/') : placeHref(project?.id ?? null, 'docs', docId))
   const page = useRef<PageFrameHandle>(null)
   const editing = useRoute().params.get('edit') === '1'
-  const [history, setHistory] = useState(false)
   const google = useGoogle()
-  const crumbs = [...(project ? [{ label: project.name, href: href(projectHref(project)) }] : []), { label: 'Docs', href: href(placeHref(project?.id ?? null, 'docs')) }]
-  if (doc === undefined) return null
+  const [saving, setSaving] = useState<SaveState>({ state: 'saved' })
+  const crumbs = [...(project && !scope ? [{ label: project.name, href: href(projectHref(project)) }] : []), { label: 'Docs', href: href(docsHref()) }]
+  if (doc === undefined) return <Page title={<Ghost quiet>A document</Ghost>} crumbs={crumbs}><Ghost><FileShape name="doc.md" mime="" /></Ghost></Page>
   if (!doc || doc.deletedAt) return <Page title="Doc" crumbs={crumbs}><EmptyState art={doc ? 'trash' : 'missing'} title={doc ? `“${doc.title}” is in Trash` : 'This doc doesn’t exist'} actions={doc && <Button icon={<RotateCcw size={14} />} onClick={() => act('doc.restore', { id })}>Restore it</Button>} /></Page>
-  if (editing && doc.format !== 'file') return <Editor doc={doc} crumbs={crumbs} />
+  // A Markdown doc is written where it is read; a web page still has its HTML beside what it shows.
+  if (editing && doc.format === 'page') return <Editor key={id} doc={doc} crumbs={crumbs} />
 
   const slug = doc.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'doc'
   const asHtml = async () => (doc.format === 'page' ? withKit(doc.body) : exportMarkdownDoc(doc))
   const at = siblings?.findIndex(d => d.id === id) ?? -1
-  const link = (d: Doc | undefined) => d && { title: d.title, href: href(placeHref(project?.id ?? null, 'docs', d.id)) }
+  const link = (d: Doc | undefined) => d && { title: d.title, href: href(docsHref(d.id)) }
   const pager = at >= 0 ? { prev: link(siblings![at - 1]), next: link(siblings![at + 1]) } : undefined
-  const nav = siblings && { title: project?.name ?? 'No project', heading: 'Docs', items: siblings.map(d => ({ ...link(d)!, current: d.id === id, icon: docIcon(d) })) }
+  const nav = siblings && { title: scope ? 'All docs' : project?.name ?? 'No project', heading: 'Docs', items: siblings.map(d => ({ ...link(d)!, current: d.id === id, icon: docIcon(d) })) }
   const meta = `${doc.updatedBy ?? 'You'} · ${ago(doc.updatedAt)}`
   const saveFile = async () => {
     if (doc.format === 'file') { const row = await db.files.get(doc.id); if (row) download(doc.file!.name, base64ToBytes(row.data) as BlobPart, doc.file!.mime) }
@@ -73,7 +85,7 @@ export function DocPage({ project, id }: { project: Project | null; id: string }
     else if (v === 'locate') copyLocation('doc', id)
     else if (v === 'md') download(`${slug}.md`, `# ${doc.title}\n\n${doc.description ? `${doc.description}\n\n` : ''}${doc.body}`, 'text/markdown')
     else if (v === 'print') print()
-    else if (v === 'history') setHistory(true)
+    else if (v === 'history') openWindow(close => <Versions doc={doc} onClose={close} />, { id: `versions-${id}`, icon: <History size={16} /> })
     else if (v === 'rename') openForm({
       title: 'Title and description', submitLabel: 'Save',
       fields: [{ key: 'title', label: 'Title', required: true, initial: doc.title }, { key: 'description', label: 'Description', initial: doc.description ?? '', placeholder: 'One sentence: what this doc is for' }],
@@ -84,12 +96,19 @@ export function DocPage({ project, id }: { project: Project | null; id: string }
       fields: [{ key: 'path', label: 'File', required: true, initial: `docs/${doc.format === 'file' ? doc.file!.name : `${slug}.${doc.format}`}` }],
       onSubmit: async ({ path }) => { await repoAct('doc.publish', { projectId: project!.id, docId: id, path }) },
     })
-    else if (v === 'trash') act('doc.delete', { id }).then(ok => { if (ok) navigate(placeHref(project?.id ?? null, 'docs')) })
+    else if (v === 'trash') act('doc.delete', { id }).then(ok => { if (ok) navigate(docsHref()) })
   }
+  const shown = (
+    <div className="doc-enter" key={id}>
+      {doc.format === 'md' ? <DocEditor key={id} doc={doc} onState={setSaving} />
+        : doc.format === 'file' ? <FileView doc={doc} onDownload={saveFile} />
+        : <PageFrame ref={page} className="page-doc" html={doc.body} title={doc.title} />}
+    </div>
+  )
   return (
-    <Page title={doc.title} crumbs={crumbs} meta={`${doc.updatedBy ?? 'You'} · ${ago(doc.updatedAt)}`} actions={<>
-      {!doc.projectId && <PutInProject type="doc" id={id} title={doc.title} onMoved={p => navigate(placeHref(p, 'docs', id))} />}
-      {doc.format !== 'file' && <Button icon={<Pencil size={13} />} onClick={() => setParam('edit', '1')}>Edit</Button>}
+    <Page title={doc.title} crumbs={crumbs} meta={doc.format === 'md' && saving.state !== 'saved' ? SAVE_TEXT[saving.state] : `${doc.updatedBy ?? 'You'} · ${ago(doc.updatedAt)}`} actions={<>
+      {!doc.projectId && <PutInProject type="doc" id={id} title={doc.title} onMoved={p => { if (!scope) navigate(placeHref(p, 'docs', id)) }} />}
+      {doc.format === 'page' && <Button icon={<Pencil size={13} />} onClick={() => setParam('edit', '1')}>Edit</Button>}
       <Menu label="Doc actions" placement="bottom-end" onPick={pick} items={[
         { value: 'rename', label: doc.format === 'md' ? 'Title and description' : 'Rename', icon: <Pencil size={14} /> },
         linked ? { value: 'google', label: 'Open in Google', icon: <ArrowUpRight size={14} /> } : { value: 'download', label: doc.format === 'file' ? 'Download' : 'Download as HTML', icon: <Download size={14} /> },
@@ -101,19 +120,15 @@ export function DocPage({ project, id }: { project: Project | null; id: string }
         { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> },
         'divider', { value: 'trash', label: linked ? 'Take out of the project' : 'Move to Trash', icon: <Trash2 size={14} />, danger: true },
       ]} trigger={p => <IconButton small label="Doc actions" {...p}><MoreHorizontal size={16} /></IconButton>} /></>}>
-      {/* Every format sits in the same place: the project's docs on the left, the doc beside them. */}
-      <div className={nav && nav.items.length > 1 ? 'doc-split' : undefined}>
-        {nav && nav.items.length > 1 && <DocNav nav={nav} />}
-        <div className="doc-enter" key={id}>
-          {doc.format === 'md' ? <DocView doc={doc} pager={pager} meta={meta} copyable />
-            : doc.format === 'file' ? <FileView doc={doc} onDownload={saveFile} />
-            : <PageFrame ref={page} className="page-doc" html={doc.body} title={doc.title} />}
-        </div>
-      </div>
-      <ModalPresence>{history && <Versions doc={doc} onClose={() => setHistory(false)} />}</ModalPresence>
+      {/* Every format sits in the same place: the project's docs on the left, the doc beside them. Each scrolls by itself. */}
+      {nav && nav.items.length > 1
+        ? <div className="doc-split"><DocNav nav={nav} /><ScrollArea key={id} className="doc-scroll">{shown}</ScrollArea></div>
+        : <div>{shown}</div>}
     </Page>
   )
 }
+
+const SAVE_TEXT = { saving: 'Saving…', waiting: 'Not saved yet', failed: 'Couldn’t save', saved: 'Saved' } as const
 
 /** The icon a doc gets in the docs list: its format, or for a file, what kind of file it is. */
 function docIcon(d: Doc): DocIcon {
@@ -128,11 +143,18 @@ function docIcon(d: Doc): DocIcon {
   return 'file'
 }
 
-/** The project's docs beside the open one. A long list scrolls by itself, so it stays in reach however long the doc is. */
+/**
+ * The project's docs beside the open one. A long list scrolls by itself, so it stays in reach however long the doc is.
+ * Hidden, only the button that brings it back is left and the doc takes the room; every doc then opens that way.
+ */
 function DocNav({ nav }: { nav: NonNullable<React.ComponentProps<typeof DocView>['nav']> }) {
   const list = <ul>{nav.items.map(i => <li key={i.href}><a href={i.href} aria-current={i.current ? 'page' : undefined}><span className="doc-side-icon" dangerouslySetInnerHTML={{ __html: DOC_ICONS[i.icon ?? 'md'] }} /><span>{i.title}</span></a></li>)}</ul>
   const current = nav.items.find(i => i.current)
   const scroller = useRef<HTMLElement>(null)
+  const [open, flip] = useFolded('docs:list', true)
+  const side = useRef<HTMLElement>(null)
+  const glide = useGlide(side, open)
+  const toggle = () => { glide(); flip() }
   // The open doc is in sight, also when it was opened from somewhere else. Only the list moves, never the page.
   useLayoutEffect(() => {
     const box = scroller.current, row = box?.querySelector('[aria-current]')
@@ -141,8 +163,13 @@ function DocNav({ nav }: { nav: NonNullable<React.ComponentProps<typeof DocView>
     if (r.top < b.top || r.bottom > b.bottom) box.scrollTop += r.top - b.top - (b.height - r.height) / 2
   }, [current?.href])
   return <>
-    <nav className="doc-side" aria-label={nav.heading}>
-      <p className="doc-side-title"><BookOpen size={14} aria-hidden="true" />{nav.title}</p>
+    <nav ref={side} className="doc-side" aria-label={nav.heading} data-closed={!open || undefined}>
+      <div className="doc-side-head">
+        <p className="doc-side-title"><BookOpen size={14} aria-hidden="true" /><span>{nav.title}</span></p>
+        <IconButton small className="doc-side-toggle" label={open ? 'Hide the list of docs' : 'Show the list of docs'} tooltipSide={open ? 'bottom' : 'right'} aria-expanded={open} onClick={toggle}>
+          <PanelIcon open={open} />
+        </IconButton>
+      </div>
       <ScrollArea className="doc-side-list" scrollerRef={scroller} focusable={false}>{list}</ScrollArea>
     </nav>
     {/* On a narrow screen the list opens from a bar above the doc instead. */}
@@ -151,6 +178,41 @@ function DocNav({ nav }: { nav: NonNullable<React.ComponentProps<typeof DocView>
       <div className="doc-side-pop-body doc-side">{list}</div>
     </details>
   </>
+}
+
+/**
+ * The docs list opening and closing. The page is laid out once, as it will be, and what moved glides there from where
+ * it was: the doc and the button. Easing the column's width instead would lay a long doc out again on every frame, and
+ * its text would jump when "On this page" finds room halfway. Call what this returns just before the change.
+ */
+function useGlide(side: React.RefObject<HTMLElement | null>, open: boolean) {
+  const from = useRef<{ lefts: Map<Element, number>; aside: boolean } | null>(null)
+  const running = useRef<Animation[]>([])
+  const parts = () => {
+    const doc = side.current?.parentElement?.querySelector('.doc-scroll .doc-enter')
+    const host = doc && [doc, ...doc.querySelectorAll('*')].find(e => e.shadowRoot?.querySelector('.reader-main'))
+    const within = host?.shadowRoot ?? doc
+    const aside = within?.querySelector<HTMLElement>('.reader-aside')
+    return { moving: [side.current?.querySelector('.doc-side-toggle'), within?.querySelector('.reader-main') ?? doc].filter(e => !!e), aside }
+  }
+  useLayoutEffect(() => {
+    const was = from.current
+    from.current = null
+    if (!was || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const { moving, aside } = parts()
+    const time = { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+    running.current = moving.flatMap(e => {
+      const by = (was.lefts.get(e) ?? NaN) - e.getBoundingClientRect().left
+      return by ? [e.animate([{ transform: `translateX(${by}px)` }, { transform: 'none' }], time)] : []
+    })
+    if (aside?.offsetWidth && !was.aside) running.current.push(aside.animate([{ opacity: 0 }, { opacity: 1 }], time))
+  }, [open])
+  return () => {
+    const { moving, aside } = parts()
+    // Pressed again halfway: it turns back from where it is.
+    from.current = { lefts: new Map(moving.map(e => [e, e.getBoundingClientRect().left])), aside: !!aside?.offsetWidth }
+    running.current.forEach(a => a.cancel())
+  }
 }
 
 const draftKey = (id: string) => `devflow-draft-${id}`
@@ -187,8 +249,10 @@ function Editor({ doc, crumbs }: { doc: Doc; crumbs: { label: string; href: stri
   )
 }
 
+const VERSIONS = [0, 1, 2, 3].map(i => ({ sha: `${i}`, date: new Date(Date.now() - i * 864e5).toISOString() }))
 /** Earlier versions, read from the backup repo's commits. */
-function Versions({ doc, onClose }: { doc: Doc; onClose: () => void }) {
+function Versions({ doc: opened, onClose }: { doc: Doc; onClose: () => void }) {
+  const doc = useRecord('doc', opened.id) ?? opened  // it can change while this is open
   const [list, setList] = useState<{ sha: string; date: string }[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [picked, setPicked] = useState<{ sha: string; body: string } | null>(null)
@@ -202,14 +266,14 @@ function Versions({ doc, onClose }: { doc: Doc; onClose: () => void }) {
     setPicked({ sha, body: String(deserializeRecord(text, doc.format).body ?? '') })
   })
   return (
-    <Modal open onClose={onClose} size="l" title="Earlier versions" description="One for every backup in which this doc changed."
+    <WindowForm size="xl" title={`Earlier versions of “${doc.title}”`} description="One for every backup in which this doc changed."
       footer={<><Button variant="ghost" onClick={onClose}>Close</Button><Button variant="primary" disabled={!picked || picked.body === doc.body} loading={busy} onClick={() => run(async () => { if (await act('doc.update', { id: doc.id, body: picked!.body })) onClose() })}>Bring this version back</Button></>}>
-      {error ? <p className="notice red">{error}</p> : !list ? <Skeleton /> : !list.length ? <p className="muted">Nothing yet. The first version is kept with the next backup.</p> : (
+      {error ? <p className="notice red">{error}</p> : <Ghost on={!list}>{list && !list.length ? <p className="muted">Nothing yet. The first version is kept with the next backup.</p> : (
         <div className="versions">
-          <ol>{list.map((v, i) => <li key={v.sha}><button type="button" aria-pressed={picked?.sha === v.sha} onClick={() => open(v.sha)}>{i === 0 ? 'Latest backup' : ago(v.date)}<span className="faint">{new Date(v.date).toLocaleString()}</span></button></li>)}</ol>
+          <ol>{(list ?? VERSIONS).map((v, i) => <li key={v.sha}><button type="button" aria-pressed={picked?.sha === v.sha} onClick={() => open(v.sha)}>{i === 0 ? 'Latest backup' : ago(v.date)}<span className="faint">{new Date(v.date).toLocaleString()}</span></button></li>)}</ol>
           <div className="doc-preview">{picked ? doc.format === 'page' ? <PageFrame key={picked.sha} html={picked.body} title={doc.title} /> : <DocView key={picked.sha} doc={{ ...doc, body: picked.body }} /> : <p className="muted">Pick a version to read it.</p>}</div>
         </div>
-      )}
-    </Modal>
+      )}</Ghost>}
+    </WindowForm>
   )
 }

@@ -10,6 +10,7 @@ import { IconButton, Menu } from '../../ui'
 import { newProject } from '../projects/NewProject'
 import { NEW_STATUS, statusForm, statusPatch, statusValue, useStatusChoices, useStatuses } from '../statuses/status'
 import { TaskOptions } from './TaskOptions'
+import { projectOptions } from '../../app/options'
 
 const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, '') } catch { return url } }
 
@@ -36,7 +37,7 @@ export function TaskActions({ task, project, projects, milestones = [], menuOnly
     })
     else if (v === 'move') openForm({
       title: 'Move to another project', description: 'It gets a new key there and leaves its milestone. The old key still finds it.', submitLabel: 'Move',
-      fields: [{ key: 'projectId', label: 'Project', type: 'select', required: true, options: others.map(p => ({ value: p.id, label: p.name })) }],
+      fields: [{ key: 'projectId', label: 'Project', type: 'select', required: true, options: projectOptions(others) }],
       onSubmit: async ({ projectId }) => { if (!await update({ projectId }, false)) return 'It wasn’t moved.' },
     })
   }
@@ -47,7 +48,7 @@ export function TaskActions({ task, project, projects, milestones = [], menuOnly
   return <>
     {!menuOnly && (task.sourceUrl || !project) && <span className="row-from faint hide-narrow">{[task.sourceUrl && hostOf(task.sourceUrl), !project && ago(task.createdAt)].filter(Boolean).join(' · ')}</span>}
     {/* A project's tasks move through the menu: a choice that says the same on every row would only take room. */}
-    {!menuOnly && <TaskOptions value={task} of={` of “${task.title}”`} variant="ghost" projects={project ? undefined : projects} onPick={(field, v) => update({ [field]: v }, field !== 'projectId')} />}
+    {!menuOnly && <TaskOptions value={task} of={` of “${task.title}”`} variant="ghost" projects={project ? undefined : projects} onPick={patch => update(patch as Partial<Task>, !('projectId' in patch))} />}
     <Menu label={`More for “${task.title}”`} placement="bottom-end" onPick={pick} items={[
       { heading: 'Status' },
       // Done isn’t offered: that is what the check in front of the row does.

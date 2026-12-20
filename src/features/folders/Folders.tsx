@@ -1,0 +1,156 @@
+import { useMemo } from 'react'
+import { ChevronRight, Folder as FolderIcon, FolderInput, FolderPlus, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import type { Doc, Folder, Note, Project } from '../../core/model/schemas'
+import { act, useRecords } from '../../app/hooks'
+import { confirmAction, openForm } from '../../app/FormDialog'
+import { href, setParam, useRoute } from '../../app/router'
+import { IconButton, Menu } from '../../ui'
+import { plural } from '../../app/format'
+import './folders.css'
+
+/**
+ * A project's folders: one tree for its notes and its docs. The Notes and Docs tabs each list what is in the folder that
+ * is open (`?folder=<id>`, kept when you switch between them), with the folders inside it first.
+ */
+export interface FolderView {
+  /** The project's folders that aren't in Trash. */
+  all: Folder[]
+  /** The folder that is open; null at the top of the project. */
+  current: Folder | null
+  /** From the top down to the open folder, without the top. */
+  path: Folder[]
+  /** The folders right inside the open one, in their order. */
+  inside: Folder[]
+  /** Where a note or doc shows: its folder, or the top when it has none or that folder is gone. */
+  placeOf: (item: { folderId?: string | null }) => string | null
+}
+
+export function useFolders(projectId: string | null): FolderView | undefined {
+  const folders = useRecords('folder', f => f.projectId === projectId && !f.deletedAt, [projectId])
+  const wanted = useRoute().params.get('folder')
+  return useMemo(() => {
+    if (!folders) return undefined
+    const byId = new Map(folders.map(f => [f.id, f]))
+    const current = (wanted && byId.get(wanted)) || null
+    const path: Folder[] = []
+    for (let f = current; f && !path.includes(f); f = f.parentId ? byId.get(f.parentId) ?? null : null) path.unshift(f)
+    // A folder whose parent went to Trash on its own shows at the top, as notes and docs do.
+    const parentOf = (f: Folder) => (f.parentId && byId.has(f.parentId) ? f.parentId : null)
+    const inside = folders.filter(f => parentOf(f) === (current?.id ?? null)).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
+    return { all: folders, current, path, inside, placeOf: item => (item.folderId && byId.has(item.folderId) ? item.folderId : null) }
+  }, [folders, wanted])
+}
+
+/** Every folder of the project as “Parent / Child”, for choosing where something goes. `skip` leaves out a folder and what is below it. */
+function folderOptions(all: Folder[], skip?: string) {
+  const byId = new Map(all.map(f => [f.id, f]))
+  const pathOf = (f: Folder): Folder[] => { const out: Folder[] = []; for (let x: Folder | undefined = f; x && !out.includes(x); x = x.parentId ? byId.get(x.parentId) : undefined) out.unshift(x); return out }
+  return all.map(f => ({ f, path: pathOf(f) }))
+    .filter(({ path }) => !skip || !path.some(p => p.id === skip))
+    .map(({ f, path }) => ({ value: f.id, label: path.map(p => p.name).join(' / ') }))
+    .sort((a, b) => a.label.localeCompare(b.label))
+}
+
+const TOP = 'top'
+
+export const newFolder = (project: Project, parent: Folder | null) => openForm({
+  title: parent ? `New folder in ${parent.name}` : 'New folder', submitLabel: 'Create folder',
+  fields: [{ key: 'name', label: 'Name', required: true, placeholder: 'Design, Research, Meetings…' }],
+  onSubmit: async ({ name }) => { await act('folder.create', { projectId: project.id, parentId: parent?.id ?? null, name }, { quiet: true }) },
+})
+
+const renameFolder = (folder: Folder) => openForm({
+  title: 'Rename folder', submitLabel: 'Rename', fields: [{ key: 'name', label: 'Name', required: true, initial: folder.name }],
+  onSubmit: async ({ name }) => { if (name !== folder.name) await act('folder.update', { id: folder.id, name }, { quiet: true }) },
+})
+
+/** Put a note, a doc or a folder in another folder of the same project, or at its top. */
+export function moveToFolder(what: { type: 'note' | 'doc' | 'folder'; id: string; title: string; folderId: string | null }, project: Project, all: Folder[]) {
+  const options = [{ value: TOP, label: `${project.name} (top)`, icon: <FolderIcon size={14} /> }, ...folderOptions(all, what.type === 'folder' ? what.id : undefined)]
+  openForm({
+    title: `Move “${what.title}”`, submitLabel: 'Move',
+    fields: [{ key: 'to', label: 'Into', type: 'select', required: true, initial: what.folderId ?? TOP, options }],
+    onSubmit: async ({ to }) => {
+      const target = to === TOP ? null : to
+      if (target === what.folderId) return
+      await act(`${what.type}.update`, { id: what.id, [what.type === 'folder' ? 'parentId' : 'folderId']: target })
+    },
+  })
+}
+
+/** The way back up: the tab's name, then each folder down to the open one. Shown only inside a folder. */
+export function FolderPath({ view, root }: { view: FolderView; root: string }) {
+  const route = useRoute()
+  if (!view.current) return null
+  const at = (id: string | null) => href(route.path.join('/'), { folder: id })
+  return (
+    <nav className="folder-path" aria-label="Folder">
+      <ol>
+        <li><a href={at(null)}>{root}</a></li>
+        {view.path.map((f, i) => (
+          <li key={f.id}>
+            <ChevronRight size={13} aria-hidden className="faint" />
+            {i === view.path.length - 1 ? <span aria-current="page">{f.name}</span> : <a href={at(f.id)}>{f.name}</a>}
+          </li>
+        ))}
+      </ol>
+    </nav>
+  )
+}
+
+/** The folders inside the open one, before its notes or docs. Each says how much of this tab is in it, all the way down. */
+export function FolderGrid({ view, project, items, noun }: { view: FolderView; project: Project; items: (Note | Doc)[]; noun: readonly [string, string] }) {
+  const counts = useMemo(() => {
+    const parent = new Map(view.all.map(f => [f.id, f.parentId]))
+    const out = new Map<string, number>()
+    for (const item of items) {
+      const seen = new Set<string>()
+      for (let id = view.placeOf(item); id && !seen.has(id); id = parent.get(id) ?? null) { seen.add(id); out.set(id, (out.get(id) ?? 0) + 1) }
+    }
+    return out
+  }, [view, items])
+  if (!view.inside.length) return null
+  return (
+    <ul className="folder-grid" aria-label="Folders">
+      {view.inside.map(f => {
+        const n = counts.get(f.id) ?? 0
+        const sub = view.all.filter(x => x.parentId === f.id).length
+        const meta = [n ? plural(n, noun[0], noun[1]) : `No ${noun[1]}`, sub && plural(sub, 'folder')].filter(Boolean).join(' · ')
+        return (
+          <li key={f.id} className="item-card folder-tile">
+            <button type="button" className="row-open" aria-label={`Open ${f.name}`} onClick={() => setParam('folder', f.id)} />
+            <span className="dt-card-tile amber" aria-hidden><FolderIcon size={16} /></span>
+            <span className="folder-tile-text">
+              <span className="folder-tile-name" title={f.name}>{f.name}</span>
+              <span className="folder-tile-meta">{meta}</span>
+            </span>
+            <FolderMenu folder={f} project={project} all={view.all} />
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function FolderMenu({ folder, project, all }: { folder: Folder; project: Project; all: Folder[] }) {
+  return (
+    <Menu label={`More for ${folder.name}`} placement="bottom-end" items={[
+      { value: 'rename', label: 'Rename…', icon: <Pencil size={14} /> },
+      { value: 'move', label: 'Move to…', icon: <FolderInput size={14} /> },
+      { value: 'sub', label: 'New folder inside…', icon: <FolderPlus size={14} /> },
+      'divider',
+      { value: 'trash', label: 'Move to Trash…', icon: <Trash2 size={14} />, danger: true },
+    ]} onPick={v => v === 'rename' ? renameFolder(folder) : v === 'sub' ? newFolder(project, folder)
+      : v === 'move' ? moveToFolder({ type: 'folder', id: folder.id, title: folder.name, folderId: folder.parentId }, project, all)
+        : confirmAction(`Move “${folder.name}” to Trash?`, 'The folders, notes and docs in it go with it, and come back together if you restore it.', 'Move to Trash', () => act('folder.delete', { id: folder.id }))}
+      trigger={p => <IconButton small label={`More for ${folder.name}`} {...p}><MoreHorizontal size={15} /></IconButton>} />
+  )
+}
+
+/** The “New folder” switch of an add line, beside its other options. */
+export function NewFolderButton({ project, view }: { project: Project; view: FolderView }) {
+  return <button type="button" className="option-toggle" onClick={() => newFolder(project, view.current)}><FolderPlus size={13} />New folder</button>
+}
+
+/** The menu item that moves a note or doc, when it is in a project that has folders. */
+export const moveItem = { value: 'folder', label: 'Move to folder…', icon: <FolderInput size={14} /> }

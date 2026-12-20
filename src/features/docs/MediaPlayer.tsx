@@ -17,6 +17,9 @@ export function clock(s: number) {
   return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(sec).padStart(2, '0')}`
 }
 
+/** The frame takes the shape of what it shows (features.css): its width over its height, and its own width in pixels. */
+const shape = (w: number, h: number) => (w && h ? { '--ar': w / h, '--own-w': `${w}px` } as React.CSSProperties : undefined)
+
 /** A media element's state, kept in React. */
 function useMedia(el: React.RefObject<HTMLMediaElement | null>) {
   const [s, set] = useState({ playing: false, time: 0, duration: 0, buffered: 0, volume: 1, muted: false, rate: 1, ended: false, waiting: false })
@@ -117,6 +120,7 @@ export function VideoPlayer({ src, title, onDownload }: { src: string; title: st
   const s = useMedia(video)
   const [full, setFull] = useState(false)
   const [idle, setIdle] = useState(false)
+  const [size, setSize] = useState<React.CSSProperties>()
   const timer = useRef(0)
   const wake = () => { setIdle(false); clearTimeout(timer.current); timer.current = window.setTimeout(() => setIdle(true), 2200) }
   useEffect(() => {
@@ -129,11 +133,11 @@ export function VideoPlayer({ src, title, onDownload }: { src: string; title: st
   const pip = () => { if (document.pictureInPictureElement) void document.exitPictureInPicture(); else void video.current?.requestPictureInPicture() }
   const hidden = s.playing && idle
   return (
-    <div ref={box} className={cx('mp-video', hidden && 'idle', full && 'full')} tabIndex={0} aria-label={title}
+    <div ref={box} className={cx('mp-video', hidden && 'idle', full && 'full')} style={size} tabIndex={0} aria-label={title}
       onPointerMove={wake} onPointerLeave={() => s.playing && setIdle(true)} onKeyDown={e => { wake(); keys(e, video.current, fullscreen) }}>
-      <video ref={video} src={src} playsInline preload="metadata" onClick={toggle} onDoubleClick={fullscreen} />
+      <video ref={video} src={src} playsInline preload="metadata" onLoadedMetadata={e => setSize(shape(e.currentTarget.videoWidth, e.currentTarget.videoHeight))} onClick={toggle} onDoubleClick={fullscreen} />
       {!s.playing && (
-        <button type="button" className="mp-big" aria-label={s.ended ? 'Play again' : 'Play'} onClick={toggle}>
+        <button type="button" className="mp-big" aria-label={s.ended ? 'Play again' : 'Play'} onClick={() => { toggle(); box.current?.focus({ preventScroll: true }) /* this button goes: the keys stay with the player */ }}>
           {s.ended ? <RotateCcw size={26} /> : <Play size={28} fill="currentColor" />}
         </button>
       )}
@@ -225,6 +229,29 @@ export function AudioPlayer({ src, data, title, onDownload }: { src: string; dat
           <Speed media={audio} rate={s.rate} />
           <IconButton small label="Download" onClick={onDownload}><Download size={16} /></IconButton>
         </div>
+      </div>
+    </div>
+  )
+}
+
+/** A picture, centred on a stage that fills the page's height, with a full-screen button. F or a double click toggles it. */
+export function ImageViewer({ src, title, onDownload }: { src: string; title: string; onDownload?: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [full, setFull] = useState(false)
+  const [size, setSize] = useState<React.CSSProperties>()
+  useEffect(() => {
+    const on = () => setFull(document.fullscreenElement === box.current)
+    document.addEventListener('fullscreenchange', on)
+    return () => document.removeEventListener('fullscreenchange', on)
+  }, [])
+  const fullscreen = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void box.current?.requestFullscreen() }
+  return (
+    <div ref={box} className={cx('img-stage', full && 'full')} style={size} tabIndex={0} aria-label={title}
+      onKeyDown={e => { if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); fullscreen() } }}>
+      <img src={src} alt={title} onLoad={e => setSize(shape(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))} onDoubleClick={fullscreen} />
+      <div className="img-tools">
+        {onDownload && <IconButton small label="Download" onClick={onDownload}><Download size={16} /></IconButton>}
+        <IconButton small label={full ? 'Exit full screen' : 'Full screen'} onClick={fullscreen}>{full ? <Minimize size={16} /> : <Maximize size={16} />}</IconButton>
       </div>
     </div>
   )

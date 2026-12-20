@@ -1,7 +1,7 @@
-import { appendFileSync, chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
-import { createDecoder, encode, line, lineReader } from './framing.js'
+import { createDecoder, encode, line, lineReader, toParts } from './framing.js'
 import { home, socketPath } from './paths.js'
 
 /**
@@ -16,7 +16,7 @@ export function runHost() {
   mkdirSync(home(), { recursive: true, mode: 0o700 })
   if (process.platform !== 'win32') { try { chmodSync(home(), 0o700) } catch { /* not ours */ } } // only this user can reach the socket
   const log = msg => { try { appendFileSync(path.join(home(), 'host.log'), `${new Date().toISOString()} ${msg}\n`) } catch { /* ignore */ } }
-  const toChrome = message => process.stdout.write(encode(message))
+  const toChrome = message => { for (const part of toParts(message)) process.stdout.write(encode(part)) }
 
   let extension = null // DevFlow's hello: version, id, tools
   const clients = new Map() // id -> socket
@@ -43,7 +43,7 @@ export function runHost() {
   process.stdin.on('end', shutdown)
 
   // From MCP servers
-  const server = net.createServer(socket => {
+  const onClient = socket => {
     const clientId = String(nextClient++)
     clients.set(clientId, socket)
     tellClientCount()
@@ -59,19 +59,48 @@ export function runHost() {
     }
     socket.on('close', drop)
     socket.on('error', drop)
-  })
+  }
 
   const where = socketPath()
-  if (process.platform !== 'win32') rmSync(where, { force: true }) // a newer helper (another profile) takes over
-  server.on('error', error => log(`socket error: ${error.message}`))
-  server.listen(where, () => log(`listening on ${where}`))
+  const windows = process.platform === 'win32'
+  // Two DevFlows (two profiles, or two copies) each have a helper, and agents reach one of them: the newest. When that
+  // one ends, another still running takes its place, so it never leaves agents without a socket.
+  const own = path.join(home(), `b${process.pid}.sock`), holder = path.join(home(), 'bridge.pid')
+  let server = null, opening = false, mine = null
+  const inode = file => { try { return statSync(file).ino } catch { return null } }
+  const holding = () => mine !== null && inode(where) === mine
+  const holderAlive = () => {
+    try { process.kill(Number(readFileSync(holder, 'utf8')), 0); return true } catch (error) { return error.code === 'EPERM' }
+  }
+  function open() {
+    if (opening) return
+    opening = true
+    const next = net.createServer(onClient)
+    next.on('error', error => { opening = false; log(`socket error: ${error.message}`) })
+    // Made under a name of its own, then moved into place: closing it later can't remove another helper's socket.
+    if (!windows) rmSync(own, { force: true })
+    next.listen(windows ? where : own, () => {
+      opening = false
+      if (!windows) {
+        try { writeFileSync(holder, String(process.pid)); renameSync(own, where); mine = inode(where) } catch (error) { log(`socket error: ${error.message}`); next.close(); return }
+      }
+      server?.close()
+      server = next
+      log(`listening on ${where}`)
+    })
+  }
+  open()
+  setInterval(() => {
+    if (windows ? server?.listening : holding()) return
+    if (windows || inode(where) === null || !holderAlive()) open()
+  }, 2000)
 
   function shutdown() {
     log('Chrome closed the connection; exiting')
     broadcast({ type: 'event', event: 'disconnected' })
     for (const socket of clients.values()) socket.end()
-    server.close()
-    if (process.platform !== 'win32') rmSync(where, { force: true })
+    if (!windows && holding()) { rmSync(where, { force: true }); rmSync(holder, { force: true }) }
+    server?.close()
     process.exit(0)
   }
 }

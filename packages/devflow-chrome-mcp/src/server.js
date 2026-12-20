@@ -4,6 +4,7 @@ import net from 'node:net'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { line, lineReader } from './framing.js'
+import { withLocalFiles } from './localFiles.js'
 import { home, socketPath } from './paths.js'
 import { VERSION } from './version.js'
 
@@ -21,7 +22,7 @@ const NOT_CONNECTED = [
 const STATUS_TOOL = {
   name: 'status',
   title: 'DevFlow connection status',
-  description: 'Check whether DevFlow (the Chrome extension) is reachable, and how to fix it if not. Call this first if other DevFlow tools fail.',
+  description: 'Check whether DevFlow (the Chrome extension) is reachable, and how to fix it if not. Only for when another DevFlow tool fails.',
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   annotations: { readOnlyHint: true },
 }
@@ -99,8 +100,9 @@ export function runServer() {
           instructions: 'DevFlow is where the user plans and tracks their projects: roadmaps, tasks, notes, docs and the GitHub repo of each project. '
             + 'Start with `overview`; in a git repo pass its remote URL as `repo` to find the project. `task_start` gives you a task with everything needed to work on it, '
             + '`task_log` records progress, and `task_finish` or `task_handoff` ends your turn on it. Before writing a doc or a roadmap, read `guide`. '
-            + 'Changes inside DevFlow can be undone with `undo`. Changes to the GitHub repo go through `repo_write`, and changes in connected Google services (Calendar, Gmail, Drive, Docs, Sheets) through `google_write`; the user has to allow both in DevFlow; '
-            + 'if it is denied, do not make the same change another way. If a tool says DevFlow is not reachable, call `status`.',
+            + 'Changes inside DevFlow can be undone with `undo`. Changes to the GitHub repo go through `repo_write`, and changes in connected Google services (Calendar, Gmail, Drive, Docs, Sheets, Photos) through the `_write` tool of each (`sheets_write`, `gmail_write`, `photos_write` …); the user has to allow both in DevFlow; to upload a file on this computer (to Drive, Photos or a project’s docs) pass its `localPath`, not its contents; '
+            + 'if it is denied, do not make the same change another way. If a tool says DevFlow is not reachable, call `status`; not before. '
+            + 'Ask only for what you need (find, limit), send related changes in one call, and don’t read back what a tool says is done.',
         })
         return
       }
@@ -120,7 +122,9 @@ export function runServer() {
           reply({ content: [{ type: 'text', text }], isError: !extension })
           return
         }
-        const r = await ask('tools/call', params)
+        let call
+        try { call = withLocalFiles(params) } catch (error) { reply({ content: [{ type: 'text', text: error.message }], isError: true }); return }
+        const r = await ask('tools/call', call)
         if (r.error) reply({ content: [{ type: 'text', text: r.error.message }], isError: true })
         else reply(r.result)
         return

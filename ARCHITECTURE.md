@@ -1,7 +1,10 @@
 # Architecture
 
-One React/Vite app serves the full tab and the side panel; the popup and the background service worker are separate
-entries of the same build. All of them share one IndexedDB database (Dexie, `devflow-v3`). There is no server: the only
+One React/Vite app serves the full tab, the side panel and the toolbar popup (`src/app/mount.tsx`; the popup is the same
+app at 800×600 with its own header over the stage, `src/app/PopupFrame.tsx`, and hands file pickers and
+sign-in windows to a tab, `src/app/surface.ts`). `popup.html` is only a frame holding the app (`popup-app.html`): Chrome
+sizes a popup to its page and, whenever that page needs layout, measures it at its narrowest width and sets it back,
+which with the app as the page relaid out all of it twice on every scrolled frame. The background service worker is a separate entry of the same build. All of them share one IndexedDB database (Dexie, `devflow-v3`). There is no server: the only
 things DevFlow talks to are GitHub and, through the helper, AI agents on the same computer.
 
 ```
@@ -11,20 +14,48 @@ src/core/model       zod schemas (schemas.ts) are the source of truth for record
 src/core/actions     registry.ts: every local write goes through execute(name, input): validated, logged, undoable
                      repoActions.ts: writes to a project's GitHub repo, and the approvals in front of them
 src/core/sync        the backup: files.ts (record <-> file), merge.ts (three-way, per field), engine.ts (pull, merge,
-                     push as one commit), backup.ts (finding or creating the repo, one run at a time)
+                     push as one commit), message.ts (what that commit says), backup.ts (finding or creating the repo, one run at a time)
 src/core/github      auth.ts (device flow), client.ts (REST), repo.ts (one GraphQL query per repo), details.ts (what only the
-                     GitHub tab shows, read when it is open), automation.ts
+                     GitHub tab shows, read when it is open), safety.ts (alerts, discussions, who has access, branch rules,
+                     Actions variables, visitors), work.ts (notifications, work in every repo, search, project boards),
+                     automation.ts
                      (links tasks to branches and PRs, and moves them); contributions.ts (all the person did, year by
                      year), history.ts (a repo's commits by day) and feed.ts (what happened in the connected repos) feed the charts
-src/core/docs        the doc format: parser, checker, templates, flowcharts, renderer and stylesheet
+src/core/docs        the doc format: parser, checker, templates and their examples, flowcharts, renderer and stylesheet
 src/core/agent       the MCP tools, built from the actions, and the guides they serve
-src/background       service worker: backup triggers, repo checks, approvals, context menu, MCP bridge
+src/core/notify      notifications: the kinds, the settings, the gate, and a source per thing that can notify
+src/background       service worker: backup triggers, repo checks, approvals, notifications, context menu, MCP bridge
 src/app              shell, hash router, command palette, hooks, toasts
 src/features/*       one folder per area
-src/popup            the toolbar popup
+src/popup            the toolbar popup's entry and frame styles (the pages are the app's)
 src/ui               design tokens (tokens.css) and shared components, all shown at #/design
 packages/devflow-chrome-mcp   npm package: MCP server, native-messaging helper, installer, agent skill
 ```
+
+### Workspaces
+
+`src/core/workspace/`. A workspace is a database of its own (`devflow-ws-<id>`), its own GitHub and Google sign-ins, timers
+and backup repo. The first one has the id `default` and keeps what DevFlow had before workspaces: the database
+`devflow-v3` and the keys without a suffix. The others' keys in `chrome.storage` end in `@<id>` (`wsKey`). The list
+and the active one are in `chrome.storage.local` (`registry.ts`). A workspace on another account's sign-in keeps
+`{ sameAs }` and shares that sign-in, since a renewal makes the other copy's token stop working.
+
+A page works in one workspace, the active one, for its whole life. `mountApp` enters it before rendering, and a switch
+reloads every page (`app/workspace.ts`). The service worker works in all of them. `scope.ts` runs each piece of work in
+one workspace by putting its database in place of `db` (`withWorkspace`). The active workspace's work runs as it comes;
+work for another waits until none runs, runs alone, and puts the active one back. Code must not start work it doesn't
+await inside such a piece: the worker's change listeners start what follows through `later()` timers, which come back
+into the same workspace. Agents work in the active workspace. A long `approval_wait` holds up the other workspaces'
+work until it ends, for at most 50 seconds.
+
+
+Forms and details open in windows (`src/ui/Windows.tsx`), not over the page: several at once, dragged, resized from any edge, put at
+the side, or minimized into the dock with what was typed in them. They live above the pages, so they stay while you go elsewhere.
+`openWindow(close => <X onClose={close} />)` opens one, and X renders a `WindowForm` (a form) or a `WindowPanel` (details).
+`openForm` (`src/app/FormDialog.tsx`) does this for a list of fields, and `confirmAction` for a yes or no. Only the command palette is still a `Modal`.
+
+A task, milestone, issue, pull request, event, mail or note has an address (`?task=…`). `src/app/DetailWindows.tsx` keeps the address and
+the windows in step: the address opens them, and closing or minimizing one takes it out.
 
 ## Writes
 
@@ -46,10 +77,29 @@ browser control can go around it.
 ## Backup
 
 One file per record in a private repo, found or created at sign-in. A repo of the same name that isn't a DevFlow backup
-is never touched. Each run reads what changed, merges it field by field against the last common version, and pushes one
+is never touched. `devflow.json` names the workspace it is the backup of (id, name, logo, colour). A workspace takes only
+an empty private repo, or its own backup; a backup from before workspaces belongs to the first one. It also skips any
+repo another workspace on this computer uses. It looks first for its own backup by the id in devflow.json among the
+account's `devflow-backup*` repos, so a renamed one is found; then the first workspace tries `devflow-backup`, `-2` and so on, the others
+`devflow-backup-<name>`. Renaming a workspace renames its repo (`renameBackupRepo`). `findBackups` lists the account's
+backups that no workspace here uses, to restore one as a workspace with its own id (`restoreWorkspace`). Each run reads what changed, merges it field by field against the last common version, and pushes one
 commit; if someone pushed meanwhile it starts over. When both sides changed the same field, this device's value stays
 and the other waits as a conflict in Settings. Files that don't match the schema are set aside and listed, not applied.
 If the repo becomes public, backup pauses.
+
+`schedule.ts` decides when, per workspace: each has its own period, what waits and its own run. Changes wait until the period (`devflow_sync_minutes`, per computer, 15 minutes by default)
+since the last push is over, then go together; after that, a change starts a 10 second countdown that each further change
+restarts, for 2 minutes at most. Without changes the repo is only looked at, once per period. What waits is kept in
+`chrome.storage.local`, so it survives the worker and Chrome stopping. The Sync button, Chrome opening, attached files,
+agents' `backup_now` and a due date that has to change in Google Calendar don't wait; closing the last DevFlow page or
+Chrome window sends what waits, as far as Chrome leaves the time.
+
+`src/core/storage/usage.ts` measures the space used here, in the repo and in Google, for Settings → Storage.
+
+What a workspace makes in Google is its own (`google/space.ts`). The first keeps "DevFlow", the DevFlow folder and
+`DevFlow/<project>` labels. Another gets "DevFlow · <name>", a folder in DevFlow's marked `ws:<id>`, and
+`DevFlow/<name>/<project>`. Folders and the calendar are found by their marks and ids, so two workspaces on one
+account never adopt each other's, and a rename only renames them (`google/rename.ts`).
 
 `google.json` holds the ids of what DevFlow made in Google (its calendar and Drive folders), per Google account under a
 hash of the address, so every computer uses the same ones (`src/core/google/ids.ts`). When two computers made the same
@@ -67,7 +117,7 @@ before a repo was connected is linked but moves nothing.
 
 ## Google services
 
-`src/core/google/`. Drive, Docs and Sheets, Calendar, Gmail and Photos, connected one by one or all in one sign-in, in Settings →
+`src/core/google/`. Drive, Docs (with Sheets and Slides), Calendar, Gmail, Photos, Contacts and Forms, connected one by one or all in one sign-in, in Settings →
 Connections, so Google is asked only for that service's permission (`config.ts`). Sign-in is
 `chrome.identity.launchWebAuthFlow` with a token that lasts an hour and is renewed silently from any part of the
 extension (`auth.ts`); the token lives in session storage only. Drive, Docs and Sheets use `drive.file`: DevFlow sees
@@ -82,8 +132,28 @@ Mail is other people's HTML: `mailHtml.ts` sanitises it to plain structure and l
 sent" opens it in the sandboxed page frame.
 
 Agents read through tools (`calendar_events`, `gmail_search`, `drive_read` …) and change things through
-`google_write`, which goes through the same gate as `repo_write` (`actions.ts` adds itself to it as a gate source).
-Sending mail, deleting and inviting guests always ask. Per service a person can limit agents to reading, or to nothing.
+one `_write` tool per kind (`sheets_write`, `gmail_write` …; `google_write` is the older name for all of them and isn't listed), which go through the same gate as `repo_write` (`actions.ts` adds itself to it as a gate source).
+Sending mail, deleting and inviting guests always ask. Contacts and Forms are read only (`readOnly` in `config.ts`) and
+have no page: `PeopleInput` suggests contacts in mail and events, and agents use `contacts_search` and `form_read`.
+Slides use the Docs service's permission.
+
+Whatever a tool answers stays in an agent's context and is sent again with every step, so answers are kept small: JSON
+without whitespace, long texts in parts (`offset`), no echo of long texts the agent just sent, and `sheets_read` with
+`find` gives only the rows that matter with the headings (`src/core/agent/sheet.ts`). Writes say what is saved, so
+nothing has to be read back. Tool schemas leave out what says nothing to an agent; input is still checked in full.
+
+The list of tools is the part every session pays for. A write tool gets one line per action (`signature` in
+`agent/tools.ts`) instead of a JSON schema each, and wrong input is answered with the line of that action. A test keeps
+the whole list under 78,000 characters. New GitHub actions are added with `define` (`actions/github/kit.ts`, or
+`actions/account.ts` for what belongs to no project), and are then in the app, in the tool and behind the approval at once.
+
+Google's Sheets API refuses Excel files, so `src/core/docs/office.ts` reads and changes the .xlsx itself. Agents' tools
+run in the service worker, which has no DOMParser: the XML is handled as text, and only the cells a change names are
+rewritten, so looks, dropdowns and charts stay. `excelWrite` sends the file back whole: it checks that nobody saved since
+it was read, and starts over when somebody did. A change made in the moment of the upload itself can still be lost, which
+is why `excel.write` always asks. Word and PowerPoint files are only read.
+
+Per service a person can limit agents to reading, or to nothing.
 
 Attached files are kept in the GitHub backup or, when chosen, in `DevFlow/<project>` in Google Drive (`files.ts`).
 A Drive file is only described in the backup; each computer fetches its contents from Drive when it is opened.
@@ -109,21 +179,91 @@ The Calendar page always shows DevFlow's dates as a layer of its own read from t
 dragged onto the week to plan time. ⌘K searches the connected services after DevFlow's own records, and Home shows
 the rest of the day.
 
+## Notifications
+
+`src/core/notify/`. Everything that tells the person something calls `notify()` (`notify.ts`) with a kind from
+`catalog.ts`, the one list of kinds with their defaults; Settings and the agents' `notifications` tool read it too.
+`gate.ts` decides, purely, from the settings: off (all, the source, the kind, or the project muted) means nothing is kept;
+popups off, a kind set to "listed" or quiet hours mean it is kept without a popup. A `dedupeKey` is never sent twice, and
+two kinds about the same thing (`ref`, `owner/repo#12`) within 15 minutes make one popup. Rows are in
+the shared database (`database/shared.ts`, `devflow-shared`), with those of every workspace, on this device only, for 30
+days; the bell, the `#/notifications` page and the toolbar badge read them. Each row has `workspaceIds`. A
+workspace's own notifications have keys of its own (`keyIn`), and each workspace's settings decide for it (`prefsOf`):
+a row is kept for the workspaces that want it, and pops up if one of them wants a popup.
+
+The sources run in the service worker each minute (`background/notifications.ts`), each at its own pace and from where
+it stopped, and the first run of each only remembers where things stand. Those about a workspace (runs, due dates,
+backup) run in each workspace, from its `kv`. Those about an account (the GitHub inbox, Google) run once per account,
+in the first workspace that uses it and wants them, from the shared `kv` under the account (`sources/account.ts`). Their
+rows go to every workspace on that account, and a repo's notification goes first to the workspace whose project has it:
+
+- `sources/runs.ts`: the undo log, for handoffs, agents' changes and tasks GitHub moved. Runs pulled in from the backup
+  made none, so another computer's work isn't told twice. Checked again a moment after any change.
+- `sources/due.ts`: tasks and milestones coming due, only within 12 hours of the moment.
+- `sources/backup.ts`: a failed or paused backup, once until it works again; new conflicts.
+- `sources/github.ts`: the GitHub inbox, with `If-Modified-Since` and no more often than `X-Poll-Interval`.
+- `sources/repoDiff.ts`: what changed between two reads of a project's repo, sent by `refreshRepo`.
+- `sources/google.ts`: events about to start (read every 5 minutes, told each minute), Gmail's history since the last
+  id, and Drive's changes since the last token, with the comments on the files that changed. With `drive.file`
+  DevFlow only sees its own files.
+
+Approvals are one kind too (`background/approvals.ts`): their popup stays until the request is decided.
+
+The settings are `notify:prefs` in each workspace's `kv`, changed only through the `notify.prefs.update` action (so in
+Activity, with Undo), and backed up as `notifications.json`, merged one setting at a time like `google.json`.
+
+## Folders
+
+A `folder` record (`projectId`, `parentId`, `name`) belongs to one project; notes and docs carry a `folderId`. One tree
+serves both tabs (`features/folders/Folders.tsx`), and the open folder is the `?folder=` param. Trashing a folder takes the
+folders, notes and docs below it along; a note or doc whose folder is gone shows at the top. Database version 6 added the
+table and started notes (all but handoffs) and docs again: files kept in Google Drive or Photos were left there.
+
 ## Docs
 
 Docs are Markdown, shown in one reader (`docs/reader.css`, ported from the loadbearing templates' Fumadocs-style
-reader): title, description, the text, "On this page", previous and next. `docs/markdown.ts` adds GitHub alerts,
+reader): title, description, the text, "On this page", previous and next. The line beside "On this page" is `docs/followToc.ts`, shared by the reader, the editor and exported docs. `docs/markdown.ts` adds GitHub alerts,
 `:::steps`, `::::tabs`, `:::accordion`, `::::cards`, titled code, Mermaid flowcharts (drawn by `docs/diagram.ts`) and the
 live `::roadmap` and `::tasks` blocks; raw HTML is shown as text and the result is sanitised. The app shows it in a shadow
 root, and exports carry the same stylesheet, fonts and script. A web-page doc (`format: "page"`) is the author's own HTML,
 run in the sandbox page; `<meta name="devflow-kit">` gives it the same reader look (`docs/pageKit.ts`).
 
+A Markdown doc is written in place (`features/docs/editor/`): TipTap, in its own React root inside the shadow root so
+the reader's stylesheet applies and React's events still reach it. `convert.ts` turns DevFlow's Markdown into the
+editor's blocks and back, with the same lexer the reader uses, so what is saved is still plain Markdown for agents and
+the backup. `::image`, `::video` and `::embed` carry a width (and an embed a height); `docs/embed.ts` turns a link into
+the provider's player. YouTube refuses players with no Referer, which extension pages never send: once the user
+allows `youtube-nocookie.com` (an optional host permission), a dynamic `declarativeNetRequest` rule
+(`docs/youtube.ts`) sets DevFlow's site as the Referer, only on requests DevFlow's own pages make.
+
+Drawings use Excalidraw (MIT; tldraw locks its editor in production builds without a paid key). It runs in its own
+React root (`features/docs/drawing/`), loaded only when a diagram is opened, since its menus and styles can't work inside
+the doc's shadow root. A drawing is saved as an attached SVG with the scene embedded (`*.excalidraw.svg`), so the reader,
+exports and the backup treat it as a picture, and `doc.replaceFile` saves it again in place. Excalidraw's fonts ship
+in `public/excalidraw/fonts` (without the 13 MB Chinese one); its font subsetting builds code from strings, which
+extension pages may not run, so a drawing gets the whole fonts it uses, put in by `inlineFonts`. In the doc, the live board is a light-DOM
+child of the shadow host shown through a `<slot>` (`mountBoard`), so Excalidraw's styles still reach it; full screen moves
+that same element to the body.
+
+Agents work on the same drawings as text (`core/drawing`). `agents.ts` writes each drawing in a doc out as a
+```` ```mermaid drawing="<id>" rev="…" ```` block when an agent reads it, and draws the blocks of a doc it sends before saving.
+`scene.ts` reads a drawing as boxes and arrows and finds what a new text changes (pure, for the service worker); `draw.ts`
+puts that into the Excalidraw scene, where everything else keeps its place. Drawing needs a page, so for agents it runs in
+the offscreen document, which also plays sounds. `rev` refuses a change made to a diagram that has moved on since.
+`docs/diagram.ts` parses, lays out and writes the text, and shows a diagram that hasn't become a drawing yet.
+
 `packages/devflow-chrome-mcp/skills/devflow` is the one source of the agent guides: the installer copies it for Claude
 Code and the `guide` tool serves the same text to every other agent.
 
+An agent uploads a file from its computer (`drive.upload`, `photos.add`, `doc_attach`) by naming a `localPath`: the
+MCP server reads it (`localFiles.js`, up to 50 MB) and fills in `data`, `name` and `mime`, and the path stays in the
+input so the approval shows where the file came from. Chrome refuses messages over 1 MB from the helper, so the helper
+sends a bigger request as base64 parts (`toParts` in `framing.js`) that `background/mcpBridge.ts` joins. Once an
+approval has run, the file's contents are dropped from it.
+
 ## Hot reload
 
-`npm run dev:extension` (`scripts/dev-extension.mjs`) makes a second extension, "DevFlow (dev)", in `dist-dev-extension/`.
+`npm run dev` (`scripts/dev-extension.mjs`) makes a second extension, "DevFlow (dev)", in `dist-dev-extension/`.
 Its pages load from a Vite server on this computer, so edits show up in place. The service worker is rebuilt on change and
 reloads the extension when it really differs, then opens its tabs again. It has its own database and sign-in, but the same
 backup repo if you sign in with the same account.

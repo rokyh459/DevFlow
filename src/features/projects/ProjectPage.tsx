@@ -1,5 +1,5 @@
 import React, { useRef } from 'react'
-import { MoreHorizontal, Pencil, RefreshCw, RotateCcw, Sheet, Trash2 } from 'lucide-react'
+import { MoreHorizontal, Pencil, RefreshCw, RotateCcw, Sheet, Trash2, Bell, BellOff } from 'lucide-react'
 import { googleAct, useGoogle } from '../../app/google'
 import { ProjectGoogleTab } from '../google/ProjectGoogle'
 import { useUi } from '../../app/state'
@@ -13,23 +13,29 @@ import { EditableText } from '../../app/EditableText'
 import { act, projectHref, useBusy, useRecord, useRecords, useSnapshot } from '../../app/hooks'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { href, navigate, useRoute } from '../../app/router'
-import { Button, EmptyState, IconButton, Menu, TabNav } from '../../ui'
+import { Button, EmptyState, Ghost, IconButton, Menu, TabNav } from '../../ui'
 import { ProjectTasks } from '../tasks/Tasks'
 import { Roadmap } from '../roadmap/Roadmap'
 import { Handoffs } from '../handoffs/Handoffs'
+import { changePrefs, usePrefs } from '../settings/Notifications'
 import { ProjectNotes } from '../notes/Notes'
 import { ProjectDocs } from '../docs/Docs'
 import { DocPage } from '../docs/DocPage'
 import { GitHubTab } from '../github/GitHubTab'
 import { ActivityFeed } from '../activity/Activity'
 import { COLORS, Overview } from './Overview'
+import { STAND_IN } from '../../app/samples'
 
 const TABS = [['', 'Overview'], ['roadmap', 'Roadmap'], ['tasks', 'Tasks'], ['handoff', 'Handoff'], ['notes', 'Notes'], ['docs', 'Docs'], ['github', 'GitHub'], ['google', 'Google'], ['activity', 'Activity']] as const
 
 export function ProjectPage({ id }: { id: string }) {
-  const project = useRecord('project', id)
+  const found = useRecord('project', id)
+  // Until it is here, the whole page with a stand-in for it, under the same head and tabs.
+  const waiting = found === undefined, project = waiting ? STAND_IN.project[0] : found
   const route = useRoute()
   const tab = route.path[2] ?? ''
+  // The open folder stays open between Notes and Docs: they share the folders.
+  const folder = tab === 'notes' || tab === 'docs' ? route.params.get('folder') : null
   const firstTab = useRef(tab) // it comes in with the page; the ones after it fade in on their own
   if (firstTab.current !== tab) firstTab.current = '-'
   const open = useRecords('task', t => t.projectId === id && !t.parentId && t.status !== 'Done' && t.status !== 'Cancelled', [id])?.length
@@ -40,7 +46,6 @@ export function ProjectPage({ id }: { id: string }) {
   }, [id])
   const docs = useRecords('doc', d => d.projectId === id, [id])?.length
   const google = useGoogle()
-  if (project === undefined) return null
   const linked = project?.google?.filter(r => r.kind !== 'file').length ?? 0
   const counts: Record<string, number | undefined> = { tasks: open, handoff: handoffs, notes, docs, google: linked || undefined }
   // The Google tab is there once Google is connected, or while the project still holds something from it.
@@ -55,14 +60,14 @@ export function ProjectPage({ id }: { id: string }) {
       </Page>
     )
   }
-  if (tab === 'docs' && route.path[3]) return <DocPage key={route.path[3]} project={project} id={route.path[3]} />
+  if (tab === 'docs' && route.path[3]) return <DocPage project={project} id={route.path[3]} />
   return (
-    <Page title={<><ProjectMark project={project} size="m" /><EditableText fit className="page-title-edit" value={project.name} label="Project name" onSave={name => name && act('project.update', { id, name }, { quiet: true })} /></>}
-      actions={<ProjectActions project={project} />}
-      tabs={<TabNav label="Project" items={tabs.map(([path, label]) => ({ href: href(projectHref(id, path)), label, current: tab === path, count: counts[path] }))} />}>
+    <Page title={<Ghost on={waiting} quiet><ProjectMark project={project} size="m" /><EditableText fit className="page-title-edit" value={project.name} label="Project name" onSave={name => name && act('project.update', { id, name }, { quiet: true })} /></Ghost>}
+      actions={<Ghost on={waiting} quiet><ProjectActions project={project} /></Ghost>}
+      tabs={<TabNav label="Project" items={tabs.map(([path, label]) => ({ href: href(projectHref(id, path), { folder: path === 'notes' || path === 'docs' ? folder : null }), label, current: tab === path, count: counts[path] }))} />}>
       <div key={tab} className="tab-body" data-enter={firstTab.current !== tab || undefined}>
-        {tab === 'roadmap' ? <Roadmap project={project} /> : tab === 'tasks' ? <ProjectTasks project={project} /> : tab === 'handoff' ? <Handoffs project={project} /> : tab === 'notes' ? <ProjectNotes project={project} />
-          : tab === 'docs' ? <ProjectDocs project={project} /> : tab === 'github' ? <GitHubTab project={project} /> : tab === 'google' ? <ProjectGoogleTab project={project} /> : tab === 'activity' ? <ActivityFeed projectId={id} /> : <Overview project={project} />}
+        <Ghost on={waiting}>{tab === 'roadmap' ? <Roadmap project={project} /> : tab === 'tasks' ? <ProjectTasks project={project} /> : tab === 'handoff' ? <Handoffs project={project} /> : tab === 'notes' ? <ProjectNotes project={project} />
+          : tab === 'docs' ? <ProjectDocs project={project} /> : tab === 'github' ? <GitHubTab project={project} /> : tab === 'google' ? <ProjectGoogleTab project={project} /> : tab === 'activity' ? <ActivityFeed projectId={id} /> : <Overview project={project} />}</Ghost>
       </div>
     </Page>
   )
@@ -89,15 +94,17 @@ function ProjectActions({ project }: { project: Project }) {
   const snap = useSnapshot(project.repo)
   const [busy, run] = useBusy()
   const google = useGoogle()
+  const muted = usePrefs().mutedProjects.includes(project.id)
   return (
     <>
       {project.repo && <IconButton small label={snap ? 'Check GitHub now' : 'Read the repo'} disabled={busy} onClick={() => run(() => refreshRepo(project))}><RefreshCw size={14} className={busy ? 'spin' : ''} /></IconButton>}
       <Menu label="Project actions" placement="bottom-end" items={[
         { value: 'edit', label: 'Edit project…', icon: <Pencil size={14} /> },
         ...(google?.services.includes('docs') ? [{ value: 'sheets', label: 'Export to Google Sheets', icon: <Sheet size={14} /> }] : []),
+        { value: 'mute', label: muted ? 'Unmute notifications' : 'Mute notifications', icon: muted ? <Bell size={14} /> : <BellOff size={14} /> },
         'divider',
         { value: 'trash', label: 'Move project to Trash…', icon: <Trash2 size={14} />, danger: true }]}
-        onPick={v => v === 'edit' ? editProject(project) : v === 'sheets' ? void exportSheet(project) : confirmAction(`Move ${project.name} to Trash?`, 'Its roadmap, tasks, notes and docs go with it, and come back if you restore it. Nothing changes on GitHub.', 'Move to Trash',
+        onPick={v => v === 'mute' ? void changePrefs({ muteProject: { id: project.id, muted: !muted } }) : v === 'edit' ? editProject(project) : v === 'sheets' ? void exportSheet(project) : confirmAction(`Move ${project.name} to Trash?`, 'Its roadmap, tasks, notes and docs go with it, and come back if you restore it. Nothing changes on GitHub.', 'Move to Trash',
           async () => { if (await act('project.delete', { id: project.id })) navigate('projects') })}
         trigger={p => <IconButton small label="Project actions" {...p}><MoreHorizontal size={16} /></IconButton>} />
     </>

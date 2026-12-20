@@ -10,6 +10,8 @@ export interface Commit {
   sha: string; message: string; url: string; author: string | null; date: string
   /** The author's GitHub account; null when the commit's email belongs to none. Missing in older snapshots. */
   login?: string | null
+  /** The commits it was made on (two or more for a merge). Only in lists read from REST. */
+  parents?: string[]
 }
 export interface Branch { name: string; sha: string; date: string; message: string }
 export interface Issue {

@@ -9,7 +9,10 @@ import { docProblems } from '../docs/validate'
 import { base64Sha, deserializeRecord, filePath, gitBlobSha, parsePath, pathFor, serializeRecord } from './files'
 import { generatedFiles } from './generated'
 import { IDS_PATH, adoptOldIds, idsFile, takeIds } from '../google/ids'
+import { PREFS_PATH, prefsFile, takePrefs } from '../notify/prefs'
+import { dropSound, SOUND_FILE, SOUND_META, soundFiles, takeSoundData, takeSoundMeta } from '../notify/sounds'
 import { mergeRecord } from './merge'
+import { commitMessage } from './message'
 
 /**
  * Two-way backup. Compares git ids of local files, the repo and what both last agreed on; takes in what changed
@@ -17,13 +20,16 @@ import { mergeRecord } from './merge'
  */
 export interface SyncResult { pulled: number; pushed: number; conflicts: number; rejected: number }
 
-type Kind = 'record' | 'file' | 'activity' | 'ids' | 'generated'
+type Kind = 'record' | 'file' | 'activity' | 'ids' | 'prefs' | 'sound' | 'soundfile' | 'generated'
 interface LocalFile { kind: Kind; content: string; binary?: boolean }
 
 const ACTIVITY = /^activity\/(\d{4}-\d{2})\.jsonl$/
 const kindOf = (path: string): Kind | null => {
   if (ACTIVITY.test(path)) return 'activity'
   if (path === IDS_PATH) return 'ids'
+  if (path === PREFS_PATH) return 'prefs'
+  if (SOUND_META.test(path)) return 'sound'
+  if (SOUND_FILE.test(path)) return 'soundfile'
   if (['devflow.json', 'AGENTS.md', 'README.md'].includes(path) || path.startsWith('schema/')) return 'generated'
   if (/^files\/[0-9A-Z]{26}\.\w+$/.test(path)) return 'file'
   return parsePath(path) ? 'record' : null // anything else isn't ours and is never touched
@@ -51,6 +57,9 @@ async function localFiles(): Promise<Map<string, LocalFile>> {
   }
   const ids = await idsFile()
   if (ids) files.set(IDS_PATH, { kind: 'ids', content: ids })
+  const prefs = await prefsFile()
+  if (prefs) files.set(PREFS_PATH, { kind: 'prefs', content: prefs })
+  for (const f of await soundFiles()) files.set(f.path, { kind: f.binary ? 'soundfile' : 'sound', content: f.content, binary: f.binary })
   for (const [path, content] of Object.entries(await generatedFiles())) files.set(path, { kind: 'generated', content })
   return files
 }
@@ -61,15 +70,16 @@ export async function syncBackup(client: GitHub): Promise<SyncResult> {
   let failure: unknown
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
-      const info = await client.getRepo(config)
+      // Asked together: each is a round trip, and nothing is read in or sent before the repo is known to be private.
+      const [info, head] = await Promise.all([client.getRepo(config), client.getHead(config, config.branch)])
       if (!info) throw new Error(`The backup repo ${config.owner}/${config.repo} is gone, or your account can’t see it.`)
       if (!info.private) {
         const lastError = `${config.owner}/${config.repo} is public, so backup is paused. Make it private on GitHub to continue.`
         await db.backup.update('backup', { paused: 'public', lastError })
         throw new Error(lastError)
       }
-      const { commit, ...result } = await syncOnce(config, client)
-      await db.backup.update('backup', { lastCommit: commit, lastSyncAt: nowIso(), lastError: null, paused: null })
+      const { commit, ...result } = await syncOnce(config, client, head)
+      await db.backup.update('backup', { lastCommit: commit, lastSyncAt: nowIso(), ...(result.pushed ? { lastPushedAt: nowIso() } : {}), lastError: null, paused: null })
       return result
     } catch (error) {
       failure = error
@@ -81,9 +91,8 @@ export async function syncBackup(client: GitHub): Promise<SyncResult> {
   throw failure
 }
 
-async function syncOnce(config: BackupConfig, client: GitHub): Promise<SyncResult & { commit: string | null }> {
+async function syncOnce(config: BackupConfig, client: GitHub, head: Head | null): Promise<SyncResult & { commit: string | null }> {
   const { branch } = config
-  const head: Head | null = await client.getHead(config, branch)
   const bases = new Map((await db.syncBase.toArray()).map(b => [b.path, b]))
   const remote = new Map<string, string>()
   if (head && head.commitSha === config.lastCommit) for (const b of bases.values()) remote.set(b.path, b.sha)
@@ -107,7 +116,7 @@ async function syncOnce(config: BackupConfig, client: GitHub): Promise<SyncResul
     if (!kind || kind === 'generated' || sha === bases.get(path)?.sha || sha === localSha.get(path)) continue
     incoming.push({ path, kind, sha, text: '' })
   }
-  await inBatches(incoming.filter(p => p.sha), 8, async p => { p.text = await client.getBlob(config, p.sha!, p.kind === 'file') })
+  await inBatches(incoming.filter(p => p.sha), 8, async p => { p.text = await client.getBlob(config, p.sha!, p.kind === 'file' || p.kind === 'soundfile') })
   const importIds = await idsForNewFiles(incoming)
 
   await db.transaction('rw', db.tables, async () => {
@@ -130,6 +139,21 @@ async function syncOnce(config: BackupConfig, client: GitHub): Promise<SyncResul
       if (kind === 'ids') {
         if (sha) { await takeIds(text, base?.content); result.pulled++ }
         continue // deleted there: written again from what is known here
+      }
+      if (kind === 'prefs') {
+        if (sha) { await takePrefs(text, base?.content); result.pulled++ }
+        continue
+      }
+      // A sound of one's own: its description and its file. Gone from the backup, it goes here too unless it changed here.
+      if (kind === 'sound') {
+        const id = SOUND_META.exec(path)![1]
+        if (sha) { if (await takeSoundMeta(text)) { result.pulled++; touched.add('sounds') } }
+        else if (base && localSha.get(path) === base.sha) { await dropSound(id); result.pulled++; touched.add('sounds') }
+        continue
+      }
+      if (kind === 'soundfile') {
+        if (sha) { await takeSoundData(SOUND_FILE.exec(path)![1], text); result.pulled++; touched.add('sounds') }
+        continue
       }
 
       const parsed = parsePath(path)!
@@ -211,12 +235,14 @@ async function syncOnce(config: BackupConfig, client: GitHub): Promise<SyncResul
   })
 
   // Push whatever differs. Generated files go along with real changes, so two DevFlow versions never take turns rewriting them.
-  local = await localFiles()
+  // Nothing taken in: what was read above still stands, and an edit made since starts a backup of its own.
+  const before = local
+  if (incoming.length) local = await localFiles()
   const writes: FileWrite[] = []
   const shas = new Map<string, string>()
   const generated: FileWrite[] = []
   for (const [path, file] of local) {
-    const sha = await shaOf(file)
+    const sha = before.get(path)?.content === file.content ? localSha.get(path)! : await shaOf(file)
     shas.set(path, sha)
     if (remote.get(path) === sha) continue
     const write = { path, content: file.content, binary: file.binary }
@@ -227,12 +253,13 @@ async function syncOnce(config: BackupConfig, client: GitHub): Promise<SyncResul
     if (local.has(path)) continue
     const base = bases.get(path)
     const kind = kindOf(path)
-    const removedHere = (kind === 'record' || kind === 'file') && base && !base.ignored && base.sha === sha
+    const removedHere = (kind === 'record' || kind === 'file' || kind === 'sound' || kind === 'soundfile') && base && !base.ignored && base.sha === sha
     if (renamed.has(path) || removedHere) writes.push({ path, content: null })
   }
   if (writes.length) {
     writes.push(...generated)
-    result.commit = (await client.commit(config, branch, head, writes, commitMessage(writes))).commitSha
+    const projects = new Map((await db.projects.toArray()).map(p => [p.id, p.name]))
+    result.commit = (await client.commit(config, branch, head, writes, commitMessage(writes, bases, projects, !head))).commitSha
     result.pushed = writes.length
   }
 
@@ -240,7 +267,7 @@ async function syncOnce(config: BackupConfig, client: GitHub): Promise<SyncResul
     const rows: SyncBase[] = [...ignored.values()].filter(b => !local.has(b.path))
     for (const [path, file] of local) {
       const skipped = !writes.length && generated.some(g => g.path === path)
-      rows.push({ path, sha: skipped ? remote.get(path)! : shas.get(path)!, content: file.kind === 'record' || file.kind === 'ids' ? file.content : '' })
+      rows.push({ path, sha: skipped ? remote.get(path)! : shas.get(path)!, content: file.kind === 'record' || file.kind === 'ids' || file.kind === 'prefs' ? file.content : '' })
     }
     await db.syncBase.clear()
     await db.syncBase.bulkPut(rows)
@@ -295,15 +322,6 @@ async function inBatches<T>(items: T[], size: number, fn: (item: T) => Promise<v
   for (let i = 0; i < items.length; i += size) await Promise.all(items.slice(i, i + size).map(fn))
 }
 const tryParse = (text: string, ext: string) => { try { return deserializeRecord(text, ext) } catch { return null } }
-
-function commitMessage(writes: FileWrite[]) {
-  const counts = new Map<string, number>()
-  for (const w of writes) {
-    const folder = w.path.split('/')[0]
-    if (ENTITY_TYPES.some(t => ENTITY_META[t].table === folder)) counts.set(folder, (counts.get(folder) ?? 0) + 1)
-  }
-  return `DevFlow: ${[...counts].map(([folder, n]) => `${n} ${n === 1 ? folder.replace(/s$/, '') : folder}`).join(', ') || 'housekeeping'}`
-}
 
 /** Settle a conflict by keeping this device's value or taking the other one. */
 export async function resolveConflict(id: string, use: 'local' | 'remote') {

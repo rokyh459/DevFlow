@@ -3,39 +3,40 @@ import { bootstrap } from '../core/bootstrap'
 import { db } from '../database/db'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Shell } from './Shell'
-import { DETAILS, navigate, setParam, useRoute } from './router'
-import { NAV } from './nav'
+import { navigate, useRoute } from './router'
+import { NAV, navPath } from './nav'
 import { Corner } from './Corner'
 import { useAuth } from './format'
 import { useRecord } from './hooks'
-import { CommandPalette } from './CommandPalette'
-import { FormDialogHost } from './FormDialog'
 import { releaseSnapshotWhenSettled } from './snapshot'
-import { ModalPresence } from '../ui'
-import { SignIn } from '../features/onboarding/SignIn'
-import { Home } from '../features/home/Home'
-import { InboxPage } from '../features/inbox/Inbox'
-import { Projects } from '../features/projects/Projects'
-import { ProjectPage } from '../features/projects/ProjectPage'
-import { NewProjectHost } from '../features/projects/NewProject'
-import { Snippets } from '../features/snippets/Snippets'
-import { ActivityPage, Trash } from '../features/activity/Activity'
-import { Approvals } from '../features/approvals/Approvals'
-import { AddPage } from '../features/capture/Add'
-import { Settings } from '../features/settings/Settings'
-import { TaskDetail } from '../features/tasks/TaskDetail'
-import { NoteDialog } from '../features/notes/NoteDialog'
-import { MilestoneDetail } from '../features/roadmap/MilestoneDetail'
-import { Google } from '../features/google/Google'
-import { EventDetail } from '../features/google/Calendar'
-import { MailDetail } from '../features/google/Mail'
-import { GitHubDetail } from '../features/github/GitHubDetail'
+import { useNotificationToasts } from '../features/notifications/Notifications'
+import { inPopup, inTab } from './surface'
+import { Button } from '../ui'
+import logo from '../image/logo-48.png'
+
+/** Loaded when first needed, so the popup and the tab start with only what the first page needs: the popup opens fresh every time. */
+const Home = React.lazy(() => import('../features/home/Home').then(m => ({ default: m.Home })))
+const InboxPage = React.lazy(() => import('../features/inbox/Inbox').then(m => ({ default: m.InboxPage })))
+const Projects = React.lazy(() => import('../features/projects/Projects').then(m => ({ default: m.Projects })))
+const NotificationsPage = React.lazy(() => import('../features/notifications/Notifications').then(m => ({ default: m.NotificationsPage })))
+const SignIn = React.lazy(() => import('../features/onboarding/SignIn').then(m => ({ default: m.SignIn })))
+const CommandPalette = React.lazy(() => import('./CommandPalette').then(m => ({ default: m.CommandPalette })))
+const DetailWindows = React.lazy(() => import('./DetailWindows').then(m => ({ default: m.DetailWindows })))
+const ProjectPage = React.lazy(() => import('../features/projects/ProjectPage').then(m => ({ default: m.ProjectPage })))
+const Snippets = React.lazy(() => import('../features/snippets/Snippets').then(m => ({ default: m.Snippets })))
+const ActivityPage = React.lazy(() => import('../features/activity/Activity').then(m => ({ default: m.ActivityPage })))
+const Trash = React.lazy(() => import('../features/activity/Activity').then(m => ({ default: m.Trash })))
+const Approvals = React.lazy(() => import('../features/approvals/Approvals').then(m => ({ default: m.Approvals })))
+const AddPage = React.lazy(() => import('../features/capture/Add').then(m => ({ default: m.AddPage })))
+const Settings = React.lazy(() => import('../features/settings/Settings').then(m => ({ default: m.Settings })))
+const Google = React.lazy(() => import('../features/google/Google').then(m => ({ default: m.Google })))
+const AccountPage = React.lazy(() => import('../features/account/AccountPage').then(m => ({ default: m.AccountPage })))
 
 const Sandbox = React.lazy(() => import('../features/design/Sandbox').then(m => ({ default: m.Sandbox })))
 
-const PAGES: Record<string, () => React.ReactElement | null> = {
+const PAGES: Record<string, React.ComponentType> = {
   home: Home, inbox: InboxPage, projects: Projects, snippets: Snippets, activity: ActivityPage, trash: Trash,
-  approvals: Approvals, add: AddPage, settings: Settings, google: Google,
+  approvals: Approvals, notifications: NotificationsPage, add: AddPage, settings: Settings, google: Google, github: AccountPage,
 }
 
 export function App() {
@@ -45,6 +46,7 @@ export function App() {
   const route = useRoute()
   // Signed in but the first backup hasn't been set up yet: sign-in isn't finished.
   const backup = useLiveQuery(async () => (opened ? (await db.backup.get('backup')) ?? null : undefined), [opened])
+  useNotificationToasts()
   useEffect(() => { bootstrap().then(() => setOpened(true), e => setError(e.message)) }, [])
   const ready = opened && auth !== undefined && backup !== undefined
   // The pre-reload snapshot (if any) stays on top until the real page has filled in.
@@ -54,7 +56,9 @@ export function App() {
   // Starting up: the same empty frame index.html paints, so nothing flashes.
   if (!ready) return <div className="boot" aria-hidden="true"><div className="boot-stage" /></div>
   if (route.path[0] === 'design' || route.path[0] === 'sandbox') return <><React.Suspense fallback={null}><Shell><Sandbox /></Shell></React.Suspense><Corner /></>
-  if (!auth || !backup) return <><SignIn auth={auth} /><Corner /></>
+  // Signing in opens GitHub's window, and the popup closes when it loses the focus: that happens in a tab.
+  if ((!auth || !backup) && inPopup()) return <PopupSignIn />
+  if (!auth || !backup) return <><React.Suspense fallback={null}><SignIn auth={auth} /></React.Suspense><Corner /></>
   return <Routed />
 }
 
@@ -64,30 +68,42 @@ function Routed() {
   const projectId = section === 'projects' ? route.path[1] : undefined
   const project = useRecord('project', projectId)
   useEffect(() => { if (!route.path.length) navigate('home') }, [route.path.length])
+  const later = useIdle()
 
   const Current = PAGES[section] ?? Home
-  const page = projectId ? <ProjectPage key={projectId} id={projectId} /> : <Current />
-  const p = route.params
-  const detail = p.get('task') ? <TaskDetail key={p.get('task')} id={p.get('task')!} />
-    : p.get('milestone') ? <MilestoneDetail key={p.get('milestone')} id={p.get('milestone')!} />
-      : projectId && (p.get('issue') || p.get('pr')) ? <GitHubDetail key={`${p.get('issue')}-${p.get('pr')}`} projectId={projectId} kind={p.get('pr') ? 'pr' : 'issue'} number={Number(p.get('pr') ?? p.get('issue'))} />
-        : p.get('event') ? <EventDetail key={p.get('event')} calendarId={p.get('cal') ?? 'primary'} id={p.get('event')!} />
-          : p.get('mail') ? <MailDetail key={p.get('mail')} id={p.get('mail')!} />
-            : undefined
-
+  const page = <React.Suspense fallback={null}>{projectId ? <ProjectPage key={projectId} id={projectId} /> : <Current />}</React.Suspense>
   useEffect(() => {
-    const label = project?.name ?? NAV.find(n => n.path === (route.path[1] && (section === 'google' || section === 'inbox') ? `${section}/${route.path[1]}` : section))?.label ?? section.charAt(0).toUpperCase() + section.slice(1)
+    const label = project?.name ?? NAV.find(n => n.path === navPath(route.path))?.label ?? section.charAt(0).toUpperCase() + section.slice(1)
     document.title = `${label} · DevFlow`
   }, [section, route.path[1], project?.name])
 
   return (
     <>
-      <Shell detail={detail} onCloseDetail={() => setParam(DETAILS.find(k => p.get(k)) ?? 'task', null)}>{page}</Shell>
-      <CommandPalette />
-      <ModalPresence>{p.get('note') && <NoteDialog key={p.get('note')} id={p.get('note')!} />}</ModalPresence>
-      <NewProjectHost />
-      <FormDialogHost />
+      <Shell>{page}</Shell>
+      {/* After the page has shown, unless the address opens a window right away. */}
+      {(later || route.params.size > 0) && <React.Suspense fallback={null}><DetailWindows /><CommandPalette /></React.Suspense>}
       <Corner />
     </>
   )
+}
+
+function PopupSignIn() {
+  return (
+    <div className="boot"><main className="boot-stage p-center">
+      <img src={logo} alt="" width={48} height={48} />
+      <h1>Sign in to start</h1>
+      <p className="muted">DevFlow keeps your projects in a private GitHub repo of yours. Signing in opens in a tab.</p>
+      <Button variant="primary" onClick={() => inTab()}>Open DevFlow</Button>
+    </main></div>
+  )
+}
+
+/** True once the browser has a quiet moment after the first page is on screen. */
+function useIdle() {
+  const [idle, setIdle] = useState(false)
+  useEffect(() => {
+    const id = requestIdleCallback(() => setIdle(true), { timeout: 1500 })
+    return () => cancelIdleCallback(id)
+  }, [])
+  return idle
 }

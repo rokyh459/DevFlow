@@ -1,0 +1,58 @@
+/* Insights. The series colours pass the palette checks (lightness band, chroma, colour-blind separation, contrast)
+   on the card surface of each theme; dark mode has its own steps, not the light ones flipped. */
+.insights {
+  --series-1: oklch(0.53 0.17 257); --series-2: oklch(0.62 0.14 65); --series-3: oklch(0.55 0.17 300); --series-4: oklch(0.6 0.12 190);
+  --series-rest: var(--text-faint); --added: var(--green); --removed: var(--red);
+  display: grid; gap: var(--s-3); min-width: 0;
+}
+:root[data-theme='dark'] .insights { --series-1: oklch(0.66 0.15 257); --series-2: oklch(0.7 0.13 70); --series-3: oklch(0.64 0.16 300); --series-4: oklch(0.68 0.11 195); }
+.insights-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-3); }
+.insights-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+@media (max-width: 60rem) { .insights-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .insights-charts { grid-template-columns: minmax(0, 1fr); } }
+.insights-card { display: grid; gap: var(--s-3); min-width: 0; }
+
+/* Bars over time: a quiet grid, thin bars with rounded ends anchored to the axis, a date every few bars. */
+.ichart { position: relative; height: 11rem; margin: var(--s-2) 0 1.5rem 2.25rem; }
+.ichart-grid { position: absolute; inset: 0; }
+.ichart-line { position: absolute; left: 0; right: 0; border-top: 1px solid var(--border-muted); }
+.ichart-line.zero { border-top-color: var(--border-strong); }
+.ichart-line span { position: absolute; right: calc(100% + var(--s-2)); top: 0; translate: 0 -50%; font: var(--t-meta); font-size: var(--fs-2xs); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.ichart-bars { position: absolute; inset: 0; display: flex; }
+.ichart-slot { position: relative; flex: 1; min-width: 0; }
+@media (hover: hover) { .ichart-slot:hover { background: color-mix(in oklch, var(--text) 5%, transparent); } }
+.ichart-bar { position: absolute; left: 50%; bottom: 0; translate: -50% 0; width: max(2px, min(70%, 14px)); border-radius: 4px 4px 0 0; background: var(--series-1); }
+.ichart-bar.added { background: var(--added); }
+.ichart-bar.removed { background: var(--removed); bottom: auto; border-radius: 0 0 4px 4px; }
+.ichart-slot time { position: absolute; top: calc(100% + 6px); left: 50%; translate: -50% 0; font: var(--t-meta); font-size: var(--fs-2xs); color: var(--text-faint); white-space: nowrap; }
+.ichart-slot:last-child time { left: auto; right: 0; translate: none; }
+.ichart-tip { display: grid; gap: 2px; }
+.ichart-tip b { font-weight: 550; font-variant-numeric: tabular-nums; }
+.insights-legend { display: inline-flex; gap: var(--s-3); }
+:is(.insights-legend, .ichart-tip) [data-series]::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; vertical-align: 0; }
+:is(.insights-legend, .ichart-tip) [data-series='added']::before { background: var(--added); }
+:is(.insights-legend, .ichart-tip) [data-series='removed']::before { background: var(--removed); }
+
+/* Shares: one bar of everyone (2px gaps between people), then each person. */
+.insights-stack { display: flex; gap: 2px; height: 10px; border-radius: var(--r-pill); overflow: hidden; }
+.insights-stack > span { min-width: 2px; }
+.insights-people { display: grid; margin: 0; padding: 0; list-style: none; }
+.insights-people li { display: grid; grid-template-columns: auto minmax(8rem, 1.2fr) 7rem minmax(4rem, 2fr) 3.5rem; align-items: center; gap: var(--s-3); padding: var(--s-2) 0; }
+.insights-people li.no-spark { grid-template-columns: auto minmax(8rem, 1.2fr) minmax(4rem, 2fr) 3.5rem; }
+.insights-people li + li { border-top: 1px solid var(--border-muted); }
+.insights-who { display: flex; flex-direction: column; min-width: 0; }
+.insights-who > * { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.insights-who .faint { display: inline-flex; align-items: center; gap: 3px; font: var(--t-meta); font-variant-numeric: tabular-nums; }
+.insights-who .faint svg:not(:first-child) { margin-left: 6px; }
+.insights-spark { display: flex; align-items: flex-end; gap: 1px; height: 1.25rem; }
+.insights-spark i { flex: 1; min-width: 1px; border-radius: 1px; background: var(--border-strong); }
+.insights-bar { height: 6px; border-radius: var(--r-pill); background: var(--bg-sunk); overflow: hidden; }
+.insights-bar > i { display: block; height: 100%; border-radius: inherit; }
+.insights-pct { text-align: right; font-variant-numeric: tabular-nums; font-weight: 550; }
+.insights-more { justify-self: start; }
+.insights-key { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); margin: 0; padding: 0; list-style: none; font: var(--t-meta); }
+.insights-key li { display: inline-flex; align-items: center; gap: 6px; }
+.insights-key i { width: 8px; height: 8px; border-radius: 2px; }
+@media (max-width: 40rem) {
+  .insights-people li, .insights-people li.no-spark { grid-template-columns: auto minmax(0, 1fr) 3.5rem; }
+  .insights-spark, .insights-bar { display: none; }
+}

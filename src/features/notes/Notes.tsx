@@ -5,13 +5,17 @@ import { type Note, type Project } from '../../core/model/schemas'
 import { inScope, useProjects, useRecords, useTasks, type Scope } from '../../app/hooks'
 import { ago } from '../../app/format'
 import { setParam } from '../../app/router'
-import { DataTable, EmptyState, Skeleton, type TableColumn, type TableFilter } from '../../ui'
+import { DataTable, EmptyState, Ghost, pageViewKey, type TableColumn, type TableFilter } from '../../ui'
 import { AddNote, KIND, NOTE_KINDS, NoteItem, NoteMenu, previewOf } from './NoteItem'
+import { FolderGrid, FolderPath, NewFolderButton, useFolders } from '../folders/Folders'
 
 /** A project's notes (or, with null, those of every project and of none, as `scope` says): its own, and what was written on its tasks. Pinned first. Handoffs have their own tab. */
 export function ProjectNotes({ project, scope = 'all' }: { project: Project | null; scope?: Scope }) {
   const projectId = project?.id ?? null
-  const notes = useRecords('note', n => (projectId ? n.projectId === projectId : inScope(scope, n.projectId)) && n.kind !== 'handoff', [projectId, scope])
+  const all = useRecords('note', n => (projectId ? n.projectId === projectId : inScope(scope, n.projectId)) && n.kind !== 'handoff', [projectId, scope])
+  // In a project: what is in the open folder. On the page of every note, all of them.
+  const folders = useFolders(projectId)
+  const notes = useMemo(() => (project && folders ? all?.filter(n => folders.placeOf(n) === (folders.current?.id ?? null)) : all), [all, folders, project])
   const tasks = useTasks()
   const projects = useProjects()
   const projectOf = useMemo(() => { const byId = new Map(projects?.map(p => [p.id, p])); return (n: Note) => project ?? byId.get(n.projectId ?? '') }, [project, projects])
@@ -36,12 +40,16 @@ export function ProjectNotes({ project, scope = 'all' }: { project: Project | nu
     { id: 'by', label: 'By', options: [...new Set(rows.map(n => n.createdBy ?? 'You'))].sort().map(v => ({ value: v, label: v })), value: n => n.createdBy ?? 'You' },
     { kind: 'date-range', id: 'created', label: 'Written', value: n => new Date(n.createdAt) },
   ], [rows, onTasks, project])
-  if (!notes || !tasks) return <Skeleton />
-  const add = <div className="rows"><AddNote projectId={projectId} listed={id => inScope(scope, id)} autoFocus={!notes.length} /></div>
-  if (!notes.length) return <div className="stack">{add}<EmptyState art="notes" title="No notes yet">{project ? 'Keep what you learn and decide here. Agents read pinned notes before they start on a task.' : scope === 'project' ? 'Notes in your projects, and on their tasks, show up here.' : 'For anything that belongs to no project. You can put a note in one later.'}</EmptyState></div>
+  if (!notes || !tasks || (project && !folders)) return <Ghost><ProjectNotes project={project} scope={scope} /></Ghost>
+  const here = folders?.current
+  const add = <div className="rows"><AddNote projectId={projectId} folderId={here?.id ?? null} listed={id => inScope(scope, id)} autoFocus={!notes.length}
+    extra={project && folders && <NewFolderButton project={project} view={folders} />} /></div>
+  const grid = project && folders && <FolderGrid view={folders} project={project} items={all ?? []} noun={['note', 'notes']} />
+  const path = folders && <FolderPath view={folders} root="Notes" />
+  if (!notes.length) return <Ghost on={false}><div className="stack">{path}{add}{grid}{!folders?.inside.length && <EmptyState art="notes" title={here ? `Nothing in ${here.name} yet` : 'No notes yet'}>{here ? 'Write a note above and it goes in this folder. Its docs are on the Docs tab.' : project ? 'Keep what you learn and decide here. Agents read pinned notes before they start on a task.' : scope === 'project' ? 'Notes in your projects, and on their tasks, show up here.' : 'For anything that belongs to no project. You can put a note in one later.'}</EmptyState>}</div></Ghost>
   return (
-    <DataTable label="Notes" noun={['note', 'notes']} data={rows} columns={columns} filters={filters} getRowId={n => n.id} searchPlaceholder="Find a note…" persistKey="notes" pageKey={scope}
-      selectable={false} defaultView="cards" pageSizes={[12, 24, 48]} defaultState={{ pageSize: 12 }} top={add} onRowOpen={n => setParam('note', n.id)} rowActions={n => <NoteMenu note={n} />}
-      cardsClassName="note-list" renderCard={n => <NoteItem note={n} project={projectOf(n)} showProject={!project} task={n.taskId ? tasks.byId.get(n.taskId) : null} />} />
+    <Ghost on={false}><div className="stack">{path}<DataTable label="Notes" noun={['note', 'notes']} data={rows} columns={columns} filters={filters} getRowId={n => n.id} searchPlaceholder={here ? `Find a note in ${here.name}…` : 'Find a note…'} persistKey={pageViewKey('notes', projectId)} pageKey={scope}
+      selectable={false} defaultView="cards" pageSizes={[12, 24, 48]} defaultState={{ pageSize: 12 }} top={<>{add}{grid}</>} onRowOpen={n => setParam('note', n.id)} rowActions={n => <NoteMenu note={n} project={project ?? undefined} folders={project ? folders : undefined} />}
+      cardsClassName="note-list" renderCard={n => <NoteItem note={n} project={projectOf(n)} showProject={!project} task={n.taskId ? tasks.byId.get(n.taskId) : null} folders={project ? folders : undefined} />} /></div></Ghost>
   )
 }

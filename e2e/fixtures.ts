@@ -56,9 +56,9 @@ export const test = base.extend<{ github: FakeGitHub; context: BrowserContext; e
       let body = ''
       for await (const chunk of req) body += chunk
       const parsed = !body ? undefined : /json/.test(req.headers['content-type'] ?? '') || body.startsWith('{') ? JSON.parse(body) : Object.fromEntries(new URLSearchParams(body))
-      const r = await gh.handle(req.method!, req.url!, parsed)
+      const r = await gh.respond(req.method!, req.url!, parsed, String(req.headers.accept ?? ''))
       res.writeHead(r.status, { 'Content-Type': r.text !== undefined ? 'text/html' : 'application/json' })
-      res.end(r.status === 204 ? undefined : r.text !== undefined ? r.text : JSON.stringify(r.body ?? {}))
+      res.end(r.status === 204 || r.status === 205 ? undefined : r.text !== undefined ? r.text : JSON.stringify(r.body ?? {}))
     })
     await new Promise<void>(ok => server.listen(PORT, '127.0.0.1', ok))
     await use(gh)
@@ -88,3 +88,6 @@ export const test = base.extend<{ github: FakeGitHub; context: BrowserContext; e
 })
 
 export const expect = test.expect
+
+/** Windows slide and grow into place: wait until they're there before taking hold of one. */
+export const settled = (page: Page) => expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.win')].flatMap(w => w.getAnimations()).filter(a => a.playState === 'running').length)).toBe(0)

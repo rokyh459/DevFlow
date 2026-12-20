@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fitSize, isMediaFile } from '../src/core/media/compress'
+import { fitSize, isMediaFile, plan } from '../src/core/media/compress'
 import { clock } from '../src/features/docs/MediaPlayer'
 
 describe('audio and video', () => {
@@ -8,6 +8,18 @@ describe('audio and video', () => {
     expect(fitSize(1080, 1920)).toEqual({ width: 720, height: 1280 })
     expect(fitSize(640, 360)).toEqual({ width: 640, height: 360 })
     expect(fitSize(1001, 563).width % 2).toBe(0)
+  })
+
+  it('gives a long video less, so it still fits the limit', () => {
+    const MB = 1024 * 1024
+    expect(plan(60, true, 20 * MB)).toEqual({ videoBitrate: 900_000, audioBitrate: 64_000, longSide: 1280, frameRate: 30 })
+    // A 10-minute talk: a smaller picture at a lower rate, and the result is under 20 MB.
+    const talk = plan(600, true, 20 * MB)!
+    expect(talk.longSide).toBeLessThan(1280)
+    expect(((talk.videoBitrate + talk.audioBitrate) * 600) / 8).toBeLessThan(20 * MB)
+    expect(plan(3600, true, 20 * MB)).toBeNull()
+    expect(plan(0, true, 20 * MB)?.videoBitrate).toBe(900_000)
+    expect(plan(600, false, 20 * MB)?.audioBitrate).toBe(48_000)
   })
 
   it('knows audio and video by type or by name', () => {

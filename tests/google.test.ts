@@ -84,6 +84,7 @@ describe('Google connections', () => {
 
   it('asks Drive for one folder, and can’t be broken out of by a quote in a search', () => {
     expect(driveQuery({ view: 'folder', folder: 'abc' })).toContain("'abc' in parents")
+    expect(driveQuery({ media: 'video' })).toContain("mimeType contains 'video/'")
     expect(driveQuery({ text: "ana's plan" })).toContain("ana\\'s plan")
   })
 
