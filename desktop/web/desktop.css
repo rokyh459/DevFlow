@@ -1,0 +1,2 @@
+/* What only Chrome has: the popup's side-panel button. */
+html[data-platform='desktop'] .p-side { display: none; }
