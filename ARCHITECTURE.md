@@ -25,7 +25,7 @@ src/core/docs        the doc format: parser, checker, templates and their exampl
 src/core/agent       the MCP tools, built from the actions, and the guides they serve
 src/core/notify      notifications: the kinds, the settings, the gate, and a source per thing that can notify
 src/background       service worker: backup triggers, repo checks, approvals, notifications, context menu, MCP bridge
-src/app              shell, hash router, command palette, hooks, toasts
+src/app              shell, hash router, hooks, toasts
 src/features/*       one folder per area
 src/popup            the toolbar popup's entry and frame styles (the pages are the app's)
 src/ui               design tokens (tokens.css) and shared components, all shown at #/design
@@ -52,7 +52,7 @@ work until it ends, for at most 50 seconds.
 Forms and details open in windows (`src/ui/Windows.tsx`), not over the page: several at once, dragged, resized from any edge, put at
 the side, or minimized into the dock with what was typed in them. They live above the pages, so they stay while you go elsewhere.
 `openWindow(close => <X onClose={close} />)` opens one, and X renders a `WindowForm` (a form) or a `WindowPanel` (details).
-`openForm` (`src/app/FormDialog.tsx`) does this for a list of fields, and `confirmAction` for a yes or no. Only the command palette is still a `Modal`.
+`openForm` (`src/app/FormDialog.tsx`) does this for a list of fields, and `confirmAction` for a yes or no. The search is a window too.
 
 A task, milestone, issue, pull request, event, mail or note has an address (`?task=…`). `src/app/DetailWindows.tsx` keeps the address and
 the windows in step: the address opens them, and closing or minimizing one takes it out.
@@ -81,8 +81,13 @@ is never touched. `devflow.json` names the workspace it is the backup of (id, na
 an empty private repo, or its own backup; a backup from before workspaces belongs to the first one. It also skips any
 repo another workspace on this computer uses. It looks first for its own backup by the id in devflow.json among the
 account's `devflow-backup*` repos, so a renamed one is found; then the first workspace tries `devflow-backup`, `-2` and so on, the others
-`devflow-backup-<name>`. Renaming a workspace renames its repo (`renameBackupRepo`). `findBackups` lists the account's
-backups that no workspace here uses, to restore one as a workspace with its own id (`restoreWorkspace`). Each run reads what changed, merges it field by field against the last common version, and pushes one
+`devflow-backup-<name>`. A repo can hold several workspaces' backups, one per branch: the first stays on the default
+branch, and each that joins later (`joinBackup`, offered at sign-in when the account already has a backup repo, and
+from **Change** in Settings → Backup) gets `workspace/<name>`, whose first commit has no parent (`orphanCommit` in the
+client), so the branches share no history. A workspace's branch is in its backup config; "taken" means repo and branch.
+`newBackupRepo` moves a workspace to a fresh repo. Renaming a workspace renames its repo (`renameBackupRepo`), but never
+a repo with workspace branches. `findBackups` lists the account's backups, per branch, that no workspace here uses, to
+restore one as a workspace with its own id (`restoreWorkspace`, given `owner/repo#branch`). Each run reads what changed, merges it field by field against the last common version, and pushes one
 commit; if someone pushed meanwhile it starts over. When both sides changed the same field, this device's value stays
 and the other waits as a conflict in Settings. Files that don't match the schema are set aside and listed, not applied.
 If the repo becomes public, backup pauses.
@@ -105,7 +110,7 @@ account never adopt each other's, and a rename only renames them (`google/rename
 hash of the address, so every computer uses the same ones (`src/core/google/ids.ts`). When two computers made the same
 thing, the one backed up first wins.
 
-The token, the GitHub cache, approvals and grants stay in the browser. A sign-in with a code gets a token that lasts 8
+The token, the GitHub cache, approvals and grants stay on this computer (the desktop app shares the sign-in). A sign-in with a code gets a token that lasts 8
 hours; `freshAuth` in `github/client.ts` renews it before it runs out, without a secret.
 
 ## GitHub automation
@@ -176,7 +181,7 @@ computers share that calendar: each backs up first, so it has the others' change
 doesn't know. The calendar and the Drive folders are looked up in Google before a new one is ever made.
 
 The Calendar page always shows DevFlow's dates as a layer of its own read from this computer, and tasks can be
-dragged onto the week to plan time. ⌘K searches the connected services after DevFlow's own records, and Home shows
+dragged onto the week to plan time. ⌘K searches the connected services after DevFlow's own records (`src/features/search`: `local.tsx` is what this device has, matched by `scoreOf` in `src/core/query.ts` as for agents; `github.tsx` and `features/google/search.tsx` are sources asked online, whose answers are added as they come), and Home shows
 the rest of the day.
 
 ## Notifications
@@ -236,6 +241,11 @@ the provider's player. YouTube refuses players with no Referer, which extension 
 allows `youtube-nocookie.com` (an optional host permission), a dynamic `declarativeNetRequest` rule
 (`docs/youtube.ts`) sets DevFlow's site as the Referer, only on requests DevFlow's own pages make.
 
+Notes are written in the same blocks (`features/notes/NoteEditor.tsx`, loaded when first needed), but in the page itself and
+with only what a note's Markdown shows: `noteToDoc` and `docToNote` read and write it, where a new line is a new line and
+pictures and `[!NOTE]` stay the text they are. `src/core/notes/tasks.ts` finds the tasks in a note and moves the rows of the
+window that makes them (`NoteTasks.tsx`); `task.createMany` writes them in one go, so one undo removes them.
+
 Drawings use Excalidraw (MIT; tldraw locks its editor in production builds without a paid key). It runs in its own
 React root (`features/docs/drawing/`), loaded only when a diagram is opened, since its menus and styles can't work inside
 the doc's shadow root. A drawing is saved as an attached SVG with the scene embedded (`*.excalidraw.svg`), so the reader,
@@ -244,6 +254,13 @@ in `public/excalidraw/fonts` (without the 13 MB Chinese one); its font subsettin
 extension pages may not run, so a drawing gets the whole fonts it uses, put in by `inlineFonts`. In the doc, the live board is a light-DOM
 child of the shadow host shown through a `<slot>` (`mountBoard`), so Excalidraw's styles still reach it; full screen moves
 that same element to the body.
+
+A drawing has no file until something is drawn, so until then its block isn't in the doc's text. A change made somewhere
+else is therefore put in block by block (`editor/takeIn.ts`: what changed between the text as it was and theirs, at the
+same places here), never by setting the whole text: a board being drawn on stays open, and so does what is being typed.
+Only when both changed the same block does the doc ask. The first save of a drawing saves the doc with it, also when the
+doc was left meanwhile (`drawn` in `DocEditor.tsx`). A drawing made and taken out again before the doc is closed goes to
+Trash. Lists of docs leave out the drawings that docs show.
 
 Agents work on the same drawings as text (`core/drawing`). `agents.ts` writes each drawing in a doc out as a
 ```` ```mermaid drawing="<id>" rev="…" ```` block when an agent reads it, and draws the blocks of a doc it sends before saving.
@@ -260,6 +277,49 @@ MCP server reads it (`localFiles.js`, up to 50 MB) and fills in `data`, `name` a
 input so the approval shows where the file came from. Chrome refuses messages over 1 MB from the helper, so the helper
 sends a bigger request as base64 parts (`toParts` in `framing.js`) that `background/mcpBridge.ts` joins. Once an
 approval has run, the file's contents are dropped from it.
+
+## Desktop app
+
+`desktop/`: Tauri 2 around the same app. `desktop/web/chrome.ts` stands in for the part of `chrome.*` DevFlow uses, so
+the app's code is the extension's, unchanged. Three windows load from one build: `main` (the full page), `quick` (the
+popup) and `background` (never shown: it runs `src/background`, as the service worker does). The Rust side
+(`desktop/src-tauri/src`) keeps `chrome.storage`, shows notifications, the tray and the badge, and signs in to Google in
+the person's browser with a client of its own (`desktop/google-client.env`, not in git). Closing a window hides it; Quit is
+in the tray. `DEVFLOW_PROFILE=<name>` runs a separate copy with its own data. `npm run desktop:dev`, `desktop:build`,
+`desktop:e2e`.
+
+### One sign-in for both
+
+`src/core/link/`. The GitHub and Google sign-ins of the extension and the app are kept the same, for the workspaces both
+have. Each side sends all it has (`state`), with when the person signed in (`since`), when it last changed (`at`) and
+the last sign-out (`out`); `share.ts` decides, purely. The newest of one account wins, a sign-out counts on both sides,
+and two different accounts are left alone. Only the app renews the GitHub token while both run, since a refresh token
+works once. Either side can ask the other for a Google token it can't renew itself: the extension renews through
+Chrome's own Google sign-in, the app with a refresh token, which never leaves it.
+
+Chrome starts the app's program as a native-messaging host (`com.devflow.desktop`, registered by the app each time it
+starts, for DevFlow's extension ID only). Started that way it is a relay (`link.rs`) between Chrome and a socket in the
+app's data folder. While the app is closed the relay keeps the extension's last state in a file for it, and gives the
+extension the app's. Those files and the socket are only this user's. Linux only so far.
+
+### The same records in both, without GitHub
+
+`src/core/link/records.ts`, over the same link: projects, tasks, notes, docs and their files, folders, snippets, statuses,
+activity, conflicts, notification settings and sounds, workspaces and their settings, and which repo the backup is in. Not:
+undo history, approvals, notifications, and what only concerns a window (theme, sidebar).
+
+The app decides. The extension keeps what the app last had of each record (`linkBase`), sends what differs from that, and
+gets back what the app has now; the app sends on what changes there. Dexie's `storagemutated` says which tables were
+written, by a page too. Records merge field by field as in the backup (`merge.ts`); of two edits of one field the later
+is used and the other goes to "Changed in two places". Only something that was there before and is gone counts as
+deleted: wiped data has another `link:id`, so that is a first meeting, where the newer version is used and nothing is
+deleted. Two builds whose record schemas differ (`recordShape`) share only sign-ins until both are updated.
+When a step fails halfway (WebKit can end a transaction too soon), the two go over what each has again (`startOver`).
+
+While both run the app alone backs up and keeps the Google calendar in step (`appsBackup` in `background/index.ts`). What
+the link brings never starts a backup in the extension. After a backup the app sends the git ids of what it sent
+(`adoptBackup`), so the extension goes on from that commit when the app isn't there. Messages over 300,000 characters go
+in parts: Chrome takes at most 1 MB from a program.
 
 ## Hot reload
 

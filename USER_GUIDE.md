@@ -11,14 +11,22 @@ account and keeps everything in it. On another computer, sign in and it is all t
 Keep work and personal projects apart, or one client from another: each workspace has its own projects, tasks, notes
 and docs, its own GitHub and Google sign-ins, and its own backup repo. Click the name at the top of the sidebar to
 switch, or choose **New workspace…**. A new workspace opens on its own sign-in screen. There you can sign in with
-another GitHub account, or use the account of a workspace you already have. Using the same account is fine: the new
-workspace still gets a repo of its own, `devflow-backup-<name>`, and never uses another workspace's repo.
+another GitHub account, or use the account of a workspace you already have.
 
-If the account already has DevFlow backups that no workspace on this computer uses, DevFlow asks whether to start
-empty or restore one. That is how a workspace you made on another computer comes here too.
+If that account has no DevFlow backup repo yet, DevFlow creates one, `devflow-backup-<name>`, without asking. If it
+already has one, DevFlow asks where the new workspace should back up: in that repo, on a branch of its own
+(`workspace/<name>`), or in a new private repo. Sharing a repo changes nothing for the workspace already in it: its
+backup stays on the repo's main branch, exactly as before, and the two never touch each other's files.
+
+The same screen also offers the account's DevFlow backups that no workspace on this computer uses, to restore one
+instead. That is how a workspace you made on another computer comes here too.
+
+To move a workspace's backup later, use **Change** next to the repo in **Settings → Backup**. You can pick another of
+your DevFlow backup repos, a new private repo, or any private repo you can write to. What is waiting is backed up to
+the old repo first, and the old repo is left as it is.
 
 **Settings → Workspace** sets its name, its logo (a picture, an emoji, or its first letter) and its colour. Renaming a
-workspace renames its backup repo on GitHub, and its calendar, folder and labels in Google. **Delete** removes the
+workspace renames its backup repo on GitHub (unless it shares the repo with another workspace), and its calendar, folder and labels in Google. **Delete** removes the
 workspace from this computer only: its backup repo and what it made in Google stay, so you can restore it later.
 
 Workspaces you aren't looking at keep working: each one backs up on its own timer and sends its notifications. AI
@@ -87,7 +95,7 @@ bottom of an embed to make it taller. YouTube asks once for permission to play i
 Arrows attached to boxes follow them. It saves by itself; **Done**, or a click anywhere else, leaves it. Click a diagram to
 go on with it. **Tidy up** lays the boxes out again. **Full screen** makes the same board as large as the window, and
 **Back to the page** returns it. Agents can read and change the same diagram: what you placed or sketched stays where it is.
-A diagram is kept as a picture of the project (an SVG with the drawing inside it), so it shows everywhere a picture does, and
+A diagram belongs to its doc and isn't listed beside it. It is kept as a picture (an SVG with the drawing inside it), so it shows everywhere a picture does, and
 in the dark theme it turns light on dark. One that is still kept as text becomes a drawing the first time you click it.
 
 A new doc starts from its template: its sections, and the blocks each is made of (a table with its columns named,
@@ -102,6 +110,29 @@ brings it back, and DevFlow remembers which you chose.
 
 From a doc's menu you can download it as one HTML file, print it or save it as PDF, bring back an earlier version, or
 publish it to the project's repo as a pull request. Other files (images, PDF, CSV, text, up to 5 MB) can be attached.
+
+## Search
+
+⌘K (Ctrl+K), `/` or **Search** in the sidebar opens the search in a window. It looks through names and text: projects,
+tasks (also by key, like `REL-7`), milestones, phases, folders, docs, notes, snippets, notifications, approvals, settings and
+commands, and what DevFlow has of each project's issues, pull requests, branches, commits and releases. From three letters on it
+also asks GitHub (your issues, pull requests and repos) and the Google services you connected: mail, files, the calendars
+you show and contacts. Pick a kind at the top to see only that. It searches the open workspace; the text inside attached files
+isn't searched.
+
+## Notes
+
+A note shows its headings and lists as you write them. Type `- ` for bullets, `1. ` for numbers, `[] ` for a checklist,
+`# ` to `### ` for headings, `> ` for a quote, ` ``` ` for code and `---` for a line, or type `/` and pick, which also has
+tables. Select some words to make them bold, a link, or turn the block into another kind. Checkboxes can be ticked
+without opening the editor.
+
+**Make tasks**, at the top of an open note and on the card of one that has a list, turns it into tasks. A note without a
+list becomes one task, described by its text. A heading becomes a task and the list under it its
+subtasks; a list before any heading belongs to the note's title; without either, each item is a task. A window shows
+them first: rename, leave out or add some, set priority, size, due date and time, and drag the six dots to put them in
+order. Dragging sideways makes a row a subtask or a task (the arrow keys do the same when the dots have the focus).
+What is ticked in the note is made as done. One Undo takes them all away; the note stays as it is.
 
 ## Folders
 
@@ -224,6 +255,20 @@ Files you just attached don't wait, nor do due dates when DevFlow keeps them in 
 names what changed in it; open it to see every change on GitHub.
 **Settings → Storage** shows what is left on this computer, in the GitHub backup and in your Google account, what takes
 the space, and your largest files.
+
+## The desktop app and the extension together
+
+With both on one computer, what you change in one shows up in the other right away: projects, tasks, notes, docs and files,
+folders, snippets, statuses, notification settings and workspaces. It goes straight between them on your computer, not
+through GitHub. One sign-in to GitHub or Google counts for both, and so does signing out.
+
+If one is closed, it gets what it missed when it opens. If you changed the same text in both meanwhile, the later change is
+used and the other waits under **Settings → Backup → Changed in two places**.
+
+While both are open, the app does the GitHub backup for both, as often as you set under **Sync every**.
+
+**Settings → Backup → On this computer** says whether they are connected. If not: open Chrome, and reload DevFlow on
+`chrome://extensions` after an update. The sidebar's layout, the theme and undo belong to each one. Linux only for now.
 
 ## When something is wrong
 
