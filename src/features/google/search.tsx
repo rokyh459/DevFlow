@@ -1,34 +1,51 @@
-import React, { useEffect, useState } from 'react'
-import { CalendarDays, FileText, Mail } from 'lucide-react'
-import { driveBrowse, events, mailThreads } from '../../core/google/api'
+import React from 'react'
+import { CalendarDays, FileText, Mail, UserRound } from 'lucide-react'
+import { calendars, contactsSearch, driveBrowse, events, mailThreads, type Cal } from '../../core/google/api'
 import type { GoogleAccount } from '../../core/google/auth'
 import { navigate, setParams } from '../../app/router'
 import { day } from '../../app/format'
+import { useUi } from '../../app/state'
+import type { Source } from '../search/online'
+import { compose } from './Compose'
 import { isoDay } from './calendar-time'
 
-export interface Found { id: string; label: string; hint?: string; icon: React.ReactNode; group: string; open: () => void }
+const DAY = 86_400_000
+let known: { email: string; at: number; list: Promise<Cal[]> } | null = null
+/** The calendars that are shown, asked for once in a while and not with every word. */
+function shownCalendars(email: string) {
+  if (known?.email !== email || Date.now() - known.at > 5 * 60_000) {
+    const list = calendars().then(all => all.filter(c => c.primary || c.selected).slice(0, 10))
+    known = { email, at: Date.now(), list }
+    list.catch(() => { known = null })
+  }
+  return known!.list
+}
 
-/** The connected Google services, searched once the text has settled. A newer search drops the answer of an older one. */
-export function useGoogleSearch(google: GoogleAccount | null | undefined, text: string): { found: Found[]; searching: boolean } {
-  const [state, setState] = useState<{ text: string; found: Found[]; searching: boolean }>({ text: '', found: [], searching: false })
-  const term = text.trim()
-  const services = google?.services ?? []
-  useEffect(() => {
-    if (term.length < 3 || !services.length) { setState({ text: term, found: [], searching: false }); return }
-    let live = true
-    setState(s => ({ text: term, found: s.text && term.startsWith(s.text) ? s.found : [], searching: true }))
-    const t = setTimeout(async () => {
-      const now = Date.now()
-      const jobs: Promise<Found[]>[] = []
-      if (services.includes('gmail')) jobs.push(mailThreads({ text: term, limit: 5 }).then(r => r.threads.map(m => ({ id: `g-mail-${m.id}`, label: m.subject || '(no subject)', hint: m.people.join(', '), icon: <Mail size={14} />, group: 'Mail', open: () => navigate(`google/gmail/all/${m.id}`) }))))
-      const files = services.includes('drive') ? 'drive' : services.includes('docs') ? 'docs' : null
-      if (files) jobs.push(driveBrowse(files, { text: term, limit: 5 }).then(r => r.files.map(f => ({ id: `g-file-${f.id}`, label: f.name, hint: 'Drive', icon: <FileText size={14} />, group: 'Files', open: () => navigate(f.mimeType === 'application/vnd.google-apps.folder' ? `google/drive/${f.id}` : `google/${files}/file/${f.id}`) }))))
-      if (services.includes('calendar')) jobs.push(events('primary', { from: new Date(now - 90 * 86_400_000).toISOString(), to: new Date(now + 365 * 86_400_000).toISOString(), text: term, limit: 5 })
-        .then(list => list.filter(e => e.status !== 'cancelled').map(e => ({ id: `g-event-${e.id}`, label: e.summary || '(no title)', hint: day(e.start.date ?? isoDay(new Date(e.start.dateTime!))), icon: <CalendarDays size={14} />, group: 'Events', open: () => setParams({ event: e.id, cal: 'primary' }) }))))
-      const got = await Promise.allSettled(jobs)
-      if (live) setState({ text: term, found: got.flatMap(r => (r.status === 'fulfilled' ? r.value : [])), searching: false })
-    }, 300)
-    return () => { live = false; clearTimeout(t) }
-  }, [term, services.join()])
-  return { found: state.text === term ? state.found : [], searching: state.searching }
+/** The connected Google services, to search. */
+export function googleSources(google: GoogleAccount | null | undefined): Source[] {
+  const has = new Set<string>(google?.services ?? []), out: Source[] = []
+  if (has.has('gmail')) out.push({ name: 'Gmail', find: term => mailThreads({ text: term, limit: 8 }).then(r => r.threads.map(m => (
+    { id: `g-mail-${m.id}`, label: m.subject || '(no subject)', hint: m.people.join(', '), body: m.snippet, icon: <Mail size={15} />, group: 'Mail', open: () => navigate(`google/gmail/all/${m.id}`) }))) })
+  const files = has.has('drive') ? 'drive' : has.has('docs') ? 'docs' : null
+  if (files) out.push({ name: 'Drive', find: term => driveBrowse(files, { text: term, limit: 8 }).then(r => r.files.map(f => (
+    { id: `g-file-${f.id}`, label: f.name, hint: 'Drive', icon: <FileText size={15} />, group: 'Files', open: () => navigate(f.mimeType === 'application/vnd.google-apps.folder' ? `google/drive/${f.id}` : `google/${files}/file/${f.id}`) }))) })
+  if (has.has('calendar')) out.push({ name: 'Calendar', find: async term => {
+    const now = Date.now(), span = { from: new Date(now - 90 * DAY).toISOString(), to: new Date(now + 365 * DAY).toISOString() }
+    const cals = await shownCalendars(google!.email)
+    // One calendar that can't be read doesn't hide what the others have.
+    const got = await Promise.allSettled(cals.map(c => events(c.primary ? 'primary' : c.id, { ...span, text: term, limit: 5 }).then(list => list.map(e => ({ e, cal: c.primary ? 'primary' : c.id })))))
+    if (got.length && got.every(r => r.status === 'rejected')) throw new Error('No calendar answered')
+    const at = (e: { start: { date?: string; dateTime?: string } }) => e.start.date ?? isoDay(new Date(e.start.dateTime!))
+    return got.flatMap(r => (r.status === 'fulfilled' ? r.value : [])).filter(({ e }) => e.status !== 'cancelled')
+      .sort((a, b) => at(a.e).localeCompare(at(b.e))).slice(0, 8)
+      .map(({ e, cal }) => ({ id: `g-event-${cal}-${e.id}`, label: e.summary || '(no title)', hint: day(at(e)), icon: <CalendarDays size={15} />, group: 'Events', open: () => setParams({ event: e.id, cal }) }))
+  } })
+  if (has.has('contacts')) out.push({ name: 'Contacts', find: term => contactsSearch(term, 6).then(list => list.map(c => {
+    const to = c.emails[0] ?? c.phones?.[0] ?? '', write = has.has('gmail') && !!c.emails[0]
+    return {
+      id: `g-person-${to}`, label: c.name || to, hint: write ? `Write to ${to}` : `Copy ${to}`, icon: <UserRound size={15} />, group: 'People',
+      open: () => { if (write) compose({ to: c.name ? `${c.name.replace(/[<>",]/g, '')} <${to}>` : to }); else void navigator.clipboard.writeText(to).then(() => useUi.getState().toast({ text: `Copied ${to}` })) },
+    }
+  })) })
+  return out
 }

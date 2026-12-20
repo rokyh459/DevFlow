@@ -170,25 +170,42 @@ export function playClip(c: AudioContext, buffer: AudioBuffer, start: number, en
   return { startedAt: t, stop: () => { try { src.stop() } catch { /* already over */ } } }
 }
 
-/** The clip playing now: the next sound cuts it off, so trying several in a row doesn't pile them up. */
-let playing: { stop: () => void } | null = null
-const stopPlaying = () => { playing?.stop(); playing = null }
+/**
+ * The sound playing now, and how long it has left: the next sound cuts it off, so trying several in a row doesn't
+ * pile them up. Its id is what a play button shows as playing, and pressing that button again stops it.
+ */
+let playing: { id: SoundId; stop: () => void; timer: ReturnType<typeof setTimeout> } | null = null
+const listeners = new Set<() => void>()
+const setPlaying = (next: typeof playing) => { playing = next; listeners.forEach(l => l()) }
+/** Which sound is playing on this page, if any. */
+export const nowPlaying = (): SoundId | null => playing?.id ?? null
+/** Told when a sound starts or stops. */
+export const onPlaying = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn) } }
+/** Stop the sound playing now. */
+export const stopSound = () => { if (!playing) return; playing.stop(); clearTimeout(playing.timer); setPlaying(null) }
+const started = (id: SoundId, stop: () => void, seconds: number) => {
+  const timer = setTimeout(() => { if (playing?.timer === timer) setPlaying(null) }, seconds * 1000 + 60)
+  setPlaying({ id, stop, timer })
+}
 
 /** Plays a sound here; "system" makes none (the popup does), and a file that's gone makes none either. */
 export async function playSound(id: SoundId) {
   if (id === 'system' || typeof AudioContext === 'undefined') return
   const c = await audioContext()
-  stopPlaying()
+  stopSound()
   if (isCustom(id)) {
     const s = await getCustomSound(id)
     if (!s) return
     const buffer = await decodeSound(s)
-    stopPlaying()
-    playing = playClip(c, buffer, s.start, s.end, s.volume)
+    stopSound()
+    const clip = playClip(c, buffer, s.start, s.end, s.volume)
+    started(id, clip.stop, Math.max(0.05, Math.min(s.end, buffer.duration) - s.start))
     return
   }
   const start = c.currentTime + 0.02
-  for (const t of TONES[id as Exclude<SoundName, 'system'>] ?? []) {
+  const tones = TONES[id as Exclude<SoundName, 'system'>] ?? []
+  const oscs: OscillatorNode[] = []
+  for (const t of tones) {
     const osc = c.createOscillator(), amp = c.createGain()
     osc.type = t.type ?? 'sine'
     osc.frequency.setValueAtTime(t.freq, start + t.at)
@@ -200,8 +217,13 @@ export async function playSound(id: SoundId) {
     osc.connect(amp).connect(c.destination)
     osc.start(start + t.at)
     osc.stop(start + t.at + t.dur + 0.05)
+    oscs.push(osc)
   }
+  started(id, () => oscs.forEach(o => { try { o.stop() } catch { /* already over */ } }), Math.max(0, ...tones.map(t => t.at + t.dur)) + 0.07)
 }
+
+/** Play it, or stop it if it is the one playing: what a play button does. */
+export const toggleSound = (id: SoundId) => (nowPlaying() === id ? stopSound() : void playSound(id))
 
 /** Whether DevFlow plays this one itself (and the popup stays silent): not the system's, and not a file that's gone. */
 export const playsOwn = async (id: SoundId) => id !== 'system' && (!isCustom(id) || (!!(await getCustomSound(id)) && !!(await soundData(id.slice(7)))))

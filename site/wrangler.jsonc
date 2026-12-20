@@ -1,0 +1,25 @@
+// DevFlow's website, at https://devflow.prodigycorp.workers.dev: `npm run deploy` from this folder.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "devflow",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS",
+    // The page itself is static; the worker answers only these
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    // Where the downloads come from: the latest release of this repo
+    "GITHUB_REPO": "rokyh459/DevFlow",
+    // Set once DevFlow is on the Chrome Web Store; until then the extension is the zip in the release
+    "CHROME_WEB_STORE_URL": ""
+  },
+  // The emails people leave before downloading (schema.sql). Secret ADMIN_TOKEN, set with
+  // `npx wrangler secret put ADMIN_TOKEN`, lets /api/signups export them as CSV.
+  "d1_databases": [{ "binding": "DB", "database_name": "devflow-site", "database_id": "39f1de5e-8350-4b49-84e5-55037c3c29c2" }],
+  // Ten download requests a minute for each visitor
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } }],
+  "observability": { "enabled": true }
+}

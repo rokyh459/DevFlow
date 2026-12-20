@@ -14,7 +14,9 @@ import { openForm } from '../../app/FormDialog'
 import { addsPhotos, getGoogle, type GoogleAccount, type GoogleError } from '../../core/google/auth'
 import { type Doc, type Project } from '../../core/model/schemas'
 import { act, copyLocation, inScope, placeHref, type Scope, useBusy, useProjects, useRecords } from '../../app/hooks'
-import { ago, fileSize, useAuth } from '../../app/format'
+import { ago, fileSize, personOf, useAuth } from '../../app/format'
+import { embeddedFiles } from '../../core/docs/embedded'
+import { isDrawing } from '../../core/drawing/scene'
 import { href, navigate } from '../../app/router'
 import { PutInProject } from '../projects/PutInProject'
 import { TemplatePicker } from './TemplatePicker'
@@ -105,7 +107,11 @@ export function ProjectDocs({ project, scope = 'all' }: { project: Project | nul
   // In a project: what is in the open folder. On the page of every doc, all of them.
   const folders = useFolders(projectId)
   const here = project ? folders?.current ?? null : null
-  const docs = useMemo(() => (project && folders ? all?.filter(d => folders.placeOf(d) === (here?.id ?? null)) : all), [all, folders, project, here])
+  // A drawing in a doc is part of that doc. One that is in none is listed, so it can be found.
+  const docs = useMemo(() => {
+    const inside = embeddedFiles(all ?? [])
+    return all?.filter(d => !(isDrawing(d.file) && inside.has(d.id)) && (!project || !folders || folders.placeOf(d) === (here?.id ?? null)))
+  }, [all, folders, project, here])
   const place: Place = { projectId, folderId: here?.id ?? null }
   const projects = useProjects()
   const me = useAuth()
@@ -124,9 +130,9 @@ export function ProjectDocs({ project, scope = 'all' }: { project: Project | nul
     { id: 'from', label: 'From', options: ORIGINS.filter(o => (o.value === 'photos' && photos) || rows.some(d => originOf(d) === o.value)), value: originOf },
     { id: 'kind', label: 'Kind', options: [{ value: 'written', label: 'Written' }, { value: 'file', label: 'Files' }], value: d => (d.format === 'file' ? 'file' : 'written') },
     { id: 'type', label: 'Type', options: [...new Set(rows.map(typeOf))].sort().map(v => ({ value: v, label: v })), value: typeOf },
-    { id: 'by', label: 'Changed by', options: [...new Set(rows.map(d => d.updatedBy ?? 'You'))].sort().map(v => ({ value: v, label: v })), value: d => d.updatedBy ?? 'You' },
+    { id: 'by', label: 'Changed by', options: [...new Set(rows.map(d => personOf(d.updatedBy, me?.login)))].sort().map(v => ({ value: v, label: v })), value: d => personOf(d.updatedBy, me?.login) },
     { kind: 'date-range', id: 'updated', label: 'Changed', value: d => new Date(d.updatedAt) },
-  ], [rows, photos])
+  ], [rows, photos, me?.login])
   const [over, setOver] = useState(false)
   const add = <div className="rows"><AddDoc project={project} folders={project ? folders : undefined} autoFocus={!docs?.length} /></div>
   const grid = project && folders && <FolderGrid view={folders} project={project} items={all ?? []} noun={['doc', 'docs']} />
@@ -160,9 +166,9 @@ const docColumns = (all: boolean, me?: string): TableColumn<Doc>[] => [
     cell: d => <a className="cell-open" href={href(openHref(d, all))} aria-label={`Open ${d.title}`}>{React.createElement(FORMAT_ICON[d.format], { size: 15, className: 'faint' })}<span className="cell-name" title={d.title}>{d.title}</span>{d.file?.store === 'drive' && <HardDrive size={13} className="faint in-drive" aria-label="Kept in Google Drive" />}{d.file?.store === 'photos' && <Image size={13} className="faint in-drive" aria-label="Kept in Google Photos" />}</a> },
   { id: 'type', header: 'Type', width: '8rem', card: 'subtitle', sortValue: typeOf, cell: typeOf },
   { id: 'size', header: 'Size', width: '6rem', align: 'end', card: 'meta', cardCell: d => d.file && d.file.size > 0 && fileSize(d.file.size), sortValue: d => d.file?.size, cell: d => (d.file ? fileSize(d.file.size) : <span className="faint">—</span>) },
-  { id: 'by', header: 'Changed by', width: '9rem', card: 'meta', sortValue: d => d.updatedBy ?? 'You',
+  { id: 'by', header: 'Changed by', width: '9rem', card: 'meta', sortValue: d => personOf(d.updatedBy, me),
     // Your own name on every card says nothing; an agent's or a teammate's does.
-    cardCell: d => d.updatedBy !== me && d.updatedBy, cell: d => d.updatedBy ?? 'You' },
+    cardCell: d => { const who = personOf(d.updatedBy, me); return who !== 'You' && who }, cell: d => personOf(d.updatedBy, me) },
   { id: 'updated', header: 'Changed', width: '8rem', align: 'end', card: 'meta', sortValue: d => new Date(d.updatedAt), cell: d => <span className="muted">{ago(d.updatedAt)}</span> },
 ]
 

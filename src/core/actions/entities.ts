@@ -4,7 +4,7 @@ import { db } from '../../database/db'
 import { keyFromName, uniqueKey } from '../model/ids'
 import { findCycle, isClosed, isLive } from '../model/plan'
 import {
-  BASE_KEYS, ENTITY_META, ENTITY_SCHEMAS, ENTITY_TYPES, MANAGED, googleRefSchema, linkSchema, writtenFile, type GoogleRef, type EntityType, type Project, type Status, type Task, type TypeMap,
+  BASE_KEYS, ENTITY_META, ENTITY_SCHEMAS, ENTITY_TYPES, MANAGED, PRIORITY, SIZE, googleRefSchema, linkSchema, writtenFile, type GoogleRef, type EntityType, type Project, type Status, type Task, type TypeMap,
 } from '../model/schemas'
 import { bytesToBase64 } from '../github/client'
 import { checkDoc } from '../docs/validate'
@@ -517,6 +517,32 @@ defineAction({
       projectId, title: name, format: 'file', file: { name, mime, size: 0, store: 'drive', driveId: fileId, linked: true }, order: await nextOrder('doc', d => d.projectId === projectId),
     })
     return { result: doc, summary: `Added${quoted(name)} from Google Drive` }
+  },
+})
+
+const newTask = z.object({
+  title: z.string().trim().min(1), description: z.string().optional(), done: z.boolean().optional(),
+  priority: z.enum(PRIORITY).optional(), size: z.enum(SIZE).nullable().optional(), dueDate: z.string().nullable().optional(), dueTime: z.string().nullable().optional(),
+}).strict()
+defineAction({
+  name: 'task.createMany',
+  title: 'Make several tasks',
+  description: 'Tasks with their subtasks, in order: all of them or none, and one undo takes them away.',
+  input: z.object({ projectId: z.string().nullable(), tasks: z.array(newTask.extend({ subtasks: z.array(newTask).default([]) })).min(1).max(500) }).strict(),
+  internal: true, // agents pass task_create a list
+  async run(ctx, { projectId, tasks }) {
+    let count = 0
+    const make = async ({ done, ...t }: z.infer<typeof newTask>, more: object) => {
+      count++
+      return ctx.create('task', await beforeCreate('task', ctx, { ...t, ...(done ? { status: 'Done' } : {}), ...more }))
+    }
+    const made: string[] = []
+    for (const { subtasks, ...t } of tasks) {
+      const parent = await make(t, { projectId })
+      made.push(parent.id)
+      for (const s of subtasks) await make(s, { parentId: parent.id })
+    }
+    return { result: { ids: made }, summary: `Made ${count} task${count === 1 ? '' : 's'}` }
   },
 })
 

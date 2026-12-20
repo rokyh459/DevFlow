@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Bell, ChevronRight, FlaskConical, Menu as MenuIcon, Pencil, RefreshCw, RotateCw, Search, ShieldCheck, Timer, type LucideIcon } from 'lucide-react'
+import { Bell, ChevronLeft, ChevronRight, FlaskConical, Menu as MenuIcon, Pencil, RefreshCw, RotateCw, Search, ShieldCheck, Timer, type LucideIcon } from 'lucide-react'
 import type { GlassScrollAreaHandle } from 'glass-scroll'
 import { db } from '../database/db'
 import { backupState, type BackupState } from '../core/sync/backup'
@@ -10,10 +10,11 @@ import { PanelIcon, Avatar, Button, ButtonLink, IconButton, Kbd, ScrollArea, Too
 import { ago, plural, useAuth, useNow } from './format'
 import { projectHref, useApprovals, useMedia, useProjects, useRecords } from './hooks'
 import { APPROVALS, NAV, SETTINGS, type NavItem, navPath } from './nav'
-import { href, navigate, useRoute } from './router'
+import { goBack, href, navigate, useBack, useRoute } from './router'
 import { Crash } from './Crash'
 import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_SNAP, useNavLayout, useSidebar } from './sidebar'
 import { SidebarNav, editSidebar, type NavEntries } from './SidebarNav'
+import { openSearch } from '../features/search/open'
 import { useUi } from './state'
 import { useGoogle } from './google'
 import { ProjectMark } from './options'
@@ -186,7 +187,7 @@ function Sidebar() {
       </div>
 
       <Tooltip content="Search or run a command" side="right" shortcut="⌘K" labelOnly disabled={!rail}>
-        <button type="button" className="search-trigger" onClick={() => useUi.getState().setPalette(true)} aria-label="Search and run commands">
+        <button type="button" className="search-trigger" onClick={openSearch} aria-label="Search and run commands">
           <Search size={16} /><span className="nav-text">Search or run…</span><Kbd>⌘K</Kbd>
         </button>
       </Tooltip>
@@ -221,13 +222,14 @@ function Sidebar() {
   )
 }
 
-function NotificationBell({ rail }: { rail?: boolean }) {
+/** The way to Notifications, with the unread count on it: in the sidebar, and in the popup's header (`size` 14 there). */
+export function NotificationBell({ rail, size = 15, onOpen }: { rail?: boolean; size?: number; onOpen?: () => void }) {
   const unread = useLiveQuery(() => shared.notifications.where('read').equals(0).filter(n => !n.hidden).count(), []) ?? 0
   const here = useRoute().path[0] === 'notifications'
   const label = unread ? `Notifications, ${unread} unread` : 'Notifications'
   return (
-    <IconButton small className="bell-btn" label={label} tooltipSide={rail ? 'right' : 'bottom'} data-current={here || undefined} onClick={() => navigate('notifications')}>
-      <Bell size={15} />{unread > 0 && <span className="bell-count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+    <IconButton small className="bell-btn" label={label} tooltipSide={rail ? 'right' : 'bottom'} data-current={here || undefined} onClick={() => { onOpen?.(); navigate('notifications') }}>
+      <Bell size={size} />{unread > 0 && <span className="bell-count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
     </IconButton>
   )
 }
@@ -361,6 +363,7 @@ export function Page({ title, icon: Icon, subtitle, crumbs, actions, views, coun
       <div className="page-top sticky-head">
         <header className="page-head" data-tabs={tabs ? true : undefined}>
           <IconButton small label="Open navigation" className="menu-toggle" onClick={() => setNav(true)}><MenuIcon size={16} /></IconButton>
+          <BackButton />
           {crumbs ? (
             <nav className="page-path" aria-label="Breadcrumbs">
               {crumbs.map(c => <React.Fragment key={c.href}><a href={c.href}>{c.label}</a><ChevronRight size={14} aria-hidden="true" /></React.Fragment>)}
@@ -378,6 +381,21 @@ export function Page({ title, icon: Icon, subtitle, crumbs, actions, views, coun
       </div>
       {children}
     </div>
+  )
+}
+
+/** Back to the page this tab was on before, named in its tooltip; not there when this tab started here. */
+function BackButton() {
+  const back = useBack()
+  const projects = useProjects()
+  if (!back) return null
+  const [section, id] = back.path
+  const name = section === 'projects' && id ? projects?.find(p => p.id === id)?.name
+    : [...NAV, APPROVALS, SETTINGS].find(n => n.path === navPath(back.path))?.label
+  return (
+    <IconButton small label={name ? `Back to ${name}` : 'Back'} variant="secondary" className="page-back" tooltipSide="bottom" onClick={goBack}>
+      <ChevronLeft size={17} strokeWidth={2.25} />
+    </IconButton>
   )
 }
 

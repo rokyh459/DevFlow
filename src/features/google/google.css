@@ -329,8 +329,6 @@
 .g-linked-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font: var(--t-meta); }
 
 
-.palette-note { padding: var(--s-2) var(--s-4); font: var(--t-meta); }
-
 /* An event's or a conversation's side in DevFlow: projects it is in, tasks and notes made from it. */
 .g-devflow { display: grid; gap: var(--s-3); }
 .g-devflow-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }

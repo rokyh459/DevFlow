@@ -33,6 +33,8 @@ import { keepDrawing, svgData } from '../drawing/save'
 
 /** The doc being written, for where its files go. */
 export const DocContext = createContext<Pick<Doc, 'id' | 'title' | 'projectId' | 'folderId'> | null>(null)
+/** Says that a new drawing was kept as this file, so the doc is saved with it at once, also when the doc was left already. */
+export const DrawnContext = createContext<(id: string) => Promise<void>>(async () => {})
 
 const toast = (text: string) => useUi.getState().toast({ text, tone: 'error' })
 
@@ -282,7 +284,7 @@ function FromApp({ className, children }: { className: string; children: ReactNo
 
 function ImageView({ node, updateAttributes, selected, deleteNode, editor, getPos }: ReactNodeViewProps) {
   const from = useSources('image', { node, updateAttributes, editor, getPos })
-  const doc = useContext(DocContext)
+  const doc = useContext(DocContext), drawn = useContext(DrawnContext)
   const src = String(node.attrs.src ?? '')
   const file = useFileUrl(src)
   const drawing = isDrawing(file.file)
@@ -306,9 +308,15 @@ function ImageView({ node, updateAttributes, selected, deleteNode, editor, getPo
   const keep = async (svg: string) => {
     if (!doc) return false
     ours.current.add(svgData(svg))
-    const id = await keepDrawing(doc, svg, kept.current)
+    const before = kept.current ?? (file.id ? { id: file.id, store: file.file?.store } : null)
+    const id = await keepDrawing(doc, svg, before)
     if (!id) return false
-    if (kept.current?.id !== id) { kept.current = { id }; updateAttributes({ src: `file:${id}`, drawing: false }) }
+    kept.current = before?.id === id ? before : { id }
+    if (before?.id === id) return true
+    const at = editor.isDestroyed ? undefined : getPos()
+    // Not a step of its own to undo: undoing a new drawing takes the whole block away.
+    if (at !== undefined && editor.state.doc.nodeAt(at)?.type.name === 'image') editor.view.dispatch(editor.state.tr.setNodeAttribute(at, 'src', `file:${id}`).setNodeAttribute(at, 'drawing', false).setMeta('addToHistory', false))
+    await drawn(id)
     return true
   }
 

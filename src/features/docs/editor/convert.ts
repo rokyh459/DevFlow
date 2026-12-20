@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/core'
-import type { Token, Tokens } from 'marked'
+import { Marked, type Token, type Tokens } from 'marked'
 import { lexDoc } from '../../../core/docs/markdown'
 import { heightOf, widthOf } from '../../../core/docs/embed'
 
@@ -26,6 +26,19 @@ export function markdownToDoc(source: string): Node {
   const content = linesToWrite(blocks(lexDoc(source.replace(/\r\n?/g, '\n'))))
   return { type: 'doc', content: content.length ? content : [para()] }
 }
+
+/**
+ * A note's text is GitHub's Markdown alone: DevFlow's blocks, callouts and pictures in it stay the text they are, and a new
+ * line is a new line. Set only while one is read or written, which happens at once.
+ */
+let plain = false
+const asNote = <T>(fn: () => T): T => { plain = true; try { return fn() } finally { plain = false } }
+const noteMarked = new Marked({ gfm: true, breaks: true })
+export const noteToDoc = (source: string): Node => asNote(() => {
+  const content = blocks(noteMarked.lexer(source.replace(/\r\n?/g, '\n')))
+  return { type: 'doc', content: content.length ? content : [para()] }
+})
+export const docToNote = (doc: Node): string => asNote(() => docToMarkdown(doc).trim())
 
 /** Whether anything has been written in it: a table's first row (its column names) doesn't count. */
 const written = (n: Node): boolean => n.type === 'text' ? !!n.text?.trim()
@@ -74,7 +87,7 @@ function block(t: Token): Node[] {
       return [{ type: 'codeBlock', attrs: { language: language || null, title: title || null }, ...(c.text ? { content: [text(c.text)] } : {}) }]
     }
     case 'blockquote': {
-      const q = t as Tokens.Blockquote, alert = ALERT.exec(q.text)
+      const q = t as Tokens.Blockquote, alert = !plain && ALERT.exec(q.text)
       if (alert) {
         const inner = blocks(lexDoc(q.text.slice(alert[0].length)))
         return [{ type: 'callout', attrs: { kind: alert[1] }, content: inner.length ? inner : [para()] }]
@@ -110,7 +123,7 @@ function paragraph(tokens: Token[] = []): Node[] {
   let run: Token[] = []
   const flush = () => { const c = inline(run); if (c.length) out.push(para(trimEnds(c))); run = [] }
   for (const t of tokens) {
-    if (t.type === 'image') { flush(); out.push({ type: 'image', attrs: { src: (t as Tokens.Image).href, alt: (t as Tokens.Image).text || '', title: (t as Tokens.Image).title || null } }) }
+    if (t.type === 'image' && !plain) { flush(); out.push({ type: 'image', attrs: { src: (t as Tokens.Image).href, alt: (t as Tokens.Image).text || '', title: (t as Tokens.Image).title || null } }) }
     else run.push(t)
   }
   flush()
@@ -261,11 +274,17 @@ const OPEN: Record<string, (m: Mark) => string> = { link: () => '[', bold: () =>
 const CLOSE: Record<string, (m: Mark) => string> = { link: m => `](${String(m.attrs?.href ?? '').replace(/[()\s]/g, c => encodeURIComponent(c))})`, bold: () => '**', italic: () => '_', strike: () => '~~', code: m => String(m.attrs?.close ?? '`') }
 const sameMark = (a: Mark, b: Mark) => a.type === b.type && (a.type !== 'link' || a.attrs?.href === b.attrs?.href)
 
-function escapeText(s: string, lineStart: boolean) {
+/** What a note keeps as it was written, since its editor has no block for it: a picture, GitHub's “[!NOTE]”, a footnote's mark. */
+const KEEP = /(!\[[^\]\n]*\]\([^()\s]+\)|\[!\w+\]|\[\^[\w-]+\])/
+function escapeText(s: string, lineStart: boolean): string {
+  if (plain && KEEP.test(s)) return s.split(KEEP).map((part, i) => (i % 2 ? part : escapeRun(part, lineStart && !i))).join('')
+  return escapeRun(s, lineStart)
+}
+function escapeRun(s: string, lineStart: boolean) {
   let out = s.replace(/[\\`*[\]~]/g, '\\$&')
     // An underscore only matters at the edge of a word.
     .replace(/(^|[^\p{L}\p{N}])_|_(?=[^\p{L}\p{N}]|$)/gu, m => m.replace('_', '\\_'))
-  if (lineStart) out = out.replace(/^(#{1,6}\s|>|[-+]\s|(\d+)[.)]\s|:{2,})/, m => `\\${m}`)
+  if (lineStart) out = out.replace(plain ? /^(#{1,6}\s|>|[-+]\s|(\d+)[.)]\s)/ : /^(#{1,6}\s|>|[-+]\s|(\d+)[.)]\s|:{2,})/, m => `\\${m}`)
   return out
 }
 
@@ -287,7 +306,7 @@ export function serializeInline(nodes: Node[]): string {
   let out = '', open: Mark[] = []
   const close = (to: number) => { while (open.length > to) out += CLOSE[open[open.length - 1].type](open.pop()!) }
   for (const p of pieces) {
-    if (p.br) { close(0); out += '\\\n'; continue }
+    if (p.br) { close(0); out += plain ? '\n' : '\\\n'; continue }
     const want = [...p.marks].sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type))
     let keep = 0
     while (keep < open.length && open[keep] && want.some(m => sameMark(m, open[keep])) && !(open[keep].type === 'code')) keep++
@@ -303,5 +322,6 @@ export function serializeInline(nodes: Node[]): string {
     out += inCode ? p.text : escapeText(p.text, out === '' || out.endsWith('\n'))
   }
   close(0)
-  return out
+  // An address that is its own text is written bare, as it was typed.
+  return plain ? out.replace(/\[((?:https?:\/\/|[\w.+-]+@)[^\]\s]+)\]\((?:mailto:)?\1\)(?=$|[\s.,;:!?)])/g, '$1') : out
 }

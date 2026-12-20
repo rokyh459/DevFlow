@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Extension, type Editor, type Range } from '@tiptap/core'
-import { NodeSelection, TextSelection } from '@tiptap/pm/state'
+import { NodeSelection, TextSelection, type Transaction } from '@tiptap/pm/state'
 import Suggestion from '@tiptap/suggestion'
 import {
   Bold, ChevronsUpDown, Code, Code2, Copy, GripVertical, Heading1, Heading2, Heading3, Image as ImageIcon, Info, Italic, Link2, List, ListChecks,
@@ -89,7 +89,7 @@ function store<T>(initial: T) {
 /* ═══════════════ “/” for a block ═══════════════ */
 
 /** `at` says where the “/” is now: asked again whenever the page scrolls. */
-interface SlashState { items: BlockItem[]; index: number; at: () => DOMRect | null; pick: (item: BlockItem) => void }
+interface SlashState { /** Whose: several can be open, a note in a window beside a doc. */ editor: Editor; items: BlockItem[]; index: number; at: () => DOMRect | null; pick: (item: BlockItem) => void }
 export const slash = store<SlashState | null>(null)
 
 export const SlashCommand = Extension.create<{ items: () => BlockItem[] }>({
@@ -105,8 +105,8 @@ export const SlashCommand = Extension.create<{ items: () => BlockItem[] }>({
       render: () => {
         let pick: (item: BlockItem) => void = () => {}
         return {
-          onStart: p => { pick = item => p.command(item); slash.set({ items: p.items, index: 0, at: () => p.clientRect?.() ?? null, pick }) },
-          onUpdate: p => { pick = item => p.command(item); slash.set({ items: p.items, index: 0, at: () => p.clientRect?.() ?? null, pick }) },
+          onStart: p => { pick = item => p.command(item); slash.set({ editor: p.editor, items: p.items, index: 0, at: () => p.clientRect?.() ?? null, pick }) },
+          onUpdate: p => { pick = item => p.command(item); slash.set({ editor: p.editor, items: p.items, index: 0, at: () => p.clientRect?.() ?? null, pick }) },
           onKeyDown: ({ event }) => {
             const s = slash.get()
             if (!s) return false
@@ -142,7 +142,7 @@ function floatAt(rect: DOMRect | null, height: number) {
 }
 
 export function SlashMenu({ editor }: { editor: Editor }) {
-  const s = slash.use()
+  const now = slash.use(), s = now?.editor === editor ? now : null
   const list = useRef<HTMLDivElement>(null)
   const [, redraw] = useState(0)
   const open = !!s
@@ -205,11 +205,15 @@ export function SelectionBar({ editor }: { editor: Editor }) {
   // Known before the editor hears of the blur, as that draws this again at once.
   const held = useRef(false)
   useEffect(() => {
-    const dom = editor.view.dom
+    let dom: HTMLElement | null = null
     const blur = (e: FocusEvent) => { held.current = !!bar.current?.contains(e.relatedTarget as Node | null) }
     const focus = () => { held.current = false }
-    dom.addEventListener('blur', blur, true); dom.addEventListener('focus', focus, true)
-    return () => { dom.removeEventListener('blur', blur, true); dom.removeEventListener('focus', focus, true) }
+    const off = () => { dom?.removeEventListener('blur', blur, true); dom?.removeEventListener('focus', focus, true) }
+    const on = () => { off(); dom = editor.view.dom; dom.addEventListener('blur', blur, true); dom.addEventListener('focus', focus, true) }
+    // It may not be on the page yet: there is nothing to listen to before that.
+    if (!editor.isDestroyed) on()
+    editor.on('mount', on)
+    return () => { off(); editor.off('mount', on) }
   }, [editor])
   useEffect(() => {
     const on = () => redraw(n => n + 1)
@@ -312,7 +316,18 @@ export function BlockHandle({ editor, surface, items }: { editor: Editor; surfac
     surface.addEventListener('mouseleave', leave)
     return () => { surface.removeEventListener('mousemove', move); surface.removeEventListener('mouseleave', leave) }
   }, [editor, surface, menu])
-  if (!hover) return null
+  // The doc changed under the pointer: the handle goes with its block, and away with it.
+  useEffect(() => {
+    const on = ({ transaction: t }: { transaction: Transaction }) => {
+      if (!t.docChanged) return
+      setHover(h => { const r = h && t.mapping.mapResult(h.pos); return h && r && !r.deletedAfter ? { ...h, pos: r.pos } : null })
+    }
+    editor.on('transaction', on)
+    return () => { editor.off('transaction', on) }
+  }, [editor])
+  useEffect(() => { if (!hover) setMenu(false) }, [hover])
+  // Drawn a moment before it hears of a change, its place may not be there any more.
+  if (!hover || hover.pos >= editor.state.doc.content.size) return null
   const node = editor.state.doc.nodeAt(hover.pos)
   if (!node) return null
   const after = hover.pos + node.nodeSize

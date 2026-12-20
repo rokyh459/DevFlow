@@ -4,7 +4,7 @@ import { Archive, Check, ExternalLink, Github, ImageUp, Mail, Palette, Smile, Tr
 import { db } from '../../database/db'
 import { deleteWorkspace, LOGO_MAX_BYTES, updateWorkspace, WORKSPACE_COLORS, workspaceColor, type Workspace } from '../../core/workspace/registry'
 import { currentWorkspace } from '../../core/workspace/scope'
-import { renameBackupRepo } from '../../core/sync/backup'
+import { renameBackupRepo, WORKSPACE_BRANCH } from '../../core/sync/backup'
 import { followWorkspaceName } from '../../core/google/rename'
 import { authSharedWith } from '../../core/session'
 import { useAuth } from '../../app/format'
@@ -119,7 +119,7 @@ function Accounts({ others }: { others: Workspace[] }) {
       <SetRow icon={<Mail size={16} />} title={google?.email ?? 'Google'} hint={google ? `${google.services.length} service${google.services.length === 1 ? '' : 's'} connected. Change them under Google.` : 'Not connected. Connect it under Google.'} />
       {backup && (
         <SetRow icon={<Archive size={16} />} title={<a className="set-link mono" href={`https://github.com/${backup.owner}/${backup.repo}`} target="_blank" rel="noreferrer">{backup.owner}/{backup.repo}<ExternalLink size={12} /></a>}
-          hint="Its backup repo. No other workspace uses it, even on the same account." />
+          hint={backup.branch.startsWith(WORKSPACE_BRANCH) ? `Its backup repo, shared with other workspaces: it backs up to its own branch, ${backup.branch}. Change it under Backup.` : 'Its backup repo. Change it under Backup.'} />
       )}
       {others.length > 0 && <SetNote>The other workspaces back up and send notifications while this one is open.</SetNote>}
     </SetGroup>

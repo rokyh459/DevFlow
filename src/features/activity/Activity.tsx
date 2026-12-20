@@ -4,7 +4,7 @@ import { Archive, Bot, Github, History, List, RotateCcw, Trash2, Undo2 } from 'l
 import { db } from '../../database/db'
 import { ENTITY_META, ENTITY_TYPES, type Activity, type EntityRecord, type EntityType, type Via } from '../../core/model/schemas'
 import { Page, Section } from '../../app/Shell'
-import { ago, plural } from '../../app/format'
+import { ago, personOf, plural, useAuth } from '../../app/format'
 import { act, undo, useProjects } from '../../app/hooks'
 import { confirmAction } from '../../app/FormDialog'
 import { Avatar, Button, DataTable, EmptyState, Ghost, pageViewKey, type TableColumn, type TableFilter, useGhosted } from '../../ui'
@@ -28,13 +28,14 @@ const dayOf = (at: string) => {
 const KEPT = 2000
 type Entry = Activity & { undoable: boolean }
 const HAPPENED: Entry[] = STAND_IN.task.slice(0, 12).map((t, i) => ({ id: t.id, at: new Date(Date.now() - i * 5 * 36e5).toISOString(), actor: 'someone', via: 'ui', action: 'task.update', summary: `Changed “${t.title}”`, projectId: t.projectId, targets: [], undoable: false }))
-const whoOf = (a: Activity) => (a.via === 'ui' ? (a.actor ? `@${a.actor}` : 'You') : a.actor ?? (a.via === 'agent' ? 'Agent' : a.via === 'github' ? 'GitHub' : 'Backup'))
+const whoOf = (a: Activity, me?: string) => (a.via === 'ui' ? (personOf(a.actor, me) === 'You' ? 'You' : `@${a.actor}`) : a.actor ?? (a.via === 'agent' ? 'Agent' : a.via === 'github' ? 'GitHub' : 'Backup'))
 const ABOUT = { ...Object.fromEntries(ENTITY_TYPES.map(t => [t, ENTITY_META[t].label])), repo: 'GitHub repo', other: 'Something else' } as Record<string, string>
 const aboutOf = (a: Activity) => { const type = a.action.split('.')[0]; return type in ABOUT ? type : a.action.startsWith('github') || ['issue', 'pr', 'branch'].includes(type) ? 'repo' : a.targets[0]?.type && a.targets[0].type in ABOUT ? a.targets[0].type : 'other' }
 const timeOf = (at: string) => new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
 
 /** What happened, newest first: by day, or as a table. In one project, or everywhere. */
 export function ActivityFeed({ projectId }: { projectId?: string }) {
+  const me = useAuth()?.login
   const projects = useProjects()
   const ghosted = useGhosted()
   const read = useLiveQuery(async () => {
@@ -47,11 +48,11 @@ export function ActivityFeed({ projectId }: { projectId?: string }) {
   const nameOf = (a: Activity) => projects?.find(p => p.id === a.projectId)?.name
   const columns = useMemo<TableColumn<Entry>[]>(() => [
     { id: 'what', header: 'What', hideable: false, searchValue: a => a.summary, cell: a => a.summary },
-    { id: 'who', header: 'Who', width: '11rem', sortValue: whoOf, cell: a => <span className="feed-who"><ActorMark via={a.via} actor={a.actor} />{whoOf(a)}</span> },
+    { id: 'who', header: 'Who', width: '11rem', sortValue: a => whoOf(a, me), cell: a => <span className="feed-who"><ActorMark via={a.via} actor={a.actor} />{whoOf(a, me)}</span> },
     { id: 'about', header: 'About', width: '8rem', sortValue: a => ABOUT[aboutOf(a)], searchValue: () => '', cell: a => ABOUT[aboutOf(a)] },
     ...(projectId ? [] : [{ id: 'project', header: 'Project', width: '10rem', sortValue: nameOf, cell: (a: Entry) => nameOf(a) ?? <span className="faint">—</span> }]),
     { id: 'at', header: 'When', width: '9rem', align: 'end', sortValue: a => new Date(a.at), cell: a => <time className="muted" dateTime={a.at} title={new Date(a.at).toLocaleString()}>{ago(a.at)}</time> },
-  ], [projectId, projects])
+  ], [projectId, projects, me])
   const filters = useMemo<TableFilter<Entry>[]>(() => [
     { id: 'via', label: 'Who', options: [{ value: 'ui', label: 'People' }, { value: 'agent', label: 'Agents' }, { value: 'github', label: 'GitHub' }, { value: 'repo', label: 'Backup' }], value: a => (a.via === 'system' ? 'repo' : a.via) },
     { id: 'about', label: 'About', options: [...new Set((data ?? []).map(aboutOf))].map(value => ({ value, label: ABOUT[value] })).sort((a, b) => a.label.localeCompare(b.label)), value: aboutOf },
@@ -69,6 +70,7 @@ export function ActivityFeed({ projectId }: { projectId?: string }) {
 }
 
 function Days({ entries, undo, nameOf }: { entries: Entry[]; undo: (a: Entry) => React.ReactNode; nameOf?: (a: Entry) => string | undefined }) {
+  const me = useAuth()?.login
   // In the order they come in; a day is named again when the order isn't by time.
   const days: [string, Entry[]][] = []
   for (const a of entries) { const d = dayOf(a.at); if (days.at(-1)?.[0] !== d) days.push([d, []]); days.at(-1)![1].push(a) }
@@ -78,7 +80,7 @@ function Days({ entries, undo, nameOf }: { entries: Entry[]; undo: (a: Entry) =>
         {list.map(a => (
           <li key={a.id}>
             <ActorMark via={a.via} actor={a.actor} />
-            <span className="feed-text"><strong>{whoOf(a)}</strong> <span>{a.summary.charAt(0).toLowerCase() + a.summary.slice(1)}</span></span>
+            <span className="feed-text"><strong>{whoOf(a, me)}</strong> <span>{a.summary.charAt(0).toLowerCase() + a.summary.slice(1)}</span></span>
             {nameOf?.(a) && <span className="faint hide-narrow">{nameOf(a)}</span>}
             {undo(a)}
             <time className="faint" dateTime={a.at} title={new Date(a.at).toLocaleString()}>{d === 'Today' || d === 'Yesterday' ? timeOf(a.at) : ago(a.at)}</time>

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { autoUpdate, flip, offset, size, useFloating } from '@floating-ui/react-dom'
 import { Clock, X } from 'lucide-react'
 import { Portal, cx, useInnerFloating, usePlaceAgain, usePresence, useStableId } from './core'
@@ -75,6 +75,8 @@ export function TimeField({ value, onChange, onPicked, label = 'Time', placehold
       size({ padding: 8, apply: ({ availableHeight, rects, elements }) => { Object.assign(elements.floating.style, { width: `${Math.max(rects.reference.width, 140)}px`, maxHeight: `${Math.min(240, Math.max(120, Math.floor(availableHeight)))}px` }) } })],
     whileElementsMounted: autoUpdate,
   })
+  // The box itself is the list's anchor, with no wrapper of its own: inside a Field it is then drawn like every other box.
+  useLayoutEffect(() => { refs.setReference(input.current?.closest('.control') ?? null) }, [refs])
   const { mounted } = usePresence(open, 140)
   usePlaceAgain(open, isPositioned, update)
   const [pop, setPop] = useState<HTMLDivElement | null>(null)
@@ -116,8 +118,8 @@ export function TimeField({ value, onChange, onPicked, label = 'Time', placehold
   }
 
   return (
-    <div ref={refs.setReference} className={cx('time-field', className)}>
-      <Input ref={input} {...aria} id={id} size={boxSize} role="combobox" aria-label={label} aria-expanded={open} aria-controls={open ? listId : undefined}
+    <>
+      <Input ref={input} {...aria} id={id} size={boxSize} wrapperClassName={cx('time-field', className)} role="combobox" aria-label={label} aria-expanded={open} aria-controls={open ? listId : undefined}
         aria-autocomplete="list" aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
         autoComplete="off" spellCheck={false} placeholder={placeholder} value={draft}
         leading={<Clock size={14} />}
@@ -147,6 +149,6 @@ export function TimeField({ value, onChange, onPicked, label = 'Time', placehold
           </div>
         </Portal>
       )}
-    </div>
+    </>
   )
 }

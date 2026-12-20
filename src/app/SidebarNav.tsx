@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { edgeSpeed, GripDots, offsetIn, translateY } from '../ui/drag'
 import { Check, ChevronDown, Eye, EyeOff, GripVertical, MoreHorizontal, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { IconButton, Menu, Tooltip } from '../ui'
 import { newProject } from '../features/projects/NewProject'
@@ -205,17 +206,6 @@ function preview(sections: NavSection[], drag: Drag | null, target: Target | nul
   return out
 }
 
-/** Top of an element inside the edit list, from layout offsets (unaffected by transforms mid-animation). */
-function offsetIn(el: HTMLElement, root: HTMLElement) {
-  let top = 0
-  for (let n: HTMLElement | null = el; n && n !== root; n = n.offsetParent as HTMLElement | null) top += n.offsetTop
-  return top
-}
-const translateY = (el: HTMLElement) => {
-  const t = getComputedStyle(el).transform
-  return t && t !== 'none' ? new DOMMatrixReadOnly(t).m42 : 0
-}
-
 /**
  * Edit mode: every group and page gets a 6-dot handle (drag it, or focus it and use ↑ ↓), a name field, and a
  * hide/delete button. While dragging, the row follows the pointer and the others slide aside live; the move is
@@ -316,8 +306,7 @@ function EditNav({ entries }: { entries: NavEntries }) {
     const autoscroll = () => {
       raf = requestAnimationFrame(autoscroll)
       if (!scroller) return
-      const v = scroller.getBoundingClientRect(), cy = pointer.current.clientY, edge = 40
-      const speed = cy < v.top + edge ? -Math.ceil((v.top + edge - cy) / 5) : cy > v.bottom - edge ? Math.ceil((cy - v.bottom + edge) / 5) : 0
+      const cy = pointer.current.clientY, speed = edgeSpeed(scroller, cy)
       if (!speed) return
       scroller.scrollBy({ top: speed })
       pointer.current.y = cy - rootTop()
@@ -480,10 +469,7 @@ function Handle({ label, onGrab, onNudge }: { label: string; onGrab: (e: React.P
         // Keep focus on the moved row's handle after React re-renders it.
         requestAnimationFrame(() => document.querySelector<HTMLElement>(`${key} .nav-grip`)?.focus())
       }}>
-      <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden="true" fill="currentColor">
-        <circle cx="3" cy="3" r="1.25" /><circle cx="7" cy="3" r="1.25" /><circle cx="3" cy="7" r="1.25" />
-        <circle cx="7" cy="7" r="1.25" /><circle cx="3" cy="11" r="1.25" /><circle cx="7" cy="11" r="1.25" />
-      </svg>
+      <GripDots />
     </button>
   )
 }

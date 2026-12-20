@@ -26,5 +26,8 @@ export const PageFrame = forwardRef<PageFrameHandle, { html: string; title: stri
     return () => removeEventListener('message', onMessage)
   }, [page, title])
   useEffect(() => { if (ready.current) show() }, [page, title])
-  return <iframe ref={frame} className={`page-frame ${className ?? ''}`} src="sandbox.html" title={title} data-testid="page-doc" />
+  // The manifest makes sandbox.html a sandbox in the extension; the attribute does the same where there is no manifest
+  // (the desktop app), so the author's HTML never shares DevFlow's origin. Same flags as the manifest's.
+  return <iframe ref={frame} className={`page-frame ${className ?? ''}`} src="sandbox.html" title={title} data-testid="page-doc"
+    sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads" />
 })

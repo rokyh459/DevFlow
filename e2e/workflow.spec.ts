@@ -166,7 +166,8 @@ test('details sit beside the page, resize, stay while the page is used, minimize
 test('Everything folds, and keeps docs and notes that belong to no project', async ({ app }) => {
   const nav = app.getByRole('navigation', { name: 'Main' })
   await nav.getByRole('link', { name: 'Notes' }).click()
-  await app.getByLabel('Note', { exact: true }).fill('Renew the passport')
+  // Not the stand-in's field while the notes load: it is inert, which `fill` doesn't look at.
+  await app.locator('[aria-label="Note"]:not([inert] *)').fill('Renew the passport')
   await app.getByRole('button', { name: 'Add note' }).click()
   await expect(app.locator('.note')).toContainText('Renew the passport')
 
@@ -484,7 +485,7 @@ test('a long list has pages, and the view and search work on all of it', async (
   for (let i = 1; i <= 13; i++) {
     await app.getByRole('textbox', { name: 'Note', exact: true }).fill(`Shelf ${i}`)
     await app.keyboard.press('ControlOrMeta+Enter')
-    await expect(app.getByRole('textbox', { name: 'Note', exact: true })).toHaveValue('')
+    await expect(app.getByRole('textbox', { name: 'Note', exact: true })).toHaveText('')
   }
   await expect(app.locator('.note')).toHaveCount(12)
   await app.getByRole('button', { name: 'Next page' }).click()
@@ -501,7 +502,7 @@ test('each page remembers its own view, and an order can be picked in all of the
   for (const text of ['Banana', 'Apple']) {
     await app.getByRole('textbox', { name: 'Note', exact: true }).fill(text)
     await app.keyboard.press('ControlOrMeta+Enter')
-    await expect(app.getByRole('textbox', { name: 'Note', exact: true })).toHaveValue('')
+    await expect(app.getByRole('textbox', { name: 'Note', exact: true })).toHaveText('')
   }
   await sort.click()
   await app.getByRole('option', { name: 'Note ↑' }).click()

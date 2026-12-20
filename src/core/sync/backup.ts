@@ -1,5 +1,5 @@
 import { db } from '../../database/db'
-import { GitHub, github, splitRepo } from '../github/client'
+import { GitHub, github, splitRepo, type RepoInfo } from '../github/client'
 import { getAuth } from '../session'
 import { FORMAT_VERSION } from './files'
 import { syncBackup, type SyncResult } from './engine'
@@ -24,19 +24,46 @@ async function usable(client: GitHub, fullName: string, branch: string, workspac
   if (!(await client.getHead(splitRepo(fullName), branch))) return 'empty'
   const meta = await readMeta(client, fullName, branch)
   if (!meta || meta.format !== FORMAT_VERSION) return null
-  const owner = meta.workspace?.id ?? DEFAULT_WORKSPACE
-  return owner === workspace ? 'backup' : null
+  return ownerOf(meta) === workspace ? 'backup' : null
 }
 
-/** The repos the other workspaces on this computer back up to, so not even an empty one is shared. */
+/** Whose backup it is. One from before workspaces belongs to the first workspace. */
+const ownerOf = (meta: BackupMeta) => meta.workspace?.id ?? DEFAULT_WORKSPACE
+
+/*
+ * One repo can hold the backups of several workspaces, one to a branch: the first on the repo's default branch, as
+ * always, and each that joins it later on a branch of its own, workspace/<name>. They never touch each other's files.
+ */
+export const WORKSPACE_BRANCH = 'workspace/'
+/** A repo and branch as one string, for the sets below and for a restore picked by the person. */
+const placeKey = (fullName: string, branch: string) => `${fullName}#${branch}`.toLowerCase()
+/** "owner/repo" or "owner/repo#branch". */
+export const parsePlace = (place: string) => { const [fullName, branch] = place.split('#'); return { fullName, branch: branch || null } }
+
+/** The repos and branches the other workspaces on this computer back up to, so none is shared, not even an empty one. */
 async function takenHere(workspace: string) {
   const taken = new Set<string>()
   for (const w of await listWorkspaces()) {
     if (w.id === workspace) continue
     const config = await databaseOf(w.id).backup.get('backup').catch(() => undefined)
-    if (config) taken.add(`${config.owner}/${config.repo}`.toLowerCase())
+    if (config) taken.add(placeKey(`${config.owner}/${config.repo}`, config.branch))
   }
   return taken
+}
+
+/** The DevFlow backups in a repo: its default branch's, then each workspace branch's. */
+async function backupsIn(gh: GitHub, info: RepoInfo): Promise<{ branch: string; meta: BackupMeta }[]> {
+  const branches: string[] = await gh.listBranches(splitRepo(info.fullName)).catch(() => [])
+  const look = [...new Set([info.defaultBranch, ...branches.filter(b => b.startsWith(WORKSPACE_BRANCH))])].filter(b => branches.includes(b))
+  const found = await Promise.all(look.map(async branch => ({ branch, meta: await readMeta(gh, info.fullName, branch) })))
+  return found.filter((f): f is { branch: string; meta: BackupMeta } => f.meta?.format === FORMAT_VERSION)
+}
+
+/** The account's private repos named devflow-backup… that it can write to. */
+async function backupCandidates(gh: GitHub) {
+  const repos = (await gh.listRepos().catch(() => [])).filter(r => r.private && r.fullName.split('/')[1].toLowerCase().startsWith(BACKUP_NAME))
+  const infos = await Promise.all(repos.map(r => gh.getRepo(splitRepo(r.fullName)).then(info => info && { ...info, pushedAt: r.pushedAt }).catch(() => null)))
+  return infos.filter((i): i is RepoInfo & { pushedAt: string | null } => !!i && i.canPush && i.private)
 }
 
 /** The names this workspace's backup repo is looked for under, in turn. */
@@ -45,45 +72,53 @@ export function backupNames(workspace: { id: string; name: string }) {
   return Array.from({ length: 9 }, (_, i) => (i === 0 ? base : `${base}-${i + 1}`))
 }
 
+/** Point this workspace's backup at a repo and branch. Anything else than before starts from that branch's files. */
+async function saveBackup(fullName: string, branch: string) {
+  const current = await db.backup.get('backup')
+  if (!current || `${current.owner}/${current.repo}`.toLowerCase() !== fullName.toLowerCase() || current.branch !== branch) {
+    await db.syncBase.clear()
+    await db.backup.put({ id: 'backup', ...splitRepo(fullName), branch, lastCommit: null, lastSyncAt: null, lastError: null, paused: null })
+  }
+}
+
+/** A repo the person picked: there, writable by them, and private. */
+async function pickedRepo(gh: GitHub, fullName: string) {
+  const info = await gh.getRepo(splitRepo(fullName))
+  if (!info) throw new Error(`${fullName} is gone, or your account can’t see it.`)
+  if (!info.canPush) throw new Error(`Your account can’t write to ${info.fullName}.`)
+  if (!info.private) throw new Error(`${info.fullName} is public. Make it private first: it holds your notes.`)
+  return info
+}
+
 /**
  * Find this workspace's backup repo, or create it. A repo that has the name but isn't this workspace's backup is
- * never touched: the next name is tried instead. `repo` restores one picked by the person (`findBackups`).
+ * never touched: the next name is tried instead. `place` restores one picked by the person (`findBackups`), as
+ * "owner/repo" or "owner/repo#branch".
  */
-export async function setUpBackup(client?: GitHub, repo?: string): Promise<{ fullName: string; found: 'new' | 'existing' }> {
+export async function setUpBackup(client?: GitHub, place?: string): Promise<{ fullName: string; branch: string; found: 'new' | 'existing' }> {
   const auth = await getAuth()
   if (!auth) throw new Error('Sign in with GitHub first.')
   const gh = client ?? await github()
   const workspace = currentWorkspace()
   const ws = (await getWorkspace(workspace)) ?? { id: workspace, name: 'Workspace' }
   const taken = await takenHere(workspace)
-  const save = async (fullName: string, branch: string, found: 'new' | 'existing') => {
-    const current = await db.backup.get('backup')
-    if (!current || `${current.owner}/${current.repo}` !== fullName) {
-      await db.syncBase.clear()
-      await db.backup.put({ id: 'backup', ...splitRepo(fullName), branch, lastCommit: null, lastSyncAt: null, lastError: null, paused: null })
-    }
-    return { fullName, found }
-  }
-  if (repo) {
-    const info = await gh.getRepo(splitRepo(repo))
-    if (!info) throw new Error(`${repo} is gone, or your account can’t see it.`)
-    if (taken.has(info.fullName.toLowerCase())) throw new Error(`${info.fullName} is already the backup of another workspace here.`)
-    if (!info.canPush) throw new Error(`Your account can’t write to ${info.fullName}.`)
-    if (!info.private) throw new Error(`${info.fullName} is public. Make it private first: it holds your notes.`)
-    const meta = await readMeta(gh, info.fullName, info.defaultBranch)
+  const save = async (fullName: string, branch: string, found: 'new' | 'existing') => { await saveBackup(fullName, branch); return { fullName, branch, found } }
+  if (place) {
+    const picked = parsePlace(place)
+    const info = await pickedRepo(gh, picked.fullName)
+    const branch = picked.branch ?? info.defaultBranch
+    if (taken.has(placeKey(info.fullName, branch))) throw new Error(`${info.fullName} is already the backup of another workspace here.`)
+    const meta = await readMeta(gh, info.fullName, branch)
     if (!meta || meta.format !== FORMAT_VERSION) throw new Error(`${info.fullName} isn’t a DevFlow backup this version can read.`)
-    return save(info.fullName, info.defaultBranch, 'existing')
+    return save(info.fullName, branch, 'existing')
   }
   // Its own backup first, whatever it is called now: a renamed workspace's repo was renamed with it.
   const mine = await ownBackup(gh, workspace, taken)
-  if (mine) return save(mine.fullName, mine.defaultBranch, 'existing')
+  if (mine) return save(mine.fullName, mine.branch, 'existing')
   for (const name of backupNames(ws)) {
-    if (taken.has(`${auth.login}/${name}`.toLowerCase())) continue
     const info = await gh.getRepo({ owner: auth.login, repo: name })
-    if (!info) {
-      const made = await gh.createRepo(name, { private: true, description: `Backup of my DevFlow projects, tasks, notes and docs${workspace === DEFAULT_WORKSPACE ? '' : ` (${ws.name})`}` })
-      return save(made.fullName, made.defaultBranch, 'new')
-    }
+    if (!info) return save(...await newRepo(gh, name, ws), 'new')
+    if (taken.has(placeKey(info.fullName, info.defaultBranch))) continue
     const state = info.canPush ? await usable(gh, info.fullName, info.defaultBranch, workspace) : null
     // An empty repo someone made public isn't a place for private notes.
     if (state === 'backup' || (state === 'empty' && info.private)) return save(info.fullName, info.defaultBranch, state === 'backup' ? 'existing' : 'new')
@@ -92,32 +127,96 @@ export async function setUpBackup(client?: GitHub, repo?: string): Promise<{ ful
   throw new Error(`Every name from ${names[0]} to ${names.at(-1)} is taken by another repo.`)
 }
 
-/** The account's backup of this workspace, among its repos named devflow-backup…, by the id in devflow.json. */
+const newRepo = async (gh: GitHub, name: string, ws: { id: string; name: string }): Promise<[string, string]> => {
+  const made = await gh.createRepo(name, { private: true, description: `Backup of my DevFlow projects, tasks, notes and docs${ws.id === DEFAULT_WORKSPACE ? '' : ` (${ws.name})`}` })
+  return [made.fullName, made.defaultBranch]
+}
+
+/** The account's backup of this workspace, on any branch of its repos named devflow-backup…, by the id in devflow.json. */
 async function ownBackup(gh: GitHub, workspace: string, taken: Set<string>) {
-  const repos = (await gh.listRepos().catch(() => [])).filter(r => r.fullName.split('/')[1].toLowerCase().startsWith(BACKUP_NAME) && !taken.has(r.fullName.toLowerCase()))
-  for (const r of repos) {
-    const info = await gh.getRepo(splitRepo(r.fullName))
-    if (!info?.canPush || !info.private) continue
-    const meta = await readMeta(gh, info.fullName, info.defaultBranch)
+  for (const info of await backupCandidates(gh)) {
     // A backup from before workspaces is found by its name, as before.
-    if (meta?.format === FORMAT_VERSION && meta.workspace?.id === workspace) return info
+    const own = (await backupsIn(gh, info)).find(b => b.meta.workspace?.id === workspace && !taken.has(placeKey(info.fullName, b.branch)))
+    if (own) return { fullName: info.fullName, branch: own.branch }
   }
   return null
 }
 
+/** The account's DevFlow backup repos, and the workspaces each holds: to back up to one of them. */
+export async function backupRepos(client?: GitHub): Promise<{ fullName: string; defaultBranch: string; workspaces: string[] }[]> {
+  const gh = client ?? await github()
+  const out = []
+  for (const info of await backupCandidates(gh)) {
+    const held = await backupsIn(gh, info)
+    if (held.length) out.push({ fullName: info.fullName, defaultBranch: info.defaultBranch, workspaces: held.map(b => b.meta.workspace?.name ?? 'Personal') })
+  }
+  return out
+}
+
+/**
+ * Back this workspace up to a repo another workspace may already use, on a branch of its own, so nothing of theirs
+ * changes. Its own backup there, or an empty repo, is used as it is.
+ */
+export async function joinBackup(fullName: string, client?: GitHub): Promise<{ fullName: string; branch: string; found: 'new' | 'existing' }> {
+  const gh = client ?? await github()
+  const workspace = currentWorkspace()
+  const ws = (await getWorkspace(workspace)) ?? { id: workspace, name: 'Workspace' }
+  const info = await pickedRepo(gh, fullName)
+  const taken = await takenHere(workspace)
+  const held = await backupsIn(gh, info)
+  const own = held.find(b => ownerOf(b.meta) === workspace && !taken.has(placeKey(info.fullName, b.branch)))
+  if (own) { await saveBackup(info.fullName, own.branch); return { fullName: info.fullName, branch: own.branch, found: 'existing' } }
+  const branches = await gh.listBranches(splitRepo(info.fullName))
+  if (!branches.length && !taken.has(placeKey(info.fullName, info.defaultBranch))) {
+    await saveBackup(info.fullName, info.defaultBranch)
+    return { fullName: info.fullName, branch: info.defaultBranch, found: 'new' }
+  }
+  // A branch name no one has: the first backup makes it.
+  const base = `${WORKSPACE_BRANCH}${slugOf(ws.name) || workspace}`
+  for (let n = 1; n < 100; n++) {
+    const branch = n === 1 ? base : `${base}-${n}`
+    if (branches.includes(branch) || taken.has(placeKey(info.fullName, branch))) continue
+    await saveBackup(info.fullName, branch)
+    return { fullName: info.fullName, branch, found: 'new' }
+  }
+  throw new Error(`${info.fullName} has no free branch for ${ws.name}.`)
+}
+
+/** Back this workspace up to a new private repo of its own, under the first free name. */
+export async function newBackupRepo(client?: GitHub): Promise<{ fullName: string; branch: string; found: 'new' }> {
+  const auth = await getAuth()
+  if (!auth) throw new Error('Sign in with GitHub first.')
+  const gh = client ?? await github()
+  const workspace = currentWorkspace()
+  const ws = (await getWorkspace(workspace)) ?? { id: workspace, name: 'Workspace' }
+  for (const name of backupNames(ws)) {
+    if (await gh.getRepo({ owner: auth.login, repo: name })) continue
+    const [fullName, branch] = await newRepo(gh, name, ws)
+    await saveBackup(fullName, branch)
+    return { fullName, branch, found: 'new' }
+  }
+  const names = backupNames(ws)
+  throw new Error(`Every name from ${names[0]} to ${names.at(-1)} is taken by another repo.`)
+}
+
 /** DevFlow backups on the signed-in account that no workspace here uses: to restore one as a workspace. */
-export async function findBackups(client?: GitHub): Promise<{ fullName: string; meta: BackupMeta; pushedAt: string | null }[]> {
+export async function findBackups(client?: GitHub): Promise<{ fullName: string; branch: string; meta: BackupMeta; pushedAt: string | null }[]> {
   const gh = client ?? await github()
   const taken = await takenHere('')
   const here = new Set((await listWorkspaces()).map(w => w.id))
-  const repos = (await gh.listRepos()).filter(r => r.private && r.fullName.split('/')[1].startsWith(BACKUP_NAME) && !taken.has(r.fullName.toLowerCase()))
-  const found = await Promise.all(repos.map(async r => ({ fullName: r.fullName, pushedAt: r.pushedAt, meta: await readMeta(gh, r.fullName) })))
-  return found.filter((f): f is typeof f & { meta: BackupMeta } => !!f.meta && f.meta.format === FORMAT_VERSION && !here.has(f.meta.workspace?.id ?? DEFAULT_WORKSPACE))
+  const out = []
+  for (const info of await backupCandidates(gh)) {
+    for (const b of await backupsIn(gh, info)) {
+      if (!taken.has(placeKey(info.fullName, b.branch)) && !here.has(ownerOf(b.meta))) out.push({ fullName: info.fullName, branch: b.branch, meta: b.meta, pushedAt: info.pushedAt })
+    }
+  }
+  return out
 }
 
 /**
  * The workspace was renamed: its backup repo follows, as devflow-backup-<name>. Nothing happens to a repo of another
- * account or one already named so; a name that is taken leaves the repo as it is and says so.
+ * account, one already named so, or one it shares with other workspaces; a name that is taken leaves the repo as it
+ * is and says so.
  */
 export async function renameBackupRepo(client?: GitHub): Promise<{ renamed: string | null; error?: string }> {
   const config = await db.backup.get('backup')
@@ -127,6 +226,8 @@ export async function renameBackupRepo(client?: GitHub): Promise<{ renamed: stri
   const wanted = `${BACKUP_NAME}-${slugOf(ws.name)}`
   if (config.repo === wanted) return { renamed: null }
   const gh = client ?? await github()
+  // Shared: the repo isn't this workspace's alone to rename.
+  if (config.branch.startsWith(WORKSPACE_BRANCH) || (await gh.listBranches(config).catch((): string[] => [])).some(b => b.startsWith(WORKSPACE_BRANCH))) return { renamed: null }
   if (await gh.getRepo({ owner: config.owner, repo: wanted })) return { renamed: null, error: `${config.owner}/${wanted} already exists, so the backup repo keeps its name.` }
   try {
     const info = await gh.renameRepo(config, wanted)

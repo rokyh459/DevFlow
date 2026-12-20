@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Check, Copy, ExternalLink, Github, LoaderCircle, Lock, MonitorCheck, RotateCcw } from 'lucide-react'
 import { requestCode, signIn, waitForToken, type DeviceCode } from '../../core/github/auth'
 import { GITHUB_CLIENT_ID } from '../../core/github/config'
-import { backupNames, findBackups, setUpBackup, requestBackup, type BackupMeta } from '../../core/sync/backup'
+import { backupNames, backupRepos, findBackups, joinBackup, newBackupRepo, setUpBackup, requestBackup, WORKSPACE_BRANCH, type BackupMeta } from '../../core/sync/backup'
+import { slugOf } from '../../core/workspace/registry'
 import { getAuth, getLocal, setAuth, setLocal, shareAuth, type GitHubAuth } from '../../core/session'
 import { RESTORE_KEY, restoreWorkspace, type Workspace } from '../../core/workspace/registry'
 import { currentWorkspace, DEFAULT_WORKSPACE, wsKey } from '../../core/workspace/scope'
@@ -29,32 +30,42 @@ export function SignIn({ auth }: { auth: GitHubAuth | null }) {
   const workspaces = useWorkspaces()
   const ws = useCurrentWorkspace()
   const many = (workspaces?.length ?? 0) > 1
-  /** Backups on this account that no workspace here uses, offered to a new workspace (not the first). */
-  const [restorable, setRestorable] = useState<{ fullName: string; meta: BackupMeta }[] | null>(null)
+  /**
+   * For a new workspace (not the first) on an account that has DevFlow backup repos: where it backs up, one of them
+   * (on a branch of its own) or a new repo; and the backups no workspace here uses, to restore one instead.
+   */
+  const [choice, setChoice] = useState<{ repos: { fullName: string; workspaces: string[] }[]; restorable: { fullName: string; branch: string; meta: BackupMeta }[] } | null>(null)
   // Signed in: make or find the backup repo. App shows the rest as soon as that is stored.
-  const prepare = async (repo?: string) => {
+  const tried = useRef<{ restore?: string; join?: string; fresh?: boolean }>({})
+  const prepare = async (how: { restore?: string; join?: string; fresh?: boolean } = {}) => {
+    tried.current = how
     setError(null)
     try {
-      await setUpBackup(undefined, repo)
-      if (repo) await setLocal(wsKey(RESTORE_KEY), null)
+      if (how.join) await joinBackup(how.join)
+      else if (how.fresh) await newBackupRepo()
+      else await setUpBackup(undefined, how.restore)
+      if (how.restore) await setLocal(wsKey(RESTORE_KEY), null)
       requestBackup().catch(() => {})
-    } catch (e) { setError((e as Error).message) }
+    } catch (e) { setError((e as Error).message); setChoice(null) }
   }
   useEffect(() => {
     if (!auth) return
     void (async () => {
       // A workspace restored from a backup knows its repo; the first workspace finds its own as before.
       const picked = await getLocal<string | null>(wsKey(RESTORE_KEY), null)
-      if (picked || currentWorkspace() === DEFAULT_WORKSPACE) return prepare(picked ?? undefined)
-      const found = await findBackups().catch(() => [])
-      if (found.length) setRestorable(found)
+      if (picked || currentWorkspace() === DEFAULT_WORKSPACE) return prepare({ restore: picked ?? undefined })
+      const [repos, restorable] = await Promise.all([backupRepos().catch(() => []), findBackups().catch(() => [])])
+      // No backup repo on the account yet: a new one, without asking.
+      if (repos.length || restorable.length) setChoice({ repos, restorable })
       else await prepare()
     })()
   }, [auth?.login])
-  const restore = async (b: { fullName: string; meta: BackupMeta }) => {
+  const restore = async (b: { fullName: string; branch: string; meta: BackupMeta }) => {
     setBusy(true)
-    try { await restoreWorkspace(currentWorkspace(), b.fullName, b.meta.workspace ?? { id: DEFAULT_WORKSPACE, name: 'Personal' }) } catch (e) { setError((e as Error).message); setBusy(false) }
+    try { await restoreWorkspace(currentWorkspace(), `${b.fullName}#${b.branch}`, b.meta.workspace ?? { id: DEFAULT_WORKSPACE, name: 'Personal' }) } catch (e) { setError((e as Error).message); setBusy(false) }
   }
+  const pick = async (how: { join?: string; fresh?: boolean }) => { setBusy(true); await prepare(how); setBusy(false) }
+  const branchName = `${WORKSPACE_BRANCH}${ws ? slugOf(ws.name) : '…'}`
   /** Other workspaces here and their GitHub accounts: one can be used again without signing in. */
   const [others, setOthers] = useState<{ ws: Workspace; auth: GitHubAuth }[]>([])
   useEffect(() => {
@@ -90,20 +101,32 @@ export function SignIn({ auth }: { auth: GitHubAuth | null }) {
         {many && ws ? <p className="signin-brand"><WorkspaceMark ws={ws} size="l" />{ws.name}</p>
           : <p className="signin-brand"><img src={logo} alt="" width={32} height={32} />DevFlow</p>}
         <div className="signin-body" key={step}>
-          {auth && restorable && !error ? (
+          {auth && choice && !error ? (
             <>
-              <h1>Start fresh, or restore a workspace?</h1>
-              <p className="signin-lead">@{auth.login} has DevFlow backups that no workspace on this computer uses. Restore one to bring it here, with its projects, tasks and notes.</p>
+              <h1>Where should {ws?.name ?? 'this workspace'} back up?</h1>
+              <p className="signin-lead">{choice.repos.length
+                ? <>@{auth.login} already has a DevFlow backup repo. {ws?.name ?? 'This workspace'} can share it on a branch of its own, <span className="mono">{branchName}</span>, without changing anything already in it. Or it can have a new repo.</>
+                : <>@{auth.login} has DevFlow backups that no workspace on this computer uses. Restore one to bring it here, or start fresh.</>}</p>
               <div className="signin-choices">
-                <button type="button" className="signin-choice" disabled={busy} onClick={() => { setRestorable(null); void prepare() }}>
-                  <strong>Start {ws?.name ?? 'this workspace'} empty</strong><span>Backs up to a new private repo, {ws ? backupNames(ws)[0] : 'devflow-backup-…'}</span>
-                </button>
-                {restorable.map(b => (
-                  <button key={b.fullName} type="button" className="signin-choice" disabled={busy} onClick={() => restore(b)}>
-                    <strong>Restore {b.meta.workspace?.name ?? 'Personal'}</strong><span>From {b.fullName}</span>
+                {choice.repos.map(r => (
+                  <button key={r.fullName} type="button" className="signin-choice" disabled={busy} onClick={() => pick({ join: r.fullName })}>
+                    <strong>Use {r.fullName}</strong><span>On its own branch. {r.workspaces.join(', ')} {r.workspaces.length === 1 ? 'stays' : 'stay'} as {r.workspaces.length === 1 ? 'it is' : 'they are'}.</span>
                   </button>
                 ))}
+                <button type="button" className="signin-choice" disabled={busy} onClick={() => pick({ fresh: true })}>
+                  <strong>New private repo</strong><span>{ws ? backupNames(ws)[0] : 'devflow-backup-…'}, for {ws?.name ?? 'this workspace'} alone</span>
+                </button>
               </div>
+              {choice.restorable.length > 0 && <>
+                <p className="signin-or">Or restore a workspace backed up before, with its projects, tasks and notes</p>
+                <div className="signin-choices">
+                  {choice.restorable.map(b => (
+                    <button key={`${b.fullName}#${b.branch}`} type="button" className="signin-choice" disabled={busy} onClick={() => restore(b)}>
+                      <strong>Restore {b.meta.workspace?.name ?? 'Personal'}</strong><span>From {b.fullName}{b.branch.startsWith(WORKSPACE_BRANCH) ? `, ${b.branch}` : ''}</span>
+                    </button>
+                  ))}
+                </div>
+              </>}
             </>
           ) : auth ? (
             <>
@@ -111,7 +134,7 @@ export function SignIn({ auth }: { auth: GitHubAuth | null }) {
               {error ? <p className="notice red" role="alert">{error}</p>
                 : <p className="signin-wait" role="status"><LoaderCircle size={16} className="spin" /><span>Looking for <strong>{ws ? backupNames(ws)[0] : 'devflow-backup'}</strong> on @{auth.login}…</span></p>}
               {error && <div className="signin-actions">
-                <Button size="l" variant="primary" icon={<RotateCcw size={15} />} onClick={() => prepare()}>Try again</Button>
+                <Button size="l" variant="primary" icon={<RotateCcw size={15} />} onClick={() => prepare(tried.current)}>Try again</Button>
                 <Button size="l" variant="ghost" onClick={() => { setError(null); setAuth(null) }}>Use another account</Button>
               </div>}
             </>

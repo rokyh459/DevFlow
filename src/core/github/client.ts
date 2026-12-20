@@ -1,6 +1,8 @@
 import { GITHUB_API, GITHUB_CLIENT_ID, GITHUB_WEB } from './config'
 import { getAuth, setAuth, type GitHubAuth } from '../session'
 import { noteScopes } from './scopes'
+import { askPeer } from '../link/ask'
+import { currentWorkspace } from '../workspace/scope'
 
 /** Requests to GitHub, and the git operations the backup needs. What happens in projects' repos is in repo.ts. */
 
@@ -189,6 +191,17 @@ export class GitHub {
     return out.map(r => ({ fullName: r.full_name, private: !!r.private, description: r.description ?? null, pushedAt: r.pushed_at ?? null }))
   }
 
+  /** The repo's branch names (the first 300), none for an empty repo. */
+  async listBranches({ owner, repo }: RepoRef): Promise<string[]> {
+    const out: string[] = []
+    for (let page = 1; page <= 3; page++) {
+      const list = (await this.call<any[]>('GET', `/repos/${owner}/${repo}/branches?per_page=100&page=${page}`, undefined, [404, 409])) ?? []
+      out.push(...list.map(b => b.name as string))
+      if (list.length < 100) break
+    }
+    return out
+  }
+
   async getHead({ owner, repo }: RepoRef, branch: string): Promise<Head | null> {
     // 409: the repo is empty. 404: the branch doesn't exist yet.
     const ref = await this.call('GET', `/repos/${owner}/${repo}/git/ref/heads/${enc(branch)}`, undefined, [404, 409])
@@ -217,8 +230,9 @@ export class GitHub {
     return f.encoding === 'base64' ? new TextDecoder().decode(base64ToBytes(f.content)) : this.getBlob({ owner, repo }, f.sha)
   }
 
-  async history({ owner, repo }: RepoRef, path: string): Promise<{ sha: string; date: string; message: string }[]> {
-    const list = (await this.call<any[]>('GET', `/repos/${owner}/${repo}/commits?path=${encodeURIComponent(path)}&per_page=50`)) ?? []
+  /** A file's commits, on `branch` or else the default one. */
+  async history({ owner, repo }: RepoRef, path: string, branch?: string): Promise<{ sha: string; date: string; message: string }[]> {
+    const list = (await this.call<any[]>('GET', `/repos/${owner}/${repo}/commits?path=${encodeURIComponent(path)}&per_page=50${branch ? `&sha=${encodeURIComponent(branch)}` : ''}`)) ?? []
     return list.map(c => ({ sha: c.sha, date: c.commit.author?.date ?? '', message: c.commit.message.split('\n')[0] }))
   }
 
@@ -233,6 +247,9 @@ export class GitHub {
   async commit(ref: RepoRef, branch: string, parent: Head | null, files: FileWrite[], message: string): Promise<Head> {
     const base = `/repos/${ref.owner}/${ref.repo}`
     if (!parent) {
+      // A new branch in a repo that has others: a first commit of its own, sharing no history with them.
+      const orphan = await this.orphanCommit(ref, branch, files, message)
+      if (orphan) return orphan
       // The git API refuses to work on an empty repo; the contents API can make its first commit.
       const first = files.find(f => f.content !== null)
       if (!first) throw new GitHubError('There is nothing to commit.', 400)
@@ -242,21 +259,41 @@ export class GitHub {
       const rest = files.filter(f => f !== first)
       return rest.length ? this.commit(ref, branch, head, rest, message) : head
     }
-    const entries = []
-    for (const f of files) {
-      const entry = { path: f.path, mode: '100644', type: 'blob' }
-      if (f.content === null) entries.push({ ...entry, sha: null })
-      else if (f.binary) {
-        const blob = (await this.call('POST', `${base}/git/blobs`, { content: f.content, encoding: 'base64' }))!
-        entries.push({ ...entry, sha: blob.sha })
-      } else entries.push({ ...entry, content: f.content })
-    }
-    const tree = (await this.call('POST', `${base}/git/trees`, { base_tree: parent.treeSha, tree: entries }))!
+    const tree = (await this.call('POST', `${base}/git/trees`, { base_tree: parent.treeSha, tree: await this.treeEntries(ref, files) }))!
     const commit = (await this.call('POST', `${base}/git/commits`, { message, tree: tree.sha, parents: [parent.commitSha] }))!
     try {
       await this.call('PATCH', `${base}/git/refs/heads/${enc(branch)}`, { sha: commit.sha, force: false })
     } catch (error) {
       if (error instanceof GitHubError && error.status === 422) throw new NonFastForwardError('The branch moved in the meantime.')
+      throw error
+    }
+    return { commitSha: commit.sha, treeSha: tree.sha }
+  }
+
+  private async treeEntries(ref: RepoRef, files: FileWrite[]) {
+    const entries = []
+    for (const f of files) {
+      const entry = { path: f.path, mode: '100644', type: 'blob' }
+      if (f.content === null) entries.push({ ...entry, sha: null })
+      else if (f.binary) {
+        const blob = (await this.call('POST', `/repos/${ref.owner}/${ref.repo}/git/blobs`, { content: f.content, encoding: 'base64' }))!
+        entries.push({ ...entry, sha: blob.sha })
+      } else entries.push({ ...entry, content: f.content })
+    }
+    return entries
+  }
+
+  /** The first commit of a branch, with no parent, in a repo that isn't empty; null when the repo is empty. */
+  private async orphanCommit(ref: RepoRef, branch: string, files: FileWrite[], message: string): Promise<Head | null> {
+    const base = `/repos/${ref.owner}/${ref.repo}`
+    // An empty repo has no branches, and the git API can't be used on it until its first commit.
+    if (!(await this.listBranches(ref)).length) return null
+    const tree = (await this.call('POST', `${base}/git/trees`, { tree: await this.treeEntries(ref, files.filter(f => f.content !== null)) }))!
+    const commit = (await this.call('POST', `${base}/git/commits`, { message, tree: tree.sha, parents: [] }))!
+    try {
+      await this.call('POST', `${base}/git/refs`, { ref: `refs/heads/${branch}`, sha: commit.sha })
+    } catch (error) {
+      if (error instanceof GitHubError && error.status === 422) throw new NonFastForwardError('The branch was made in the meantime.')
       throw error
     }
     return { commitSha: commit.sha, treeSha: tree.sha }
@@ -286,6 +323,9 @@ export async function freshAuth(fetchImpl: typeof fetch = (...a) => fetch(...a))
     const auth = await getAuth()
     if (!auth) throw new GitHubError('Sign in with GitHub first.', 401)
     if (!expiring(auth)) return auth
+    // The desktop app has this sign-in too, and a refresh token works once: while both run, the app renews for both.
+    const theirs = await askPeer('github', { login: auth.login }, currentWorkspace()) as GitHubAuth | null
+    if (theirs?.token && theirs.login === auth.login && !expiring(theirs)) { await setAuth(theirs); return theirs }
     let r: any
     try {
       const res = await fetchImpl(`${GITHUB_WEB}/login/oauth/access_token`, {

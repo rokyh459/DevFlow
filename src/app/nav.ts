@@ -1,4 +1,4 @@
-import { Bell, BookMarked, Building2, CalendarDays, CircleDot, Code2, FileCode2, FileSpreadsheet, FileText, FolderKanban, GitPullRequest, HardDrive, Home, Image, ListTodo, Mail, Package, Search, Settings, ShieldCheck, SquareKanban, Star, StickyNote, UserCog, UserRound, Users, type LucideIcon } from 'lucide-react'
+import { Archive, Bell, BookMarked, Bot, Boxes, Building2, CalendarDays, CircleDot, Code2, Download, FileCode2, FileSpreadsheet, FileText, FolderKanban, Github, GitPullRequest, HardDrive, Home, Image, ListTodo, Mail, Package, Palette, Plug, Search, Settings, ShieldCheck, SquareKanban, Star, StickyNote, type LucideIcon, UserCog, UserRound, Users } from 'lucide-react'
 
 export interface NavItem { path: string; label: string; icon: LucideIcon }
 /** All tasks, docs and notes, in a project or not: a group of its own in the sidebar, one page each. */
@@ -43,3 +43,11 @@ export const NAV: NavItem[] = [
 export const navPath = ([section = 'home', page]: string[]) => (page && ['inbox', 'github', 'google'].includes(section) ? `${section}/${page}` : section)
 export const APPROVALS: NavItem = { path: 'approvals', label: 'Approvals', icon: ShieldCheck }
 export const SETTINGS: NavItem = { path: 'settings', label: 'Settings', icon: Settings }
+/** Settings, a page for each part of it. `find`: what else it is looked for by. */
+export const SETTINGS_SECTIONS = [
+  { id: 'workspace', label: 'Workspace', icon: Boxes, find: 'name logo color delete switch' }, { id: 'account', label: 'GitHub', icon: Github, find: 'account sign out login token permissions' },
+  { id: 'connections', label: 'Google', icon: Plug, find: 'connections gmail calendar drive docs sheets photos contacts connect' }, { id: 'notifications', label: 'Notifications', icon: Bell, find: 'sound popup quiet hours alerts' },
+  { id: 'backup', label: 'Backup', icon: Archive, find: 'sync repo restore conflicts' }, { id: 'storage', label: 'Storage', icon: HardDrive, find: 'files space drive size' },
+  { id: 'agents', label: 'AI agents', icon: Bot, find: 'mcp claude codex permissions approvals' }, { id: 'statuses', label: 'Statuses', icon: CircleDot, find: 'status colors todo done' },
+  { id: 'appearance', label: 'Appearance', icon: Palette, find: 'theme dark light sidebar colors' }, { id: 'data', label: 'Your data', icon: Download, find: 'export import download delete' },
+] as const

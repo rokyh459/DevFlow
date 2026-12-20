@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "DevFlow's own windows: its pages, the quick-capture window and the hidden background window.",
+  "windows": ["main", "quick", "background"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-hide",
+    "core:window:allow-show",
+    "core:window:allow-set-focus",
+    {
+      "identifier": "http:default",
+      "allow": [{ "url": "https://github.com/login/*" }]
+    }
+  ]
+}

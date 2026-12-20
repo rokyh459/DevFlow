@@ -1,6 +1,7 @@
 import { emitChange } from '../events'
 import { getLocal, setLocal } from '../session'
-import { wsKey } from '../workspace/scope'
+import { askPeer } from '../link/ask'
+import { currentWorkspace, wsKey } from '../workspace/scope'
 import { BASE_SCOPES, DEADLINE_SCOPE, EARLIER_SCOPES, GOOGLE_CLIENT_ID, GOOGLE_ORIGINS, PHOTOS_ADD, PHOTOS_ADD_ORIGIN, SERVICES, WHOLE_DRIVE, type AgentAccess, type GoogleService } from './config'
 
 /*
@@ -188,9 +189,25 @@ export async function googleToken(service: GoogleService): Promise<string> {
   if (needsMoreAccess(account, service)) throw new GoogleError(`${SERVICES[service].label} needs one more permission from Google. Allow it in DevFlow: open ${SERVICES[service].label}, or Settings → Connections.`, 'reconnect')
   if (t && t.until > Date.now() && need.every(s => t.scopes.includes(s))) return t.value
   renewing ??= authorize(grantedScopes(account), { interactive: false, hint: account.email })
+    // This side can't renew it by itself: the other one (the extension, or the desktop app) may have signed in.
+    .catch(async e => {
+      const theirs = await askPeer('google', { email: account.email, scopes: need }, currentWorkspace())
+      if (theirs && theirs.until > Date.now() && need.every(s => theirs.scopes.includes(s))) return theirs
+      throw e
+    })
     .then(async fresh => { await writeToken(fresh); return fresh })
     .finally(() => { renewing = null })
   return (await renewing).value
+}
+/** For the other side of the link: a token of this account that this side has or can renew, without asking back. */
+export async function ownGoogleToken(email: string, scopes: string[]): Promise<Token | null> {
+  const account = await getGoogle()
+  if (account?.email.toLowerCase() !== email.toLowerCase()) return null
+  const t = await readToken()
+  if (t && t.until > Date.now() + 60_000 && scopes.every(s => t.scopes.includes(s))) return t
+  const fresh = await authorize(grantedScopes(account), { interactive: false, hint: account.email })
+  await writeToken(fresh)
+  return scopes.every(s => fresh.scopes.includes(s)) ? fresh : null
 }
 /** Forget a token Google refused, so the next call renews it. */
 export const dropToken = () => writeToken(null)

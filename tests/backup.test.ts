@@ -15,7 +15,7 @@ describe('setting up', () => {
   it('creates a private repo and fills it', async () => {
     const p = await project({ goal: 'Ship' })
     const t = await task(p.id, 'First')
-    expect(await setUpBackup(client())).toEqual({ fullName: REPO, found: 'new' })
+    expect(await setUpBackup(client())).toEqual({ fullName: REPO, branch: 'main', found: 'new' })
     await sync()
     expect(ctx.gh.repo(REPO).private).toBe(true)
     const files = ctx.gh.files(REPO)

@@ -1,11 +1,11 @@
-import React, { useState } from 'react'
+import React, { useState, useSyncExternalStore } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { AppWindow, Bell, BellOff, Github, LayoutGrid, Moon, Pencil, Play, Plug, Puzzle, Volume2, type LucideIcon } from 'lucide-react'
+import { AppWindow, Bell, BellOff, Github, LayoutGrid, Moon, Pencil, Play, Plug, Puzzle, Square, Volume2, type LucideIcon } from 'lucide-react'
 import { getKV } from '../../database/db'
 import { execute } from '../../core/actions/registry'
 import { KINDS, SOURCE_LABEL, SOURCES, type KindDef, type NotifySource } from '../../core/notify/catalog'
 import { kindOn, kindPopup } from '../../core/notify/gate'
-import { customSounds, isCustom, playSound, SOUND_LABEL, SOUND_NAMES, type CustomSound, type SoundId } from '../../core/notify/sounds'
+import { customSounds, isCustom, nowPlaying, onPlaying, playSound, SOUND_LABEL, SOUND_NAMES, toggleSound, type CustomSound, type SoundId } from '../../core/notify/sounds'
 import { DEFAULT_PREFS, PREFS_KEY, readPrefs, type NotifyPrefs } from '../../core/notify/prefs'
 import type { PrefsPatch } from '../../core/notify/actions'
 import { SERVICES } from '../../core/google/config'
@@ -77,6 +77,39 @@ export function NotificationSettings() {
 
 const ADD = '__add'
 
+/**
+ * Every sound there is to pick, the same in the main Sound row and in each kind's: DevFlow's, then the person's own,
+ * each with Play (and Edit for their own), and a way to add one. `use` takes a sound just added or edited.
+ */
+function soundOptions(mine: CustomSound[], use: (s: CustomSound) => void, playing: SoundId | null) {
+  const play = (id: SoundId, name: string) => playing === id
+    ? { label: `Stop “${name}”`, icon: <Square size={11} fill="currentColor" />, keepOpen: true, run: () => toggleSound(id) }
+    : { label: `Play “${name}”`, icon: <Play size={13} />, keepOpen: true, run: () => toggleSound(id) }
+  return [
+    ...SOUND_NAMES.map(n => ({ value: n as string, label: SOUND_LABEL[n], group: 'DevFlow', actions: n === 'system' ? undefined : [play(n, SOUND_LABEL[n])] })),
+    ...mine.map(m => ({ value: `custom:${m.id}`, label: m.name, group: 'Your own', actions: [play(`custom:${m.id}`, m.name), { label: `Edit “${m.name}”`, icon: <Pencil size={13} />, run: () => openSoundEditor(m, use) }] })),
+    { value: ADD, label: 'Add your own…', group: 'Your own' },
+  ]
+}
+
+/** The sound playing on this page now, if any. */
+const usePlaying = () => useSyncExternalStore(onPlaying, nowPlaying)
+
+/**
+ * Hear a sound before choosing it. While it plays the button says so, a stop square on the accent with a soft ring
+ * that breathes, and pressing it again stops it.
+ */
+function PlayButton({ id, disabled, label }: { id: SoundId | null; disabled?: boolean; label: string }) {
+  const playing = usePlaying()
+  const on = !!id && playing === id
+  return (
+    <IconButton small className="sound-play" data-playing={on || undefined} aria-pressed={on} label={on ? 'Stop' : label}
+      disabled={disabled || !id || id === 'system'} onClick={() => id && toggleSound(id)}>
+      {on ? <Square size={11} fill="currentColor" /> : <Play size={13} />}
+    </IconButton>
+  )
+}
+
 /** On or off, and which: the system's own, one of DevFlow's, or a file of one's own; each can be heard before choosing. */
 function SoundRow({ prefs, off }: { prefs: NotifyPrefs; off: boolean }) {
   const mine = useLiveQuery(customSounds, []) ?? []
@@ -86,17 +119,12 @@ function SoundRow({ prefs, off }: { prefs: NotifyPrefs; off: boolean }) {
   // One whose file hasn't come from the backup yet: the system's sound plays meanwhile.
   const value: SoundId = isCustom(prefs.soundName) && !current ? 'system' : prefs.soundName
   const system = value === 'system'
-  const play = (id: SoundId, name: string) => ({ label: `Play “${name}”`, icon: <Play size={13} />, keepOpen: true, run: () => void playSound(id) })
-  const options = [
-    ...SOUND_NAMES.map(n => ({ value: n as string, label: SOUND_LABEL[n], group: 'DevFlow', actions: n === 'system' ? undefined : [play(n, SOUND_LABEL[n])] })),
-    ...mine.map(m => ({ value: `custom:${m.id}`, label: m.name, group: 'Your own', actions: [play(`custom:${m.id}`, m.name), { label: `Edit “${m.name}”`, icon: <Pencil size={13} />, run: () => openSoundEditor(m, use) }] })),
-    { value: ADD, label: 'Add your own…', group: 'Your own' },
-  ]
+  const options = soundOptions(mine, use, usePlaying())
   return (
     <SetRow className="set-sound" icon={<Volume2 size={16} />} title="Sound"
       hint={system ? 'When a popup appears, if your system plays one.' : current ? 'Your own, from your backup.' : 'When a popup appears, instead of your system’s.'}>
       {prefs.sound && <>
-        <IconButton small label={system ? 'Your system decides this sound' : 'Play it'} disabled={muted || system} onClick={() => playSound(value)}><Play size={13} /></IconButton>
+        <PlayButton id={value} label={system ? 'Your system decides this sound' : 'Play it'} disabled={muted} />
         <Select label="Which sound" value={value} options={options} disabled={muted}
           onChange={v => {
             if (!v) return
@@ -145,6 +173,7 @@ const missingFor = (def: KindDef, connected: string[]) => !!def.needs && !connec
 const SOURCE_ICON: Record<NotifySource, LucideIcon> = { app: LayoutGrid, github: Github, google: Plug }
 
 function SourceCard({ source, prefs, connected }: { source: NotifySource; prefs: NotifyPrefs; connected: string[] }) {
+  const mine = useLiveQuery(customSounds, []) ?? []
   const on = prefs.sources[source]
   const kinds = KINDS.filter(k => k.source === source)
   const groups = [...new Set(kinds.map(k => k.group))]
@@ -163,7 +192,7 @@ function SourceCard({ source, prefs, connected }: { source: NotifySource; prefs:
         {groups.map(g => (
           <div key={g} className="nt-group" role="group" aria-label={g}>
             <div className="nt-group-name"><span>{g}</span><GroupCount kinds={kinds.filter(k => k.group === g)} prefs={prefs} connected={connected} /></div>
-            {kinds.filter(k => k.group === g).map(k => <KindRow key={k.kind} def={k} prefs={prefs} connected={connected} />)}
+            {kinds.filter(k => k.group === g).map(k => <KindRow key={k.kind} def={k} prefs={prefs} connected={connected} mine={mine} />)}
             <GroupOptions group={g} prefs={prefs} connected={connected} />
           </div>
         ))}
@@ -183,15 +212,54 @@ function GroupCount({ kinds, prefs, connected }: { kinds: KindDef[]; prefs: Noti
 type Level = 'off' | 'list' | 'popup'
 const LEVELS: { value: Level; label: string }[] = [{ value: 'off', label: 'Off' }, { value: 'list', label: 'Listed' }, { value: 'popup', label: 'Popup' }]
 
-function KindRow({ def, prefs, connected }: { def: KindDef; prefs: NotifyPrefs; connected: string[] }) {
+function KindRow({ def, prefs, connected, mine }: { def: KindDef; prefs: NotifyPrefs; connected: string[]; mine: CustomSound[] }) {
   const missing = missingFor(def, connected)
   const level: Level = !kindOn(prefs, def.kind) ? 'off' : kindPopup(prefs, def.kind) ? 'popup' : 'list'
   const set = (v: Level) => changePrefs({ kinds: { [def.kind]: { on: v !== 'off', popup: v === 'popup' } } })
+  // A sound only plays with a popup, and not at all while Sound is off for everything.
+  const sounding = level === 'popup' && prefs.popups && prefs.sound
   return (
     <SetRow title={def.label} className={missing ? 'set-row-missing' : undefined}
       hint={missing ? <><a href={href('settings/connections')}>Connect {SERVICES[def.needs!].label}</a> to get these.</> : def.hint}>
+      {!missing && sounding && <KindSound def={def} prefs={prefs} mine={mine} />}
       {!missing && <Segmented size="s" label={def.label} value={level} options={LEVELS} onChange={set} />}
     </SetRow>
+  )
+}
+
+const MAIN = 'default'
+const soundName = (id: SoundId, mine: CustomSound[]) => (isCustom(id) ? mine.find(m => `custom:${m.id}` === id)?.name ?? 'Your own' : SOUND_LABEL[id as keyof typeof SOUND_LABEL])
+
+/**
+ * A kind's own popup sound, made like the main Sound row: hear it, pick it, edit it if it's your own. Besides every
+ * sound there, the main one (the Sound setting above) or none.
+ */
+function KindSound({ def, prefs, mine }: { def: KindDef; prefs: NotifyPrefs; mine: CustomSound[] }) {
+  const own = prefs.kinds[def.kind]?.sound
+  // One of the person's own whose file hasn't come from the backup yet plays the main sound meanwhile.
+  const value = own && isCustom(own) && !mine.some(m => `custom:${m.id}` === own) ? MAIN : own ?? MAIN
+  const heard: SoundId | null = value === 'off' ? null : value === MAIN ? prefs.soundName : value as SoundId
+  const current = mine.find(m => `custom:${m.id}` === value)
+  const pick = (sound: SoundId | 'off' | typeof MAIN) => changePrefs({ kinds: { [def.kind]: { sound } } })
+  const use = (s: CustomSound) => pick(`custom:${s.id}`)
+  // The main row's list, after the two choices only a kind has.
+  const options = [
+    { value: MAIN, label: 'Main sound', description: `The one set above: ${soundName(prefs.soundName, mine)}` },
+    { value: 'off', label: 'Silent', description: 'The popup makes no sound' },
+    ...soundOptions(mine, use, usePlaying()),
+  ]
+  return (
+    <span className="nt-sound">
+      <PlayButton id={heard} label={heard === 'system' ? 'Your system decides this sound' : value === 'off' ? 'Silent' : 'Play it'} />
+      <Select size="s" label={`Sound for “${def.label}”`} value={value} options={options}
+        onChange={v => {
+          if (!v) return
+          if (v === ADD) return openSoundEditor(null, use)
+          pick(v as SoundId | 'off' | typeof MAIN)
+          if (v !== 'off') void playSound(v === MAIN ? prefs.soundName : v as SoundId)
+        }} />
+      {current && <IconButton small label="Edit your sound" onClick={() => openSoundEditor(current, use)}><Pencil size={13} /></IconButton>}
+    </span>
   )
 }
 

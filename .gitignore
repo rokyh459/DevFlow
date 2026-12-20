@@ -7,3 +7,5 @@ playwright-report/
 dist-e2e/
 dist-e2e-extension/
 dist-dev-extension/
+desktop/e2e/shots/
+dist-desktop/

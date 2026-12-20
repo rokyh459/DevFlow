@@ -5,7 +5,7 @@ import { warmDrawing } from '../drawing/open'
 import { keepDrawing } from '../drawing/save'
 import { Pick } from './Pick'
 import { LiveContext } from './context'
-import { DocContext, EmbedNode, Picture, Video } from './media'
+import { DocContext, DrawnContext, EmbedNode, Picture, Video } from './media'
 import { Extension, Node, mergeAttributes, type Editor } from '@tiptap/core'
 import { Plugin, Selection } from '@tiptap/pm/state'
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
@@ -280,6 +280,7 @@ function CodeView({ node, updateAttributes, editor, getPos }: ReactNodeViewProps
   const diagram = node.attrs.language === 'mermaid'
   const editing = useCaretIn(editor, getPos)
   const doc = useContext(DocContext)
+  const drawn = useContext(DrawnContext)
   const [busy, setBusy] = useState(false)
   const drawable = useMemo(() => diagram && !!parseDiagram(node.textContent), [diagram, node.textContent])
   /** A diagram still written as text becomes a drawing the first time it's worked on, and opens. */
@@ -289,6 +290,7 @@ function CodeView({ node, updateAttributes, editor, getPos }: ReactNodeViewProps
     try {
       const id = await keepDrawing(doc, await drawAnywhere(node.textContent)), at = getPos()
       if (id && at !== undefined) editor.chain().insertContentAt({ from: at, to: at + node.nodeSize }, { type: 'image', attrs: { src: `file:${id}`, alt: node.attrs.title ?? '', drawing: true } }).run()
+      if (id) await drawn(id)
     } catch (e) { useUi.getState().toast({ text: (e as Error).message, tone: 'error' }) }
     setBusy(false)
   }
@@ -340,7 +342,7 @@ function insideOf(editor: Editor, pos: number) {
   const index = $pos.index(0)
   let heading: string | null = null
   for (let i = index - 1; i >= 0 && heading === null; i--) if (doc.child(i).type.name === 'heading') heading = doc.child(i).textContent
-  return { type, heading, first: doc.child(index - 1)?.type.name === 'heading' }
+  return { type, heading, first: index > 0 && doc.child(index - 1).type.name === 'heading' }
 }
 
 /** Markdown aligns whole columns, by their first cell: cells of a new row, or one moved, follow it. */

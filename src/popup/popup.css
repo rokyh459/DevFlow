@@ -39,6 +39,12 @@ html[data-surface='popup'] .corner { right: var(--s-5); bottom: var(--s-5); }
 @media (hover: hover) { .p-brand:hover { background: var(--side-hover); } }
 
 .p-sync { position: relative; }
+.p-head .bell-btn { position: relative; }
+/* The side panel's bar opens a little on hover: what the button does, shown before it's done. */
+@media (hover: hover) { .p-side:hover .panel-icon .panel-icon-side { width: 5.5px; } }
+.p-head .bell-btn[data-current] { background: var(--side-hover); --btn-fg: var(--side-text); color: var(--side-text); }
+/* Ringed in the frame's colour, as the sync dot is, so it reads as sitting on the icon. */
+.p-head .bell-count { top: 2px; right: 2px; box-shadow: 0 0 0 2px var(--frame); }
 .p-sync-dot { position: absolute; top: 5px; right: 5px; width: 6px; aspect-ratio: 1; border-radius: 50%; background: var(--dot, transparent); box-shadow: 0 0 0 2px var(--frame); }
 .p-sync[data-state='ok'] { --dot: var(--green); }
 .p-sync[data-state='attention'] { --dot: var(--amber); }

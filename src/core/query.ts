@@ -16,34 +16,50 @@ export interface SearchHit {
 
 const plain = (s: string) => s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 
-/** Search everything by words: a title match beats a text match, and an exact task key beats both. */
-export async function search(text: string, opts: { types?: EntityType[]; projectId?: string; limit?: number } = {}): Promise<SearchHit[]> {
-  const words = text.toLowerCase().split(/\s+/).filter(Boolean)
-  if (!words.length) return []
-  const projects = new Map((await db.projects.toArray()).map(p => [p.id, p]))
-  const hits: SearchHit[] = []
-  for (const type of opts.types?.length ? opts.types : ENTITY_TYPES.filter(t => t !== 'status')) {
-    for (const row of await db.entityTable(type).toArray()) {
-      const r = row as Record<string, any>
-      if (r.deletedAt) continue
-      const projectId: string | null = type === 'project' ? r.id : r.projectId ?? null
-      if (opts.projectId && projectId !== opts.projectId) continue
-      const key = type === 'task' && r.number ? taskKey(r as Task, projects.get(projectId ?? '')) : type === 'project' ? r.key : null
-      const body = plain([r.goal, r.description, r.finishLine, r.body, ...(r.labels ?? r.tags ?? [])].filter(Boolean).join(' '))
-      const title = String(r[ENTITY_META[type].titleField] || body.slice(0, 80) || ENTITY_META[type].label)
-      const keys = [key, ...(r.aliases ?? [])].filter(Boolean).map((k: string) => k.toLowerCase())
-      const t = title.toLowerCase(), b = body.toLowerCase()
-      let score = 0
-      if (!words.every(w => {
-        const s = keys.includes(w) ? 100 : t.startsWith(w) ? 20 : t.includes(w) ? 10 : b.includes(w) ? 2 : 0
-        score += s
-        return s > 0
-      })) continue
-      const at = Math.max(0, b.indexOf(words[0]) - 40)
-      hits.push({ type, id: r.id, title, projectId, key, snippet: body.slice(at, at + 160), updatedAt: r.updatedAt, score })
-    }
+/** What can be looked through, ready to match: its title, exact names (a key like DF-12) and text. */
+export interface Searchable { title: string; keys?: (string | null | undefined)[]; body?: string }
+export const wordsOf = (text: string) => text.toLowerCase().split(/\s+/).filter(Boolean)
+/** How well it matches, 0 when a word is missing: a title match beats a text match, and an exact key beats both. */
+export function scoreOf(words: string[], { title, keys = [], body = '' }: Searchable): number {
+  const t = title.toLowerCase(), names = keys.flatMap(k => k?.toLowerCase() ?? [])
+  let b: string | null = null, score = 0
+  for (const w of words) {
+    const s = names.includes(w) ? 100 : t.startsWith(w) ? 20 : t.includes(w) ? 10 : (b ??= body.toLowerCase()).includes(w) ? 2 : 0
+    if (!s) return 0
+    score += s
   }
-  return hits.sort((a, b) => b.score - a.score || b.updatedAt.localeCompare(a.updatedAt)).slice(0, opts.limit ?? 30)
+  return score
+}
+/** The text around the first of the words that is in it. */
+export function excerpt(words: string[], body: string, length = 160) {
+  const b = body.toLowerCase(), first = words.map(w => b.indexOf(w)).filter(i => i >= 0)
+  const at = Math.max(0, (first.length ? Math.min(...first) : 0) - 40)
+  return body.slice(at, at + length)
+}
+
+export interface SearchRecord extends Required<Searchable> { type: EntityType; id: string; projectId: string | null; key: string | null; updatedAt: string; row: Record<string, any> }
+/** Every record there is, but what is in Trash. */
+export async function searchRecords(types: EntityType[] = ENTITY_TYPES.filter(t => t !== 'status')): Promise<SearchRecord[]> {
+  const projects = new Map((await db.projects.toArray()).map(p => [p.id, p]))
+  const tables = await Promise.all(types.map(t => db.entityTable(t).toArray()))
+  return types.flatMap((type, i) => (tables[i] as Record<string, any>[]).filter(r => !r.deletedAt).map(r => {
+    const projectId: string | null = type === 'project' ? r.id : r.projectId ?? null
+    const key = type === 'task' && r.number ? taskKey(r as Task, projects.get(projectId ?? '')) : type === 'project' ? r.key : null
+    const body = plain([r.goal, r.description, r.finishLine, r.body, r.repo, ...(r.acceptance ?? []).map((a: { text: string }) => a.text), ...(r.labels ?? r.tags ?? [])].filter(Boolean).join(' '))
+    const title = String(r[ENTITY_META[type].titleField] || body.slice(0, 80) || ENTITY_META[type].label)
+    return { type, id: r.id, title, projectId, key, keys: [key, ...(r.aliases ?? [])], body, updatedAt: r.updatedAt, row: r }
+  }))
+}
+
+/** Search everything by words. */
+export async function search(text: string, opts: { types?: EntityType[]; projectId?: string; limit?: number } = {}): Promise<SearchHit[]> {
+  const words = wordsOf(text)
+  if (!words.length) return []
+  return (await searchRecords(opts.types?.length ? opts.types : undefined))
+    .filter(r => !opts.projectId || r.projectId === opts.projectId)
+    .map(r => ({ type: r.type, id: r.id, title: r.title, projectId: r.projectId, key: r.key, snippet: excerpt(words, r.body), updatedAt: r.updatedAt, score: scoreOf(words, r) }))
+    .filter(h => h.score > 0)
+    .sort((a, b) => b.score - a.score || b.updatedAt.localeCompare(a.updatedAt)).slice(0, opts.limit ?? 30)
 }
 
 /** A task by id or by key ("DF-12"), including keys it had before it moved. */

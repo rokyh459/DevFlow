@@ -1,0 +1,27 @@
+/* A note being written: it looks as it will when it is read (.markdown). The menus are the doc editor's, in the app's colours. */
+.note-rich { position: relative; min-width: 0; cursor: text; }
+.note-rich .ProseMirror { max-width: none; outline: none; white-space: break-spaces; }
+.note-rich .ProseMirror [contenteditable='false'] { white-space: normal; }
+.note-rich .ProseMirror :is(p.is-empty, :is(h1, h2, h3, h4).is-empty)::before { content: attr(data-placeholder); float: left; height: 0; color: var(--text-faint); font-weight: 400; pointer-events: none; }
+.note-rich .ProseMirror li > p { margin: 0; }
+.note-rich .ProseMirror li > :is(ul, ol) { margin-top: var(--s-1); }
+.note-rich ul[data-type='taskList'] { padding-left: 0; list-style: none; }
+.note-rich ul[data-type='taskList'] > li { display: flex; gap: var(--s-2); align-items: start; }
+.note-rich ul[data-type='taskList'] > li > label { flex: none; display: grid; place-items: center; height: 1lh; user-select: none; }
+.note-rich ul[data-type='taskList'] > li > label input { margin: 0; cursor: pointer; }
+.note-rich ul[data-type='taskList'] > li > div { flex: 1; min-width: 0; }
+.note-rich ul[data-type='taskList'] > li[data-checked='true'] > div > p { color: var(--text-faint); text-decoration: line-through; }
+.note-rich .ProseMirror hr { margin-block: var(--s-4); }
+.note-rich .ProseMirror-selectednode:is(hr) { outline: 2px solid var(--focus); outline-offset: 3px; }
+.note-rich .tableWrapper { overflow-x: auto; }
+.note-rich table { min-width: min(100%, 20rem); }
+.note-rich :is(th, td) { min-width: 5rem; vertical-align: top; }
+.note-rich .selectedCell { background: var(--accent-soft); }
+
+.note-menus {
+  --fg: var(--text); --fg-muted: var(--text-muted); --fg-faint: var(--text-faint); --surface: var(--bg-float); --muted: var(--bg-sunk); --hover: color-mix(in oklab, var(--text) 9%, transparent);
+  --primary: var(--accent-text); --primary-soft: var(--accent-soft); --danger: var(--red-text, var(--red)); --r-lg: var(--r-popover); --r-md: 7px;
+}
+.note-menus .ed-pop { z-index: 70; font-family: var(--ff); }
+.note-menus .ed-pop-icon { background: none; }
+.note-menus .ed-pop button:focus-visible { outline-offset: -2px; }

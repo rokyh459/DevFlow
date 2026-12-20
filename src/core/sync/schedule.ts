@@ -72,6 +72,13 @@ export function noteChange(now = Date.now(), ws = currentWorkspace()) {
   return keep(s => ({ ...s, waiting: { first: s.waiting?.first ?? now, last: now } }), ws)
 }
 
+/** The desktop app backed up for both. `run` says whether everything here is in it. */
+export async function backedElsewhere(run: () => Promise<boolean>) {
+  const ws = currentWorkspace()
+  const before = book(ws).changes
+  if (await run()) await keep(s => (book(ws).changes === before ? NONE : s), ws)
+}
+
 /** Run a backup and keep the books: what waited is sent, unless it failed or something changed meanwhile. */
 export async function tracked<T>(run: () => Promise<T>): Promise<T> {
   const ws = currentWorkspace()

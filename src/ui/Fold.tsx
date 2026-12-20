@@ -1,6 +1,7 @@
 import React, { useEffect, useState, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cx } from './core'
+import { locked } from './locked'
 
 /**
  * Content that folds open and shut, its height easing. Closed, it can't be reached by keyboard or screen reader.
@@ -10,7 +11,7 @@ export function Fold({ open, id, children, className }: { open: boolean; id?: st
   const [drawn, setDrawn] = useState(open)
   useEffect(() => { if (open) setDrawn(true) }, [open])
   return (
-    <div id={id} className={cx('fold', className)} data-open={open || undefined} inert={!open || undefined}>
+    <div id={id} className={cx('fold', className)} data-open={open || undefined} {...locked(!open)}>
       <div className="fold-inner">{drawn && children}</div>
     </div>
   )

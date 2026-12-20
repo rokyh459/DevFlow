@@ -1,15 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Archive, Bell, Boxes, Bot, ChevronRight, CircleDot, Download, ExternalLink, FileWarning, Github, HardDrive, History, LogOut, Palette, PanelLeft, Plug, RefreshCw, Settings as SettingsIcon, SunMoon, Timer, Trash2, TriangleAlert, X } from 'lucide-react'
+import { Archive, Bell, Boxes, Bot, ChevronRight, CircleDot, Download, ExternalLink, FileWarning, MonitorSmartphone, Github, HardDrive, History, LogOut, Palette, PanelLeft, Plug, RefreshCw, Settings as SettingsIcon, SunMoon, Timer, Trash2, TriangleAlert, X } from 'lucide-react'
 import { db, type Conflict } from '../../database/db'
 import { ENTITY_META, ENTITY_TYPES, type EntityRecord } from '../../core/model/schemas'
 import { getRepoAction, listGrants, setGrants, type Grant } from '../../core/actions/repoActions'
 import { resolveConflict } from '../../core/sync/engine'
+import { WORKSPACE_BRANCH } from '../../core/sync/backup'
 import { getSyncMinutes, setSyncMinutes, SYNC_CHOICES } from '../../core/sync/schedule'
 import { inTime, syncNow } from '../../app/syncNow'
 import { setAuth } from '../../core/session'
+import { SETTINGS_SECTIONS } from '../../app/nav'
 import { Page, useBackup } from '../../app/Shell'
-import { ago, download, plural, useAuth, useNow } from '../../app/format'
+import { ago, download, plural, useAuth, useLinkNow, useNow, useSharedWith } from '../../app/format'
 import { useBusy, useMedia, useProjects } from '../../app/hooks'
 import { useUi, type Theme } from '../../app/state'
 import { confirmAction } from '../../app/FormDialog'
@@ -22,16 +24,11 @@ import { Connections } from './Connections'
 import { NotificationSettings } from './Notifications'
 import { Storage } from './Storage'
 import { RecentBackups, WaitingList } from './BackupLists'
+import { changeBackupRepo } from './changeBackupRepo'
 import { SetGroup, SetNote, SetRow, SetSection } from './parts'
 import { WorkspacePanel } from './Workspace'
 
-const SECTIONS = [
-  { id: 'workspace', label: 'Workspace', icon: Boxes }, { id: 'account', label: 'GitHub', icon: Github }, { id: 'connections', label: 'Google', icon: Plug }, { id: 'notifications', label: 'Notifications', icon: Bell }, { id: 'backup', label: 'Backup', icon: Archive }, { id: 'storage', label: 'Storage', icon: HardDrive },
-  { id: 'agents', label: 'AI agents', icon: Bot }, { id: 'statuses', label: 'Statuses', icon: CircleDot }, { id: 'appearance', label: 'Appearance', icon: Palette },
-  { id: 'data', label: 'Your data', icon: Download },
-] as const
-
-const PANELS: Record<typeof SECTIONS[number]['id'], () => React.ReactNode> = {
+const PANELS: Record<typeof SETTINGS_SECTIONS[number]['id'], () => React.ReactNode> = {
   workspace: WorkspacePanel, account: AccountPanel, connections: ConnectionsPanel, notifications: NotificationsPanel, backup: BackupPanel, storage: StoragePanel,
   agents: AgentsPanel, statuses: StatusesPanel, appearance: AppearancePanel, data: DataPanel,
 }
@@ -41,7 +38,7 @@ export function Settings() {
   const part = useRoute().path[1]
   // A phone's width (the side panel): settings the way a phone has them, a list of sections, each a page of its own.
   const phone = useMedia('(max-width: 40rem)')
-  const chosen = SECTIONS.find(x => x.id === part)
+  const chosen = SETTINGS_SECTIONS.find(x => x.id === part)
   const current = chosen?.id ?? 'account'
   const Panel = PANELS[current]
   const main = useRef<HTMLDivElement>(null)
@@ -56,14 +53,14 @@ export function Settings() {
   if (phone && !chosen) return (
     <Page title="Settings" icon={SettingsIcon}>
       <nav className="set-list" aria-label="Settings sections">
-        {SECTIONS.map(({ id, label, icon: Icon }) => (
+        {SETTINGS_SECTIONS.map(({ id, label, icon: Icon }) => (
           <a key={id} href={href(`settings/${id}`)}><span className="set-icon" aria-hidden="true"><Icon size={16} /></span><span className="set-list-label">{label}</span><ChevronRight size={16} className="set-list-go" aria-hidden="true" /></a>
         ))}
       </nav>
     </Page>
   )
   if (phone) return (
-    <Page title={SECTIONS.find(x => x.id === current)!.label} crumbs={[{ label: 'Settings', href: href('settings') }]}>
+    <Page title={SETTINGS_SECTIONS.find(x => x.id === current)!.label} crumbs={[{ label: 'Settings', href: href('settings') }]}>
       <div className="set-main set-alone" ref={main}><Panel /></div>
     </Page>
   )
@@ -72,7 +69,7 @@ export function Settings() {
     <Page title="Settings" icon={SettingsIcon}>
       <div className="set-layout">
         <nav className="set-nav" aria-label="Settings sections">
-          {SECTIONS.map(({ id, label, icon: Icon }) => (
+          {SETTINGS_SECTIONS.map(({ id, label, icon: Icon }) => (
             <a key={id} href={href(`settings/${id}`)} aria-current={current === id ? 'page' : undefined}><Icon size={15} aria-hidden="true" />{label}</a>
           ))}
         </nav>
@@ -84,12 +81,13 @@ export function Settings() {
 
 function AccountPanel() {
   const auth = useAuth()
+  const shared = useSharedWith()
   if (!auth) return null
   return (
-    <SetSection id="account" title="GitHub" description="Your sign-in stays in this browser and is never backed up.">
+    <SetSection id="account" title="GitHub" description={shared ? `Your sign-in stays on this computer, shared with ${shared}, and is never backed up.` : 'Your sign-in stays in this browser and is never backed up.'}>
       <SetGroup>
         <SetRow icon={<Avatar login={auth.login} url={auth.avatarUrl} />} title={auth.name || auth.login} hint={`@${auth.login} · ${auth.method === 'oauth' ? 'signed in with GitHub' : 'with a token you pasted'}`}>
-          <Button size="s" icon={<LogOut size={13} />} onClick={() => confirmAction('Sign out?', 'Backup stops and agents can’t use DevFlow until you sign in again. Everything stays in this browser and in the backup repo.', 'Sign out', () => setAuth(null))}>Sign out</Button>
+          <Button size="s" icon={<LogOut size={13} />} onClick={() => confirmAction('Sign out?', `${shared ? `This signs out ${shared} too. ` : ''}Backup stops and agents can’t use DevFlow until you sign in again. Everything stays on this computer and in the backup repo.`, 'Sign out', () => setAuth(null))}>Sign out</Button>
         </SetRow>
       </SetGroup>
       {auth.method === 'oauth' && <SetNote>Missing a repo of an organisation? An owner may have to <a href="https://github.com/settings/applications" target="_blank" rel="noreferrer">approve DevFlow</a> for it first.</SetNote>}
@@ -121,13 +119,16 @@ function BackupPanel() {
   const [busy, run] = useBusy()
   if (!config) return null
   const url = `https://github.com/${config.owner}/${config.repo}`
+  /** On a branch of a repo it shares with other workspaces. */
+  const shared = config.branch.startsWith(WORKSPACE_BRANCH)
   return (
     <SetSection id="backup" title="Backup" description="Everything in DevFlow, as readable files in a private repo of yours. Sign in on another computer and it’s all there.">
       {config.paused === 'public' && <div className="notice red"><TriangleAlert size={15} /><div><strong>The backup repo is public, so nothing more is sent to it.</strong> Make it private under <a href={`${url}/settings`} target="_blank" rel="noreferrer">the repo’s settings</a>, then back up again. What was sent before may have been seen.</div></div>}
       {config.lastError && !config.paused && <div className="notice red"><TriangleAlert size={15} /><div><strong>The last backup failed.</strong> {config.lastError}</div></div>}
       <SetGroup>
-        <SetRow icon={<Archive size={16} />} title={<a className="set-link mono" href={url} target="_blank" rel="noreferrer">{config.owner}/{config.repo}<ExternalLink size={12} /></a>}
-          hint={config.lastSyncAt ? `Backed up ${ago(config.lastSyncAt)}. ${waiting ? `Changes are waiting${nextAt === null ? '' : `, next sync ${inTime(nextAt)}`}.` : 'Nothing is waiting.'}` : 'Not backed up yet.'}>
+        <SetRow icon={<Archive size={16} />} title={<a className="set-link mono" href={shared ? `${url}/tree/${config.branch}` : url} target="_blank" rel="noreferrer">{config.owner}/{config.repo}<ExternalLink size={12} /></a>}
+          hint={`${shared ? `On its own branch, ${config.branch}. ` : ''}${config.lastSyncAt ? `Backed up ${ago(config.lastSyncAt)}. ${waiting ? `Changes are waiting${nextAt === null ? '' : `, next sync ${inTime(nextAt)}`}.` : 'Nothing is waiting.'}` : 'Not backed up yet.'}`}>
+          <Button size="s" variant="ghost" disabled={busy || running} onClick={() => run(changeBackupRepo)}>Change</Button>
           <Button size="s" icon={<RefreshCw size={13} className={busy || running ? 'spin' : ''} />} disabled={busy || running} onClick={() => run(syncNow)}>Sync now</Button>
         </SetRow>
         {minutes !== null && <SetRow icon={<Timer size={16} />} title="Sync every" hint="Only when something changed. Also when Chrome opens, and when you close DevFlow or Chrome.">
@@ -135,6 +136,7 @@ function BackupPanel() {
             onChange={v => { if (v === null) return; setMinutes(Number(v)); void setSyncMinutes(Number(v)) }} />
         </SetRow>}
       </SetGroup>
+      <LinkedRow />
       <WaitingList waiting={waiting} nextAt={nextAt} />
       {conflicts.length > 0 && <SetGroup title={<>Changed in two places <span className="count">{conflicts.length}</span></>}>
         <SetRow title="This device’s version is in use" hint="Pick the one to keep." below={<div className="set-stack">{conflicts.map(c => <ConflictCard key={c.id} conflict={c} />)}</div>} />
@@ -148,6 +150,18 @@ function BackupPanel() {
       <RecentBackups config={config} />
     </SetSection>
   )
+}
+
+/** The other DevFlow on this computer: there at all, and in step. In the extension only once the app has been there. */
+function LinkedRow() {
+  const now = useLinkNow()
+  const met = useSharedWith()
+  const inApp = document.documentElement.dataset.platform === 'desktop'
+  if (!inApp && !met && !now) return null
+  const hint = now === 'on' ? 'Connected. A change in one shows up in the other right away, without GitHub. While both are open, the app does the backups.'
+    : now === 'old' ? `${inApp ? 'The extension' : 'The app'} is another version, so only sign-ins are shared. Update both to the same one.`
+      : inApp ? 'Not connected. Open Chrome, and reload the extension if it was just updated.' : 'Not open. It gets your changes as soon as it is.'
+  return <SetGroup title="On this computer"><SetRow on={now === 'on'} icon={<MonitorSmartphone size={16} />} title={inApp ? 'Chrome extension' : 'Desktop app'} hint={hint} /></SetGroup>
 }
 
 function StoragePanel() {

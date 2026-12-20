@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useHoldSnapshot } from './snapshot'
-import { AUTH_KEY, getAuth, type GitHubAuth } from '../core/session'
+import { AUTH_KEY, getAuth, getLocal, type GitHubAuth } from '../core/session'
+import { MET_KEY, NOW_KEY } from '../core/link/ask'
 import type { Tone } from '../ui'
 
 /* Small shared helpers for the full app and the popup. */
@@ -19,6 +20,33 @@ export const useAuth = () => {
   }, [])
   useHoldSnapshot(auth === undefined)
   return auth
+}
+
+/**
+ * Who made or changed something. What the person did before signing in has no name on it, and what they did after has
+ * their login: both are "You". An agent or a teammate goes by name.
+ */
+export const personOf = (name: string | null | undefined, me: string | null | undefined) => (!name || name.toLowerCase() === me?.toLowerCase() ? 'You' : name)
+
+/** Whether the extension and the desktop app are in step now: 'on', 'old' when one has to be updated, or null. */
+export function useLinkNow(): 'on' | 'old' | null {
+  const [now, setNow] = useState<'on' | 'old' | null>(null)
+  useEffect(() => {
+    if (typeof chrome === 'undefined' || !chrome.storage?.session) return
+    const load = () => void chrome.storage.session.get(NOW_KEY).then(r => setNow((r[NOW_KEY] as 'on' | 'old') ?? null))
+    const listener = (changes: object, area: string) => { if (area === 'session' && NOW_KEY in changes) load() }
+    load()
+    chrome.storage.onChanged.addListener(listener)
+    return () => chrome.storage.onChanged.removeListener(listener)
+  }, [])
+  return now
+}
+
+/** The other DevFlow on this computer that shares the sign-ins, once the two have met: the desktop app, or the extension. */
+export function useSharedWith(): string | null {
+  const [met, setMet] = useState(false)
+  useEffect(() => { void getLocal(MET_KEY, false).then(setMet) }, [])
+  return !met ? null : document.documentElement.dataset.platform === 'desktop' ? 'the Chrome extension' : 'the desktop app'
 }
 
 export function useNow(interval = 60_000) {

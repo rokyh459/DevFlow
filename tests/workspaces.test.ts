@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { renameBackupRepo, setUpBackup, backupNames } from '../src/core/sync/backup'
+import { backupNames, backupRepos, findBackups, joinBackup, newBackupRepo, renameBackupRepo, setUpBackup } from '../src/core/sync/backup'
 import { syncBackup } from '../src/core/sync/engine'
 import { FORMAT_VERSION } from '../src/core/sync/files'
 import { createWorkspace, deleteWorkspace, listWorkspaces, updateWorkspace } from '../src/core/workspace/registry'
@@ -8,7 +8,7 @@ import { setAuth } from '../src/core/session'
 import { notify } from '../src/core/notify/notify'
 import { DEFAULT_PREFS } from '../src/core/notify/prefs'
 import { shared } from '../src/database/shared'
-import { TOKEN, client, ctx, db } from './helpers'
+import { TOKEN, client, ctx, db, execute } from './helpers'
 
 const meta = (workspace?: string) => `${JSON.stringify({ app: 'devflow', format: FORMAT_VERSION, ...(workspace ? { workspace: { id: workspace, name: 'Elsewhere' } } : {}) })}\n`
 
@@ -54,7 +54,7 @@ describe('Backup repos', () => {
     // The second workspace isn't given it…
     expect((await withWorkspace(ws.id, () => setUpBackup(client()))).fullName).toBe('octo/devflow-backup-work')
     // …and the first takes it as its own.
-    expect(await setUpBackup(client())).toEqual({ fullName: 'octo/devflow-backup', found: 'existing' })
+    expect(await setUpBackup(client())).toEqual({ fullName: 'octo/devflow-backup', branch: 'main', found: 'existing' })
   })
 
   it('say in devflow.json whose backup they are', async () => {
@@ -79,7 +79,7 @@ describe('Backup repos', () => {
     // The same workspace under its old name, as another computer still knows it.
     await updateWorkspace(ws.id, { name: 'Work' })
     await databaseOf(ws.id).backup.clear()
-    expect(await withWorkspace(ws.id, () => setUpBackup(client()))).toEqual({ fullName: 'octo/devflow-backup-clients', found: 'existing' })
+    expect(await withWorkspace(ws.id, () => setUpBackup(client()))).toEqual({ fullName: 'octo/devflow-backup-clients', branch: 'main', found: 'existing' })
   })
 
   it('keep their name when the new one is taken', async () => {
@@ -99,6 +99,81 @@ describe('Backup repos', () => {
     expect((await listWorkspaces()).map(w => w.id)).toEqual([DEFAULT_WORKSPACE])
     expect(ctx.gh.repo('octo/devflow-backup-work')).toBeTruthy()
     await expect(deleteWorkspace(DEFAULT_WORKSPACE)).rejects.toThrow('only workspace')
+  })
+})
+
+describe('A backup repo shared by workspaces', () => {
+  /** The first workspace, backed up with a project in it: the repo a new workspace may join. */
+  async function personalBackup() {
+    await execute('project.create', { name: 'Mine' })
+    await setUpBackup(client())
+    await syncBackup(client())
+    return ctx.gh.files('octo/devflow-backup')
+  }
+
+  it('give a workspace that joins a branch of its own, and leave the first one’s files as they are', async () => {
+    const before = await personalBackup()
+    const ws = await work()
+    expect(await withWorkspace(ws.id, () => joinBackup('octo/devflow-backup', client()))).toEqual({ fullName: 'octo/devflow-backup', branch: 'workspace/work', found: 'new' })
+    await withWorkspace(ws.id, async () => { await execute('project.create', { name: 'Theirs' }); await syncBackup(client()) })
+    expect(ctx.gh.files('octo/devflow-backup')).toEqual(before)
+    const theirs = ctx.gh.files('octo/devflow-backup', 'workspace/work')
+    expect(JSON.parse(theirs['devflow.json']).workspace).toMatchObject({ id: ws.id, name: 'Work' })
+    expect(Object.values(theirs).some(f => f.includes('Theirs'))).toBe(true)
+    expect(Object.values(theirs).some(f => f.includes('Mine'))).toBe(false)
+    // The first workspace backs up on, as before.
+    await execute('project.create', { name: 'Mine too' })
+    await syncBackup(client())
+    expect(Object.values(ctx.gh.files('octo/devflow-backup')).some(f => f.includes('Mine too'))).toBe(true)
+    expect(Object.values(ctx.gh.files('octo/devflow-backup', 'workspace/work')).some(f => f.includes('Mine too'))).toBe(false)
+  })
+
+  it('are found again on their branch, on a computer that never saw them', async () => {
+    await personalBackup()
+    const ws = await work()
+    await withWorkspace(ws.id, async () => { await joinBackup('octo/devflow-backup', client()); await syncBackup(client()) })
+    await databaseOf(ws.id).backup.clear()
+    expect(await withWorkspace(ws.id, () => setUpBackup(client()))).toEqual({ fullName: 'octo/devflow-backup', branch: 'workspace/work', found: 'existing' })
+  })
+
+  it('list each workspace in them, to restore one', async () => {
+    await personalBackup()
+    const ws = await work()
+    await withWorkspace(ws.id, async () => { await joinBackup('octo/devflow-backup', client()); await syncBackup(client()) })
+    expect(await backupRepos(client())).toEqual([{ fullName: 'octo/devflow-backup', defaultBranch: 'main', workspaces: ['Personal', 'Work'] }])
+    // Another computer, where only Personal is: Work's branch is offered to restore.
+    await databaseOf(ws.id).backup.clear()
+    await deleteWorkspace(ws.id)
+    expect((await findBackups(client())).map(b => [b.fullName, b.branch, b.meta.workspace?.name])).toEqual([['octo/devflow-backup', 'workspace/work', 'Work']])
+  })
+
+  it('back up an empty repo on its default branch', async () => {
+    ctx.gh.addRepo('octo/devflow-backup-spare')
+    const ws = await work()
+    expect(await withWorkspace(ws.id, () => joinBackup('octo/devflow-backup-spare', client()))).toMatchObject({ branch: 'main', found: 'new' })
+  })
+
+  it('aren’t renamed with one of their workspaces', async () => {
+    await personalBackup()
+    const ws = await work()
+    await withWorkspace(ws.id, async () => { await joinBackup('octo/devflow-backup', client()); await syncBackup(client()) })
+    await updateWorkspace(ws.id, { name: 'Clients' })
+    expect(await withWorkspace(ws.id, () => renameBackupRepo(client()))).toEqual({ renamed: null })
+    expect(ctx.gh.repo('octo/devflow-backup')).toBeTruthy()
+  })
+
+  it('refuse a public repo', async () => {
+    ctx.gh.addRepo('octo/devflow-backup-open', { private: false })
+    const ws = await work()
+    await expect(withWorkspace(ws.id, () => joinBackup('octo/devflow-backup-open', client()))).rejects.toThrow('public')
+  })
+
+  it('can be left for a new repo of its own', async () => {
+    await personalBackup()
+    const ws = await work()
+    await withWorkspace(ws.id, () => joinBackup('octo/devflow-backup', client()))
+    expect(await withWorkspace(ws.id, () => newBackupRepo(client()))).toEqual({ fullName: 'octo/devflow-backup-work', branch: 'main', found: 'new' })
+    expect(await databaseOf(ws.id).backup.get('backup')).toMatchObject({ repo: 'devflow-backup-work', branch: 'main', lastCommit: null })
   })
 })
 

@@ -33,13 +33,13 @@ export const newTask = (projects: Project[]) => openForm({
   },
 })
 
-const newNote = (projects: Project[]) => openForm({
+export const newNote = (projects: Project[]) => openForm({
   title: 'New note', icon: <StickyNote size={16} />, submitLabel: 'Add note',
   fields: [{ key: 'title', label: 'Title' }, { key: 'body', label: 'Note', type: 'textarea', required: true, placeholder: 'Markdown works here' }, projectField(projects)],
   onSubmit: async v => { if (!await act('note.create', { title: v.title, body: v.body, projectId: placeOf(v.projectId) })) return FAILED },
 })
 
-const newDoc = (projects: Project[]) => openForm({
+export const newDoc = (projects: Project[]) => openForm({
   title: 'New doc', icon: <FileText size={16} />, submitLabel: 'Create and write',
   fields: [
     { key: 'title', label: 'Title', required: true }, projectField(projects, true),
