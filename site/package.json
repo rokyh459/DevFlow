@@ -1,0 +1,21 @@
+{
+  "name": "devflow-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "npm run build && wrangler dev",
+    "db:init": "wrangler d1 execute devflow-site --remote --file=schema.sql",
+    "db:init:local": "wrangler d1 execute devflow-site --local --file=schema.sql",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "dependencies": {
+    "glass-scroll": "^0.2.0",
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.7",
+    "wrangler": "^4.0.0"
+  }
+}

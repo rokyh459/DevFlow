@@ -3,80 +3,368 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DevFlow: plan projects around their GitHub repos</title>
-<meta name="description" content="DevFlow is a Chrome extension that holds a project's roadmap, tasks, notes and docs, follows its GitHub repo, and backs everything up to your own private repo.">
-<link rel="icon" href="images/favicon.png">
-<link rel="stylesheet" href="style.css">
+<title>DevFlow: the project plan that follows your pull requests</title>
+<meta name="description" content="DevFlow holds a project's roadmap, tasks, notes and docs next to its GitHub repo. Branches and pull requests move the tasks, your AI agents work in it too, and everything is backed up to your own private repo.">
+<meta name="theme-color" content="#0b0c0e">
+<meta property="og:title" content="DevFlow: the project plan that follows your pull requests">
+<meta property="og:description" content="Roadmaps, tasks and docs next to your GitHub repo. A Chrome extension and a desktop app.">
+<meta property="og:image" content="/images/roadmap.webp">
+<link rel="icon" href="/images/favicon.png">
+<link rel="preload" href="/fonts/outfit-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/src/styles.css">
+<script type="module" src="/src/main.js"></script>
 </head>
 <body>
-<header class="wrap top">
-  <a class="brand" href="./"><img src="images/logo.svg" width="32" height="32" alt="">DevFlow</a>
-  <a href="#google">Google</a>
-  <a href="privacy.html">Privacy</a>
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="nav" data-nav>
+  <div class="nav-in">
+    <a class="brand" href="#top"><img src="/images/logo.svg" width="26" height="26" alt="">DevFlow</a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#flow">How it works</a>
+      <a href="#tour">Inside</a>
+      <a href="#agents">Agents</a>
+      <a href="#yours">Your data</a>
+      <a href="#download">Download</a>
+    </nav>
+    <button class="btn btn-pill" type="button" data-pick="auto">
+      <span data-auto-label>Download</span>
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+    </button>
+  </div>
 </header>
 
-<main>
-  <section class="wrap hero">
-    <h1>Plan projects around their GitHub repos.</h1>
-    <p>DevFlow is a Chrome extension that holds a project’s roadmap, tasks, notes and docs. Branches and pull requests move the tasks along, and your AI agents can work in it too.</p>
-    <div class="actions">
-      <a class="button" href="https://github.com/rokyh459/DevFlow">Get DevFlow on GitHub</a>
-      <span>Free. Needs Chrome and a GitHub account.</span>
+<main id="main">
+  <!-- The hero: what it is, the logo in 3D, and an agent at work. -->
+  <section class="hero" id="top" aria-labelledby="hero-title">
+    <p class="eyebrow">The project plan for your GitHub repo</p>
+    <h1 id="hero-title">The plan that follows <span>your pull requests.</span></h1>
+
+    <div class="hero-stage">
+      <div class="hero-side">
+        <h2>No board to update.</h2>
+        <p>Roadmap, tasks, notes and docs next to the repo. Push a branch and its task starts; merge it and the task is done.</p>
+        <div class="actions">
+          <button class="btn btn-pill" type="button" data-pick="auto">
+            <span data-auto-label>Download DevFlow</span>
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+          </button>
+          <button class="btn btn-ghost" type="button" data-pick="extension" data-chrome-secondary>Add to Chrome</button>
+        </div>
+      </div>
+
+      <div class="hero-core" data-logo3d aria-hidden="true"></div>
+
+      <aside class="activity" data-activity aria-label="An agent working in DevFlow">
+        <div class="activity-head">
+          <span class="live" aria-hidden="true"></span>
+          <span>Claude Code <span class="muted">· REL-7</span></span>
+          <svg class="i dots" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+        </div>
+        <ol>
+          <li data-act data-s="done">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></svg>
+            <span>Reading the task and its doc</span><span class="state" aria-hidden="true"></span>
+          </li>
+          <li data-act data-s="done">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>
+            <span>Planning the change</span><span class="state" aria-hidden="true"></span>
+          </li>
+          <li data-act data-s="done">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9c0 5-6 4-11.5 8.5"/></svg>
+            <span>Pushing <code>rel-7-retry-schedule</code></span><span class="state" aria-hidden="true"></span>
+          </li>
+          <li data-act data-s="ask" class="ask">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5 6v5.5c0 4.2 2.9 7.6 7 9 4.1-1.4 7-4.8 7-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
+            <span>Asks you before opening PR #3</span>
+            <svg class="i state-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+          </li>
+        </ol>
+      </aside>
+    </div>
+
+    <div class="works">
+      <p>Works where you build</p>
+      <ul>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 9h7.5M9.4 13.5 5.6 6.9M14.6 13.5l-3.8 6.5"/></svg>Chrome</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5 11 4.5v7H4zM13 4.2 20 3v8.5h-7zM4 12.5h7v7l-7-1zM13 12.5h7V21l-7-1.2z"/></svg>Windows</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c-2.2 0-3.5 1.8-3.5 4.2 0 1.6-.6 2.6-1.6 4C5.6 13 4.5 15 5 17.2c.4 1.7 2 2.8 3.8 2.8h6.4c1.8 0 3.4-1.1 3.8-2.8.5-2.2-.6-4.2-1.9-6-1-1.4-1.6-2.4-1.6-4C15.5 4.8 14.2 3 12 3z"/><path d="M10 8.5h.01M14 8.5h.01M10.5 11h3"/></svg>Linux</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>GitHub</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15H17"/></svg>Claude Code, Codex</li>
+      </ul>
     </div>
   </section>
-  <div class="wrap" style="padding-bottom: 4rem"><img class="shot hero-shot" src="images/roadmap.png" width="1440" height="900" alt="A project’s roadmap in DevFlow: three phases side by side, each with its milestones and their tasks."></div>
 
-  <div class="stage">
-    <div class="wrap">
-      <section class="row">
-        <div>
-          <h2>The repo updates the plan</h2>
-          <p>Name a task in a branch or pull request and it moves to its next status by itself. Issues, pull requests, checks and commits sit in the project, next to the tasks they belong to.</p>
-        </div>
-        <img class="shot" src="images/github-dark.png" width="1440" height="900" loading="lazy" alt="A pull request open inside a DevFlow project.">
-      </section>
-      <section class="row">
-        <div>
-          <h2>Agents ask before they change things</h2>
-          <p>Claude Code, Codex and other MCP agents can plan, pick up tasks and write docs. When one uses DevFlow to change your repo or a Google service, you see the change first and decide.</p>
-        </div>
-        <img class="shot" src="images/approvals.png" width="1440" height="900" loading="lazy" alt="The approvals page, showing exactly what an agent wants to change.">
-      </section>
-      <section class="row">
-        <div>
-          <h2>Your data stays with you</h2>
-          <p>DevFlow has no server of its own. Your work lives in your browser and is backed up as readable files to a private repo on your own GitHub account.</p>
-        </div>
-        <img class="shot" src="images/doc.png" width="1440" height="900" loading="lazy" alt="A project doc in DevFlow’s reader.">
-      </section>
-
-      <section class="google" id="google">
-        <h2>Connect Google, if you want to</h2>
-        <p>DevFlow works without Google. Connect one service or all of them; DevFlow asks Google only for the access those services need.</p>
-        <div class="table">
-          <table>
-            <thead><tr><th scope="col">Service</th><th scope="col">What DevFlow does with it</th></tr></thead>
-            <tbody>
-              <tr><th scope="row">Drive</th><td>Lets you browse and manage files in DevFlow, and keeps files you attach to a project in your Drive. It sees only the files DevFlow made, unless you open your whole Drive to it.</td></tr>
-              <tr><th scope="row">Docs, Sheets and Slides</th><td>Lets you read, write and edit documents, spreadsheets and presentations, and Word and Excel files in Drive. It can’t open ones it didn’t make, unless you open your whole Drive to it.</td></tr>
-              <tr><th scope="row">Calendar</th><td>Shows your calendars, where you can add, change or delete events, plan time for a task and tie a meeting to a project. If you turn it on, keeps your due dates in a calendar of DevFlow’s own. Your agent can too, once you allow it.</td></tr>
-              <tr><th scope="row">Gmail</th><td>Shows your mail, where you can read, sort, write and send, make a task from a conversation, or file it under a project with a “DevFlow/” label. Your agent can read it, and write drafts once you allow it; before an agent sends, you are always asked.</td></tr>
-              <tr><th scope="row">Photos</th><td>Adds the photos and videos you pick to a project. It sees only what you pick. It can add photos to Google Photos when you ask.</td></tr>
-              <tr><th scope="row">Contacts</th><td>Suggests people as you write mail or invite guests. It never changes your contacts.</td></tr>
-              <tr><th scope="row">Forms</th><td>Lets your agent read your forms and the answers people gave. It never changes them.</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p>The <a href="privacy.html">privacy policy</a> says what is read, where it is kept and how to remove it.</p>
-      </section>
+  <!-- How it works: a window with the git command and the task, beside the three numbered steps. -->
+  <section class="sec" id="flow" aria-labelledby="flow-title">
+    <div class="sec-head">
+      <div><p class="eyebrow">How it works</p><h2 id="flow-title">From a branch to <span>a finished task.</span></h2></div>
+      <p>A clear flow, with your repo in charge. Nobody updates a board by hand.</p>
     </div>
-  </div>
+
+    <div class="flow" data-demo>
+      <div class="win">
+        <div class="win-bar">
+          <span class="proj">REL</span><b>Relay</b><span class="muted">Tasks</span>
+          <span class="event" data-event></span>
+        </div>
+        <div class="win-body">
+          <div class="term" aria-hidden="true">
+            <div class="term-bar"><span>Terminal</span><span>~/relay</span></div>
+            <pre class="term-text" data-term></pre>
+          </div>
+          <div class="win-main" aria-live="polite">
+            <div class="task" data-task>
+              <span class="status" data-status-icon></span>
+              <span class="key">REL-7</span>
+              <span class="title">Retry failed deliveries with backoff</span>
+              <span class="pill" data-status-text>Todo</span>
+            </div>
+            <div class="links" data-links></div>
+            <div class="ms">
+              <div class="ms-head"><b>Retries</b><span data-ms-count>0 of 3 tasks</span></div>
+              <div class="bar"><span data-ms-bar></span></div>
+              <p class="muted">A receiver that is down for an hour misses nothing.</p>
+            </div>
+          </div>
+        </div>
+        <div class="win-foot">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2.5"/></svg>
+          <p class="log" data-log>REL-7 is next in the Retries milestone.</p>
+        </div>
+      </div>
+
+      <div class="flow-steps" role="tablist" aria-orientation="vertical" aria-label="Steps">
+        <button role="tab" type="button" data-step="0" aria-selected="false">
+          <span class="num">01</span>
+          <span><b>Push a branch</b><span>Name the task in it, like <code>rel-7-…</code>, and the task starts.</span></span>
+        </button>
+        <button role="tab" type="button" data-step="1" aria-selected="false">
+          <span class="num">02</span>
+          <span><b>Open a pull request</b><span>The task goes to review and shows the PR’s checks.</span></span>
+        </button>
+        <button role="tab" type="button" data-step="2" aria-selected="false">
+          <span class="num">03</span>
+          <span><b>Merge it</b><span>The task is done, and its milestone moves on.</span></span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Inside: the app's project tabs over its real screens. -->
+  <section class="sec" id="tour" aria-labelledby="tour-title">
+    <div class="sec-head">
+      <div><p class="eyebrow">Inside</p><h2 id="tour-title">Everything about a project, <span>in one place.</span></h2></div>
+      <p>Real screens from DevFlow: the plan, the work, the docs and the repo, side by side.</p>
+    </div>
+
+    <div class="tour" data-tour>
+      <div class="tabs" role="tablist" aria-label="Screens">
+        <button role="tab" type="button" aria-selected="true" data-shot="home">Home</button>
+        <button role="tab" type="button" aria-selected="false" data-shot="roadmap">Roadmap</button>
+        <button role="tab" type="button" aria-selected="false" data-shot="tasks">Tasks</button>
+        <button role="tab" type="button" aria-selected="false" data-shot="overview">Overview</button>
+        <button role="tab" type="button" aria-selected="false" data-shot="docs">Docs</button>
+        <button role="tab" type="button" aria-selected="false" data-shot="github">GitHub</button>
+        <button role="tab" type="button" aria-selected="false" data-shot="popup">Toolbar</button>
+      </div>
+      <p class="tour-caption" data-tour-caption>Where everything stands: what finished this week, what’s in progress, and your work on GitHub.</p>
+      <div class="tour-stage"><div class="tour-frame" data-tour-frame>
+        <img data-shot-img="home" class="is-on" src="/images/home-dark.webp" width="2400" height="1500" alt="DevFlow’s home in dark: tasks finished and in progress, a chart of the last two weeks, and a year of GitHub contributions, beside the full sidebar.">
+        <img data-shot-img="roadmap" src="/images/roadmap.webp" width="2400" height="1500" loading="lazy" alt="A project’s roadmap: its phases, each with milestones and the tasks in them.">
+        <img data-shot-img="tasks" src="/images/task-dark.webp" width="2400" height="1500" loading="lazy" alt="A task open in a window over the task list, with its status, labels, branch and pull request, in dark.">
+        <img data-shot-img="overview" src="/images/overview.webp" width="2400" height="1500" loading="lazy" alt="A project’s overview: progress, what’s in progress and next, the repo, and pinned notes.">
+        <img data-shot-img="docs" src="/images/doc.webp" width="2400" height="1500" loading="lazy" alt="A doc called How Relay works, with a diagram of a request’s path.">
+        <img data-shot-img="github" src="/images/github-dark.webp" width="2400" height="1500" loading="lazy" alt="A project’s GitHub page in dark, with a pull request open beside it: its checks, tasks and conversation.">
+        <div data-shot-img="popup" class="tour-popup"><img src="/images/popup-dark.webp" width="400" height="600" loading="lazy" alt="The toolbar popup: an agent asking to change a repo, then the tasks in progress and ready to start."></div>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- Agents: a working copy of the approval card. -->
+  <section class="sec split" id="agents" aria-labelledby="agents-title">
+    <div class="split-text">
+      <p class="eyebrow">Agents</p>
+      <h2 id="agents-title">Agents work in it, <span>and ask before they change anything.</span></h2>
+      <p>Claude Code, Codex and any other MCP client can plan a project, pick up a task, write its docs and leave a handoff for the next session.</p>
+      <p>When one wants to change your repo, it asks first. You see the change word for word and allow it once, or for an hour.</p>
+    </div>
+
+    <div class="approval" data-approval>
+      <div class="approval-head">
+        <p><span class="live" aria-hidden="true"></span><b>Claude Code</b> wants to change <code>octo/relay</code></p>
+        <span class="muted">28 min left</span>
+      </div>
+      <p class="approval-what">Open a pull request: REL-7 Retry failed deliveries with backoff</p>
+      <dl>
+        <dt>From</dt><dd><code>rel-7-retry-schedule</code> into <code>main</code></dd>
+        <dt>Text</dt><dd><pre>Retries after 10 s, 1 min, 10 min and 1 h,
+then marks the delivery failed.
+
+The next attempt time is stored, so a
+restart picks up where it was.
+
+Closes #1</pre></dd>
+      </dl>
+      <div class="approval-actions" data-approval-actions>
+        <button class="btn btn-ghost" type="button" data-deny>
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>Deny
+        </button>
+        <button class="btn btn-pill" type="button" data-allow>
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Allow once
+        </button>
+      </div>
+      <p class="approval-result" data-approval-result hidden></p>
+    </div>
+  </section>
+
+  <!-- Your data: the backup repo, as files. -->
+  <section class="sec split split-rev" id="yours" aria-labelledby="yours-title">
+    <div class="split-text">
+      <p class="eyebrow">Your data</p>
+      <h2 id="yours-title">Kept in your browser <span>and your own GitHub.</span></h2>
+      <p>DevFlow has no server of its own and no analytics. Your work lives on your computer, opens at once and works offline.</p>
+      <p>Every few minutes it is backed up as readable files to a private repo on your GitHub account. A new computer brings it all back, and edits made on two of them merge field by field.</p>
+    </div>
+
+    <div class="repo" aria-label="A backup repo’s files">
+      <div class="repo-bar"><b>octocat/devflow-backup</b><span class="badge">Private</span></div>
+      <div class="repo-body">
+        <ul class="tree">
+          <li class="dir">docs</li>
+          <li class="dir">notes</li>
+          <li class="dir">projects</li>
+          <li class="dir">tasks</li>
+          <li class="file sel">01JF8Q2ZK7….json</li>
+          <li class="file">01JF8Q3B1D….json</li>
+          <li class="file top">devflow.json</li>
+        </ul>
+        <pre class="code"><code>{
+  <span class="k">"number"</span>: <span class="n">7</span>,
+  <span class="k">"title"</span>: <span class="s">"Retry failed deliveries with backoff"</span>,
+  <span class="k">"status"</span>: <span class="s">"Done"</span>,
+  <span class="k">"priority"</span>: <span class="s">"Urgent"</span>,
+  <span class="k">"size"</span>: <span class="s">"L"</span>,
+  <span class="k">"labels"</span>: [<span class="s">"delivery"</span>],
+  <span class="c">…</span>
+}</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- Google: what each service is used for. Google's review reads this page. -->
+  <section class="sec" id="google" aria-labelledby="google-title">
+    <div class="sec-head">
+      <div><p class="eyebrow">Google</p><h2 id="google-title">Google, <span>one service at a time.</span></h2></div>
+      <p>DevFlow works without Google. Connect one service or all of them; DevFlow asks Google only for the access those services need. The <a href="/privacy.html">privacy policy</a> says what is read, where it is kept and how to remove it.</p>
+    </div>
+    <div class="table">
+      <table>
+        <thead><tr><th scope="col">Service</th><th scope="col">What DevFlow does with it</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Drive</th><td>Lets you browse and manage files in DevFlow, and keeps files you attach to a project in your Drive. It sees only the files DevFlow made, unless you open your whole Drive to it.</td></tr>
+          <tr><th scope="row">Docs, Sheets and Slides</th><td>Lets you read, write and edit documents, spreadsheets and presentations, and Word and Excel files in Drive. It can’t open ones it didn’t make, unless you open your whole Drive to it.</td></tr>
+          <tr><th scope="row">Calendar</th><td>Shows your calendars, where you can add, change or delete events, plan time for a task and tie a meeting to a project. If you turn it on, keeps your due dates in a calendar of DevFlow’s own. Your agent can too, once you allow it.</td></tr>
+          <tr><th scope="row">Gmail</th><td>Shows your mail, where you can read, sort, write and send, make a task from a conversation, or file it under a project with a “DevFlow/” label. Your agent can read it, and write drafts once you allow it; before an agent sends, you are always asked.</td></tr>
+          <tr><th scope="row">Photos</th><td>Adds the photos and videos you pick to a project. It sees only what you pick. It can add photos to Google Photos when you ask.</td></tr>
+          <tr><th scope="row">Contacts</th><td>Suggests people as you write mail or invite guests. It never changes your contacts.</td></tr>
+          <tr><th scope="row">Forms</th><td>Lets your agent read your forms and the answers people gave. It never changes them.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Download: one row per way to get DevFlow. -->
+  <section class="sec download" id="download" aria-labelledby="download-title">
+    <div class="download-head">
+      <p class="eyebrow">Free</p>
+      <h2 id="download-title">Get DevFlow. <span>Your projects follow you.</span></h2>
+      <p>The extension and the desktop app share one backup, so your projects are in both.</p>
+    </div>
+
+    <div class="get">
+      <article class="get-row" data-os="windows">
+        <svg class="i i-l" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5 11 4.5v7H4zM13 4.2 20 3v8.5h-7zM4 12.5h7v7l-7-1zM13 12.5h7V21l-7-1.2z"/></svg>
+        <div class="get-text"><h3>Windows</h3><p>Desktop app for Windows 10 and 11, 64-bit</p></div>
+        <div class="get-actions">
+          <button class="btn btn-ghost" type="button" data-pick="windows-msi">.msi</button>
+          <button class="btn btn-pill" type="button" data-pick="windows">Download</button>
+        </div>
+      </article>
+      <article class="get-row" data-os="linux">
+        <svg class="i i-l" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c-2.2 0-3.5 1.8-3.5 4.2 0 1.6-.6 2.6-1.6 4C5.6 13 4.5 15 5 17.2c.4 1.7 2 2.8 3.8 2.8h6.4c1.8 0 3.4-1.1 3.8-2.8.5-2.2-.6-4.2-1.9-6-1-1.4-1.6-2.4-1.6-4C15.5 4.8 14.2 3 12 3z"/><path d="M10 8.5h.01M14 8.5h.01M10.5 11h3"/></svg>
+        <div class="get-text"><h3>Linux</h3><p>An AppImage that runs anywhere, or a package for Debian, Ubuntu and Fedora</p></div>
+        <div class="get-actions">
+          <button class="btn btn-ghost" type="button" data-pick="linux-deb">.deb</button>
+          <button class="btn btn-ghost" type="button" data-pick="linux-rpm">.rpm</button>
+          <button class="btn btn-pill" type="button" data-pick="linux-appimage">AppImage</button>
+        </div>
+      </article>
+      <article class="get-row" data-os="chrome">
+        <svg class="i i-l" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 9h7.5M9.4 13.5 5.6 6.9M14.6 13.5l-3.8 6.5"/></svg>
+        <div class="get-text"><h3>Chrome extension</h3><p>Chrome 116 or later, and Edge, Brave and Arc</p></div>
+        <div class="get-actions">
+          <button class="btn btn-pill" type="button" data-pick="extension">Add to Chrome</button>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <a class="brand" href="#top"><img src="/images/logo.svg" width="22" height="22" alt="">DevFlow</a>
+    <a href="/privacy.html">Privacy policy</a>
+    <a href="https://github.com/rokyh459/DevFlow">GitHub</a>
+    <a href="https://github.com/rokyh459/DevFlow/issues">Report an issue</a>
+  </footer>
 </main>
 
-<footer class="wrap foot">
-  <span>DevFlow</span>
-  <a href="privacy.html">Privacy policy</a>
-  <a href="https://github.com/rokyh459/DevFlow">GitHub</a>
-</footer>
+<!-- The email step before a download. A modal dialog: focus stays inside it, Escape closes it, and closing gives
+     focus back to the button that opened it. Its name and description follow the step it is on. -->
+<dialog class="modal" data-modal aria-labelledby="modal-title" aria-describedby="modal-sub">
+  <form class="modal-in" method="dialog" data-form novalidate>
+    <button class="modal-x" type="button" data-close aria-label="Close">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+    </button>
+
+    <div data-ask>
+      <div class="modal-icon" data-modal-icon aria-hidden="true"></div>
+      <h2 id="modal-title" tabindex="-1" data-modal-title>Download DevFlow</h2>
+      <p class="modal-sub" id="modal-sub" data-modal-sub></p>
+
+      <div class="field">
+        <label for="email">Your email</label>
+        <input id="email" type="email" name="email" autocomplete="email" inputmode="email" spellcheck="false" placeholder="you@example.com" required aria-describedby="email-error" data-email>
+        <p class="field-error" id="email-error" data-error role="alert" hidden></p>
+      </div>
+      <label class="check">
+        <input type="checkbox" name="updates" data-updates>
+        <span>Email me when a new version is out</span>
+      </label>
+      <!-- Only bots fill this in. -->
+      <div class="hp" aria-hidden="true"><label>Company <input type="text" name="company" tabindex="-1" autocomplete="off"></label></div>
+
+      <button class="btn btn-pill btn-l btn-block" type="submit" data-submit>
+        <span data-submit-label>Download</span>
+      </button>
+      <p class="fine">We keep your email to know who uses DevFlow, and write only if you tick the box. <a href="/privacy.html#website">Privacy policy</a></p>
+    </div>
+
+    <div data-done hidden>
+      <div class="modal-icon" data-done-icon aria-hidden="true"></div>
+      <h2 id="done-title" tabindex="-1" data-done-title>Your download is starting</h2>
+      <p class="modal-sub" id="done-text" data-done-text></p>
+      <a class="btn btn-pill btn-l btn-block" data-done-link href="#" rel="noopener"><span data-done-label>Download again</span><span class="vh" data-new-tab> (opens in a new tab)</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true" data-new-tab><path d="M7 17 17 7M8 7h9v9"/></svg></a>
+      <div class="ext-steps" data-ext-steps hidden>
+        <h3>Then, to add it to Chrome</h3>
+        <ol class="steps">
+          <li><span data-step-one>Unzip the file you downloaded.</span></li>
+          <li><span>Open <code>chrome://extensions</code> and turn on <b>Developer mode</b>.</span></li>
+          <li><span>Click <b>Load unpacked</b> and choose the unzipped folder.</span></li>
+          <li><span>Pin DevFlow from the puzzle-piece menu, and sign in with GitHub.</span></li>
+        </ol>
+      </div>
+    </div>
+  </form>
+</dialog>
 </body>
 </html>
