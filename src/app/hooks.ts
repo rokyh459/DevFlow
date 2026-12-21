@@ -7,6 +7,8 @@ import { googleLocationPrompt, locationPrompt, type GoogleLocatable, type Locata
 import { buildPlan } from '../core/model/plan'
 import { ENTITY_META, type EntityType, type Project, type Task, type TypeMap } from '../core/model/schemas'
 import { currentLogin } from '../core/session'
+import { currentWorkspace } from '../core/workspace/scope'
+import { inPopup } from './surface'
 import type { RepoSnapshot } from '../core/github/repo'
 import { todayIso } from './format'
 import { useUi } from './state'
@@ -91,9 +93,35 @@ const explain = (error: unknown) => (error instanceof ActionError ? error.messag
 const fail = (error: unknown) => useUi.getState().toast({ text: explain(error), tone: 'error' })
 
 /** Run an action from the UI: its summary with Undo, or the error, as a toast. null when it failed. */
+/** Who is signed in, read once: a change made as the popup closes can't wait to look it up. */
+let login: string | null | undefined
+const actorNow = async () => (login !== undefined ? login : (login = await currentLogin()))
+if (typeof window !== 'undefined') void actorNow().catch(() => {})
+
+/** Files and binary data can't go in a message to the background: those run here. */
+const plain = (v: unknown, depth = 0): boolean => {
+  if (v === null || typeof v !== 'object') return typeof v !== 'function'
+  if (depth > 8 || v instanceof Blob || ArrayBuffer.isView(v) || v instanceof ArrayBuffer) return false
+  return Object.values(v as object).every(x => plain(x, depth + 1))
+}
+
+/**
+ * Runs an action. In the popup it runs in the background worker: the popup closes the moment it loses focus and
+ * takes with it a write still under way, the worker finishes it. The page sees the change through its live queries.
+ */
+async function run(name: string, input: unknown) {
+  const actor = await actorNow()
+  if (inPopup() && plain(input)) {
+    const reply = await chrome.runtime.sendMessage({ type: 'devflow:act', name, input, actor, workspace: currentWorkspace() }).catch(() => null)
+    if (reply?.ok) return reply.res as Awaited<ReturnType<typeof execute>>
+    if (reply && reply.code !== 'unknown_action') throw new ActionError(reply.error, reply.code)
+  }
+  return execute(name, input, { via: 'ui', actor })
+}
+
 export async function act<R = any>(name: string, input: unknown, opts: { quiet?: boolean; undo?: boolean } = {}): Promise<R | null> {
   try {
-    const res = await execute(name, input, { via: 'ui', actor: await currentLogin() })
+    const res = await run(name, input)
     if (!opts.quiet) useUi.getState().toast({ text: res.summary, undo: opts.undo === false || !res.runId ? undefined : [res.runId] })
     return (res.result ?? {}) as R
   } catch (error) { fail(error); return null }
@@ -123,10 +151,9 @@ export async function copyGoogleLocation(item: GoogleLocatable) {
 /** One action over many records, then a single toast whose Undo reverts them all. Stops at the first failure. */
 export async function actMany(name: string, inputs: unknown[], summary: (n: number) => string): Promise<number> {
   const undo: string[] = []
-  const actor = await currentLogin()
   for (const input of inputs) {
     try {
-      const { runId } = await execute(name, input, { via: 'ui', actor })
+      const { runId } = await run(name, input)
       if (runId) undo.push(runId)
     } catch (error) { fail(error); break }
   }

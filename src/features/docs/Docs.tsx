@@ -15,8 +15,7 @@ import { addsPhotos, getGoogle, type GoogleAccount, type GoogleError } from '../
 import { type Doc, type Project } from '../../core/model/schemas'
 import { act, copyLocation, inScope, placeHref, type Scope, useBusy, useProjects, useRecords } from '../../app/hooks'
 import { ago, fileSize, personOf, useAuth } from '../../app/format'
-import { embeddedFiles } from '../../core/docs/embedded'
-import { isDrawing } from '../../core/drawing/scene'
+import { listedDocs } from '../../core/docs/embedded'
 import { href, navigate } from '../../app/router'
 import { PutInProject } from '../projects/PutInProject'
 import { TemplatePicker } from './TemplatePicker'
@@ -25,7 +24,7 @@ import { webPicture } from '../../core/media/picture'
 import { backUpFiles, Sending } from '../../app/uploads'
 import { Button, DataTable, EmptyState, Ghost, IconButton, Menu, Select, pageViewKey, type TableColumn, type TableFilter } from '../../ui'
 import { projectOptions } from '../../app/options'
-import { FolderGrid, FolderPath, moveItem as folderItem, moveToFolder, NewFolderButton, useFolders, type FolderView } from '../folders/Folders'
+import { DRAG_DOC, FolderGrid, FolderPath, moveItem as folderItem, moveToFolder, NewFolderButton, useFolders, type FolderView } from '../folders/Folders'
 
 export const FORMAT_ICON = { md: FileText, page: Globe, file: Paperclip }
 
@@ -34,7 +33,7 @@ export type Place = string | null | { projectId: string | null; folderId: string
 const placeOf = (p: Place) => (p !== null && typeof p === 'object' ? p : { projectId: p, folderId: null })
 
 /** Files dropped or picked. Markdown and HTML become docs you can edit; everything else is kept as a file and shown when it can be. Returns the files kept. */
-export async function attachFiles(place: Place, files: File[], to?: FileStore, from?: 'photos', sendings?: Sending[], photoIds?: string[]): Promise<Doc[]> {
+export async function attachFiles(place: Place, files: File[], to?: FileStore, from?: 'photos', sendings?: Sending[], photoIds?: string[], opts: { /** Put in a doc or note, where it is shown: kept as a file even when it is Markdown, and not listed by itself. */ embed?: boolean } = {}): Promise<Doc[]> {
   const toast = useUi.getState().toast
   const { projectId, folderId } = placeOf(place)
   const inFolder = projectId && folderId ? { folderId } : {}
@@ -50,7 +49,7 @@ export async function attachFiles(place: Place, files: File[], to?: FileStore, f
     try {
       row.signal.throwIfAborted()
       const writable = /\.(md|markdown)$/i.test(f.name) ? 'md' : /\.html?$/i.test(f.name) ? 'page' : null
-      if (writable && f.size <= 2 * 1024 * 1024) {
+      if (writable && !opts.embed && f.size <= 2 * 1024 * 1024) {
         await act('doc.create', { projectId, ...inFolder, title: f.name.replace(/\.[^.]+$/, ''), format: writable, template: 'blank', body: await f.text() })
         continue
       }
@@ -74,7 +73,7 @@ export async function attachFiles(place: Place, files: File[], to?: FileStore, f
       if (store === 'drive') row.to('drive', file.size)
       const driveId = store === 'drive' ? await uploadToDrive(projectId, { name: file.name, mime, bytes }, row.watch) : undefined
       row.to('saving', file.size)
-      const doc = await act<Doc>('doc.attach', { projectId, ...inFolder, name: file.name, mime, data: bytesToBase64(bytes), ...(driveId ? { store, driveId } : photoIds ? { store, photosId: photoIds[i] } : {}), ...(from ? { from } : {}) })
+      const doc = await act<Doc>('doc.attach', { projectId, ...inFolder, name: file.name, mime, data: bytesToBase64(bytes), ...(driveId ? { store, driveId } : photoIds ? { store, photosId: photoIds[i] } : {}), ...(from ? { from } : {}), ...(opts.embed ? { embed: true } : {}) })
       if (doc) kept.push(doc)
       if (doc && store === 'github') { attached.push({ doc, row }); waits = true; row.to('backup') }
     } catch (e) {
@@ -107,11 +106,9 @@ export function ProjectDocs({ project, scope = 'all' }: { project: Project | nul
   // In a project: what is in the open folder. On the page of every doc, all of them.
   const folders = useFolders(projectId)
   const here = project ? folders?.current ?? null : null
-  // A drawing in a doc is part of that doc. One that is in none is listed, so it can be found.
-  const docs = useMemo(() => {
-    const inside = embeddedFiles(all ?? [])
-    return all?.filter(d => !(isDrawing(d.file) && inside.has(d.id)) && (!project || !folders || folders.placeOf(d) === (here?.id ?? null)))
-  }, [all, folders, project, here])
+  // What a doc or note shows inside itself is part of it, not listed beside it.
+  const notes = useRecords('note', n => (projectId ? n.projectId === projectId : inScope(scope, n.projectId)), [projectId, scope])
+  const docs = useMemo(() => all && listedDocs(all, [...all, ...(notes ?? [])]).filter(d => !project || !folders || folders.placeOf(d) === (here?.id ?? null)), [all, notes, folders, project, here])
   const place: Place = { projectId, folderId: here?.id ?? null }
   const projects = useProjects()
   const me = useAuth()
@@ -145,7 +142,7 @@ export function ProjectDocs({ project, scope = 'all' }: { project: Project | nul
         {!folders?.inside.length && <EmptyState art="docs" title={here ? `Nothing in ${here.name} yet` : 'No docs yet'}>{here ? 'Name a doc above or drop a file here and it goes in this folder. Its notes are on the Notes tab.' : project ? 'Plans, specs and decisions, all in one format. Name one above, drop a file here, or ask your agent for one.' : scope === 'project' ? 'The docs in your projects show up here.' : 'Name one above or drop a file here. It belongs to no project until you put it in one.'}</EmptyState>}
       </> : (
         <DataTable label="Docs" noun={['doc', 'docs']} data={rows} columns={columns} filters={filters} getRowId={d => d.id} searchPlaceholder={here ? `Find a doc in ${here.name}…` : 'Find a doc…'} persistKey={pageViewKey('docs', projectId)} pageKey={scope}
-          selectable={false} cardIcon={iconOf} defaultState={{ pageSize: 25 }} top={<>{add}{grid}</>} onRowOpen={d => navigate(openHref(d, !project))} rowActions={d => <DocActions doc={d} project={project} folders={project ? folders : undefined} />} />
+          selectable={false} cardIcon={iconOf} defaultState={{ pageSize: 25 }} top={<>{add}{grid}</>} onRowOpen={d => navigate(openHref(d, !project))} rowDrag={project && folders?.all.length ? d => ({ type: DRAG_DOC, value: d.id }) : undefined} rowActions={d => <DocActions doc={d} project={project} folders={project ? folders : undefined} />} />
       )}</Ghost>}
     </div>
   )
@@ -263,7 +260,7 @@ function AttachFiles({ place }: { place: Place }) {
 }
 
 /** What Google Photos takes: pictures and videos, but not drawings. */
-const forPhotos = (mime: string) => /^(image|video)\//.test(mime) && mime !== 'image/svg+xml'
+export const forPhotos = (mime: string) => /^(image|video)\//.test(mime) && mime !== 'image/svg+xml'
 /** Adding to Google Photos is a permission of its own, asked for the first time. Call it from a click. */
 const mayAddPhotos = async () => addsPhotos(await getGoogle()) || connectServices(['photos'], { addPhotos: true })
 
@@ -314,7 +311,7 @@ async function toPhotos(place: Place, files: File[], forDoc = false): Promise<Do
   for (const row of rows) if (!going.includes(row)) row.done() // those after one that stopped them all
   if (!added.length) return []
   toast({ text: added.length === 1 ? `Added ${added[0].name} to Google Photos` : `Added ${added.length} files to Google Photos` })
-  return attachFiles(place, added, undefined, 'photos', going, ids)
+  return attachFiles(place, added, undefined, 'photos', going, ids, { embed: forDoc })
 }
 
 /** A photo or video that is already here, moved to Google Photos: it still shows here, but the backup or Drive no longer holds it. */

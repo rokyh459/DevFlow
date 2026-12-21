@@ -7,9 +7,13 @@
   // the reload on screen until then, so text never shows in another font or not at all. Same files as ui.css's
   // @font-face and the preloads, so each is fetched once.
   var html = document.documentElement
+  // Hidden until the fonts are in and the picture's stylesheets (paint below); each says when it's done.
+  var waiting = 1
+  html.style.visibility = 'hidden'
+  var show = function () { if (--waiting <= 0) html.style.visibility = '' }
+  window.__devflowWait = function () { waiting++; return show }
+  setTimeout(function () { waiting = 0; html.style.visibility = '' }, 300)
   if (document.fonts && window.FontFace) {
-    html.style.visibility = 'hidden'
-    var show = function () { html.style.visibility = '' }
     var range = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'
     var faces = [['Outfit Variable', 'outfit-latin-wght-normal', '100 900'], ['IBM Plex Mono', 'ibm-plex-mono-latin-400-normal', '400'], ['IBM Plex Mono', 'ibm-plex-mono-latin-500-normal', '500']]
     Promise.all(faces.map(function (f) {
@@ -17,15 +21,19 @@
       document.fonts.add(face)
       return face.load()
     })).then(show, show)
-    setTimeout(show, 300)
-  }
+  } else show()
   if (document.getElementById('root')) return paint()
   var wait = new MutationObserver(function () { if (document.getElementById('root')) { wait.disconnect(); paint() } })
   wait.observe(document.documentElement, { childList: true, subtree: true })
 })()
 function paint() {
-  var KEY = 'devflow-snapshot'
   var root = document.documentElement
+  // The popup keeps its own in localStorage: its sessionStorage is new each time it opens. It opens without an
+  // address and goes back to the page it showed last (mount.tsx), so that's the page to match.
+  var popup = root.dataset.surface === 'popup'
+  var KEY = popup ? 'devflow-popup-snapshot' : 'devflow-snapshot'
+  var store = popup ? localStorage : sessionStorage
+  var here = location.hash || (popup && localStorage.getItem('devflow-popup-route')) || ''
   var narrow = function (w) { return w <= 896 } // shell.css's 56rem: the sidebar is a drawer below it
   // The page as it was, for the same page, theme and window size; else the sidebar with an empty page, kept from the
   // last time DevFlow was open (any tab), so a reload never shows the frame without its sidebar.
@@ -33,14 +41,15 @@ function paint() {
     if (!raw) return null
     var s = JSON.parse(raw)
     if (s.theme !== root.dataset.theme || s.sidebar !== root.dataset.sidebar) return null
-    if (frame ? narrow(s.w) !== narrow(innerWidth) : s.hash !== location.hash || s.w !== innerWidth || s.h !== innerHeight) return null
+    if (frame ? narrow(s.w) !== narrow(innerWidth) : s.hash !== here || s.w !== innerWidth || s.h !== innerHeight) return null
     return s
   }
   var s = null
   try {
-    var raw = sessionStorage.getItem(KEY)
-    sessionStorage.removeItem(KEY)
-    s = pick(raw, false) || pick(localStorage.getItem('devflow-frame'), true)
+    var raw = store.getItem(KEY)
+    if (!popup) sessionStorage.removeItem(KEY)
+    // The tab's frame (its sidebar) is no picture of the popup.
+    s = pick(raw, false) || (popup || 'signin' in root.dataset ? null : pick(localStorage.getItem('devflow-frame'), true))
   } catch (e) { return }
   if (!s) return
   try {
@@ -52,6 +61,20 @@ function paint() {
     // No duplicate ids next to the real app's.
     var withId = el.querySelectorAll('[id]')
     for (var j = 0; j < withId.length; j++) withId[j].removeAttribute('id')
+    // A page's own stylesheets come with its code, after the first paint: without them the picture is laid out
+    // unstyled and then jumps. Loaded now (local files, a few ms), and the page shows once they are in.
+    var have = {}
+    var links = document.querySelectorAll('link[rel="stylesheet"]')
+    for (var k = 0; k < links.length; k++) have[links[k].href] = true
+    ;(s.css || []).forEach(function (href) {
+      if (have[href]) return
+      var done = window.__devflowWait ? window.__devflowWait() : function () {}
+      var link = document.createElement('link')
+      link.rel = 'stylesheet'
+      link.href = href
+      link.onload = link.onerror = done
+      document.head.appendChild(link)
+    })
     document.body.appendChild(el)
     root.classList.add('restoring')
     var boxes = el.querySelectorAll('.scroll-area-inner')

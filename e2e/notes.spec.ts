@@ -36,7 +36,7 @@ test('typing makes the blocks, and the note is kept as Markdown', async ({ app }
 
 test('“/” offers the blocks, by arrows or by name, and Escape only closes it', async ({ app }) => {
   await write(app, '/')
-  await expect(app.locator('.ed-slash').getByRole('option')).toHaveCount(11)
+  await expect(app.locator('.ed-slash').getByRole('option')).toHaveCount(13)
   await shot(app, 'slash')
   await app.keyboard.press('Escape')
   await expect(app.locator('.ed-slash')).toHaveCount(0)
@@ -49,7 +49,6 @@ test('“/” offers the blocks, by arrows or by name, and Escape only closes it
   // In the window too, where Escape on the menu doesn't leave the note.
   await app.locator('.note-open').click()
   const win = app.getByRole('dialog')
-  await win.getByRole('button', { name: 'Edit', exact: true }).click()
   await win.locator('.ProseMirror').press('Control+End')
   await app.keyboard.press('Enter'); await app.keyboard.press('Enter')
   await app.keyboard.type('/table')
@@ -61,7 +60,7 @@ test('“/” offers the blocks, by arrows or by name, and Escape only closes it
   await expect(menu).toHaveCount(0)
 })
 
-test('opening a note to edit doesn’t change it, and a checkbox ticks where it is read', async ({ app }) => {
+test('opening a note doesn’t change it, and a checkbox ticks in the open note', async ({ app }) => {
   await write(app, 'Line one'); await app.keyboard.press('Shift+Enter'); await app.keyboard.type('line two')
   for (const l of ['\n', '[] Milk', '\n', 'Bread']) l === '\n' ? await app.keyboard.press('Enter') : await app.keyboard.type(l)
   await save(app)
@@ -70,15 +69,19 @@ test('opening a note to edit doesn’t change it, and a checkbox ticks where it 
   expect(before).toBe('Line one\nline two\n\n- [ ] Milk\n- [ ] Bread')
   await app.locator('.note-open').click()
   const win = app.getByRole('dialog')
+  // Open to write in from the start, and opening it saves nothing.
+  await expect(win.locator('.note-editor .ProseMirror')).toBeVisible()
+  await app.waitForTimeout(1000)
+  expect(await note(app)).toBe(before)
   await win.getByRole('checkbox', { name: 'Bread' }).click()
   await expect(win.getByRole('checkbox', { name: 'Bread' })).toBeChecked()
   await expect(win.getByRole('checkbox', { name: 'Milk' })).not.toBeChecked()
   await expect.poll(() => note(app)).toBe(before.replace('[ ] Bread', '[x] Bread'))
-  await win.getByRole('button', { name: 'Edit', exact: true }).click()
-  await expect(win.locator('form.note-editor')).toHaveAttribute('data-clean', 'true')
-  await expect(win.locator('.ProseMirror')).toBeFocused()
-  await app.keyboard.press('Escape')
-  await expect(win.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
+  // The details fold away and stay folded.
+  await win.getByRole('button', { name: 'Hide the details' }).click()
+  await expect(win.locator('.side-props')).toBeHidden()
+  await win.getByRole('button', { name: 'Show the details' }).click()
+  await expect(win.locator('.side-props')).toBeVisible()
 })
 
 test('headings and their lists become tasks with subtasks, put in order and dated first', async ({ app }) => {
@@ -118,7 +121,7 @@ test('headings and their lists become tasks with subtasks, put in order and date
   await expect.poll(titles).toEqual(['Shop', '-Milk', '-Bread', 'Launch', '-Book a room', '-Write the post', 'Tell people'])
   await grip(6).press('ArrowUp')
   await expect(grip(5)).toBeFocused()
-  await grip(5).press('ArrowDown'); await grip(6).press('ArrowRight'); await grip(6).press('ArrowLeft')
+  await grip(5).press('ArrowDown'); await grip(6).press('ArrowRight'); await grip(6).press('ArrowLeft'); await grip(6).press('ArrowLeft')
   await expect.poll(titles).toEqual(['Shop', '-Milk', '-Bread', 'Launch', '-Book a room', '-Write the post', 'Tell people'])
 
   // Renamed, left out and put back, one added, dated with a time, given a priority.
@@ -177,7 +180,6 @@ for (const [look, scheme, width] of [['wide-dark', 'dark', 1280], ['narrow', 'li
     await app.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
     await app.locator('.note-open').click()
     await shot(app, `${look}-read`)
-    await app.getByRole('dialog').getByRole('button', { name: 'Edit', exact: true }).click()
     await app.locator('.note-editor .ProseMirror').press('Control+End')
     await app.keyboard.press('Enter'); await app.keyboard.press('Enter'); await app.keyboard.type('/')
     await shot(app, `${look}-edit`)

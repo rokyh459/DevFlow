@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
+import { useOnScreen } from '../../../ui/onScreen'
 
 export interface PickOption<T extends string> { value: T; label: string; icon?: ReactNode; hint?: string }
 
@@ -18,6 +19,7 @@ export function Pick<T extends string>({ value, options, onChange, label, classN
   const button = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const chosen = options.find(o => o.value === value) ?? options[0]
+  useOnScreen(menu)
 
   useLayoutEffect(() => {
     if (!open || !button.current) return

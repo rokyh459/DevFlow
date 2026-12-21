@@ -10,6 +10,7 @@ import { currentWorkspace, DEFAULT_WORKSPACE, wsKey } from '../../core/workspace
 import { openWorkspace, useCurrentWorkspace, useWorkspaces } from '../../app/workspace'
 import { WorkspaceMark } from '../../app/WorkspaceMark'
 import { Button, Field, PasswordField } from '../../ui'
+import { useHoldSnapshot } from '../../app/snapshot'
 import logo from '../../image/logo-128.png'
 import { TaskStory } from './TaskStory'
 import './signin.css'
@@ -95,12 +96,18 @@ export function SignIn({ auth }: { auth: GitHubAuth | null }) {
   const back = () => { waiting.current?.abort(); setCode(null); setBusy(false) }
 
   const step = auth ? 'setup' : code ? 'code' : useToken ? 'token' : 'start'
+  // After a reload the picture of the page before it stays up while the backup is looked for again, so the error or
+  // the choice it showed doesn't flash "Setting up" first. The first step shows still; only later steps rise in.
+  useHoldSnapshot(!!auth && !error && !choice)
+  const first = useRef<string | null>(step)
+  if (first.current !== step) first.current = null
+  const settled = first.current === step
   return (
     <main className="signin">
       <div className="signin-stage">
         {many && ws ? <p className="signin-brand"><WorkspaceMark ws={ws} size="l" />{ws.name}</p>
           : <p className="signin-brand"><img src={logo} alt="" width={32} height={32} />DevFlow</p>}
-        <div className="signin-body" key={step}>
+        <div className="signin-body" key={step} data-still={settled || undefined}>
           {auth && choice && !error ? (
             <>
               <h1>Where should {ws?.name ?? 'this workspace'} back up?</h1>

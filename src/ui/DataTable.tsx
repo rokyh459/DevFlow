@@ -72,6 +72,8 @@ export interface DataTableProps<T> {
   renderDetail?: (row: T) => ReactNode
   /** Opens a row from a click anywhere on it, or Enter; its own links and buttons keep their clicks. */
   onRowOpen?: (row: T) => void
+  /** Rows that can be dragged somewhere (onto a folder): what a drag carries, as a type and a value. */
+  rowDrag?: (row: T) => { type: string; value: string } | undefined
   /** The row's own buttons or menu, at the row's end and a card's top. */
   rowActions?: (row: T) => ReactNode
   /** Tick rows (the default); a dock then offers the bulk actions and a download of them. */
@@ -135,7 +137,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
 function KeyedTable<T>(props: DataTableProps<T>) {
   const {
     data, columns, getRowId, label, noun = ['row', 'rows'], filters = [], searchable = true, searchPlaceholder = 'Search…',
-    renderDetail, onRowOpen, rowActions, selectable = true, bulkActions, actions, groupBy, pageSizes = PAGE_SIZES,
+    renderDetail, onRowOpen, rowDrag, rowActions, selectable = true, bulkActions, actions, groupBy, pageSizes = PAGE_SIZES,
     defaultState, onStateChange, defaultView = 'table', cards = true, table = true, exportName, persistKey, loading: firstLoad, error, onReload, reloading,
     empty, maxHeight, className, renderCard, cardIcon, cardsClassName, views, top, lead: leadSlot, remoteSearch, more, pageKey,
   } = props
@@ -243,6 +245,14 @@ function KeyedTable<T>(props: DataTableProps<T>) {
   const tbody = useRef<HTMLTableSectionElement>(null)
   const rowHandlers = (row: T, id: string) => ({
     tabIndex: onRowOpen || selectable ? 0 : undefined,
+    ...(rowDrag?.(row) ? {
+      draggable: true,
+      onDragStart: (e: React.DragEvent<HTMLElement>) => {
+        const d = rowDrag(row)
+        if (!d) return
+        e.dataTransfer.setData(d.type, d.value); e.dataTransfer.effectAllowed = 'move'
+      },
+    } : {}),
     onClick: (e: React.MouseEvent<HTMLElement>) => {
       if (!onRowOpen || (e.target as Element).closest(INTERACTIVE) || window.getSelection()?.toString()) return
       onRowOpen(row)

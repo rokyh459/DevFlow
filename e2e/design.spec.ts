@@ -122,6 +122,59 @@ test('windows: several at once, minimized into the dock with what was typed, and
   await expect(first).toHaveCount(0)
 })
 
+test('the dock moves anywhere by dragging, is kept there, a click still opens, and it goes home near its place', async ({ app }) => {
+  await app.evaluate(() => { location.hash = '#/design' })
+  await app.getByRole('button', { name: 'Open a window' }).click()
+  await app.getByRole('dialog', { name: 'New task' }).getByLabel('Title').fill('Kept for later')
+  await app.keyboard.press('Escape')
+  const dock = app.getByRole('navigation', { name: 'Minimized windows' })
+  const item = dock.getByRole('button', { name: /^Kept for later/ })
+  await expect(item).toBeVisible()
+  await settled(app)
+
+  // Dragged by an item, it follows the pointer and the item doesn't open.
+  const was = (await dock.boundingBox())!
+  const grab = (await item.boundingBox())!
+  await app.mouse.move(grab.x + 30, grab.y + 10)
+  await app.mouse.down()
+  await app.mouse.move(grab.x - 170, grab.y - 290, { steps: 8 })
+  await app.mouse.up()
+  await expect(dock).not.toHaveAttribute('data-dragging')
+  await expect.poll(async () => { const b = (await dock.boundingBox())!; return [Math.round(b.x - was.x), Math.round(b.y - was.y)] }).toEqual([-200, -300])
+  await expect(app.getByRole('dialog', { name: 'New task' })).toBeHidden()
+  const put = (await dock.boundingBox())!
+
+  // Off the screen: it slides back in.
+  const grip = (await dock.locator('.dock-grip').boundingBox())!
+  await app.mouse.move(grip.x + 5, grip.y + 10)
+  await app.mouse.down()
+  await app.mouse.move(-400, grip.y + 10, { steps: 8 })
+  await app.mouse.up()
+  await expect.poll(async () => Math.round((await dock.boundingBox())!.x)).toBe(8)
+  await app.mouse.move(8 + 5, grip.y + 10)
+  await app.mouse.down()
+  await app.mouse.move(put.x + 5, grip.y + 10, { steps: 8 })
+  await app.mouse.up()
+
+  // Kept in this browser for next time (a window from this page isn't brought back after a reload, so it's read here).
+  await expect.poll(() => app.evaluate(() => JSON.parse(localStorage.getItem('dock-place')!))).toEqual({ x: Math.round(put.x), y: Math.round(put.y) })
+
+  // A click is still a click.
+  await item.click()
+  await expect(app.getByRole('dialog', { name: 'New task' }).getByLabel('Title')).toHaveValue('Kept for later')
+  await app.keyboard.press('Escape')
+  await expect(item).toBeVisible()
+
+  // Let go near its first place: back at the bottom middle, and not kept anymore.
+  const now = (await dock.boundingBox())!
+  await app.mouse.move(now.x + 5, now.y + now.height / 2)
+  await app.mouse.down()
+  await app.mouse.move(was.x + 15, was.y + was.height / 2, { steps: 8 })
+  await app.mouse.up()
+  await expect.poll(() => app.evaluate(() => localStorage.getItem('dock-place'))).toBeNull()
+  await expect.poll(async () => { const b = (await dock.boundingBox())!; return [Math.round(b.x), Math.round(b.y)] }).toEqual([Math.round(was.x), Math.round(was.y)])
+})
+
 test('the dropdown searches and picks with the keyboard', async ({ app }) => {
   await app.evaluate(() => { location.hash = '#/design' })
   const trigger = app.getByRole('combobox', { name: 'Project (searchable)' })

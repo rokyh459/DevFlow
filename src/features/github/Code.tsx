@@ -57,11 +57,12 @@ export function Code({ project, snap }: { project: Project; snap: RepoSnapshot }
           })}
           {path && <IconButton small label="Copy the path" onClick={() => void copy(path, 'the path')}><Copy size={13} /></IconButton>}
         </nav>
-        <span className="page-spacer" />
-        <Dropdown<string> size="s" className="gh-find-file" label="Go to a file" placeholder="Go to file" value={null} searchable searchPlaceholder="Find a file by name…" icon={<Search size={14} />}
-          emptyText="No file has that name" options={files} onChange={p => p && go(p)} />
-        {snap.canPush && isBranch && (!here || here.type === 'tree') && <Button small icon={<FilePlus size={14} />} onClick={() => editFile(project, snap, ref, { folder: path })}>New file</Button>}
-        <IconButton small label="Open on GitHub" onClick={() => window.open(`${snap.url}/${here?.type === 'blob' ? 'blob' : 'tree'}/${encodeURIComponent(ref)}/${path.split('/').map(encodeURIComponent).join('/')}`, '_blank', 'noopener')}><ExternalLink size={14} /></IconButton>
+        <div className="gh-path-actions">
+          <Dropdown<string> size="s" className="gh-find-file" label="Go to a file" placeholder="Go to file" value={null} searchable searchPlaceholder="Find a file by name…" icon={<Search size={14} />}
+            emptyText="No file has that name" options={files} onChange={p => p && go(p)} />
+          {snap.canPush && isBranch && (!here || here.type === 'tree') && <Button small icon={<FilePlus size={14} />} onClick={() => editFile(project, snap, ref, { folder: path })}>New file</Button>}
+          <IconButton small label="Open on GitHub" onClick={() => window.open(`${snap.url}/${here?.type === 'blob' ? 'blob' : 'tree'}/${encodeURIComponent(ref)}/${path.split('/').map(encodeURIComponent).join('/')}`, '_blank', 'noopener')}><ExternalLink size={14} /></IconButton>
+        </div>
       </div>
       {!tree.loading && !items.length ? <EmptyState art="repo" title="No files">This branch has no files yet.</EmptyState>
         : isFile ? (

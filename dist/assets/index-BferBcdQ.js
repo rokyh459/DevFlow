@@ -1,0 +1,1 @@
+import{aj as m}from"./mount-o1ikrZZJ.js";import"./sounds-tNJCGdmW.js";import"./floating-ui.react-dom-BIK-lzRN.js";import"./actions-wRFWbesP.js";import"./_commonjs-dynamic-modules-TDtrdbi3.js";m("tab");

@@ -14,14 +14,33 @@
 .note-rich .ProseMirror hr { margin-block: var(--s-4); }
 .note-rich .ProseMirror-selectednode:is(hr) { outline: 2px solid var(--focus); outline-offset: 3px; }
 .note-rich .tableWrapper { overflow-x: auto; }
-.note-rich table { min-width: min(100%, 20rem); }
+.note-rich table { width: 100%; min-width: min(100%, 20rem); table-layout: fixed; }
 .note-rich :is(th, td) { min-width: 5rem; vertical-align: top; }
 .note-rich .selectedCell { background: var(--accent-soft); }
 
-.note-menus {
+.note-menus, .note-rich {
+  --r-sm: 5px;
   --fg: var(--text); --fg-muted: var(--text-muted); --fg-faint: var(--text-faint); --surface: var(--bg-float); --muted: var(--bg-sunk); --hover: color-mix(in oklab, var(--text) 9%, transparent);
   --primary: var(--accent-text); --primary-soft: var(--accent-soft); --danger: var(--red-text, var(--red)); --r-lg: var(--r-popover); --r-md: 7px;
 }
 .note-menus .ed-pop { z-index: 70; font-family: var(--ff); }
 .note-menus .ed-pop-icon { background: none; }
 .note-menus .ed-pop button:focus-visible { outline-offset: -2px; }
+
+/* Cells: one line, faded where cut off; the one being written in opens up, wrapped. Columns are dragged wider by their edge. */
+.note-rich :is(td, th) { position: relative; }
+.note-rich :is(td, th) > p { white-space: nowrap; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
+.note-rich :is(td, th).cell-writing > p { white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; animation: none; }
+.note-rich .column-resize-handle { position: absolute; z-index: 2; top: 0; bottom: -1px; right: -2px; width: 3px; border-radius: 2px; background: var(--accent, var(--primary)); opacity: 0.7; pointer-events: none; }
+.ProseMirror.resize-cursor { cursor: col-resize; }
+
+/* Pictures and files in a note: the doc's blocks, at a note's scale. */
+.note-rich .ed-media { margin: var(--s-2) 0; }
+.note-rich .ed-resize :is(img, video) { max-height: 16rem; object-fit: contain; }
+.note-rich .ed-caption { display: block; width: 100%; padding: 0.125rem 0.25rem; border: 1px solid transparent; border-radius: var(--r-sm); background: none; color: var(--fg-muted); font: inherit; font-size: 0.8125rem; text-align: center; outline: none; }
+.note-rich .ed-caption:is(:hover, :focus) { border-color: var(--border); }
+.note-rich .ed-caption::placeholder { color: var(--fg-faint); }
+.note-rich .ed-chip-ask { margin: var(--s-2) 0; }
+.note-rich .ed-ask-title { display: flex; gap: 0.5rem; align-items: center; margin: 0; font-weight: 600; }
+.note-rich .ed-ask-label { margin: 0; color: var(--fg-muted); font-size: 0.75rem; }
+.note-rich .ProseMirror-selectednode .ed-resize { box-shadow: 0 0 0 2px var(--primary); border-radius: var(--r-md); }

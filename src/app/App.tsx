@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useState } from 'react'
 import { bootstrap } from '../core/bootstrap'
 import { db } from '../database/db'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -9,7 +9,7 @@ import { NAV, navPath } from './nav'
 import { Corner } from './Corner'
 import { useAuth } from './format'
 import { useRecord } from './hooks'
-import { releaseSnapshotWhenSettled } from './snapshot'
+import { releaseSnapshotWhenSettled, useHoldSnapshot } from './snapshot'
 import { useNotificationToasts } from '../features/notifications/Notifications'
 import { inPopup, inTab } from './surface'
 import { Button } from '../ui'
@@ -58,9 +58,21 @@ export function App() {
   if (route.path[0] === 'design' || route.path[0] === 'sandbox') return <><React.Suspense fallback={null}><Shell><Sandbox /></Shell></React.Suspense><Corner /></>
   // Signing in opens GitHub's window, and the popup closes when it loses the focus: that happens in a tab.
   if ((!auth || !backup) && inPopup()) return <PopupSignIn />
-  if (!auth || !backup) return <><React.Suspense fallback={null}><SignIn auth={auth} /></React.Suspense><Corner /></>
-  return <Routed />
+  if (!auth || !backup) return <><SigningIn /><React.Suspense fallback={<HoldSnapshot />}><SignIn auth={auth} /></React.Suspense><Corner /></>
+  return <><SignedIn /><Routed /></>
 }
+
+/** Sign-in is showing: kept for theme-init.js, so a reload starts from the plain page and not from the sidebar's frame. */
+function SigningIn() {
+  useLayoutEffect(() => { document.documentElement.dataset.signin = ''; try { localStorage.setItem('devflow-signin', '1') } catch { /* full */ } }, [])
+  return null
+}
+function SignedIn() {
+  useLayoutEffect(() => { delete document.documentElement.dataset.signin; try { localStorage.removeItem('devflow-signin') } catch { /* full */ } }, [])
+  return null
+}
+/** A page's code is still loading: the pre-reload picture stays until it's in. */
+function HoldSnapshot() { useHoldSnapshot(true); return null }
 
 function Routed() {
   const route = useRoute()

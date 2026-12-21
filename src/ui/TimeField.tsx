@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { autoUpdate, flip, offset, size, useFloating } from '@floating-ui/react-dom'
+import { autoUpdate, flip, offset, shift, size, useFloating } from '@floating-ui/react-dom'
 import { Clock, X } from 'lucide-react'
 import { Portal, cx, useInnerFloating, usePlaceAgain, usePresence, useStableId } from './core'
 import { Input } from './fields'
@@ -71,7 +71,7 @@ export function TimeField({ value, onChange, onPicked, label = 'Time', placehold
 
   const { refs, floatingStyles, isPositioned, update } = useFloating({
     placement: 'bottom-start', open, strategy: 'fixed', transform: false,
-    middleware: [offset(4), flip({ padding: 8 }),
+    middleware: [offset(4), flip({ padding: 8 }), shift({ padding: 8 }),
       size({ padding: 8, apply: ({ availableHeight, rects, elements }) => { Object.assign(elements.floating.style, { width: `${Math.max(rects.reference.width, 140)}px`, maxHeight: `${Math.min(240, Math.max(120, Math.floor(availableHeight)))}px` }) } })],
     whileElementsMounted: autoUpdate,
   })

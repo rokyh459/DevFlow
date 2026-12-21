@@ -1,1 +1,0 @@
-import{aj as p}from"./mount-P9w0uekW.js";import"./sounds-Cm1Ua6O7.js";import"./floating-ui.react-dom-BdS5YWz_.js";import"./actions-Da7gtoua.js";import"./_commonjs-dynamic-modules-TDtrdbi3.js";p("popup");

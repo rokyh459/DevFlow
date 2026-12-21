@@ -45,3 +45,89 @@ test('the popup does the work itself: the dashboard, a task opened in place, and
   const app2 = again.frameLocator('iframe')
   await expect.poll(() => app2.locator('#main').evaluate(el => [location.hash, el.scrollTop])).toEqual(['#/home', 600])
 })
+
+test('closing the popup keeps what was being typed, and it opens again on the page as it was', async ({ app, context, extensionId }) => {
+  await app.reload()
+  const open = async (hash = '') => {
+    const p = await context.newPage()
+    await p.setViewportSize({ width: 800, height: 600 })
+    await p.goto(`chrome-extension://${extensionId}/popup-app.html${hash}`)
+    return p
+  }
+  let popup = await open('#/inbox/notes')
+  const text = () => popup.locator('.ProseMirror').first()
+  await text().click()
+  await popup.keyboard.type('Remember the milk')
+  await popup.getByRole('button', { name: 'Title', exact: true }).click()
+  await popup.getByLabel('Title').fill('Shopping')
+  await text().click()
+  await popup.keyboard.type(' and eggs')
+  // Gone without a moment to save, like a popup losing focus.
+  await popup.waitForTimeout(1200)
+  await popup.close()
+
+  popup = await open()
+  // The last picture of the popup is up before the app is, then the app takes over.
+  expect(await popup.evaluate(() => !!(window as any).__devflowSnapshot)).toBe(true)
+  await expect(popup).toHaveURL(/#\/inbox\/notes/)
+  await expect(text()).toHaveText('Remember the milk and eggs')
+  await expect(popup.getByLabel('Title')).toHaveValue('Shopping')
+  await expect(popup.locator('#snapshot')).toHaveCount(0)
+
+  // Once it's added, the draft is done: opened again, the box is empty and the note is in the list.
+  await popup.getByRole('button', { name: 'Add note' }).click()
+  await expect(popup.getByText('Shopping').first()).toBeVisible()
+  await popup.waitForTimeout(1200)
+  await popup.close()
+  popup = await open()
+  await expect(popup.getByText('Shopping').first()).toBeVisible()
+  await popup.waitForTimeout(1500)
+  await expect(text()).toHaveText('')
+})
+
+test('a change made just before the popup closes is kept, and a window open in it is there at once when it opens again', async ({ app, context, extensionId }) => {
+  await app.reload()
+  const notes = () => app.evaluate(() => new Promise<any[]>(ok => {
+    const r = indexedDB.open('devflow-v3')
+    r.onsuccess = () => { const q = r.result.transaction('notes').objectStore('notes').getAll(); q.onsuccess = () => { r.result.close(); ok(q.result) } }
+  }))
+  const open = async (hash = '') => {
+    const p = await context.newPage()
+    await p.setViewportSize({ width: 800, height: 600 })
+    await p.goto(`chrome-extension://${extensionId}/popup-app.html${hash}`)
+    return p
+  }
+  let popup = await open('#/inbox/notes')
+  await popup.locator('.ProseMirror').first().click()
+  await popup.keyboard.type('Pack the books')
+  await popup.getByRole('button', { name: 'Add note' }).click()
+  await popup.locator('.note-open').click()
+  const win = popup.getByRole('dialog')
+  // Typed and closed at once: no pause for the note to save itself, no leaving the field.
+  await win.getByLabel('Title').fill('Moving day')
+  await popup.close()
+  await expect.poll(async () => (await notes()).find(n => n.body === 'Pack the books')?.title).toBe('Moving day')
+
+  // A switch flipped and closed at once.
+  popup = await open()
+  await popup.getByRole('dialog').getByRole('switch', { name: 'Pinned' }).click()
+  await popup.close()
+  await expect.poll(async () => (await notes()).find(n => n.body === 'Pack the books')?.pinned).toBe(true)
+
+  // Opened again on the note: the window is in the very first picture, not a moment later.
+  popup = await context.newPage()
+  await popup.setViewportSize({ width: 800, height: 600 })
+  const seen: boolean[] = []
+  const goto = popup.goto(`chrome-extension://${extensionId}/popup-app.html`, { waitUntil: 'commit' })
+  await goto
+  for (let i = 0; i < 30; i++) {
+    seen.push(await popup.evaluate(() => [...document.querySelectorAll('.win')].some(w => { const r = w.getBoundingClientRect(); return r.height > 100 && getComputedStyle(w).opacity === '1' && !w.getAnimations().length })).catch(() => false))
+    await popup.waitForTimeout(50)
+  }
+  // In the very first frames (the picture), and it stays: no rising in, no gap when the picture goes.
+  const first = seen.indexOf(true)
+  expect(first).toBeGreaterThanOrEqual(0)
+  expect(first).toBeLessThanOrEqual(2)
+  // Once there it stays there.
+  expect(seen.slice(first).every(Boolean)).toBe(true)
+})

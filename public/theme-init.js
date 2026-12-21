@@ -10,4 +10,6 @@
     root.style.setProperty('--sidebar-w', w + 'px')
     root.dataset.sidebar = s.collapsed ? 'collapsed' : 'expanded'
   } catch (e) { root.dataset.sidebar = 'expanded' }
+  // Sign-in was showing when this tab was left: the startup frame is the plain page, not the sidebar (App.tsx).
+  if (localStorage.getItem('devflow-signin')) root.dataset.signin = ''
 })()

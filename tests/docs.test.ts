@@ -1,4 +1,4 @@
-import { embeddedFiles } from '../src/core/docs/embedded'
+import { embeddedFiles, listedDocs } from '../src/core/docs/embedded'
 import { describe, expect, it } from 'vitest'
 import { docProblems } from '../src/core/docs/validate'
 import { starter, TEMPLATES, type Template } from '../src/core/docs/templates'
@@ -107,8 +107,20 @@ describe('the page kit', () => {
 })
 
 describe('files shown inside a doc', () => {
-  it('finds pictures and videos, not plain links', () => {
-    const body = '![A \\] b](file:pic-1)\n\n::image{src="file:pic-2" width="60"}\n\n::video{src="file:clip"}\n\n[the data](file:csv)'
-    expect([...embeddedFiles([{ body }])]).toEqual(['pic-1', 'pic-2', 'clip'])
+  it('finds pictures, videos and file chips, not links elsewhere', () => {
+    const body = '![A \\] b](file:pic-1)\n\n::image{src="file:pic-2" width="60"}\n\n::video{src="file:clip"}\n\n[the data](file:csv) and [a site](https://a.b/file:x)'
+    expect([...embeddedFiles([{ body }])]).toEqual(['pic-1', 'pic-2', 'clip', 'csv'])
+  })
+
+  it('lists docs and loose files, not what a doc or note shows, nor drawings or files put in from an editor', () => {
+    const file = (id: string, extra: object = {}) => ({ id, format: 'file' as const, file: { name: `${id}.png`, mime: 'image/png', size: 1, ...extra } })
+    const docs = [
+      { id: 'plan', format: 'md' as const, file: null }, file('loose'), file('in-doc'), file('in-note'), file('stray', { embed: true }),
+      { id: 'draw', format: 'file' as const, file: { name: 'a.excalidraw.svg', mime: 'image/svg+xml', size: 1 } },
+    ]
+    const texts = [{ body: '![](file:in-doc)' }, { body: 'see [x](file:in-note)' }]
+    expect(listedDocs(docs, texts).map(d => d.id)).toEqual(['plan', 'loose'])
+    // The open one is listed, whatever it is.
+    expect(listedDocs(docs, texts, 'stray').map(d => d.id)).toEqual(['plan', 'loose', 'stray'])
   })
 })

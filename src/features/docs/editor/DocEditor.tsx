@@ -2,29 +2,25 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createRoot, type Root } from 'react-dom/client'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import type { EditorView } from '@tiptap/pm/view'
 import type { Transaction } from '@tiptap/pm/state'
 import { liveData } from '../../../core/docs/load'
 import { followToc } from '../../../core/docs/followToc'
 import { readerCss } from '../../../core/docs/readerAssets'
 import { docProblems } from '../../../core/docs/validate'
 import type { LiveData } from '../../../core/docs/render'
-import { bytesToBase64 } from '../../../core/github/client'
-import { MAX_FILE_BYTES } from '../../../core/actions/entities'
 import type { Doc } from '../../../core/model/schemas'
 import { embeddedFiles } from '../../../core/docs/embedded'
 import { db } from '../../../database/db'
 import { act } from '../../../app/hooks'
-import { useUi } from '../../../app/state'
-import { fileSize } from '../../../app/format'
 import { docToMarkdown, markdownToDoc } from './convert'
 import { docExtensions, LiveContext } from './nodes'
 import { DocContext, DrawnContext } from './media'
 import { takeIn } from './takeIn'
-import { attachFiles } from '../Docs'
+import { fileHandlers, filesIn, filesInUse, noteFiles, trashUnused } from './fileDrop'
 import { BlockHandle, blockItems, SelectionBar, SlashCommand, SlashMenu, slash, TableBar } from './menus'
 import editorCss from './editor.css?raw'
 import menusCss from './menus.css?raw'
+import mediaCss from './media.css?raw'
 
 /**
  * A Markdown doc, written where it is read: the reader's look, with the text editable in place, as in Notion. It saves by
@@ -39,7 +35,7 @@ const SAVE_AFTER = 1200
 
 export function DocEditor({ doc, onState }: { doc: Doc; onState?: (s: SaveState) => void }) {
   const live = useLiveQuery(() => liveData(doc.projectId), [doc.projectId])
-  return <ShadowFrame css={`${readerCss}\n${editorCss}\n${menusCss}`}><EditorBody doc={doc} live={live ?? null} onState={onState} /></ShadowFrame>
+  return <ShadowFrame css={`${readerCss}\n${mediaCss}\n${editorCss}\n${menusCss}`}><EditorBody doc={doc} live={live ?? null} onState={onState} /></ShadowFrame>
 }
 
 /**
@@ -65,17 +61,6 @@ function ShadowFrame({ css, children }: { css: string; children: ReactNode }) {
   }, [css])
   useLayoutEffect(() => { root.current?.render(children) })
   return <div ref={host} className="doc-host doc-edit-host" data-testid="doc" />
-}
-
-/** Pictures dropped or pasted in, or picked: attached to the project like any file, and shown where they were put. */
-async function attachPictures(doc: Doc, files: File[]): Promise<string[]> {
-  const ids: string[] = []
-  for (const f of files.filter(f => /^image\//.test(f.type))) {
-    if (f.size > MAX_FILE_BYTES) { useUi.getState().toast({ text: `${f.name} is ${fileSize(f.size)}. Pictures can be up to 5 MB.`, tone: 'error' }); continue }
-    const made = await act<Doc>('doc.attach', { projectId: doc.projectId, folderId: doc.folderId ?? null, name: f.name, mime: f.type, data: bytesToBase64(new Uint8Array(await f.arrayBuffer())) }, { quiet: true })
-    if (made) ids.push(made.id)
-  }
-  return ids
 }
 
 function EditorBody({ doc, live, onState }: { doc: Doc; live: LiveData | null; onState?: (s: SaveState) => void }) {
@@ -144,18 +129,9 @@ function EditorBody({ doc, live, onState }: { doc: Doc; live: LiveData | null; o
     await put
   }, [doc.id, save, saveNow])
 
-  /** Pictures go in as they are; videos are compressed first and kept in the GitHub backup (the video block offers Drive). */
-  const insertPictures = async (view: EditorView, files: File[], at: number) => {
-    const ids = await attachPictures(doc, files)
-    const videos = files.filter(f => /^video\//.test(f.type))
-    const clips = videos.length ? await attachFiles({ projectId: doc.projectId, folderId: doc.folderId ?? null }, videos, 'github') : []
-    if (!ids.length && !clips.length) return
-    const { tr, schema } = view.state
-    view.dispatch(tr.insert(Math.min(at, tr.doc.content.size), [
-      ...ids.map(id => schema.nodes.image.create({ src: `file:${id}`, alt: '' })),
-      ...clips.map(c => schema.nodes.video.create({ src: `file:${c.id}` })),
-    ]))
-  }
+  // Every file the text has shown while it was written: one taken out again, put in from here, goes to Trash on leaving.
+  const seen = useRef(filesIn(doc.body))
+  const files = useMemo(() => fileHandlers(() => ({ projectId: doc.projectId, folderId: doc.folderId ?? null }), { videos: true }), [doc.projectId, doc.folderId])
 
   const editor = useEditor({
     extensions: [...docExtensions(doc.template), SlashCommand.configure({ items: () => items })],
@@ -163,26 +139,15 @@ function EditorBody({ doc, live, onState }: { doc: Doc; live: LiveData | null; o
     immediatelyRender: true,
     editorProps: {
       attributes: { class: 'prose ed-prose', 'aria-label': `${doc.title}, text` },
-      handleDrop: (view, event, _slice, moved) => {
-        const files = [...(event.dataTransfer?.files ?? [])].filter(f => /^(image|video)\//.test(f.type))
-        if (moved || !files.length) return false
-        event.preventDefault()
-        const at = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? view.state.selection.to
-        void insertPictures(view, files, at)
-        return true
-      },
-      handlePaste: (view, event) => {
-        const files = [...(event.clipboardData?.files ?? [])].filter(f => /^(image|video)\//.test(f.type))
-        if (!files.length) return false
-        void insertPictures(view, files, view.state.selection.to)
-        return true
-      },
+      handleDrop: files.handleDrop,
+      handlePaste: files.handlePaste,
       handleKeyDown: (_view, event) => {
         if ((event.metaKey || event.ctrlKey) && event.key === 's') { event.preventDefault(); if (editorRef.current) void save(editorRef.current); return true }
         return false
       },
     },
     onUpdate: ({ editor }) => {
+      noteFiles(editor.state.doc, seen.current)
       report.current?.({ state: 'saving' })
       clearTimeout(timer.current)
       timer.current = setTimeout(() => void save(editor), SAVE_AFTER)
@@ -201,8 +166,9 @@ function EditorBody({ doc, live, onState }: { doc: Doc; live: LiveData | null; o
       // A drawing made here whose block was taken out again belongs to nothing: it goes to Trash with the undo that could bring it back.
       const left = docToMarkdown(editor.getJSON()), mine = [...made.current]
       void save(editor).then(async () => {
-        const used = embeddedFiles([{ body: left }, ...await db.docs.filter(d => !d.deletedAt).toArray()])
+        const used = embeddedFiles([{ body: left }]); for (const id of await filesInUse()) used.add(id)
         for (const id of mine) if (!used.has(id)) { made.current.delete(id); await act('doc.delete', { id }, { quiet: true }) }
+        trashUnused([...seen.current].filter(id => !used.has(id) && !mine.includes(id)), 0)
       })
     }
   }, [editor])

@@ -31,9 +31,9 @@ test('sign in, plan a project without a repo, connect one, and a merged PR finis
   // The task: an acceptance item, a subtask and a note.
   const task = app.getByRole('complementary', { name: 'Task details' })
   await expect(task.getByText('SHO-1', { exact: true }).first()).toBeVisible()
-  await task.getByLabel('Add an acceptance item').fill('A test card is charged')
+  await task.getByLabel('Add something that must be true').fill('A test card is charged')
   await app.keyboard.press('Enter')
-  await expect(task.getByLabel('A test card is charged', { exact: true })).toBeVisible()
+  await expect(task.getByRole('checkbox', { name: 'A test card is charged' })).toBeVisible()
   await task.getByLabel(/Add a subtask/).fill('Pick a provider')
   await app.keyboard.press('Enter')
   await expect(task.getByRole('button', { name: 'Open Pick a provider' })).toBeVisible()
@@ -371,10 +371,8 @@ test('a note shows a preview, and opens in full beside its details', async ({ ap
   const dialog = app.getByRole('dialog')
   await expect(dialog.getByText('The last line')).toBeVisible()
   await expect(dialog.getByRole('complementary', { name: 'Details' })).toContainText('Written by')
-  await dialog.getByRole('button', { name: 'Edit' }).click()
+  // Open to write in: a title typed is kept, closing the window right away included.
   await dialog.getByRole('textbox', { name: 'Title' }).fill('The move')
-  await dialog.getByRole('button', { name: 'Save' }).click()
-  await expect(dialog.getByRole('heading', { name: 'The move' })).toBeVisible()
   await dialog.getByRole('button', { name: 'Close' }).click()
   await expect(dialog).toBeHidden()
   await expect(card.getByRole('heading')).toHaveText('The move')

@@ -181,9 +181,10 @@
 .g-thread :is(.g-thread-who, .g-thread-subject, .g-thread-snippet) { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .g-thread-who { color: var(--text-muted); }
 .g-thread time { color: var(--text-faint); font: var(--t-meta); line-height: 1.375rem; font-variant-numeric: tabular-nums; }
-.g-thread-subject { grid-column: 1 / -1; padding-right: 2rem; }
+/* A margin, not padding, keeps the room for the star: overflow is clipped at the padding's edge, so text ran under it. */
+.g-thread-subject { grid-column: 1 / -1; margin-right: 2rem; }
 .g-thread-subject em { color: var(--red); font-style: normal; }
-.g-thread-snippet { grid-column: 1 / -1; padding-right: 2rem; color: var(--text-faint); font: var(--t-meta); }
+.g-thread-snippet { grid-column: 1 / -1; margin-right: 2rem; color: var(--text-faint); font: var(--t-meta); }
 .g-thread[data-unread] :is(.g-thread-who, .g-thread-subject) { color: var(--text); font-weight: 600; }
 .g-thread[data-unread] .g-thread-who::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: var(--s-2); border-radius: 50%; background: var(--accent); vertical-align: 1px; }
 .g-thread-star.btn { color: var(--text-faint); }

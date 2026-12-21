@@ -108,3 +108,4 @@
 .signin-or { margin-top: var(--s-6); color: var(--text-muted); font-size: var(--fs-s); }
 .signin-or + .signin-choices { margin-top: var(--s-2); }
 .signin-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.signin-body[data-still] { animation: none; }

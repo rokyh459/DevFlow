@@ -16,6 +16,8 @@ html.sidebar-resizing, html.sidebar-resizing * { cursor: col-resize !important; 
 /* The page as it was before a reload (public/snapshot.js), over the app until it has settled: static, no motion. */
 #snapshot { position: fixed; inset: 0; z-index: 2147483000; background: var(--frame); }
 #snapshot, #snapshot * { animation: none !important; transition: none !important; }
+/* A window opened under the picture is already in it: it doesn't rise in when the picture goes (Windows.tsx). */
+.win[data-still] { animation: none !important; }
 html.settling .scroll-shadows { transition: none; }
 #snapshot .gs-track, html.settling .gs-track { visibility: hidden !important; transition: none !important; }  /* scrollbars: never in the copy, nor shown by the restore itself (snapshot.ts) */
 @media (max-width: 56rem) { #snapshot { background: var(--bg-page); } }
@@ -23,6 +25,9 @@ html.settling .scroll-shadows { transition: none; }
 /* Startup placeholder (index.html, then App until the database is open): the shell's frame with an empty stage. */
 .boot { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); height: 100%; background: var(--frame); }
 html[data-sidebar='collapsed'] .boot { grid-template-columns: var(--sidebar-rail) minmax(0, 1fr); }
+/* Signing in: no sidebar yet, the page fills the window (SignIn's own background). */
+html[data-signin] .boot { grid-template-columns: minmax(0, 1fr); background: var(--bg-page); }
+html[data-signin] .boot-stage { grid-column: 1; margin: 0; border-radius: 0; }
 .boot-stage { grid-column: 2; margin: var(--frame-gap) var(--frame-gap) var(--frame-gap) 0; border-radius: var(--r-panel); background: var(--bg-page); }
 
 /* ── Sidebar ─────────────────────────────────────── */
@@ -79,7 +84,11 @@ html[data-sidebar='collapsed'] .boot { grid-template-columns: var(--sidebar-rail
 /* Collapse / expand: a quiet icon button in the head. In the rail it sits under the workspace mark, on the icon line. */
 .sidebar :is(.collapse-btn, .edit-nav-btn) { flex: none; --btn-fg: var(--side-faint); color: var(--side-faint); }
 @media (hover: hover) { .sidebar :is(.collapse-btn, .edit-nav-btn):hover { background: var(--side-hover); color: var(--side-text); } }
-.sidebar[data-rail] .sidebar-foot .collapse-btn { justify-self: start; margin-left: calc(var(--icon-x) - 5px); margin-bottom: var(--s-1); }
+/* The rail: one column of 36px rows, every icon on the same line. The toggle stays in the head, where it was when open. */
+.sidebar[data-rail] .sidebar-head { flex-direction: column; align-items: flex-start; gap: var(--s-1); }
+.sidebar[data-rail] :is(.sidebar-head .collapse-btn, .sidebar-foot .bell-btn) {
+  width: var(--row-h); height: var(--row-h); margin-left: calc(var(--icon-x) - 9px); border-radius: var(--row-r); color: var(--side-muted);
+}
 
 .search-trigger {
   display: flex; align-items: center; gap: var(--s-3); height: var(--row-h); margin-right: var(--pad); padding: 0 var(--s-2) 0 var(--icon-x);
@@ -118,7 +127,8 @@ html[data-sidebar='collapsed'] .boot { grid-template-columns: var(--sidebar-rail
 .nav-heading .btn { --btn-fg: var(--side-faint); color: var(--side-faint); }
 @media (hover: hover) { .nav-heading .btn:hover { background: var(--side-hover); color: var(--side-text); } }
 .sidebar[data-rail] .nav-heading > * { visibility: hidden; }
-.sidebar[data-rail] .nav-heading { height: 1px; margin: var(--s-1) calc(var(--pad) + var(--s-2)) var(--s-1) var(--s-2); background: var(--side-border); overflow: hidden; }
+/* Between groups: a short rule under the icons, not a line across the rail into the page. */
+.sidebar[data-rail] .nav-heading { width: 20px; height: 1px; margin: var(--s-2) 0 var(--s-2) calc(var(--icon-x) - 1px); padding: 0; background: var(--side-border); overflow: hidden; }
 .nav-empty {
   display: flex; align-items: center; gap: var(--s-3); height: var(--row-h); margin-right: var(--pad); padding: 0 var(--s-2) 0 var(--icon-x);
   border: 0; border-radius: var(--row-r); background: none; color: var(--side-muted); font: inherit; text-align: left; white-space: nowrap; cursor: pointer;
@@ -273,6 +283,8 @@ html.nav-dragging .nav-edit-btn { visibility: hidden; }
 
 /* Foot */
 .sidebar-foot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin-right: var(--pad); padding-top: var(--s-2); border-top: 1px solid var(--side-border); }
+.sidebar[data-rail] .sidebar-foot { border-top: 0; padding-top: 0; }
+.sidebar[data-rail] .sidebar-foot::before { content: ''; width: 20px; height: 1px; margin: 0 0 var(--s-2) calc(var(--icon-x) - 1px); background: var(--side-border); }
 .sync-pill {
   display: flex; align-items: center; height: var(--row-h); border-radius: var(--row-r); color: var(--side-muted); font: var(--t-meta); overflow: hidden;
 }
@@ -430,7 +442,9 @@ html.nav-dragging .nav-edit-btn { visibility: hidden; }
   .nav-open .sidebar { transform: none; visibility: visible; box-shadow: var(--shadow-l); }
   .nav-open .scrim { display: block; position: fixed; inset: 0; z-index: 39; background: var(--scrim); animation: fade-in var(--dur-3) var(--ease-out); }
   .sidebar .collapse-btn, .resize-handle { display: none !important; }
-  .notch, .nav-link[aria-current='page'] { border-radius: var(--row-r); margin-right: var(--pad); }
+  /* The notch is placed by `right`, the link by its margin: the same edge, so the ⋯ button stays inside it. */
+  .notch, .nav-link[aria-current='page'] { border-radius: var(--row-r); }
+  .nav-link[aria-current='page'] { margin-right: var(--pad); }
   .notch { right: var(--pad); }
   .notch::before, .notch::after { display: none; }
   .menu-toggle { display: inline-flex !important; }

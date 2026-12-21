@@ -65,9 +65,19 @@ function linesToWrite(nodes: Node[]): Node[] {
   return out
 }
 
+/** A table's column widths, kept in a comment just above it (Markdown has none): `<!-- columns: 180 - 240 -->`. */
+const COLUMNS = /^<!--\s*columns:\s*([\d\s-]*?)\s*-->\s*$/
 function blocks(tokens: Token[]): Node[] {
-  return tokens.flatMap(block)
+  const out: Node[] = []
+  tokens.forEach((t, i) => {
+    const widths = t.type === 'html' && COLUMNS.exec((t as Tokens.HTML).text.trim())
+    if (widths && tokens.slice(i + 1).find(n => n.type !== 'space')?.type === 'table') { pending = widths[1].split(/\s+/).map(w => Number(w) || null); return }
+    out.push(...block(t))
+    if (t.type === 'table') pending = null
+  })
+  return out
 }
+let pending: (number | null)[] | null = null
 
 function block(t: Token): Node[] {
   switch (t.type) {
@@ -98,7 +108,9 @@ function block(t: Token): Node[] {
     case 'list': return [list(t as Tokens.List)]
     case 'table': {
       const tb = t as Tokens.Table
-      const cell = (c: Tokens.TableCell, i: number, header: boolean): Node => ({ type: header ? 'tableHeader' : 'tableCell', ...(tb.align[i] ? { attrs: { align: tb.align[i] } } : {}), content: [para(inline(c.tokens))] })
+      const widths = pending; pending = null
+      const attrsAt = (i: number) => { const a: Record<string, unknown> = {}; if (tb.align[i]) a.align = tb.align[i]; if (widths?.[i]) a.colwidth = [widths[i]]; return Object.keys(a).length ? { attrs: a } : {} }
+      const cell = (c: Tokens.TableCell, i: number, header: boolean): Node => ({ type: header ? 'tableHeader' : 'tableCell', ...attrsAt(i), content: [para(inline(c.tokens))] })
       return [{ type: 'table', content: [
         { type: 'tableRow', content: tb.header.map((c, i) => cell(c, i, true)) },
         ...tb.rows.map(r => ({ type: 'tableRow', content: r.map((c, i) => cell(c, i, false)) })),
@@ -123,7 +135,7 @@ function paragraph(tokens: Token[] = []): Node[] {
   let run: Token[] = []
   const flush = () => { const c = inline(run); if (c.length) out.push(para(trimEnds(c))); run = [] }
   for (const t of tokens) {
-    if (t.type === 'image' && !plain) { flush(); out.push({ type: 'image', attrs: { src: (t as Tokens.Image).href, alt: (t as Tokens.Image).text || '', title: (t as Tokens.Image).title || null } }) }
+    if (t.type === 'image' && (!plain || /^(file:|https:\/\/)/.test((t as Tokens.Image).href))) { flush(); out.push({ type: 'image', attrs: { src: (t as Tokens.Image).href, alt: (t as Tokens.Image).text || '', title: (t as Tokens.Image).title || null } }) }
     else run.push(t)
   }
   flush()
@@ -183,7 +195,12 @@ function inline(tokens: Token[] = [], marks: Mark[] = []): Node[] {
       case 'em': out.push(...inline((t as Tokens.Em).tokens, [...marks, { type: 'italic' }])); break
       case 'del': out.push(...inline((t as Tokens.Del).tokens, [...marks, { type: 'strike' }])); break
       case 'codespan': out.push(text((t as Tokens.Codespan).text, [...marks, { type: 'code' }])); break
-      case 'link': out.push(...inline((t as Tokens.Link).tokens, [...marks, { type: 'link', attrs: { href: (t as Tokens.Link).href } }])); break
+      case 'link': {
+        const l = t as Tokens.Link
+        // A file of the project in the text: its chip.
+        if (/^file:[\w-]+$/.test(l.href)) { out.push({ type: 'fileChip', attrs: { src: l.href, name: (l.tokens ?? []).map(x => (x as Tokens.Text).text ?? x.raw).join('') || l.text } }); break }
+        out.push(...inline(l.tokens, [...marks, { type: 'link', attrs: { href: l.href } }])); break
+      }
       case 'br': out.push({ type: 'hardBreak' }); break
       // A picture among words: its Markdown, as text, until it gets a line of its own.
       case 'image': out.push(text(t.raw, marks)); break
@@ -225,7 +242,7 @@ function serializeBlock(n: Node): string | null {
     case 'callout': return quote(`[!${a.kind ?? 'NOTE'}]\n${joinBlocks(n.content ?? [])}`)
     case 'bulletList': case 'orderedList': case 'taskList': return listOf(n)
     // One at a set width is written as DevFlow's block; any other as GitHub's picture. One not chosen yet isn't written.
-    case 'image': return !a.src ? null : widthOf(a.width) ? `::image{${[attr('src', a.src), attr('alt', a.alt), attr('width', widthOf(a.width))].join('').trim()}}`
+    case 'image': return !a.src ? null : widthOf(a.width) && !plain ? `::image{${[attr('src', a.src), attr('alt', a.alt), attr('width', widthOf(a.width))].join('').trim()}}`
       : `![${String(a.alt ?? '').replace(/[[\]]/g, '')}](${a.src}${a.title ? ` "${String(a.title).replace(/"/g, '')}"` : ''})`
     case 'video': return !a.src ? null : `::video{${[attr('src', a.src), attr('width', widthOf(a.width))].join('').trim()}}`
     case 'embed': return !a.src ? null : `::embed{${[attr('src', a.src), attr('width', widthOf(a.width)), attr('height', heightOf(a.height))].join('').trim()}}`
@@ -264,8 +281,13 @@ function table(n: Node): string {
   if (!rows.length) return ''
   const width = Math.max(...rows.map(r => r.length))
   const line = (r: string[]) => `| ${Array.from({ length: width }, (_, i) => r[i] ?? '').join(' | ')} |`
-  return [line(rows[0]), line(Array.from({ length: width }, (_, i) => RULE[n.content?.[0].content?.[i]?.attrs?.align as keyof typeof RULE] ?? '---')), ...rows.slice(1).map(line)].join('\n')
+  const set = Array.from({ length: width }, (_, i) => (n.content?.[0].content?.[i]?.attrs?.colwidth as number[] | null | undefined)?.[0] ?? null)
+  const columns = set.some(Boolean) ? `<!-- columns: ${set.map(w => (w ? Math.round(w) : '-')).join(' ')} -->\n` : ''
+  return columns + [line(rows[0]), line(Array.from({ length: width }, (_, i) => RULE[n.content?.[0].content?.[i]?.attrs?.align as keyof typeof RULE] ?? '---')), ...rows.slice(1).map(line)].join('\n')
 }
+
+/** A file chip as Markdown: a link to the file, named as the file is. */
+const chip = (n: Node) => `[${String(n.attrs?.name || 'File').replace(/[\\[\]]/g, '\\$&').replace(/\n/g, ' ')}](${String(n.attrs?.src ?? '')})`
 
 /* Inline text: marks open and close around runs of text, never against a space, so the Markdown reads back the same. */
 
@@ -290,12 +312,14 @@ function escapeRun(s: string, lineStart: boolean) {
 
 export function serializeInline(nodes: Node[]): string {
   // Runs of text with their marks; a hard break is a run of its own.
-  type Run = { text: string; marks: Mark[]; br?: boolean }
-  const runs: Run[] = nodes.map(n => (n.type === 'hardBreak' ? { text: '', marks: [], br: true } : { text: n.text ?? '', marks: (n.marks ?? []).filter(m => OPEN[m.type!]) as Mark[] }))
+  type Run = { text: string; marks: Mark[]; br?: boolean; raw?: boolean }
+  const runs: Run[] = nodes.map(n => (n.type === 'hardBreak' ? { text: '', marks: [], br: true }
+    : n.type === 'fileChip' ? { text: chip(n), marks: [], raw: true }
+    : { text: n.text ?? '', marks: (n.marks ?? []).filter(m => OPEN[m.type!]) as Mark[] }))
   // Spaces at the edge of a marked run go outside it.
   const pieces: Run[] = []
   runs.forEach((r, i) => {
-    if (r.br || !r.marks.length) { pieces.push(r); return }
+    if (r.br || r.raw || !r.marks.length) { pieces.push(r); return }
     const lead = /^\s*/.exec(r.text)![0], trail = r.text.length > lead.length ? /\s*$/.exec(r.text)![0] : ''
     const core = r.text.slice(lead.length, r.text.length - trail.length)
     const shared = (o?: Run) => (o && !o.br ? r.marks.filter(m => o.marks.some(x => sameMark(m, x))) : [])
@@ -307,6 +331,7 @@ export function serializeInline(nodes: Node[]): string {
   const close = (to: number) => { while (open.length > to) out += CLOSE[open[open.length - 1].type](open.pop()!) }
   for (const p of pieces) {
     if (p.br) { close(0); out += plain ? '\n' : '\\\n'; continue }
+    if (p.raw) { close(0); out += p.text; continue }
     const want = [...p.marks].sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type))
     let keep = 0
     while (keep < open.length && open[keep] && want.some(m => sameMark(m, open[keep])) && !(open[keep].type === 'code')) keep++

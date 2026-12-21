@@ -321,7 +321,9 @@
 @media (max-width: 40rem) {
   .dt-dock-btn span:not(.dt-dock-num) { display: none; }
   .dt-dock-count span:not(.dt-dock-num) { display: none; }
-  .dt-range-text { flex: 1 1 100%; }
+  /* The count and the rows-per-page share the first line; the page buttons, when there are any, get the next. */
+  .dt-range-text { flex: 1 1 auto; }
+  .dt-steps { flex: 1 1 100%; justify-content: center; }
 }
 
 /* ── Cell helpers, for pages that fill DataTable cells ── */

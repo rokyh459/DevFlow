@@ -1,4 +1,7 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '../../database/db'
+import { base64ToBytes } from '../../core/github/client'
 import { ArrowRightLeft, FolderKanban, Gavel, Heading, ListTodo, MoreHorizontal, Check, MapPin, RotateCcw, Pencil, Pin, PinOff, StickyNote, Trash2, TrendingUp } from 'lucide-react'
 import { NOTE_KIND, type Note, type Project, type Task } from '../../core/model/schemas'
 import { readHandoff } from '../../core/model/handoff'
@@ -12,9 +15,10 @@ import { Button, IconButton, Menu, Segmented, Select } from '../../ui'
 import { PutInProject } from '../projects/PutInProject'
 import { renderMarkdown } from '../../ui/Markdown'
 import { projectOptions } from '../../app/options'
-import { moveItem, moveToFolder, type FolderView } from '../folders/Folders'
+import { DRAG_NOTE, moveItem, moveToFolder, type FolderView } from '../folders/Folders'
 import { makeNoteTasks } from './NoteTasks'
 import { NoteText } from './NoteText'
+import { hasDraft } from '../../app/popupDrafts'
 
 export const KIND = {
   note: { label: 'Note', plural: 'Notes', icon: StickyNote, tone: '' }, decision: { label: 'Decision', plural: 'Decisions', icon: Gavel, tone: 'green' },
@@ -81,6 +85,19 @@ export function NoteMenu({ note, project, folders }: { note: Note; /** With thes
   )
 }
 
+/** The first picture in a note, small, under its text. */
+function NoteThumb({ body }: { body: string }) {
+  const id = /!\[[^\]\n]*\]\(\s*<?file:([\w-]+)/.exec(body)?.[1]
+  const found = useLiveQuery(async () => {
+    if (!id) return null
+    const [doc, row] = await Promise.all([db.docs.get(id), db.files.get(id)])
+    return doc?.file && row && !doc.deletedAt && /^image\//.test(doc.file.mime) ? { mime: doc.file.mime, data: row.data } : null
+  }, [id])
+  const url = useMemo(() => (found ? URL.createObjectURL(new Blob([base64ToBytes(found.data) as BlobPart], { type: found.mime })) : null), [found?.data, found?.mime]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
+  return url ? <img className="note-thumb" src={url} alt="" loading="lazy" draggable={false} /> : null
+}
+
 /** A note in a list, read from the top: what it is about, what kind and how old, a few lines, then where it belongs. A click opens all of it in a window (NoteDetail). */
 export function NoteItem({ note, task, project, showProject, folders }: { note: Note; task?: Task | null; project?: Project; /** Say which project it is in: the list has several. */ showProject?: boolean; folders?: FolderView }) {
   const Kind = KIND[note.kind]
@@ -93,7 +110,7 @@ export function NoteItem({ note, task, project, showProject, folders }: { note: 
   const what = [heading && Kind.label, note.doneAt && 'Done', by && `by ${by}`].filter(Boolean).join(' ')
   const loose = !note.projectId && !note.taskId
   return (
-    <article className="item-card note" data-kind={note.kind}>
+    <article className="item-card note" data-kind={note.kind} draggable={!!folders?.all.length || undefined} onDragStart={folders?.all.length ? e => { e.dataTransfer.setData(DRAG_NOTE, note.id); e.dataTransfer.effectAllowed = 'move' } : undefined}>
       <button type="button" className="note-open" aria-label={`Open ${heading ?? (text.slice(0, 60) || 'this note')}`} onClick={() => setParam('note', note.id)} />
       <header>
         <span className={`dt-card-tile ${Kind.tone}`} aria-hidden="true"><Kind.icon size={16} /></span>
@@ -105,6 +122,7 @@ export function NoteItem({ note, task, project, showProject, folders }: { note: 
         <NoteMenu note={note} project={folders ? project : undefined} folders={folders} />
       </header>
       {text && <p className="note-text" data-all={!heading || undefined}>{text}</p>}
+      <NoteThumb body={note.body} />
       {(loose || task || tasks || (showProject && project)) && <footer>
         {loose ? <PutInProject type="note" id={note.id} title={note.title || 'this note'} /> : showProject && project && <span className="note-project"><ProjectMark project={project} /><span>{project.name}</span></span>}
         {task && <button type="button" className="key link-btn" title={task.title} onClick={() => setParam('task', task.id)}>{taskKey(task, project)}</button>}
@@ -118,7 +136,7 @@ export function NoteItem({ note, task, project, showProject, folders }: { note: 
 export function AddNote({ projectId, folderId = null, kind: startKind = 'note', autoFocus, listed = id => !id, extra }: { /** Whether the list shows what goes to that project (or none). */ listed?: (projectId: string | null) => boolean; projectId: string | null; /** The open folder of the project, where it goes. */ folderId?: string | null; kind?: Note['kind']; autoFocus?: boolean; /** More options at the end of the line. */ extra?: React.ReactNode }) {
   const projects = useProjects()
   const [body, setBody] = useState('')
-  const [title, setTitle] = useState<string | null>(null) // null: no title field
+  const [title, setTitle] = useState<string | null>(() => (hasDraft('Title') ? '' : null)) // null: no title field
   const [kind, setKind] = useState<Note['kind']>(startKind)
   const [pinned, setPinned] = useState(false)
   const [into, setInto] = useState<string | null>(null)
@@ -137,7 +155,7 @@ export function AddNote({ projectId, folderId = null, kind: startKind = 'note', 
       {title !== null && <div className="add-task-line add-title"><span className="quick-add-plus" aria-hidden /><input className="input bare" autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder="Title" aria-label="Title" /></div>}
       <div className="add-task-line">
         <span className="quick-add-plus" aria-hidden>+</span>
-        <NoteText className="input bare add-text" value={body} onChange={setBody} placeholder="Write a note, or type “/” for lists" autoFocus={autoFocus} />
+        <NoteText className="input bare add-text" place={{ projectId: projectId ?? into, folderId: projectId ? folderId : null }} value={body} onChange={setBody} placeholder="Write a note, or type “/” for lists" autoFocus={autoFocus} />
         <Button small type="submit" variant={ready ? 'primary' : undefined} disabled={!ready}>Add note</Button>
       </div>
       <div className="task-options">
@@ -155,7 +173,7 @@ export function AddNote({ projectId, folderId = null, kind: startKind = 'note', 
 
 /** Writing a note on a task: one line until you start, then a text box with a kind. ⌘↵ saves. */
 export function NoteComposer({ projectId, taskId }: { projectId: string | null; taskId: string }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(() => hasDraft('Note'))
   const [body, setBody] = useState('')
   const [kind, setKind] = useState<Note['kind']>('progress')
   const close = () => { setOpen(false); setBody('') }
@@ -167,7 +185,7 @@ export function NoteComposer({ projectId, taskId }: { projectId: string | null; 
   return (
     <form className="note-composer" onSubmit={e => { e.preventDefault(); save() }}
       onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save() } if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close() } }}>
-      <NoteText autoFocus value={body} onChange={setBody} />
+      <NoteText autoFocus place={{ projectId, folderId: null }} value={body} onChange={setBody} />
       <footer>
         <Segmented size="s" label="Kind of note" value={kind} onChange={setKind} options={NOTE_KINDS.map(k => ({ value: k as Note['kind'], label: KIND[k].label }))} />
         <span className="page-spacer" />
