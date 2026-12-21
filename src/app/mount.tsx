@@ -5,6 +5,7 @@ import { applyTheme, useUi } from './state'
 import { App } from './App'
 import { AutoTooltips, SlideRows, Windows, restoreWindows } from '../ui'
 import { saveSnapshotOnLeave } from './snapshot'
+import { keepPopupDrafts } from './popupDrafts'
 import { syncOnLeave } from './syncNow'
 import { SURFACE, inTab, type Surface } from './surface'
 import { enterActiveWorkspace } from '../core/bootstrap'
@@ -15,7 +16,8 @@ const ROUTE_KEY = 'devflow-popup-route'
 
 /**
  * One app on every surface: the full tab (and the side panel, which loads the same page) and the toolbar popup.
- * The popup has no snapshot or saved windows (it is gone the moment it loses focus) and starts where it was left.
+ * The popup has no saved windows (it is gone the moment it loses focus); it starts where it was left, painted from
+ * its own snapshot, and puts back what was being typed.
  */
 export function mountApp(surface: Surface) {
   // Pages draw diagrams themselves; the service worker asks the offscreen document.
@@ -27,7 +29,13 @@ export function mountApp(surface: Surface) {
   if (surface === 'popup') {
     // Chrome opens the popup without an address: back to the page it showed last.
     if (!location.hash.replace(/^#\/?/, '')) location.replace(localStorage.getItem(ROUTE_KEY) ?? '#/home')
+    // Kept from the start too: opened at an address, there's no hashchange until it moves.
+    localStorage.setItem(ROUTE_KEY, location.hash)
     window.addEventListener('hashchange', () => localStorage.setItem(ROUTE_KEY, location.hash))
+    // Opens on the page as it was left (public/snapshot.js), while the app reads what's new underneath.
+    saveSnapshotOnLeave(true)
+    // What was being typed when it closed is put back where it was (popupDrafts.ts).
+    keepPopupDrafts()
     // A file picker takes the focus and Chrome closes the popup under it: every one, wherever it is, opens the page in a tab
     // instead. Pasting and dropping files still work here.
     document.addEventListener('click', e => {

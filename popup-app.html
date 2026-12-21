@@ -6,6 +6,8 @@
     <link rel="preload" href="/fonts/outfit-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
     <script src="/theme-init.js"></script>
+    <!-- The popup as it was when it closed, painted as soon as #root is parsed (see src/app/snapshot.ts). -->
+    <script src="/snapshot.js"></script>
     <!-- The app inside the popup (popup.html holds it in a frame of a fixed size). Its frame colour before any stylesheet. -->
     <style>
       html { width: 100%; height: 100%; overflow: hidden; background: oklch(0.175 0.01 255); }

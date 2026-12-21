@@ -8,13 +8,20 @@ import { useLayoutEffect, useState } from 'react'
  * window size) there's no snapshot, and the startup frame (index.html's .boot) shows instead.
  */
 const KEY = 'devflow-snapshot'
+/**
+ * The popup's: kept in localStorage (its sessionStorage goes with it each time it closes) and saved whenever the page
+ * settles too, since Chrome may close it without time for more. public/snapshot.js paints it when the popup opens.
+ */
+const POPUP_KEY = 'devflow-popup-snapshot'
+const POPUP_SAVE_MS = 900
 const MAX = 3_000_000 // characters; a very large page just isn't saved
 const QUIET_MS = 160
 const GIVE_UP_MS = 2500
 const SETTLE_MS = 1400 // > glass-scroll's 1100ms hide delay
 const USER_EVENTS = ['wheel', 'pointerdown', 'keydown', 'touchstart'] as const
 
-interface Snapshot { hash: string; theme?: string; sidebar?: string; w: number; h: number; at: number; html: string; scroll: number[]; frame?: boolean }
+/** css: the stylesheets the page had (a page's own come with its code, later than the first paint). */
+interface Snapshot { css?: string[]; hash: string; theme?: string; sidebar?: string; w: number; h: number; at: number; html: string; scroll: number[]; frame?: boolean }
 /** The sidebar and an empty page, kept for good: what a reload without a snapshot (a new tab, a resized window) shows. */
 const FRAME_KEY = 'devflow-frame'
 
@@ -38,29 +45,34 @@ let forgotten = false
 /** The page leaves for another workspace: what it shows now must not paint over that one. */
 export function forgetSnapshots() {
   forgotten = true
-  try { sessionStorage.removeItem(KEY); localStorage.removeItem(FRAME_KEY) } catch { /* not there */ }
+  try { sessionStorage.removeItem(KEY); localStorage.removeItem(FRAME_KEY); localStorage.removeItem(POPUP_KEY) } catch { /* not there */ }
 }
 
-export function saveSnapshotOnLeave() {
-  addEventListener('pagehide', () => {
+export function saveSnapshotOnLeave(popup = false) {
+  const save = () => {
     const root = document.getElementById('root')
     if (!root || forgotten) return
     // Reloaded again before the last snapshot was let go: that one still shows the page best.
     const before = (window as unknown as { __devflowSnapshot?: Snapshot }).__devflowSnapshot
     if (document.documentElement.classList.contains('restoring')) {
-      if (before && !before.frame) try { sessionStorage.setItem(KEY, JSON.stringify({ ...before, at: Date.now() })) } catch { /* full: skip */ }
+      if (before && !before.frame && !popup) try { sessionStorage.setItem(KEY, JSON.stringify({ ...before, at: Date.now() })) } catch { /* full: skip */ }
       return
     }
     // Open dialogs and anything in the top layer can't be painted statically: leave them out.
     const copy = root.cloneNode(true) as HTMLElement
     copy.querySelectorAll('dialog, .boot').forEach(el => el.remove())
-    const html = copy.innerHTML
+    // Windows and their dock are portalled to <body>, outside #root: the picture has them too, after the page, so the
+    // page's scroll boxes keep their order (scroll below).
+    const layers = [...document.querySelectorAll<HTMLElement>('.windows, .dock')].filter(el => !root.contains(el) && !el.closest('#snapshot'))
+    const html = copy.innerHTML + layers.map(el => el.outerHTML).join('')
     if (!html || html.length > MAX) return
     const scroll = [...root.querySelectorAll<HTMLElement>('.scroll-area-inner')].map(el => el.scrollTop)
     const s: Snapshot = {
       hash: location.hash, theme: document.documentElement.dataset.theme, sidebar: document.documentElement.dataset.sidebar,
       w: innerWidth, h: innerHeight, at: Date.now(), html, scroll,
+      css: [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].map(l => l.href),
     }
+    if (popup) { try { localStorage.setItem(POPUP_KEY, JSON.stringify(s)) } catch { /* full: skip */ } return }
     try { sessionStorage.setItem(KEY, JSON.stringify(s)) } catch { /* full: skip */ }
     // The frame: the same, with the page itself left empty and no page marked as the current one.
     const shell = copy.querySelector('.shell')
@@ -69,7 +81,21 @@ export function saveSnapshotOnLeave() {
       shell.querySelectorAll('[aria-current]').forEach(el => el.removeAttribute('aria-current'))
       try { localStorage.setItem(FRAME_KEY, JSON.stringify({ ...s, hash: '', html: copy.innerHTML, scroll: [...root.querySelectorAll<HTMLElement>('.scroll-area-inner')].map(el => (el.closest('.stage') ? 0 : el.scrollTop)), frame: true })) } catch { /* full: skip */ }
     }
-  })
+  }
+  addEventListener('pagehide', save)
+  if (!popup) return
+  addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save() })
+  // The popup can be gone before pagehide gets its turn: save once the page has been still for a moment, and after a scroll.
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const later = () => { clearTimeout(timer); timer = setTimeout(() => { if (!document.documentElement.classList.contains('restoring') && reading.size === 0) save() }, POPUP_SAVE_MS) }
+  const start = () => {
+    const root = document.getElementById('root')
+    if (!root) return
+    new MutationObserver(later).observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'aria-current', 'data-state', 'value'] })
+    addEventListener('scroll', later, { capture: true, passive: true })
+    addEventListener('input', later, { capture: true, passive: true })
+  }
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start, { once: true }); else start()
 }
 
 /** Call once the app is rendering for real: removes the snapshot when the DOM under #root has settled. */

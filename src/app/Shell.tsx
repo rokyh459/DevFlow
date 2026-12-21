@@ -183,7 +183,7 @@ function Sidebar() {
         <WorkspaceSwitcher rail={rail} />
         {!rail && <NotificationBell />}
         {!rail && !editing && <IconButton small className="edit-nav-btn" label="Edit sidebar" tooltipSide="bottom" onClick={() => editSidebar()}><Pencil size={15} /></IconButton>}
-        {!rail && <CollapseButton rail={false} />}
+        <CollapseButton rail={rail} />
       </div>
 
       <Tooltip content="Search or run a command" side="right" shortcut="⌘K" labelOnly disabled={!rail}>
@@ -198,8 +198,7 @@ function Sidebar() {
       </ScrollArea>
 
       <div className="sidebar-foot">
-        {rail && <NotificationBell rail />}
-        {rail && <CollapseButton rail />}
+        {rail && <NotificationBell rail size={18} />}
         {/* In development only: where UI candidates are compared. */}
         {import.meta.env.DEV && (
           <Tooltip content="Sandbox" side="right" labelOnly disabled={!rail}>
@@ -239,7 +238,7 @@ function CollapseButton({ rail }: { rail: boolean }) {
     <Tooltip content={rail ? 'Expand sidebar' : 'Collapse sidebar'} side="right" shortcut="[" labelOnly>
       <IconButton small className="collapse-btn" label={rail ? 'Expand sidebar' : 'Collapse sidebar'} tooltip={false}
         aria-expanded={!rail} onClick={() => useSidebar.getState().toggle()}>
-        <PanelIcon open={!rail} />
+        <PanelIcon open={!rail} size={rail ? 18 : undefined} />
       </IconButton>
     </Tooltip>
   )

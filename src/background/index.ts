@@ -224,6 +224,8 @@ const handlers: Record<string, (m: any) => Promise<unknown>> = {
   'devflow:link-ask': async m => ({ answer: await askPeer(m.method, m.params, currentWorkspace()) }),
   'devflow:mcp-connect': async () => { await connectBridge() },
   'devflow:decide': async m => ({ approval: await decideApproval(m.id, m.decision) }),
+  // The popup's changes: it may close before a write is done, so the worker makes it (src/app/hooks.ts run).
+  'devflow:act': async m => ({ res: await execute(m.name, m.input, { via: 'ui', actor: m.actor ?? null }) }),
   'devflow:deadlines-now': async () => { deadlinesAt.set(currentWorkspace(), Date.now()); await deadlinesInStep() },
 }
 /** Pages say which workspace they work in; one from before workspaces works in the active one. */
@@ -245,6 +247,6 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message?.type === 'devflow:deadlines') { void inPage(async () => syncDeadlinesSoon(0)); return false }
   const handler = handlers[message?.type]
   if (!handler) return false
-  inPage(() => handler(message)).then(r => reply({ ok: true, ...(r as object) }), e => reply({ ok: false, error: (e as Error).message }))
+  inPage(() => handler(message)).then(r => reply({ ok: true, ...(r as object) }), e => reply({ ok: false, error: (e as Error).message, code: (e as { code?: string }).code }))
   return true
 })
