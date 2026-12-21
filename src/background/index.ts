@@ -18,7 +18,7 @@ import { getSyncMinutes, nextSyncAt, noteChange, SYNC_KEY, syncState } from '../
 import { db } from '../database/db'
 import { announceApprovals } from './approvals'
 import { checkNotifications, checkRunsSoon, handleNotificationClicks } from './notifications'
-import { connectBridge, reconnectBridge } from './mcpBridge'
+import { DbFailure, connectBridge, dbRequest, reconnectBridge } from './mcpBridge'
 import { connectLink, whenTaken } from './link'
 import { openPage } from './pages'
 import { askPeer } from '../core/link/ask'
@@ -223,6 +223,11 @@ const handlers: Record<string, (m: any) => Promise<unknown>> = {
   'devflow:backup-state': async () => (await appsBackup()) ?? backupState(),
   'devflow:link-ask': async m => ({ answer: await askPeer(m.method, m.params, currentWorkspace()) }),
   'devflow:mcp-connect': async () => { await connectBridge() },
+  // The Databases page. A failure comes back as an answer, so its code survives the trip.
+  'devflow:db': async m => {
+    if (m.request?.op === 'ping' && m.fresh) await reconnectBridge()
+    try { return { result: await dbRequest(m.request) } } catch (e) { return { failure: { message: (e as Error).message, code: e instanceof DbFailure ? e.code : 'failed' } } }
+  },
   'devflow:decide': async m => ({ approval: await decideApproval(m.id, m.decision) }),
   'devflow:deadlines-now': async () => { deadlinesAt.set(currentWorkspace(), Date.now()); await deadlinesInStep() },
 }

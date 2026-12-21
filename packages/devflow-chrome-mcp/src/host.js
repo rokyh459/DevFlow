@@ -3,6 +3,7 @@ import net from 'node:net'
 import path from 'node:path'
 import { createDecoder, encode, line, lineReader, toParts } from './framing.js'
 import { home, socketPath } from './paths.js'
+import { closeAll, handleDb } from './db/index.js'
 
 /**
  * The helper Chrome starts when DevFlow calls chrome.runtime.connectNative('com.devflow.mcp').
@@ -33,6 +34,14 @@ export function runHost() {
       log(`DevFlow ${message.version} (${message.id}) connected`)
       broadcast({ type: 'event', event: 'connected', extension })
       tellClientCount()
+      return
+    }
+    // The Databases page: DevFlow can't open sockets to a database, so the helper does it on this computer.
+    if (message.type === 'db') {
+      handleDb(message).then(
+        result => toChrome({ type: 'db-result', id: message.id, ok: true, result }),
+        error => toChrome({ type: 'db-result', id: message.id, ok: false, error: error.message || String(error) }),
+      )
       return
     }
     if (message.type === 'response') {
@@ -97,6 +106,7 @@ export function runHost() {
 
   function shutdown() {
     log('Chrome closed the connection; exiting')
+    closeAll()
     broadcast({ type: 'event', event: 'disconnected' })
     for (const socket of clients.values()) socket.end()
     if (!windows && holding()) { rmSync(where, { force: true }); rmSync(holder, { force: true }) }

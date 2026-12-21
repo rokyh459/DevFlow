@@ -216,6 +216,25 @@ copy snippets, read your GitHub and Google pages, all without leaving the page y
 **Tasks**, **Docs** and **Notes** in the sidebar list everything, in a project or not. To see what still has no project, choose
 **No project** at the top. Pick a project for it there and it moves.
 
+## Databases
+
+**Databases** in the sidebar works with the MySQL, MariaDB and PostgreSQL servers on your computer or network, wherever
+they run: WampServer, XAMPP, a Docker container or a service. A browser can't connect to a database, so it uses the same
+helper as your agents: if the page asks for it, run the command it shows once, then press **Check again**. After an
+update of DevFlow that adds to the helper, run it again.
+
+The page lists what it finds on the usual ports, in Docker (with the user and password the container was started with)
+and in WampServer's settings. **Add** saves one, **Add all running** saves them all, and **Add server** takes any
+address. A stopped container can be started from here. Servers and their passwords stay on this computer: they are never
+in your backup.
+
+Open a server to see its databases on the left and the open one on the right: its tables, a table's rows (100 a page,
+sorted by any column on the server), its columns and indexes, and **SQL** to run statements: all of them, or only the
+part you selected, with Ctrl+Enter, each result as a table you can download as CSV. Click a row to change it, set a
+value to NULL, or delete it; **Add row** adds one, leaving the columns the server fills in to the server. Rows can be
+changed only in tables with a primary key. A database's and a table's ⋯ menus make and drop databases, start a new table
+in SQL, and empty or drop a table, each after asking. System databases are hidden until you show them.
+
 ## Agents
 
 Run the command from Settings → AI agents once, then restart your agent. Ask it things like:
