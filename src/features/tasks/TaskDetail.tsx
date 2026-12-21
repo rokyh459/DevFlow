@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { TaskGoogle } from '../google/TaskGoogle'
 import {
   ArrowUpRight, Ban, Bot, CircleDot, Copy, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Link2, Milestone as MilestoneIcon, MoreHorizontal, Plus, ClipboardPaste, RotateCcw, Tag, Trash2, X, MapPin,
@@ -20,6 +20,7 @@ import { href, navigate, setParam, useRoute } from '../../app/router'
 import { EditableText } from '../../app/EditableText'
 import { useUi } from '../../app/state'
 import { NoteItem, NoteComposer } from '../notes/NoteItem'
+import { NoteText } from '../notes/NoteText'
 import { HistoryList } from '../activity/HistoryList'
 import { newProject } from '../projects/NewProject'
 import { DayPicker } from './TaskOptions'
@@ -27,6 +28,7 @@ import { QuickAdd, TaskRow, toggleDone } from './TaskRow'
 import './detail.css'
 import { DetailShape } from './DetailShape'
 import { priorityOptions, projectOptions } from '../../app/options'
+import { hasDraft } from '../../app/popupDrafts'
 
 export function TaskDetail({ id }: { id: string }) {
   const task = useRecord('task', id)
@@ -150,10 +152,10 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
       </dl>
       </div>
       <div className="detail-main">
-      <MarkdownField value={task.description} label="Description" placeholder="What has to happen, and why…" onSave={description => update({ description })} />
+      <RichField value={task.description} label="Description" place={{ projectId: task.projectId ?? null, folderId: null }} id={task.id} placeholder="What has to happen, and why. “/” for more" onSave={description => update({ description })} />
       <Acceptance task={task} update={update} />
 
-      {!task.parentId && (
+      {(
         <section className="section">
           <div className="section-head"><h2>Subtasks {subtasks.length > 0 && <span className="count">{subtasks.filter(s => s.status === 'Done').length}/{subtasks.length}</span>}</h2></div>
           <div className="rows">
@@ -188,7 +190,7 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
 
 /** Markdown that shows rendered, and turns into its text when clicked. */
 export function MarkdownField({ value, onSave, label, placeholder }: { value: string; onSave: (v: string) => void; label: string; placeholder: string }) {
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(() => hasDraft(label))
   const [draft, setDraft] = useState(value)
   useEffect(() => { if (!editing) setDraft(value) }, [value, editing])
   const save = () => { setEditing(false); if (draft !== value) onSave(draft) }
@@ -205,27 +207,126 @@ export function MarkdownField({ value, onSave, label, placeholder }: { value: st
   )
 }
 
-function Acceptance({ task, update }: { task: Task; update: (p: Partial<Task>) => void }) {
-  const [text, setText] = useState('')
-  const list = task.acceptance
-  const set = (acceptance: Task['acceptance']) => update({ acceptance })
+/**
+ * Written in place, as a note is: headings, lists, checklists, tables, links. Saved a moment after typing stops and on
+ * leaving. What it was given is shown again only when it changes somewhere else.
+ */
+export function RichField({ value, onSave, label, placeholder, count, place, id }: { value: string; onSave: (v: string) => void; label: string; placeholder: string; count?: React.ReactNode
+  /** Where files put in it are attached, and what it belongs to. */ place?: { projectId: string | null; folderId: string | null }; id?: string }) {
+  const [draft, setDraft] = useState(value)
+  const ours = useRef(value)
+  useEffect(() => { if (value !== ours.current) { ours.current = value; setDraft(value) } }, [value])
+  const pending = useRef<string | null>(null), timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const save = useRef(onSave); save.current = onSave
+  const flush = () => { clearTimeout(timer.current); if (pending.current !== null) { const v = pending.current; pending.current = null; save.current(v) } }
+  useEffect(() => flush, [])
+  const change = (v: string) => {
+    setDraft(v); ours.current = v; pending.current = v
+    clearTimeout(timer.current); timer.current = setTimeout(flush, 600)
+  }
   return (
     <section className="section">
-      <div className="section-head"><h2>Done when {list.length > 0 && <span className="count">{list.filter(a => a.done).length}/{list.length}</span>}</h2></div>
-      <div className="group">
-      <ul className="acceptance">
-        {list.map((a, i) => (
-          <li key={i}>
-            <Checkbox checked={a.done} onChange={done => set(list.map((x, n) => (n === i ? { ...x, done } : x)))} label={a.text} />
-            <IconButton small className="row-actions" label={`Remove “${a.text}”`} onClick={() => set(list.filter((_, n) => n !== i))}><X size={13} /></IconButton>
+      <div className="section-head"><h2>{label}{count}</h2></div>
+      <div className="rich-field" onBlur={flush}><NoteText label={label} value={draft} onChange={change} placeholder={placeholder} place={place} noteId={id} /></div>
+    </section>
+  )
+}
+
+type Check = { key: number; text: string; done: boolean }
+let checkKey = 0
+
+/**
+ * What must be true for the task to be done: a checklist. Each line is written in place; Enter starts the next one,
+ * Backspace on an empty one takes it away, the arrows go up and down, and lines pasted at once become one each. A tick
+ * saves at once, text a moment after typing stops.
+ */
+function Acceptance({ task, update }: { task: Task; update: (p: Partial<Task>) => void }) {
+  const list = task.acceptance
+  const toRows = (l: Task['acceptance']): Check[] => l.map(a => ({ key: ++checkKey, ...a }))
+  const [rows, setRows] = useState(() => toRows(list))
+  const box = useRef<HTMLUListElement>(null)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const latest = useRef(rows); latest.current = rows
+  const mine = useRef(JSON.stringify(list))
+  // Changed somewhere else (an agent, another window): shown, unless a line is being written here.
+  useEffect(() => {
+    const now = JSON.stringify(list)
+    if (now === mine.current) return
+    mine.current = now
+    if (!box.current?.contains(document.activeElement)) setRows(toRows(list))
+  }, [list]) // eslint-disable-line react-hooks/exhaustive-deps
+  const save = (next: Check[] = latest.current) => {
+    clearTimeout(timer.current)
+    const out = next.map(r => ({ text: r.text.trim(), done: r.done })).filter(r => r.text)
+    const json = JSON.stringify(out)
+    if (json !== mine.current) { mine.current = json; update({ acceptance: out }) }
+  }
+  useEffect(() => () => save(), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const set = (next: Check[], now = true) => {
+    setRows(next); latest.current = next
+    if (now) save(next); else { clearTimeout(timer.current); timer.current = setTimeout(save, 500) }
+  }
+  const focus = (i: number, at: 'start' | 'end' = 'end') => requestAnimationFrame(() => {
+    const el = box.current?.querySelectorAll<HTMLTextAreaElement>('textarea')[i]
+    if (!el) return
+    el.focus(); const n = at === 'end' ? el.value.length : 0; el.setSelectionRange(n, n)
+  })
+  const insert = (i: number, texts: string[]) => {
+    set([...rows.slice(0, i), ...texts.map(text => ({ key: ++checkKey, text, done: false })), ...rows.slice(i)], texts.some(t => t.trim()) )
+    focus(i + texts.length - 1)
+  }
+  const onKey = (i: number) => (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    const el = e.currentTarget, r = rows[i]
+    const atStart = el.selectionStart === 0 && el.selectionEnd === 0
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault()
+      if (i === rows.length) { if (el.value.trim()) { insert(rows.length, [el.value.trim()]); el.value = ''; focus(rows.length + 1) } return }
+      // The rest of the line after the caret goes on the new one.
+      const head = r.text.slice(0, el.selectionStart), tail = r.text.slice(el.selectionEnd)
+      const next = [...rows]; next[i] = { ...r, text: head }
+      next.splice(i + 1, 0, { key: ++checkKey, text: tail, done: false })
+      set(next, !!tail.trim()); focus(i + 1, 'start')
+    } else if (e.key === 'Backspace' && atStart && i < rows.length && i > 0) {
+      e.preventDefault()
+      const prev = rows[i - 1], next = rows.filter((_, n) => n !== i)
+      next[i - 1] = { ...prev, text: prev.text + r.text }
+      set(next)
+      requestAnimationFrame(() => { const t = box.current?.querySelectorAll<HTMLTextAreaElement>('textarea')[i - 1]; if (t) { t.focus(); t.setSelectionRange(prev.text.length, prev.text.length) } })
+    } else if (e.key === 'Backspace' && atStart && i === 0 && i < rows.length && !r.text) {
+      e.preventDefault(); set(rows.slice(1)); focus(0, 'start')
+    } else if ((e.key === 'ArrowUp' && atStart) || (e.key === 'ArrowDown' && el.selectionStart === el.value.length)) {
+      const to = i + (e.key === 'ArrowUp' ? -1 : 1)
+      if (to >= 0 && to <= rows.length) { e.preventDefault(); focus(to, e.key === 'ArrowUp' ? 'end' : 'start') }
+    }
+  }
+  // Several lines pasted: one thing each, without the list marks they were copied with.
+  const onPaste = (i: number) => (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const lines = e.clipboardData.getData('text/plain').split(/\r?\n/).map(l => l.replace(/^\s*(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?/, '').trim()).filter(Boolean)
+    if (lines.length < 2) return
+    e.preventDefault()
+    if (i === rows.length) insert(rows.length, lines)
+    else { const next = [...rows]; next[i] = { ...rows[i], text: rows[i].text + lines[0] }; set([...next.slice(0, i + 1), ...lines.slice(1).map(text => ({ key: ++checkKey, text, done: false })), ...next.slice(i + 1)]); focus(i + lines.length - 1) }
+  }
+  const done = list.filter(a => a.done).length
+  return (
+    <section className="section">
+      <div className="section-head"><h2>Done when {list.length > 0 && <span className="count">{done}/{list.length}</span>}</h2></div>
+      <ul ref={box} className="checklist" aria-label="Done when" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { const kept = latest.current.filter(r => r.text.trim()); if (kept.length !== latest.current.length) setRows(kept); save(kept) } }}>
+        {rows.map((r, i) => (
+          <li key={r.key} className="checklist-row" data-done={r.done || undefined}>
+            <Checkbox checked={r.done} aria-label={r.text || 'Empty line'} onChange={d => set(rows.map(x => (x.key === r.key ? { ...x, done: d } : x)))} />
+            <textarea rows={1} className="checklist-text" value={r.text} aria-label="Something that must be true" placeholder="Something that must be true"
+              onChange={e => set(rows.map(x => (x.key === r.key ? { ...x, text: e.target.value.replace(/\n/g, ' ') } : x)), false)} onKeyDown={onKey(i)} onPaste={onPaste(i)} />
+            <IconButton small className="checklist-x" label={`Remove “${r.text}”`} onClick={() => { set(rows.filter(x => x.key !== r.key)); focus(Math.max(0, i - 1)) }}><X size={13} /></IconButton>
           </li>
         ))}
+        <li className="checklist-row checklist-add">
+          <span className="checklist-plus" aria-hidden><Plus size={14} /></span>
+          <textarea rows={1} className="checklist-text" aria-label="Add something that must be true" placeholder={rows.length ? 'Add another' : 'Something that must be true for this to be done'}
+            onKeyDown={onKey(rows.length)} onPaste={onPaste(rows.length)}
+            onBlur={e => { const t = e.currentTarget.value.trim(); if (t) { e.currentTarget.value = ''; set([...latest.current, { key: ++checkKey, text: t, done: false }]) } }} />
+        </li>
       </ul>
-      <form className="quick-add" onSubmit={e => { e.preventDefault(); if (text.trim()) { set([...list, { text: text.trim(), done: false }]); setText('') } }}>
-        <span className="quick-add-plus" aria-hidden>+</span>
-        <input className="input bare" value={text} onChange={e => setText(e.target.value)} placeholder="Something that must be true…" aria-label="Add an acceptance item" />
-      </form>
-      </div>
     </section>
   )
 }

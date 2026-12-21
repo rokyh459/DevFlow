@@ -1,15 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react'
-import { CalendarDays, CheckSquare, CircleCheck, Copy, FolderKanban, History, ListTodo, MapPin, Pencil, Pin, Shapes, Trash2, UserRound, WholeWord } from 'lucide-react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { CalendarDays, CheckSquare, CircleCheck, Copy, FolderKanban, History, ListTodo, MapPin, Pin, Shapes, Trash2, UserRound, WholeWord } from 'lucide-react'
 import { readHandoff } from '../../core/model/handoff'
-import { countTasks, tasksOf, tick } from '../../core/notes/tasks'
+import { countTasks, tasksOf } from '../../core/notes/tasks'
 import { taskKey } from '../../core/model/plan'
 import type { Note } from '../../core/model/schemas'
 import { ago, personOf, useAuth } from '../../app/format'
-import { act, copyLocation, projectHref, useBusy, useRecord } from '../../app/hooks'
+import { act, copyLocation, projectHref, useRecord } from '../../app/hooks'
 import { href, setParam, useRoute } from '../../app/router'
 import { useUi } from '../../app/state'
-import { Button, IconButton, ScrollArea, Select, Switch, WindowPanel, useWindow } from '../../ui'
-import { Markdown } from '../../ui/Markdown'
+import { Button, IconButton, PanelIcon, ScrollArea, Select, Switch, WindowPanel, useWindow } from '../../ui'
 import { PutInProject } from '../projects/PutInProject'
 import { HandoffBrief } from '../handoffs/HandoffBrief'
 import { KIND, NOTE_KINDS } from './NoteItem'
@@ -30,11 +29,15 @@ export function NoteDetail({ id, editing }: { id: string; editing: boolean }) {
 function NoteWindow({ note, startEditing }: { note: Note; startEditing: boolean }) {
   const me = useAuth()
   const { close } = useWindow()
-  const [editing, setEditing] = useState(startEditing)
-  // “Edit” on the note in the page, while it's open here.
+  // “Edit” on the note in the page, while it's open here: the text is always open to write in, so it only takes the focus.
   const { params } = useRoute()
   const asked = params.get('note') === note.id && params.get('noteEdit') === '1'
-  useEffect(() => { if (asked) { setEditing(true); setParam('noteEdit', null) } }, [asked])
+  useEffect(() => { if (asked) setParam('noteEdit', null) }, [asked])
+  const [sideOpen, setSideOpen] = useState(() => localStorage.getItem(SIDE_KEY) !== 'closed')
+  // Folded details stay laid out, for the slide, but out of reach of Tab and screen readers: all but the header is inert.
+  const side = useRef<HTMLElement>(null)
+  useEffect(() => { for (const el of side.current?.children ?? []) if (el.tagName !== 'HEADER') (el as HTMLElement).inert = !sideOpen }, [sideOpen])
+  const toggleSide = () => setSideOpen(o => { localStorage.setItem(SIDE_KEY, o ? 'closed' : 'open'); return !o })
   const task = useRecord('task', note.taskId)
   const project = useRecord('project', note.projectId)
   const handoff = note.kind === 'handoff'
@@ -43,23 +46,26 @@ function NoteWindow({ note, startEditing }: { note: Note; startEditing: boolean 
   const Kind = KIND[note.kind]
   const update = (patch: Partial<Note>) => act('note.update', { id: note.id, ...patch }, { quiet: true })
   const tasks = useMemo(() => (handoff ? 0 : countTasks(tasksOf(note))), [note, handoff])
-  // One that can't be told apart in the text is ticked there.
-  const check = (index: number, on: boolean, total: number) => { const body = tick(note.body, index, on, total); if (body === null) setEditing(true); else update({ body }) }
+  // A handoff's brief is read here, not written in.
+  const reads = !!brief?.next
   const words = note.body.trim() ? note.body.trim().split(/\s+/).length : 0
   const edited = Date.parse(note.updatedAt) - Date.parse(note.createdAt) > 60_000
   const copy = () => navigator.clipboard.writeText(note.title && !handoff ? `# ${note.title}\n\n${note.body}` : note.body)
     .then(() => useUi.getState().toast({ text: 'Copied as Markdown' }), () => useUi.getState().toast({ text: 'Can’t copy here', tone: 'error' }))
   return (
     <WindowPanel label={Kind.label} name={title} bare width={1040} height={640}>
-      <div className="note-window">
-        {editing ? <NoteForm note={note} titled={!handoff} done={() => setEditing(false)} /> : (
+      <div className="note-window" data-side={sideOpen ? undefined : 'closed'}>
+        {reads ? (
           <ScrollArea className="note-page" innerClassName="note-page-inner">
-            {(title || tasks > 0) && <div className="note-head">{title && <h2>{title}</h2>}{tasks > 0 && <Button small icon={<ListTodo size={14} />} onClick={() => makeNoteTasks({ id: note.id })}>Make {tasks === 1 ? 'a task' : `${tasks} tasks`}</Button>}</div>}
-            {brief?.next ? <HandoffBrief parts={brief} /> : note.body ? <Markdown source={note.body} onDoubleClick={() => setEditing(true)} onTick={check} /> : <p className="faint">Only a title so far.</p>}
+            {title && <div className="note-head"><h2>{title}</h2></div>}
+            <HandoffBrief parts={brief!} />
           </ScrollArea>
-        )}
-        <aside className="note-side" aria-label="Details">
-          <header><h3>Details</h3></header>
+        ) : <NoteForm key={note.id} note={note} titled={!handoff} focus={startEditing || asked} />}
+        <aside ref={side} className="note-side" aria-label="Details">
+          <header>
+            <h3>Details</h3>
+            <IconButton small label={sideOpen ? 'Hide the details' : 'Show the details'} aria-expanded={sideOpen} onClick={toggleSide}><PanelIcon open={sideOpen} side="right" size={16} /></IconButton>
+          </header>
           <ScrollArea className="note-side-scroll" innerClassName="note-side-inner" focusable={false}>
             <dl className="props side-props">
               <dt><Shapes size={14} />Kind</dt>
@@ -79,36 +85,55 @@ function NoteWindow({ note, startEditing }: { note: Note; startEditing: boolean 
             : <div className="note-pin-row"><Pin size={14} aria-hidden="true" /><div><strong>Pinned</strong><p>{note.projectId ? 'On the project’s overview. Agents read it before they start on a task.' : 'Stays at the top of the list.'}</p></div>
               <Switch label="Pinned" checked={note.pinned} onChange={pinned => update({ pinned })} /></div>}
           </ScrollArea>
-          {!editing && <footer>
-            <Button small icon={<Pencil size={13} />} onClick={() => setEditing(true)}>Edit</Button>
+          <footer>
+            {tasks > 0 && <Button small icon={<ListTodo size={13} />} onClick={() => makeNoteTasks({ id: note.id })}>Make {tasks === 1 ? 'a task' : `${tasks} tasks`}</Button>}
             <Button small icon={<Copy size={13} />} onClick={copy}>Copy</Button>
             <span className="page-spacer" />
             <IconButton small label="Copy location for AI" onClick={() => copyLocation('note', note.id)}><MapPin size={14} /></IconButton>
             <IconButton small label="Move to Trash" onClick={async () => { if (await act('note.delete', { id: note.id })) close() }}><Trash2 size={14} /></IconButton>
-          </footer>}
+          </footer>
         </aside>
       </div>
     </WindowPanel>
   )
 }
 
-/** The same page, to write in. ⌘↵ saves, Escape leaves it as it was. */
-function NoteForm({ note, titled, done }: { note: Note; titled: boolean; done: () => void }) {
+const SIDE_KEY = 'devflow-note-details'
+/** How long typing rests before it is saved. */
+const SAVE_AFTER = 600
+
+/**
+ * The note, always open to write in: it saves itself a moment after typing stops, and when the window closes.
+ * A change made elsewhere (another window, another device) comes in when nothing typed here is waiting.
+ */
+function NoteForm({ note, titled, focus }: { note: Note; titled: boolean; focus: boolean }) {
   const [title, setTitle] = useState(note.title)
   const [body, setBody] = useState(note.body)
-  const [busy, run] = useBusy()
-  const empty = !body.trim() && !(titled && title.trim())
-  const clean = title === note.title && body === note.body
-  const save = () => { if (!empty) run(async () => { if (await act('note.update', { id: note.id, body: body.trim(), ...(titled ? { title: title.trim() } : {}) }, { quiet: true })) done() }) }
+  const saved = useRef({ title: note.title, body: note.body })
+  const latest = useRef({ title, body })
+  latest.current = { title, body }
+  const timer = useRef(0)
+  const flush = () => {
+    window.clearTimeout(timer.current); timer.current = 0
+    const { title: t, body: b } = latest.current
+    if (t === saved.current.title && b === saved.current.body) return
+    if (!b.trim() && !(titled && t.trim())) return // nothing to keep yet
+    saved.current = { title: t, body: b }
+    void act('note.update', { id: note.id, body: b, ...(titled ? { title: t } : {}) }, { quiet: true })
+  }
+  const later = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(flush, SAVE_AFTER) }
+  useEffect(() => () => flush(), [])
+  // From outside: taken only when what's here is what was last saved.
+  useEffect(() => {
+    if (note.title === saved.current.title && note.body === saved.current.body) return
+    if (latest.current.title !== saved.current.title || latest.current.body !== saved.current.body) return
+    saved.current = { title: note.title, body: note.body }
+    setTitle(note.title); setBody(note.body)
+  }, [note.title, note.body])
   return (
-    <form className="note-editor" data-clean={clean || undefined} onSubmit={e => { e.preventDefault(); save() }}
-      onKeyDown={e => {
-        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save() }
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (clean) done() }
-      }}>
-      {titled && <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Title (optional)" aria-label="Title" />}
-      <NoteText autoFocus value={body} onChange={setBody} />
-      <footer><Button small variant="ghost" onClick={done}>Cancel</Button><Button small type="submit" variant="primary" loading={busy} disabled={empty}>Save</Button></footer>
-    </form>
+    <div className="note-editor" onBlur={flush}>
+      {titled && <input value={title} onChange={e => { setTitle(e.target.value); later() }} placeholder="Title" aria-label="Title" autoFocus={focus && !title} />}
+      <NoteText autoFocus={focus && (!titled || !!title)} place={{ projectId: note.projectId ?? null, folderId: note.folderId ?? null }} noteId={note.id} value={body} onChange={b => { setBody(b); later() }} />
+    </div>
   )
 }

@@ -153,7 +153,7 @@ function MilestoneItem({ item: { milestone: m, tasks, progress, state }, current
       </div>
       <Fold open={expanded} id={body}>
         <div className="rm-now">
-          {shown.slice(0, TASKS_SHOWN).map(t => <TaskRow key={t.id} task={t} project={project} byId={byId} subtasks={k => <TaskRow key={k.id} task={k} project={project} byId={byId} />} />)}
+          {shown.slice(0, TASKS_SHOWN).map(function row(t: Task): React.ReactNode { return <TaskRow key={t.id} task={t} project={project} byId={byId} subtasks={row} /> })}
           {shown.length > TASKS_SHOWN && <button type="button" className="rm-more" onClick={open}>{plural(shown.length - TASKS_SHOWN, 'more task')}</button>}
           {state !== 'done' && <QuickAdd defaults={{ projectId: project.id, milestoneId: m.id }} placeholder={tasks.length ? 'Add a task…' : 'What has to be done for it? Add a task…'} />}
           {state === 'done' && !shown.length && <p className="rm-none">No tasks in it.</p>}

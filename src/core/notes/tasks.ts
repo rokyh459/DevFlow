@@ -12,14 +12,14 @@ const words = (tokens: Token[] = []): string => tokens.map(t =>
 const line = (s: string) => s.replace(/\s+/g, ' ').trim()
 const raw = (tokens: Token[]) => tokens.map(t => t.raw).join('').trim()
 
-/** `deep`: lists inside an item become its subtasks; otherwise they stay with it, as its description. */
+/** `deep`: lists inside an item become its subtasks, as deep as they go; otherwise they stay with it, as its description. */
 function itemsOf(list: Tokens.List, deep: boolean): NoteTask[] {
   return list.items.flatMap(item => {
     const [first, ...rest] = item.tokens.filter(t => t.type !== 'checkbox' && t.type !== 'space')
     const starts = first && (first.type === 'text' || first.type === 'paragraph' || first.type === 'heading')
     const [title, ...more] = (starts ? words((first as Tokens.Text).tokens ?? [first]) : '').trim().split('\n')
     const inner = starts ? rest : [first, ...rest].filter(t => !!t)
-    const subtasks = deep ? inner.filter(t => t.type === 'list').flatMap(t => itemsOf(t as Tokens.List, false)) : []
+    const subtasks = deep ? inner.filter(t => t.type === 'list').flatMap(t => itemsOf(t as Tokens.List, true)) : []
     const description = [more.join('\n').trim(), raw(inner.filter(t => !deep || t.type !== 'list'))].filter(Boolean).join('\n\n')
     const task = { title: line(title), description, done: !!item.checked, subtasks }
     // An item with nothing on its line isn't a task; what is inside it may be.
@@ -46,7 +46,7 @@ export function tasksIn({ title, body }: { title: string; body: string }): NoteT
     if (t.type === 'heading') { here = under(line(words((t as Tokens.Heading).tokens))); return }
     if (t.type === 'list') {
       const before = tokens[i - 1], own = before?.type === 'paragraph' ? label(before as Tokens.Paragraph) : ''
-      const items = itemsOf(t as Tokens.List, !own && !here.name)
+      const items = itemsOf(t as Tokens.List, true)
       if (!items.length) return
       if (own) { out.push({ title: own, description: '', done: false, subtasks: items }); return }
       if (!here.name) { out.push(...items); return }
@@ -86,43 +86,38 @@ export function tick(body: string, index: number, on: boolean, total: number): s
   return lines.join('\n')
 }
 
-/* ── The list they are put in order in, before they are made: rows, each a task or a subtask of the last task above it ── */
+/* ── The list they are put in order in, before they are made: rows, each a task, or a subtask (at any depth) of the nearest row above it that is one level up ── */
 
-export interface Placed { key: string; depth: 0 | 1 }
-/** The row and, for a task, the subtasks under it: they move together. */
+export interface Placed { key: string; depth: number }
+/** The row and everything under it: they move together. */
 export function blockOf<R extends Placed>(rows: R[], key: string): R[] {
   const i = rows.findIndex(r => r.key === key)
   if (i < 0) return []
   let end = i + 1
-  if (rows[i].depth === 0) while (rows[end]?.depth === 1) end++
+  while (rows[end] && rows[end].depth > rows[i].depth) end++
   return rows.slice(i, end)
 }
 /**
- * Moves a row to before the `index`th of the others, as a task or a subtask where it can be one: the first row is a task,
- * among subtasks it is one, and a task that has subtasks goes between tasks.
+ * Moves a row (and what is under it) to before the `index`th of the others, as deep as asked where it can be: at most one
+ * level under the row above it, and never so shallow that the row after it would lose its place.
  */
 export function place<R extends Placed>(rows: R[], key: string, index: number, depth: number): R[] {
   const block = blockOf(rows, key), rest = rows.filter(r => !block.includes(r))
   if (!block.length) return rows
-  const between = (i: number) => i >= rest.length || rest[i].depth === 0
-  let i = Math.max(0, Math.min(index, rest.length)), as: 0 | 1 = 0
-  if (block.length > 1) {
-    const ends = Array.from({ length: rest.length + 1 }, (_, n) => n).filter(between)
-    i = ends.reduce((best, n) => (Math.abs(n - i) < Math.abs(best - i) ? n : best), ends[0])
-  } else as = i > 0 && (!between(i) || depth > 0) ? 1 : 0
-  // A subtask moved to where no task is above it leaves the ones under it without one.
-  const moved = block.map((r, n) => (n ? r : { ...r, depth: as }))
-  const next = [...rest.slice(0, i), ...moved, ...rest.slice(i)]
-  return next[0]?.depth === 1 ? [{ ...next[0], depth: 0 }, ...next.slice(1)] : next
+  const i = Math.max(0, Math.min(index, rest.length))
+  const most = i > 0 ? rest[i - 1].depth + 1 : 0, least = Math.min(most, rest[i]?.depth ?? 0)
+  const by = Math.max(least, Math.min(most, depth)) - block[0].depth
+  return [...rest.slice(0, i), ...block.map(r => (by ? { ...r, depth: r.depth + by } : r)), ...rest.slice(i)]
 }
-/** One step with the keyboard. */
+/** One step with the keyboard: up and down one row, in and out one level. */
 export function nudge<R extends Placed>(rows: R[], key: string, to: 'up' | 'down' | 'in' | 'out'): R[] {
   const block = blockOf(rows, key), at = rows.indexOf(block[0]), rest = rows.filter(r => !block.includes(r))
   if (!block.length) return rows
   const { depth } = block[0]
-  if (to === 'in') return block.length > 1 ? rows : place(rows, key, at, 1)
-  if (to === 'out') { let i = at; while (rest[i]?.depth === 1) i++; return depth ? place(rows, key, i, 0) : rows }
+  if (to === 'in') return place(rows, key, at, depth + 1)
+  if (to === 'out') { if (!depth) return rows; let i = at; while (rest[i] && rest[i].depth > depth - 1) i++; return place(rows, key, i, depth - 1) }
   let i = at + (to === 'up' ? -1 : 1)
-  if (block.length > 1) while (i > 0 && i < rest.length && rest[i].depth === 1) i += to === 'up' ? -1 : 1
+  // A row with others under it steps past whole tasks; a row by itself goes in among them.
+  if (block.length > 1) while (i > 0 && i < rest.length && rest[i].depth > depth) i += to === 'up' ? -1 : 1
   return i < 0 || i > rest.length ? rows : place(rows, key, i, depth)
 }

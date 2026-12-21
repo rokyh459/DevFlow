@@ -1,5 +1,6 @@
 /* A note in full: the text has the room, its details stand beside it. */
-.note-window { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 20rem; grid-template-rows: minmax(0, 1fr); }
+.note-window { --side-w: 20rem; --strip: 3rem; position: relative; container-type: inline-size; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--side-w); grid-template-rows: minmax(0, 1fr); transition: grid-template-columns var(--dur-4) var(--ease-out); }
+.note-window[data-side='closed'] { grid-template-columns: minmax(0, 1fr) var(--strip); }
 .note-page, .note-editor { min-width: 0; min-height: 0; }
 .note-page-inner { padding: var(--s-8) var(--s-10) var(--s-10); }
 .note-page-inner > * { max-width: 46rem; }
@@ -8,9 +9,14 @@
 .note-head > h2 { min-width: 0; font: 600 var(--fs-l)/1.3 var(--ff); letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .note-page .markdown { line-height: 1.65; overflow-wrap: anywhere; }
 
-.note-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--border-muted); background: color-mix(in oklch, var(--bg-sunk) 50%, transparent); }
-.note-side > header { display: flex; align-items: center; justify-content: space-between; min-height: 3.5rem; padding: 0 var(--s-3) 0 var(--s-5); }
-.note-side h3 { font: var(--t-strong); font-weight: 600; }
+.note-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border-left: 1px solid var(--border-muted); background: color-mix(in oklch, var(--bg-sunk) 50%, transparent); }
+/* The button keeps its spot at the right edge, so folded it sits centred in the strip and never moves. */
+.note-side > header { position: relative; display: flex; align-items: center; min-height: 3.5rem; padding-left: var(--s-5); }
+.note-side > header > .btn { position: absolute; top: 50%; right: calc((var(--strip) - 1px - var(--control-h-s)) / 2); translate: 0 -50%; }
+.note-side h3 { flex: none; width: calc(var(--side-w) - var(--strip) - var(--s-5)); min-width: 0; margin-right: var(--strip); font: var(--t-strong); font-weight: 600; white-space: nowrap; overflow: hidden; transition: opacity var(--dur-2) var(--ease-out); }
+/* Laid out at the open width the whole time: folding slides it away instead of squeezing it. */
+.note-side > :not(header) { min-width: calc(var(--side-w) - 1px); transition: opacity var(--dur-2) var(--ease-out); }
+.note-window[data-side='closed'] .note-side h3, .note-window[data-side='closed'] .note-side > :not(header) { opacity: 0; visibility: hidden; transition: opacity var(--dur-2) var(--ease-out), visibility 0s var(--dur-2); }
 .note-side-scroll { flex: 1; min-height: 0; }
 .note-side-inner { padding: 0 var(--s-5) var(--s-4); }
 .note-side .side-props { grid-template-columns: 6.25rem minmax(0, 1fr); }
@@ -34,12 +40,11 @@
 .note-editor > footer { display: flex; justify-content: flex-end; gap: var(--s-2); padding: var(--s-3) var(--s-5); border-top: 1px solid var(--border-muted); }
 @media (hover: hover) { .note-side a.prop-text:hover { text-decoration: underline; text-underline-offset: 2px; } }
 
-/* No room beside it: the details go under the text. */
+/* No room beside it: folded, the details are the same full-height strip; open, they slide over the text from the right. */
 @media (max-width: 52rem) {
-  .note-window { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-  .note-side { max-height: 19rem; border-left: 0; border-top: 1px solid var(--border-muted); }
-  .note-side > header { min-height: 2.75rem; }
-  .note-editor + .note-side { display: none; }
+  .note-window, .note-window[data-side='closed'] { --side-w: min(20rem, 100cqw); grid-template-columns: minmax(0, 1fr) var(--strip); }
+  .note-side { position: absolute; z-index: 2; inset: 0 0 0 auto; width: var(--side-w); background: var(--bg-raised); box-shadow: var(--shadow-l); transition: width var(--dur-4) var(--ease-out), box-shadow var(--dur-4) var(--ease-out); }
+  .note-window[data-side='closed'] .note-side { width: var(--strip); box-shadow: none; background: color-mix(in oklch, var(--bg-sunk) 50%, transparent); }
   .note-page-inner { padding: var(--s-6) var(--s-5); }
   .note-editor > :is(input, .note-rich, .note-stand-in) { padding-inline: var(--s-5); }
 }

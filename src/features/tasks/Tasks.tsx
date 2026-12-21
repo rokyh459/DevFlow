@@ -80,10 +80,10 @@ export function TaskTable({ project, scope = 'all', tasks, milestones = [], empt
       renderCard={t => <TaskCard task={t} project={projectOf(t)} byId={all.byId} showStatus />} cardsClassName="task-cards"
       views={[
         { id: 'list', label: 'List', icon: <List size={14} />, render: (shown, { narrowed }) => {
-          // A subtask goes under its task, which folds open, when that task is in the list too.
+          // A subtask goes under its task, which folds open, when that task is in the list too; theirs under them, as deep as they go.
           const ids = new Set(shown.map(t => t.id))
           const row = (t: Task, nested = false): React.ReactNode => <TaskRow key={t.id} task={t} project={projectOf(t)} showProject={!project && !nested} byId={all.byId} showStatus={isClosed(t)} facts={false} trailing={actions(t)}
-            milestone={nested ? undefined : milestones.find(m => m.id === t.milestoneId)} subtasks={nested ? undefined : k => row(k, true)} />
+            milestone={nested ? undefined : milestones.find(m => m.id === t.milestoneId)} subtasks={k => row(k, true)} />
           return <TaskList tasks={shown.filter(t => !t.parentId || !ids.has(t.parentId))} narrowed={narrowed} row={t => row(t)} />
         }  },
         { id: 'board', label: 'Board', icon: <Columns3 size={14} />, render: shown => <Board tasks={shown} projectOf={projectOf} byId={all.byId} /> },

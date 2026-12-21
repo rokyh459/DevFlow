@@ -195,3 +195,28 @@
 .row-project { max-width: 10rem; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); color: var(--text-faint); }
 .prop-milestone > a.link-btn { padding-left: var(--s-2); color: var(--text-faint); text-decoration: none; font: var(--t-body); }
 .prop-milestone > a.link-btn:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+
+/* Description and Done when: written in place like a note, in the same box as the other groups. */
+.rich-field {
+  width: 100%; min-height: calc(var(--row) + 8px); padding: var(--s-3) var(--in, var(--s-4)); border: 1px solid var(--border-muted); border-radius: var(--r-popover);
+  background: color-mix(in oklch, var(--text) 2.5%, transparent); cursor: text; transition: border-color var(--dur-2), box-shadow var(--dur-2);
+}
+.rich-field:focus-within { border-color: var(--border); box-shadow: 0 0 0 3px color-mix(in oklch, var(--focus) 22%, transparent); }
+@media (hover: hover) { .rich-field:not(:focus-within):hover { border-color: var(--border); } }
+.rich-field .note-rich .ProseMirror { outline: none; }
+.rich-field .note-stand-in { width: 100%; min-height: 1.5rem; border: 0; outline: none; background: none; resize: none; font: var(--t-body); color: var(--text); }
+
+/* Done when: a checklist, each line written in place. */
+.checklist { display: grid; margin: 0; padding: var(--s-1); list-style: none; border: 1px solid var(--border-muted); border-radius: var(--r-popover); background: color-mix(in oklch, var(--text) 2.5%, transparent); }
+.checklist-row { position: relative; display: flex; gap: var(--s-3); align-items: flex-start; min-height: var(--row); padding: 0 var(--s-2) 0 var(--s-3); border-radius: 8px; }
+@media (hover: hover) { .checklist-row:not(.checklist-add):hover { background: var(--bg-hover); } }
+.checklist-row > .check-row, .checklist-plus { flex: none; display: grid; place-items: center; width: 16px; height: var(--row); }
+.checklist-plus { color: var(--text-faint); }
+.checklist-text { flex: 1; min-width: 0; field-sizing: content; min-height: var(--row); padding: calc((var(--row) - 1lh) / 2) 0; border: 0; outline: none; background: none; resize: none; color: var(--text); font: var(--t-body); }
+.checklist-text::placeholder { color: var(--text-faint); }
+.checklist-row[data-done] .checklist-text { color: var(--text-muted); text-decoration: line-through; text-decoration-color: color-mix(in oklch, var(--text-muted) 60%, transparent); }
+.checklist-x { flex: none; margin-top: calc((var(--row) - 24px) / 2); opacity: 0; transition: opacity var(--dur-2); }
+.checklist-row:is(:hover, :focus-within) .checklist-x { opacity: 1; }
+@media (hover: none) { .checklist-x { opacity: 1; } }
+.checklist-add:not(:only-child) { border-top: 1px solid var(--border-muted); border-radius: 0 0 8px 8px; }
+.checklist:focus-within { border-color: var(--border); }

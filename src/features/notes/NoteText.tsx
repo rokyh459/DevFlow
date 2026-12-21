@@ -7,6 +7,12 @@ export interface NoteTextProps {
   placeholder?: string
   autoFocus?: boolean
   className?: string
+  /** What it is called for screen readers: “Note” unless said. */
+  label?: string
+  /** Where files dropped, pasted or picked in it are attached: the note's project and folder. */
+  place?: { projectId: string | null; folderId: string | null }
+  /** The note being written, once it exists. */
+  noteId?: string
 }
 const load = () => import('./NoteEditor')
 const Editor = lazy(() => load().then(m => ({ default: m.NoteEditor })))
@@ -19,7 +25,7 @@ export const warmNoteText = () => void load()
  */
 export function NoteText({ placeholder = 'Write, or type “/” for headings, lists and more', ...p }: NoteTextProps) {
   return (
-    <Suspense fallback={<textarea className={`note-stand-in ${p.className ?? ''}`} autoFocus={p.autoFocus} data-autofocus={p.autoFocus || undefined} value={p.value} onChange={e => p.onChange(e.target.value)} placeholder={placeholder} aria-label="Note" />}>
+    <Suspense fallback={<textarea className={`note-stand-in ${p.className ?? ''}`} autoFocus={p.autoFocus} data-autofocus={p.autoFocus || undefined} value={p.value} onChange={e => p.onChange(e.target.value)} placeholder={placeholder} aria-label={p.label ?? 'Note'} />}>
       <Editor {...p} placeholder={placeholder} />
     </Suspense>
   )
