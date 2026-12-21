@@ -48,7 +48,11 @@ export function useHelper() {
   const [helper, setHelper] = useState<HelperState>({ state: 'checking' })
   const check = useCallback(async (fresh = false) => {
     setHelper({ state: 'checking' })
-    try { setHelper({ state: 'ready', version: (await db.ping(fresh)).version }) } catch (e) {
+    try {
+      const { version, engines } = await db.ping(fresh)
+      setHelper(engines?.includes('mongodb') && engines.includes('sqlite')
+        ? { state: 'ready', version } : { state: 'old', message: 'Update the helper for MongoDB and SQLite.' })
+    } catch (e) {
       const error = e as DbError
       setHelper({ state: error.code === 'no-helper' ? 'missing' : error.code === 'old-helper' ? 'old' : 'broken', message: error.message })
     }

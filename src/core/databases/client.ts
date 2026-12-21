@@ -9,9 +9,11 @@ import { ulid } from 'ulid'
  * never shared with the desktop app or another workspace's sign-in. They belong to the computer, not a workspace.
  */
 
-export type DbEngine = 'mysql' | 'mariadb' | 'postgres'
-export const ENGINES: Record<DbEngine, { label: string; port: number; user: string; tone: 'amber' | 'violet' | 'blue' }> = {
+export type DbEngine = 'mysql' | 'mariadb' | 'postgres' | 'mongodb' | 'sqlite'
+export const ENGINES: Record<DbEngine, { label: string; port: number; user: string; tone: 'amber' | 'violet' | 'blue' | 'green' }> = {
   mysql: { label: 'MySQL', port: 3306, user: 'root', tone: 'amber' },
+  mongodb: { label: 'MongoDB', port: 27017, user: '', tone: 'green' },
+  sqlite: { label: 'SQLite', port: 0, user: '', tone: 'blue' },
   mariadb: { label: 'MariaDB', port: 3306, user: 'root', tone: 'violet' },
   postgres: { label: 'PostgreSQL', port: 5432, user: 'postgres', tone: 'blue' },
 }
@@ -93,6 +95,8 @@ export const db = {
   dropDatabase: (s: DbServer, name: string) => send({ op: 'dropDatabase', server: wire(s), name }),
   dropTable: (s: DbServer, database: string, t: TableRef & { view: boolean }) => send({ op: 'dropTable', server: wire(s), database, ...t }),
   emptyTable: (s: DbServer, database: string, t: TableRef) => send({ op: 'emptyTable', server: wire(s), database, ...t }),
+  documents: (s: DbServer, database: string, table: string, action: 'find' | 'insert' | 'replace' | 'delete', json: string, offset = 0, id?: string) =>
+    send<{ documents: { id: string; json: string }[]; more: boolean }>({ op: 'documents', server: wire(s), database, table, action, json, offset, documentId: id }),
   disconnect: (s: DbServer) => send({ op: 'disconnect', server: wire(s) }),
 }
 export interface TableRef { schema: string | null; table: string }
@@ -123,6 +127,6 @@ export async function removeServer(id: string) {
 /** The same server: same engine family at the same address. */
 const place = (host: string) => (['127.0.0.1', 'localhost', '::1', '0.0.0.0'].includes(host.trim().toLowerCase()) ? 'here' : host.trim().toLowerCase())
 export const sameServer = (a: { engine: DbEngine; host: string; port: number | null }, b: { engine: DbEngine; host: string; port: number | null }) =>
-  a.port === b.port && (a.engine === 'postgres') === (b.engine === 'postgres') && place(a.host) === place(b.host)
+  a.port === b.port && (a.engine === b.engine || [a.engine, b.engine].every(e => ['mysql','mariadb'].includes(e))) && place(a.host) === place(b.host)
 
 export const engineLabel = (e: DbEngine) => ENGINES[e]?.label ?? e

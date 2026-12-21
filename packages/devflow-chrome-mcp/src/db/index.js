@@ -1,3 +1,5 @@
+import { sqlite, structure as sqliteStructure } from './sqlite.js'
+import * as mongodb from './mongo.js'
 import crypto from 'node:crypto'
 import { discover, docker } from './discover.js'
 import { MySql, mysqlName, mysqlValue } from './mysql.js'
@@ -18,6 +20,7 @@ const IDLE_MS = 120_000
 const POOL_MAX = 12
 
 const DIALECTS = {
+  sqlite, mongodb,
   mysql: { connect: c => MySql.connect(c), name: mysqlName, value: mysqlValue, system: ['information_schema', 'mysql', 'performance_schema', 'sys'] },
   postgres: { connect: c => Postgres.connect(c), name: pgName, value: pgValue, system: ['template0', 'template1'] },
 }
@@ -29,7 +32,7 @@ const isPg = engine => engine === 'postgres'
 
 const pool = new Map() // key → { conn, queue, timer, server, database }
 
-const keyOf = (server, database) => [server.engine, server.host, server.port, server.user ?? '', crypto.createHash('sha256').update(server.password ?? '').digest('hex').slice(0, 16), database ?? ''].join('|')
+const keyOf = (server, database) => JSON.stringify([server.engine, server.host, server.port, server.user ?? '', crypto.createHash('sha256').update(server.password ?? '').digest('hex').slice(0, 16), server.database, database ?? ''])
 
 function forget(key) {
   const entry = pool.get(key)
@@ -46,7 +49,7 @@ async function using(server, database, work) {
   if (entry?.conn?.closed) { forget(key); entry = null }
   if (!entry) {
     if (pool.size >= POOL_MAX) forget(pool.keys().next().value)
-    const opened = within(dialectOf(server.engine).connect({ ...server, database }), 15_000, 'Connecting')
+    const opened = within(dialectOf(server.engine).connect({ ...server, database: server.engine === 'mongodb' ? server.database : database }), 15_000, 'Connecting')
     entry = { opened, queue: Promise.resolve(), timer: null, server, database }
     pool.set(key, entry)
     opened.then(conn => { entry.conn = conn }, () => { if (pool.get(key) === entry) pool.delete(key) })
@@ -92,7 +95,16 @@ const ops = {
     return using(server, homeDb(server), async conn => ({ version: conn.version }))
   },
 
+  async documents(message) {
+    return using(message.server, null, conn => conn.documents(message))
+  },
+
   async databases({ server }) {
+    if (server.engine === 'mongodb') return using(server, null, conn => conn.databases())
+    if (server.engine === 'sqlite') {
+      await using(server, null, () => {})
+      return { databases: [{ name: 'main', size: null, tables: null, encoding: null, system: false }] }
+    }
     const d = dialectOf(server.engine)
     if (isPg(server.engine)) {
       const rows = await rowsOf(server, homeDb(server), `SELECT datname, CASE WHEN has_database_privilege(datname, 'CONNECT') THEN pg_database_size(datname) END, pg_encoding_to_char(encoding)
@@ -105,6 +117,11 @@ const ops = {
   },
 
   async tables({ server, database }) {
+    if (server.engine === 'mongodb') return using(server, null, conn => conn.tables(database))
+    if (server.engine === 'sqlite') {
+      const rows = await rowsOf(server, database, "SELECT name, type FROM sqlite_schema WHERE type IN ('table','view') AND name NOT GLOB 'sqlite_*' ORDER BY name")
+      return { tables: rows.map(([name, kind]) => ({ name, kind, schema: null, rows: null, size: null, comment: '' })) }
+    }
     const d = dialectOf(server.engine)
     if (isPg(server.engine)) {
       const rows = await rowsOf(server, database, `SELECT n.nspname, c.relname, c.relkind, c.reltuples::bigint, pg_total_relation_size(c.oid), obj_description(c.oid, 'pg_class')
@@ -120,6 +137,7 @@ const ops = {
   },
 
   async structure({ server, database, schema, table }) {
+    if (server.engine === 'sqlite') return sqliteStructure(sql => rowsOf(server, database, sql), table)
     const d = dialectOf(server.engine)
     if (isPg(server.engine)) {
       const rel = d.value(tableRef(server, database, schema, table))
@@ -178,7 +196,7 @@ const ops = {
     const names = Object.keys(values ?? {})
     const sql = names.length
       ? `INSERT INTO ${tableRef(server, database, schema, table)} (${names.map(d.name).join(', ')}) VALUES (${names.map(n => d.value(values[n])).join(', ')})`
-      : isPg(server.engine) ? `INSERT INTO ${tableRef(server, database, schema, table)} DEFAULT VALUES` : `INSERT INTO ${tableRef(server, database, schema, table)} () VALUES ()`
+      : (isPg(server.engine) || d === sqlite) ? `INSERT INTO ${tableRef(server, database, schema, table)} DEFAULT VALUES` : `INSERT INTO ${tableRef(server, database, schema, table)} () VALUES ()`
     const [r] = await q(server, homeDb(server, database), sql)
     return { affected: r?.affected ?? 1, sql }
   },
@@ -188,7 +206,7 @@ const ops = {
     const set = Object.keys(values ?? {})
     if (!set.length) return { affected: 0 }
     const where = matchKey(d, key)
-    const sql = `UPDATE ${tableRef(server, database, schema, table)} SET ${set.map(n => `${d.name(n)} = ${d.value(values[n])}`).join(', ')} WHERE ${where}${isPg(server.engine) ? '' : ' LIMIT 1'}`
+    const sql = `UPDATE ${tableRef(server, database, schema, table)} SET ${set.map(n => `${d.name(n)} = ${d.value(values[n])}`).join(', ')} WHERE ${where}${isPg(server.engine) || d === sqlite ? '' : ' LIMIT 1'}`
     const [r] = await q(server, homeDb(server, database), sql)
     if (!r?.affected) throw new Error('No row was changed: it may have been changed or deleted meanwhile. Reload and try again.')
     return { affected: r.affected, sql }
@@ -224,7 +242,7 @@ const ops = {
   },
 
   async emptyTable({ server, database, schema, table }) {
-    await q(server, homeDb(server, database), `TRUNCATE TABLE ${tableRef(server, database, schema, table)}`)
+    await q(server, homeDb(server, database), `${server.engine === 'sqlite' ? 'DELETE FROM' : 'TRUNCATE TABLE'} ${tableRef(server, database, schema, table)}`)
     return { table }
   },
 
@@ -245,6 +263,8 @@ function matchKey(d, key) {
 export async function handleDb(message) {
   const op = ops[message?.op]
   if (!op) throw new Error(`Unknown database request ${message?.op}. Update the helper: npx devflow-chrome-mcp install`)
+  if (message.server?.engine === 'mongodb' && !['test','databases','tables','documents','disconnect'].includes(message.op)) throw new Error('Choose a MongoDB document operation.')
+  if (message.server?.engine === 'sqlite' && ['createDatabase','dropDatabase'].includes(message.op)) throw new Error('Manage SQLite files on disk.')
   return op(message)
 }
 

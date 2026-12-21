@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
@@ -61,6 +62,21 @@ function registerClaude() {
   return add.status === 0
 }
 
+// npx can hoist dependencies above the package. Copy only the driver's runtime dependency tree.
+function copyDependencies(source, target, copied = new Set()) {
+  const manifest = path.join(source, 'package.json')
+  const resolve = createRequire(manifest).resolve
+  for (const name of Object.keys(JSON.parse(readFileSync(manifest, 'utf8')).dependencies ?? {})) {
+    const dir = resolve.paths(name + '/package.json').map(p => path.join(p, name)).find(p => existsSync(path.join(p, 'package.json')))
+    if (!dir) throw new Error('Missing ' + name + '. Run npm ci in ' + packageRoot)
+    if (copied.has(dir)) continue
+    copied.add(dir)
+    const dest = path.join(target, 'node_modules', name)
+    cpSync(dir, dest, { recursive: true, filter: p => path.basename(p) !== 'node_modules' })
+    copyDependencies(dir, target, copied)
+  }
+}
+
 export async function install(argv) {
   const opts = parseArgs(argv)
   if (opts.help) {
@@ -88,6 +104,7 @@ Connects AI agents to the DevFlow Chrome extension:
   if (path.resolve(packageRoot) !== path.resolve(appDir())) {
     rmSync(appDir(), { recursive: true, force: true })
     for (const part of ['bin', 'src', 'skills', 'package.json']) cpSync(path.join(packageRoot, part), path.join(appDir(), part), { recursive: true })
+    copyDependencies(packageRoot, appDir())
   }
   ok(`Installed to ${appDir()}`)
 

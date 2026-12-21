@@ -1,6 +1,7 @@
+import { MongoPage } from './Mongo'
 import React, { useState } from 'react'
 import { Container, Copy, Database, MoreHorizontal, Pencil, Play, Plus, RefreshCw, Square, Trash2, TriangleAlert, Unplug } from 'lucide-react'
-import { ENGINES, db, removeServer, sameServer, type DbServer, type FoundServer } from '../../core/databases/client'
+import { ENGINES, db, removeServer, sameServer, type DbEngine, type DbServer, type FoundServer } from '../../core/databases/client'
 import { confirmAction } from '../../app/FormDialog'
 import { Page } from '../../app/Shell'
 import { href, useRoute } from '../../app/router'
@@ -13,7 +14,7 @@ import { EngineMark, change, refreshDb, useHelper, useLoad, useServers, type Hel
 import './databases.css'
 
 /**
- * #/databases: the database servers on this computer, MySQL, MariaDB and PostgreSQL, wherever they run (WampServer,
+ * #/databases: the database servers on this computer, SQL databases and MongoDB, wherever they run (WampServer,
  * Docker, a service), and #/databases/<server> to work in one. The helper does the connecting (core/databases/client.ts).
  */
 export function Databases() {
@@ -21,18 +22,24 @@ export function Databases() {
   const { helper, check } = useHelper()
   const servers = useServers()
   const id = route.path[1]
-  if (helper.state !== 'ready') return <Page title="Databases" icon={Database}><HelperSetup helper={helper} check={check} /></Page>
-  if (id) {
+  const engine = Object.hasOwn(ENGINES, id) ? id as DbEngine : undefined
+  const title = engine ? ENGINES[engine].label : 'Databases'
+  if (helper.state !== 'ready') return <Page title={title} icon={Database}><HelperSetup helper={helper} check={check} /></Page>
+  if (id && !engine) {
     const server = servers?.find(s => s.id === id)
     if (!servers) return null
     if (!server) return <Page title="Databases" icon={Database}><EmptyState art="missing" title="This server isn’t here" actions={<ButtonLink href={href('databases')}>All servers</ButtonLink>}>It was removed, or saved on another computer: servers stay on the computer they were added on.</EmptyState></Page>
+    if (server.engine === 'mongodb') return <MongoPage key={server.id} server={server} />
     return <ServerPage key={server.id} server={server} />
   }
-  return <Overview servers={servers} />
+  return <Overview title={title} engine={engine} servers={engine ? servers?.filter(s => s.engine === engine) : servers} />
 }
 
-function Overview({ servers }: { servers: DbServer[] | undefined }) {
-  const found = useLoad('discover', () => db.discover())
+function Overview({ servers, engine, title }: { title: string; engine?: DbEngine; servers: DbServer[] | undefined }) {
+  const manual = engine === 'sqlite' || engine === 'mongodb'
+  const add = () => openServerForm({ open: true, engine })
+  const action = engine === 'sqlite' ? 'Open file' : 'Add server'
+  const found = useLoad('discover:' + title, async () => manual ? [] : (await db.discover()).filter(f => !engine || engine === f.engine))
   const unsaved = (found.data ?? []).filter(f => !servers?.some(s => sameServer(s, f) && (!f.container || !s.container || s.container === f.container)))
   const foundOf = (s: DbServer) => found.data?.find(f => (s.container ? f.container === s.container : sameServer(s, f)))
   const addAll = async () => {
@@ -42,20 +49,20 @@ function Overview({ servers }: { servers: DbServer[] | undefined }) {
     useUi.getState().toast({ text: `Added ${plural(running.length, 'server')}` })
   }
   return (
-    <Page title="Databases" icon={Database} count={servers?.length}
+    <Page title={title} icon={Database} count={servers?.length}
       actions={<>
         <IconButton small label="Look for servers again" onClick={() => { found.reload(); refreshDb() }}><RefreshCw size={15} className={found.loading ? 'spin' : undefined} /></IconButton>
-        <Button variant="primary" icon={<Plus size={14} />} onClick={() => openServerForm({ open: true })}>Add server</Button>
+        <Button variant="primary" icon={<Plus size={14} />} onClick={add}>{action}</Button>
       </>}>
       {servers && servers.length > 0 && (
         <section className="db-section" aria-labelledby="db-saved">
-          <h2 id="db-saved" className="label">Your servers</h2>
+          <h2 id="db-saved" className="label">Saved connections</h2>
           <div className="db-grid">{servers.map(s => <ServerCard key={s.id} server={s} found={foundOf(s)} />)}</div>
         </section>
       )}
       {servers && !servers.length && !unsaved.length && !found.loading && (
-        <EmptyState art="link" title="No database servers yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={() => openServerForm({ open: true })}>Add server</Button>}>
-          DevFlow found nothing running on the usual ports or in Docker. Add a server by its address: MySQL, MariaDB or PostgreSQL, here or on your network.
+        <EmptyState art="link" title={engine ? 'No ' + title + ' connections yet' : 'No connections yet'} actions={<Button icon={<Plus size={14} />} onClick={add}>{action}</Button>}>
+          {engine === 'sqlite' ? 'Open an existing SQLite file to browse tables, edit rows and run SQL.' : engine === 'mongodb' ? 'Connect to a MongoDB server to browse collections and edit documents.' : engine ? 'Add a server by host and port to browse databases and run SQL.' : 'Connect by host and port, or choose SQLite to open a local file.'}
         </EmptyState>
       )}
       {unsaved.length > 0 && (
@@ -97,7 +104,7 @@ function ServerCard({ server, found }: { server: DbServer; found?: FoundServer }
         <EngineMark engine={server.engine} />
         <div className="db-card-title">
           <h3>{server.name}</h3>
-          <p className="muted">{ENGINES[server.engine].label}{status.data ? ` ${status.data.version.split(' ')[0].replace(/-MariaDB.*/i, '')}` : ''} · {address(server)}</p>
+          <p className="muted">{ENGINES[server.engine].label}{status.data ? ` ${status.data.version.split(' ')[0].replace(/-MariaDB.*/i, '')}` : ''} · {server.engine === 'sqlite' ? server.host : address(server)}</p>
         </div>
         <Menu label={`Actions for ${server.name}`} placement="bottom-end" onPick={pick}
           items={[
@@ -147,7 +154,7 @@ function FoundRow({ found }: { found: FoundServer }) {
 /** The helper isn't there, or is from before databases: how to get it, once per computer. */
 function HelperSetup({ helper, check }: { helper: HelperState; check: (fresh?: boolean) => Promise<void> }) {
   const id = typeof chrome !== 'undefined' ? chrome.runtime?.id : undefined
-  const command = `npx devflow-chrome-mcp install${id ? ` --extension-id ${id}` : ''}`
+  const command = `node packages/devflow-chrome-mcp/bin/devflow-mcp.js install --no-claude${id ? ` --extension-id ${id}` : ''}`
   const copy = () => navigator.clipboard.writeText(command).then(() => useUi.getState().toast({ text: 'Copied' }))
   if (helper.state === 'checking') return <div className="db-setup" aria-busy="true"><p className="muted"><RefreshCw size={14} className="spin" /> Looking for DevFlow’s helper…</p></div>
   const desktop = helper.state === 'missing' && /can’t start/.test(helper.message)
@@ -161,7 +168,7 @@ function HelperSetup({ helper, check }: { helper: HelperState; check: (fresh?: b
       {!desktop && (
         <ol className="agent-steps db-steps">
           <li><strong>{helper.state === 'old' ? 'Run the installer again' : 'Run the installer in a terminal'}</strong>
-            <p className="set-hint">It needs Node.js 18 or newer.</p>
+            <p className="set-hint">From the DevFlow project folder, run npm ci --prefix packages/devflow-chrome-mcp first. Use Node.js 22.13 or newer for SQLite.</p>
             <div className="command"><code>{command}</code><Button size="s" variant="ghost" icon={<Copy size={13} />} onClick={copy}>Copy</Button></div></li>
           <li><strong>Press Check again</strong><p className="set-hint">DevFlow then looks for the servers running here: WampServer, XAMPP, Docker containers and services.</p></li>
         </ol>

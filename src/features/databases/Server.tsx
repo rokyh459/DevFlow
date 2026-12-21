@@ -22,7 +22,8 @@ const tableName = (t: { schema: string | null; name: string }) => (t.schema && t
 /** #/databases/<server>?db=&schema=&table=&tab=: the server's databases on the left, what is open on the right. */
 export function ServerPage({ server }: { server: DbServer }) {
   const { params } = useRoute()
-  const database = params.get('db')
+  const sqlite = server.engine === 'sqlite'
+  const database = sqlite ? 'main' : params.get('db')
   const table = params.get('table')
   const schema = params.get('schema')
   const tab = params.get('tab')
@@ -51,7 +52,7 @@ export function ServerPage({ server }: { server: DbServer }) {
         <PaneHead icon={<Database size={16} />} title={database} sub={tables.data ? plural(tables.data.length, 'table') : undefined}
           views={<Segmented size="s" label="View" value={view} onChange={v => setParams({ tab: v === 'tables' ? null : v })} options={[{ value: 'tables', label: 'Tables' }, { value: 'sql', label: 'SQL' }]} />}
           actions={<Menu label={`Actions for ${database}`} placement="bottom-end" onPick={(v: string) => (v === 'drop' ? dropDatabase(server, database, () => go({})) : newTable(server, database, () => setParams({ tab: 'sql' })))}
-            items={[{ value: 'new-table', label: 'New table…', icon: <Plus size={14} /> }, 'divider', { value: 'drop', label: 'Drop database…', icon: <Trash2 size={14} />, danger: true }]}
+            items={sqlite ? [{ value: 'new-table', label: 'New table…', icon: <Plus size={14} /> }] : [{ value: 'new-table', label: 'New table…', icon: <Plus size={14} /> }, 'divider', { value: 'drop', label: 'Drop database…', icon: <Trash2 size={14} />, danger: true }]}
             trigger={p => <IconButton small label={`Actions for ${database}`} {...p}><MoreHorizontal size={15} /></IconButton>} />} />
         {view === 'sql' ? <SqlConsole key={database} server={server} database={database} />
           : <TableList server={server} database={database} tables={tables.data} loading={tables.loading} error={tables.error?.message} reload={tables.reload}
@@ -79,11 +80,11 @@ export function ServerPage({ server }: { server: DbServer }) {
 
   return (
     <Page title={server.name} crumbs={[{ label: 'Databases', href: href('databases') }]}
-      meta={<span className="db-meta">{ENGINES[server.engine].label} · {server.host}:{server.port}</span>}
+      meta={<span className="db-meta">{ENGINES[server.engine].label} · {server.host}{!sqlite && ':' + server.port}</span>}
       actions={<>
         <IconButton small label="Read again" onClick={refreshDb}><RefreshCw size={15} className={dbs.loading || tables.loading ? 'spin' : undefined} /></IconButton>
         <Menu label="Server actions" placement="bottom-end" onPick={pickServer}
-          items={[{ value: 'new-db', label: 'New database…', icon: <Plus size={14} /> }, { value: 'edit', label: 'Edit connection', icon: <Pencil size={14} /> }, 'divider', { value: 'disconnect', label: 'Disconnect', icon: <Unplug size={14} /> }]}
+          items={[...(sqlite ? [] : [{ value: 'new-db', label: 'New database…', icon: <Plus size={14} /> }]), { value: 'edit', label: 'Edit connection', icon: <Pencil size={14} /> }, 'divider', { value: 'disconnect', label: 'Disconnect', icon: <Unplug size={14} /> }]}
           trigger={p => <IconButton small label="Server actions" {...p}><MoreHorizontal size={15} /></IconButton>} />
       </>}>
       <div className="dbx-frame"><div className="dbx">
@@ -255,7 +256,9 @@ function TableList({ server, database, tables, loading, error, reload, open, new
 
 /** Starts a CREATE TABLE in the SQL tab, in this engine's words. */
 function newTable(server: DbServer, database: string, then: () => void) {
-  const sql = isPg(server)
+  const sql = server.engine === 'sqlite'
+    ? 'CREATE TABLE new_table (id INTEGER PRIMARY KEY, name TEXT NOT NULL);'
+    : isPg(server)
     ? 'CREATE TABLE public.new_table (\n  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  name text NOT NULL,\n  created_at timestamptz NOT NULL DEFAULT now()\n);'
     : 'CREATE TABLE new_table (\n  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,\n  name VARCHAR(255) NOT NULL,\n  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP\n);'
   localStorage.setItem(sqlKey(server, database), sql)
@@ -275,7 +278,10 @@ function RowsView({ server, database, t, estimate, editable }: { server: DbServe
   const data = rows.data
   const pages = data?.total ? Math.max(1, Math.ceil(data.total / PAGE)) : page
   const keyOf = (i: number) => Object.fromEntries(keys.map(k => [k, data!.rows[i][data!.columns.findIndex(c => c.name === k)]]))
-  const canEdit = editable && keys.length > 0 && !!structure.data
+  const canEdit = editable && keys.length > 0 && !!structure.data && (server.engine !== 'sqlite' || keys.every(key => {
+    const index = data?.columns.findIndex(c => c.name === key && c.type !== 'binary') ?? -1
+    return index >= 0 && !data?.rows.some(row => row[index] === null) && !data?.cut.some(([, c]) => c === index)
+  }))
   const reset = () => { setSelected(new Set()) }
 
   const openRow = (i: number) => {
@@ -387,7 +393,7 @@ function SqlConsole({ server, database, start = '' }: { server: DbServer; databa
     <div className="db-sql">
       <div className="db-sql-editor">
         <TextArea ref={area} className="code-edit" rows={8} autosize maxRows={22} spellCheck={false} value={text} aria-label="SQL"
-          placeholder={`SELECT * FROM … — runs in ${database}`} onChange={e => edit(e.target.value)}
+          placeholder={server.engine === 'sqlite' ? 'Run one SQLite statement at a time' : `SELECT * FROM … — runs in ${database}`} onChange={e => edit(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void run() } }} />
         <div className="db-sql-bar">
           <span className="faint"><Kbd>{mac ? '⌘' : 'Ctrl'}</Kbd> <Kbd>Enter</Kbd> runs it · select a part to run only that</span>

@@ -1,3 +1,4 @@
+import { ENGINES } from '../core/databases/client'
 import { Archive, Bell, BookMarked, Bot, Boxes, Building2, CalendarDays, CircleDot, Code2, Database, Download, FileCode2, FileSpreadsheet, FileText, FolderKanban, Github, GitPullRequest, HardDrive, Home, Image, ListTodo, Mail, Package, Palette, Plug, Search, Settings, ShieldCheck, SquareKanban, Star, StickyNote, type LucideIcon, UserCog, UserRound, Users } from 'lucide-react'
 
 export interface NavItem { path: string; label: string; icon: LucideIcon }
@@ -31,17 +32,21 @@ export const GOOGLE: NavItem[] = [
   { path: 'google/docs', label: 'Docs and Sheets', icon: FileSpreadsheet },
   { path: 'google/photos', label: 'Photos', icon: Image },
 ]
+export const DATABASES: NavItem[] = [
+  { path: 'databases', label: 'All connections', icon: Database },
+  ...(['mysql', 'postgres', 'mongodb', 'sqlite'] as const).map(e => ({ path: 'databases/' + e, label: ENGINES[e].label, icon: Database })),
+]
 export const NAV: NavItem[] = [
   { path: 'home', label: 'Home', icon: Home },
   { path: 'projects', label: 'Projects', icon: FolderKanban },
   { path: 'snippets', label: 'Snippets', icon: Code2 },
-  { path: 'databases', label: 'Databases', icon: Database },
+  ...DATABASES,
   ...UNSORTED,
   ...GITHUB,
   ...GOOGLE,
 ]
 /** Sections whose pages each have a place of their own in the sidebar: the page open now, as a nav path. */
-export const navPath = ([section = 'home', page]: string[]) => (page && ['inbox', 'github', 'google'].includes(section) ? `${section}/${page}` : section)
+export const navPath = ([section = 'home', page]: string[]) => (page && (['inbox', 'github', 'google'].includes(section) || DATABASES.some(i => i.path === section + '/' + page)) ? `${section}/${page}` : section)
 export const APPROVALS: NavItem = { path: 'approvals', label: 'Approvals', icon: ShieldCheck }
 export const SETTINGS: NavItem = { path: 'settings', label: 'Settings', icon: Settings }
 /** Settings, a page for each part of it. `find`: what else it is looked for by. */

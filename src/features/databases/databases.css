@@ -154,3 +154,8 @@ button.db-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 .db-cellmode button[aria-pressed='true'] { background: var(--bg-raised); color: var(--text); box-shadow: var(--shadow-s); }
 .db-standin input::placeholder { font: var(--t-mono); font-size: 0.75rem; letter-spacing: 0.04em; color: var(--text-faint); }
 .db-row-delete { margin-right: auto; }
+
+.db-mark.green { --tone: var(--green); }
+.db-document { display: flex; align-items: start; padding: var(--s-3); border-top: 1px solid var(--border-muted); }
+.db-document pre { flex: 1; min-width: 0; overflow: auto; max-height: 24rem; }
+@media (max-width: 560px) { .db-section-head { flex-wrap: wrap; } }

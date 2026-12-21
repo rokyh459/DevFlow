@@ -218,7 +218,18 @@ copy snippets, read your GitHub and Google pages, all without leaving the page y
 
 ## Databases
 
-**Databases** in the sidebar works with the MySQL, MariaDB and PostgreSQL servers on your computer or network, wherever
+Open **Database** below Google in the Chrome extension. Choose **MySQL**, **PostgreSQL**, **MongoDB** or **SQLite**.
+**All connections** also supports MariaDB. For a local build, run `npm ci --prefix packages/devflow-chrome-mcp` then
+`node packages/devflow-chrome-mcp/bin/devflow-mcp.js install --no-claude` from the repository root and reload the extension.
+
+For **SQLite**, use Node.js 22.13 or newer. Enter the full path to an existing local file and choose **Test**.
+Open the file to browse tables, edit rows with primary keys or run one SQL statement at a time.
+
+For **MongoDB**, enter a host and port (default 27017), plus credentials if needed. The authentication database
+defaults to admin. Use a trusted local network connection. This form does not support TLS or SRV connection strings.
+Pick a database and collection, filter with Extended JSON, add or edit documents, or confirm deletion.
+
+The following server tools work with MySQL, MariaDB and PostgreSQL on your computer or network, wherever
 they run: WampServer, XAMPP, a Docker container or a service. A browser can't connect to a database, so it uses the same
 helper as your agents: if the page asks for it, run the command it shows once, then press **Check again**. After an
 update of DevFlow that adds to the helper, run it again.
