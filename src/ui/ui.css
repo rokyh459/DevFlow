@@ -122,7 +122,8 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
   mask-image: linear-gradient(to bottom, transparent, #000 var(--edge-a), #000 calc(100% - var(--edge-b)), transparent);
   animation: edge-fades linear both; animation-timeline: scroll(self block);
 }
-:is(.tabs, .edge-x, .agent-steps .command code) {
+/* Every row that slides sideways (SlideRows' list) fades at a side with more, except bars that paint their own background. */
+:is(.tabs, .edge-x, .agent-steps .command code, .gh-views, .g-sheet-tabs, .set-nav, .dock ul, .g-tray ul, .add-task > .task-options) {
   -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--edge-a), #000 calc(100% - var(--edge-b)), transparent);
   mask-image: linear-gradient(to right, transparent, #000 var(--edge-a), #000 calc(100% - var(--edge-b)), transparent);
   animation: edge-fades linear both; animation-timeline: scroll(self inline);

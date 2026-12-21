@@ -136,12 +136,14 @@ function readText(el: HTMLElement): string {
 /** Where no tooltip of this kind belongs: in a <Tooltip>'s trigger, in a tooltip, or where text is typed. */
 // An iframe's title names it for screen readers; as a hover chip it would lie over whatever sits above the page.
 const OFF_LIMITS = '[data-tip], .tooltip, iframe, [contenteditable="true"], input, textarea, select'
+/** A table cell cut off in a doc or a note being written is still read in full by pointing at it. */
+const offLimits = (el: Element) => !!el.closest(OFF_LIMITS) && !el.closest('[contenteditable="true"] :is(td, th)')
 
 /** The clipped text nearest the pointer: the element under it, or one a few levels up. */
 function clippedFrom(start: Element | null): HTMLElement | null {
   let el: Element | null = start
   for (let i = 0; el && i < 6; i++, el = el.parentElement) {
-    if (el.closest(OFF_LIMITS)) return null
+    if (offLimits(el)) return null
     if (el instanceof HTMLElement && isClipped(el)) return el
   }
   return null
@@ -158,7 +160,7 @@ type Tip = { el: Element; text: string; clipped: boolean }
  * at its edge when that text sits deeper (a clipped name inside a titled button shows the name).
  */
 function tipFrom(start: Element | null): Tip | null {
-  if (!start || start.closest(OFF_LIMITS)) return null
+  if (!start || offLimits(start)) return null
   const titled = titledFrom(start)
   const clipped = clippedFrom(start)
   if (clipped && (!titled || (titled !== clipped && titled.contains(clipped)) || !titleOf(titled))) {

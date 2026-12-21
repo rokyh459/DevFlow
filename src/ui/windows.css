@@ -95,10 +95,21 @@
   .dock-close:hover { background: color-mix(in oklab, var(--text) 14%, transparent); color: var(--text) !important; }
 }
 
+/* Moved: it stays where it was put. While dragged it follows the pointer exactly and lifts a little; let go, it glides. */
+.dock { touch-action: none; user-select: none; -webkit-user-select: none; }
+.dock-grip { display: grid; place-items: center; flex: none; width: 14px; height: 2.25rem; margin: 0 -1px 0 1px; color: var(--text-muted); opacity: 0.55; cursor: grab; transition: opacity var(--dur-2); }
+.dock[data-moved], .dock[data-moved][data-empty] { translate: 0 0; transition: opacity var(--dur-3), left 0.42s cubic-bezier(0.32, 0.72, 0, 1), top 0.42s cubic-bezier(0.32, 0.72, 0, 1), scale 0.2s var(--ease-out), box-shadow 0.2s; }
+.dock[data-moved][data-empty] { translate: 0 1rem; }
+.dock[data-dragging] { transition: scale 0.2s var(--ease-out), box-shadow 0.2s; scale: 1.03; cursor: grabbing; will-change: transform;
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--text) 16%, transparent), 0 22px 48px -8px oklch(0 0 0 / 0.45); }
+.dock[data-dragging] * { cursor: grabbing !important; pointer-events: none; }
+@media (hover: hover) { .dock:hover .dock-grip { opacity: 1; } }
+
 /* ── Narrow: windows fill the width from the bottom, over the dock ── */
 @media (max-width: 56rem) {
   .win, .win[data-place='side'] { inset: auto 8px 8px !important; width: auto !important; height: auto !important; max-width: none; max-height: calc(100dvh - 3rem) !important; animation-name: win-rise; }
-  .win[data-place='side'] { top: 8px !important; max-height: none !important; }
+  /* A whole page in a window (a note, its text beside its details) takes the full height like a side one, not its content's. */
+  .win[data-place='side'], .win:has(.note-window) { top: 8px !important; max-height: none !important; }
   html:has(.dock:not([data-empty])) .win { bottom: 72px !important; }
   html:has(.dock:not([data-empty])) .win:not([data-place='side']) { max-height: calc(100dvh - 6rem) !important; }
   @keyframes win-rise { from { translate: 0 calc(100% + 1rem); } }
@@ -106,6 +117,7 @@
   .win-bar { cursor: default; touch-action: auto; }
   .dock { left: 8px; right: 8px; bottom: 10px; translate: 0 0; max-width: none; }
   .dock[data-empty] { translate: 0 1rem; }
+  .dock-grip { display: none; }
   .dock ul { flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .win, .win[data-place] { animation: fade-in 0.2s; } .dock { transition: none; } }
