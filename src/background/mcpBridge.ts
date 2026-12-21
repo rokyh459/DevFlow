@@ -60,6 +60,15 @@ async function onMessage(message: any): Promise<unknown> {
     setStatus({ agents: message.count })
     return
   }
+  if (message?.type === 'db-result') {
+    const waiting = pendingDb.get(String(message.id))
+    if (!waiting) return
+    pendingDb.delete(String(message.id))
+    clearTimeout(waiting.timer)
+    if (message.ok) waiting.resolve(message.result)
+    else waiting.reject(new DbFailure(message.error ?? 'The helper could not do that.', 'failed'))
+    return
+  }
   if (message?.type !== 'request') return
   const reply = (body: object) => port?.postMessage({ type: 'response', id: message.id, ...body })
   try {
@@ -81,6 +90,45 @@ async function onMessage(message: any): Promise<unknown> {
     reply({ error: { message: `Unknown method ${message.method}` } })
   } catch (error) {
     reply({ error: { message: (error as Error).message } })
+  }
+}
+
+/* ── The Databases page: the helper opens the connections, since an extension can't ── */
+
+/** Why a database request failed: `no-helper` (not installed, or no native messaging here), `old-helper` (installed before databases), `failed` (the server said no). */
+export class DbFailure extends Error {
+  constructor(message: string, readonly code: 'no-helper' | 'old-helper' | 'failed') { super(message) }
+}
+const pendingDb = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>()
+let nextDb = 1
+const UPDATE = 'Run the helper’s installer again to add databases to it: npx devflow-chrome-mcp install'
+
+/** Sends one request to the helper and waits for its answer. A helper from before databases never answers, so a ping waits only a few seconds. */
+export async function dbRequest(request: { op: string } & Record<string, unknown>): Promise<unknown> {
+  if (!port) await connectBridge()
+  // A helper that isn't installed disconnects right away.
+  if (port && status.state === 'connecting') await new Promise(r => setTimeout(r, 350))
+  const p = port
+  if (!p) {
+    throw new DbFailure(typeof chrome.runtime.connectNative === 'function' ? 'DevFlow’s helper isn’t installed on this computer.' : 'Databases need DevFlow’s helper, which this app can’t start yet.', 'no-helper')
+  }
+  const id = `db${nextDb++}`
+  const ms = request.op === 'ping' ? 4000 : request.op === 'docker' ? 70_000 : 130_000
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pendingDb.delete(id)
+      reject(request.op === 'ping' ? new DbFailure(`The helper on this computer is too old for databases. ${UPDATE}`, 'old-helper') : new DbFailure('The helper didn’t answer in time.', 'failed'))
+    }, ms)
+    pendingDb.set(id, { resolve, reject, timer })
+    try { p.postMessage({ ...request, type: 'db', id }) } catch (error) { clearTimeout(timer); pendingDb.delete(id); reject(new DbFailure((error as Error).message, 'no-helper')) }
+  })
+}
+
+function dropPendingDb(error: string | null) {
+  for (const [id, waiting] of pendingDb) {
+    clearTimeout(waiting.timer)
+    waiting.reject(new DbFailure(error && /not found|forbidden|not allowed/i.test(error) ? 'DevFlow’s helper isn’t installed on this computer.' : 'The helper stopped. Try again.', 'no-helper'))
+    pendingDb.delete(id)
   }
 }
 
@@ -108,6 +156,7 @@ export async function connectBridge() {
     const error = chrome.runtime.lastError?.message ?? null
     if (port === p) port = null
     parts.clear()
+    dropPendingDb(error)
     const missing = !!error && /not found|forbidden|not allowed/i.test(error)
     setStatus({ state: missing ? 'not-installed' : 'disconnected', agents: 0, error })
   })

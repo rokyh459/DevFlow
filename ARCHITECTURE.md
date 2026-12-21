@@ -5,7 +5,7 @@ app at 800×600 with its own header over the stage, `src/app/PopupFrame.tsx`, an
 sign-in windows to a tab, `src/app/surface.ts`). `popup.html` is only a frame holding the app (`popup-app.html`): Chrome
 sizes a popup to its page and, whenever that page needs layout, measures it at its narrowest width and sets it back,
 which with the app as the page relaid out all of it twice on every scrolled frame. The background service worker is a separate entry of the same build. All of them share one IndexedDB database (Dexie, `devflow-v3`). There is no server: the only
-things DevFlow talks to are GitHub and, through the helper, AI agents on the same computer.
+things DevFlow talks to are GitHub and, through the helper, AI agents and database servers on the same computer.
 
 ```
 src/core/model       zod schemas (schemas.ts) are the source of truth for records, action inputs, files and tools;
@@ -277,6 +277,23 @@ MCP server reads it (`localFiles.js`, up to 50 MB) and fills in `data`, `name` a
 input so the approval shows where the file came from. Chrome refuses messages over 1 MB from the helper, so the helper
 sends a bigger request as base64 parts (`toParts` in `framing.js`) that `background/mcpBridge.ts` joins. Once an
 approval has run, the file's contents are dropped from it.
+
+## Databases
+
+`src/features/databases/`, `src/core/databases/client.ts`, `packages/devflow-chrome-mcp/src/db/`. An extension can't open a
+TCP socket, so the native helper connects to MySQL, MariaDB and PostgreSQL for the page: page → `devflow:db` → the
+service worker's port to the helper (`dbRequest` in `background/mcpBridge.ts`) → `handleDb` in the helper, answered as
+`db-result`. The helper speaks both wire protocols itself, without packages (`mysql.js`: 4.1 protocol, native,
+caching_sha2 with the server's RSA key, sha256; `pg.js`: protocol 3.0, MD5 and SCRAM-SHA-256, simple queries), no TLS.
+It keeps a connection per server, user and database for two minutes, one request at a time on each. Every statement it
+writes itself quotes names and values (`mysqlName`/`pgName`, `mysqlValue`/`pgValue`); a row is changed by its primary key.
+`discover.js` finds servers: Docker containers of a known image (credentials from their environment), WampServer's
+`wampmanager.conf`, and the usual ports, told apart by their greeting (MySQL speaks first, PostgreSQL answers an SSL
+request). A helper from before databases never answers, so a ping waits 4 seconds and the page asks for the installer.
+
+The saved servers, passwords included, are `devflow_db_servers` in `chrome.storage.local`: per computer, outside every
+workspace, never backed up or linked to the desktop app. The desktop app has no native messaging, so the page says
+databases need the extension.
 
 ## Desktop app
 

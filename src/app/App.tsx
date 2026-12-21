@@ -24,6 +24,7 @@ const SignIn = React.lazy(() => import('../features/onboarding/SignIn').then(m =
 const DetailWindows = React.lazy(() => import('./DetailWindows').then(m => ({ default: m.DetailWindows })))
 const ProjectPage = React.lazy(() => import('../features/projects/ProjectPage').then(m => ({ default: m.ProjectPage })))
 const Snippets = React.lazy(() => import('../features/snippets/Snippets').then(m => ({ default: m.Snippets })))
+const Databases = React.lazy(() => import('../features/databases/Databases').then(m => ({ default: m.Databases })))
 const ActivityPage = React.lazy(() => import('../features/activity/Activity').then(m => ({ default: m.ActivityPage })))
 const Trash = React.lazy(() => import('../features/activity/Activity').then(m => ({ default: m.Trash })))
 const Approvals = React.lazy(() => import('../features/approvals/Approvals').then(m => ({ default: m.Approvals })))
@@ -35,7 +36,7 @@ const AccountPage = React.lazy(() => import('../features/account/AccountPage').t
 const Sandbox = React.lazy(() => import('../features/design/Sandbox').then(m => ({ default: m.Sandbox })))
 
 const PAGES: Record<string, React.ComponentType> = {
-  home: Home, inbox: InboxPage, projects: Projects, snippets: Snippets, activity: ActivityPage, trash: Trash,
+  home: Home, inbox: InboxPage, projects: Projects, snippets: Snippets, databases: Databases, activity: ActivityPage, trash: Trash,
   approvals: Approvals, notifications: NotificationsPage, add: AddPage, settings: Settings, google: Google, github: AccountPage,
 }
 
