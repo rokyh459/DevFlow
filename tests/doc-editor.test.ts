@@ -62,6 +62,11 @@ describe('the doc editor’s Markdown', () => {
 })
 
 describe('pictures, videos and embeds', () => {
+  it('reads a link to a file as its chip, and writes it back as the link', () => {
+    for (const md of ['See [data \\[v2\\].csv](file:abc-1) here.\n', '[a.pdf](file:x) and [b.zip](file:y)\n']) expect(round(md)).toBe(md)
+    expect(JSON.stringify(markdownToDoc('[a.pdf](file:x)'))).toContain('"fileChip"')
+  })
+
   it('keeps their width and height', () => {
     for (const md of [
       '::embed{src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" width="60" height="400"}',

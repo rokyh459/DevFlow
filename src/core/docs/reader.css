@@ -382,3 +382,12 @@ a.card:hover { border-color: color-mix(in oklab, var(--border) 60%, var(--fg)); 
 /* Drawings are saved dark on light; in the dark theme they are turned round, as Excalidraw does. */
 :host([data-theme='dark']) img.drawing { filter: invert(0.93) hue-rotate(180deg); }
 @media (prefers-color-scheme: dark) { :root img.drawing { filter: invert(0.93) hue-rotate(180deg); } }
+
+/* A file in the text: its name and size; a click downloads it. */
+.file-chip { display: inline-flex; gap: 0.375rem; align-items: center; max-width: 100%; padding: 0.125rem 0.5rem; border: 1px solid var(--border); border-radius: var(--r-md, 6px); background: var(--surface); color: var(--fg); font-size: 0.8125rem; font-weight: 500; line-height: 1.4; text-decoration: none; vertical-align: baseline; }
+a.file-chip:hover { border-color: var(--border-strong, var(--border)); background: var(--hover, var(--surface)); text-decoration: none; }
+.file-chip > span:not(.file-chip-icon):not(.file-chip-size) { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+.file-chip-icon { display: inline-grid; flex: none; color: var(--fg-muted); }
+.file-chip-icon svg { width: 0.875rem; height: 0.875rem; }
+.file-chip-size { flex: none; color: var(--fg-muted); font-size: 0.75rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.file-chip.missing { border-style: dashed; color: var(--fg-muted); }

@@ -4,7 +4,12 @@ import type { Editor } from '@tiptap/core'
 import { Node, mergeAttributes } from '@tiptap/core'
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
 import { Image } from '@tiptap/extension-image'
-import { Github, HardDrive, Image as ImageIcon, Images, Link2, Loader2, Video as VideoIcon, Globe, Play, Maximize2, X } from 'lucide-react'
+import { ChevronDown, RotateCcw, Github, HardDrive, Image as ImageIcon, Images, Link2, Loader2, Video as VideoIcon, Globe, Play, Maximize2, X } from 'lucide-react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '../../../database/db'
+import { act } from '../../../app/hooks'
+import { FileMenu, STORES, storeOf } from './fileMenu'
+import { replaceNode } from './fileChip'
 import type { Doc } from '../../../core/model/schemas'
 import { base64ToBytes } from '../../../core/github/client'
 import { embedOf, heightOf, widthOf } from '../../../core/docs/embed'
@@ -36,7 +41,7 @@ export const DocContext = createContext<Pick<Doc, 'id' | 'title' | 'projectId' |
 /** Says that a new drawing was kept as this file, so the doc is saved with it at once, also when the doc was left already. */
 export const DrawnContext = createContext<(id: string) => Promise<void>>(async () => {})
 
-const toast = (text: string) => useUi.getState().toast({ text, tone: 'error' })
+export const toast = (text: string) => useUi.getState().toast({ text, tone: 'error' })
 
 /** A block's width, dragged from either side; an embed's height from the bottom. Centred, in steps of 5%. */
 function Resizable({ width, height, onSize, children, selected }: { width: number | null; height?: number | null; onSize: (s: { width?: number | null; height?: number }) => void; children: ReactNode; selected?: boolean }) {
@@ -74,15 +79,15 @@ function Resizable({ width, height, onSize, children, selected }: { width: numbe
 const axisY = (s: { height?: number }) => s.height !== undefined
 
 /** A place the block's picture or video can come from. */
-interface Source { icon: ReactNode; label: string; hint: string; run: () => void }
-interface SourceGroup { title: string; sources: Source[] }
+export interface Source { icon: ReactNode; label: string; hint: string; run: () => void }
+export interface SourceGroup { title: string; sources: Source[] }
 /** What is going on instead of the choice, and how to stop it when it can be. */
-interface Working { text: string; stop?: () => void }
+export interface Working { text: string; stop?: () => void }
 
 /** Asks for what the block shows: the places it can come from side by side, in groups, then a link. While it is coming, only that. */
-function Ask({ icon, title, groups, working, link, onLink, linkHint, onRemove }: {
+export function Ask({ icon, title, groups, working, link, onLink, linkHint, onRemove }: {
   icon: ReactNode; title: string; groups?: SourceGroup[]; working?: Working | null
-  link: string; onLink: (url: string) => void; linkHint: string; onRemove: () => void
+  /** Without it, there is no link to paste. */ link?: string; onLink?: (url: string) => void; linkHint?: string; onRemove: () => void
 }) {
   const [text, setText] = useState('')
   return (
@@ -106,20 +111,20 @@ function Ask({ icon, title, groups, working, link, onLink, linkHint, onRemove }:
             ))}</div>
           </div>
         ))}
-        <form className="ed-ask-link" onSubmit={e => { e.preventDefault(); if (text.trim()) onLink(text.trim()) }}>
+        {link && <form className="ed-ask-link" onSubmit={e => { e.preventDefault(); if (text.trim()) onLink?.(text.trim()) }}>
           <Link2 size={14} aria-hidden />
           <input value={text} onChange={e => setText(e.target.value)} placeholder={link} aria-label={link} />
           <button type="submit" disabled={!text.trim()}>{linkHint}</button>
-        </form>
+        </form>}
       </>}
     </div>
   )
 }
 
 /** Picks files from this computer; `accept` as for an input. Call `open` from a click. */
-function usePicker(accept: string, onFiles: (files: File[]) => void) {
+export function usePicker(accept: string, onFiles: (files: File[]) => void, multiple = false) {
   const input = useRef<HTMLInputElement>(null)
-  const el = <input ref={input} type="file" accept={accept} hidden onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) onFiles(f) }} />
+  const el = <input ref={input} type="file" accept={accept} multiple={multiple} hidden onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) onFiles(f) }} />
   return { el, open: () => input.current?.click() }
 }
 
@@ -155,7 +160,7 @@ function useSources(media: 'image' | 'video', { node, updateAttributes, editor, 
     if (media === 'video' && f.size > MAX_VIDEO) return toast(`${f.name} is ${fileSize(f.size)}, too big to compress here.`)
     setBusy(media === 'video' ? 'Making the video smaller and adding it…' : 'Adding the picture…')
     try {
-      const [made] = await attachFiles(place, [media === 'image' ? await webPicture(f, MAX_FILE_BYTES) : f], into.current)
+      const [made] = await attachFiles(place, [media === 'image' ? await webPicture(f, MAX_FILE_BYTES) : f], into.current, undefined, undefined, undefined, { embed: true })
       if (made) show(made, media)
     } catch (e) { toast((e as Error).message) } finally { setBusy(null) }
   })
@@ -176,7 +181,7 @@ function useSources(media: 'image' | 'video', { node, updateAttributes, editor, 
       const video = got.type.startsWith('video/')
       if (!video && !got.type.startsWith('image/')) return toast(`${got.name} isn’t a picture or a video.`)
       const file = video ? got : await webPicture(got, MAX_FILE_BYTES)
-      const [made] = await attachFiles(place, [file], video ? usual : 'github', from === 'photos' ? 'photos' : undefined)
+      const [made] = await attachFiles(place, [file], video ? usual : 'github', from === 'photos' ? 'photos' : undefined, undefined, undefined, { embed: true })
       if (made) show(made, video ? 'video' : 'image')
     } catch (e) {
       const { name, code, message } = e as Error & { code?: string }
@@ -228,12 +233,15 @@ function useFileUrl(src: string) {
   useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
   // Kept in Google Drive or Photos and not on this computer: it can be fetched from there.
   const [away, setAway] = useState(false)
+  // In Trash, from where it can come back.
+  const trashed = useLiveQuery(async () => (id && !found ? !!(await db.docs.get(id))?.deletedAt : false), [id, !found])
   useEffect(() => {
     if (!id || found) return setAway(false)
     let on = true
-    void import('../../../database/db').then(({ db }) => db.docs.get(id)).then(d => { if (on) setAway(!!d && !d.deletedAt && ['drive', 'photos'].includes(d.file?.store ?? '')) })
+    void db.docs.get(id).then(d => { if (on) setAway(!!d && !d.deletedAt && ['drive', 'photos'].includes(d.file?.store ?? '')) })
     return () => { on = false }
   }, [id, !found]) // eslint-disable-line react-hooks/exhaustive-deps
+  const restore = () => id && act('doc.restore', { id })
   const fetchIt = async () => {
     const { db } = await import('../../../database/db')
     const doc = id ? await db.docs.get(id) : undefined
@@ -241,7 +249,30 @@ function useFileUrl(src: string) {
     setFetching('yes')
     try { await loadFromGoogle(doc); setFetching('no') } catch (e) { setFetching('failed'); toast((e as Error).message) }
   }
-  return { id, url: id ? url : src || null, missing: !!id && !found, away, fetching, fetchIt, data: found?.data ?? null, file: found?.doc.file ?? null }
+  return { id, url: id ? url : src || null, missing: !!id && !found, trashed: !!trashed, restore, away, fetching, fetchIt, data: found?.data ?? null, file: found?.doc.file ?? null }
+}
+
+/**
+ * Where an attached picture or video is kept, on it: a click shows the file's menu, to move it to the GitHub backup,
+ * Google Drive or Google Photos, show it as a file instead, download it or take it out.
+ */
+function Kept({ src, shown, editor, getPos, node, deleteNode }: { src: string; shown: 'image' | 'video' } & Pick<ReactNodeViewProps, 'getPos' | 'node' | 'deleteNode'> & { editor: Editor }) {
+  const id = /^file:([\w-]+)$/.exec(src)?.[1]
+  const doc = useLiveQuery(async () => (id ? (await db.docs.get(id)) ?? null : null), [id])
+  if (!doc?.file || doc.deletedAt) return null
+  const store = STORES[storeOf(doc)]
+  const asChip = () => {
+    const at = getPos()
+    if (at !== undefined) replaceNode(editor, at, node.nodeSize, [{ type: 'paragraph', content: [{ type: 'fileChip', attrs: { src, name: doc.file?.name ?? doc.title } }] }])
+  }
+  return (
+    <span className="ed-media-kept" contentEditable={false}>
+      <FileMenu doc={doc} shown={shown} onShow={editor.schema.nodes.fileChip ? asChip : undefined} onRemove={() => deleteNode()}
+        trigger={p => <button type="button" className="ed-media-action" title={`Kept in ${store.label}. Click to move it or for more`} onMouseDown={e => e.preventDefault()} {...p}>
+          {store.icon}<span>{store.label}</span><ChevronDown size={13} aria-hidden />
+        </button>} />
+    </span>
+  )
 }
 
 /* ─────────── Picture ─────────── */
@@ -341,10 +372,15 @@ function ImageView({ node, updateAttributes, selected, deleteNode, editor, getPo
             <p className="ed-ask-title"><ImageIcon size={16} />This picture is kept in Google and isn’t on this computer yet</p>
             <div className="ed-ask-row"><button type="button" className="ed-ask-btn primary" disabled={file.fetching === 'yes'} onClick={() => void file.fetchIt()}>{file.fetching === 'yes' ? <Loader2 size={14} className="spin" /> : <ImageIcon size={14} />}Fetch it</button></div>
           </div>
+          : file.trashed ? <div className="ed-ask" contentEditable={false}>
+            <p className="ed-ask-title"><ImageIcon size={16} />This picture is in Trash</p>
+            <div className="ed-ask-row"><button type="button" className="ed-ask-btn primary" onClick={() => void file.restore()}><RotateCcw size={14} />Bring it back</button></div>
+          </div>
           : <p className="missing" contentEditable={false}>{file.missing ? 'This picture isn’t on this device yet, or was removed.' : 'No picture'}</p>}
         {drawing && <button type="button" className="ed-media-action" contentEditable={false} onMouseDown={e => e.preventDefault()} onClick={() => void open(true)}>
           <Maximize2 size={13} aria-hidden />Full screen
         </button>}
+        {file.id && <Kept src={src} shown="image" editor={editor} getPos={getPos} node={node} deleteNode={deleteNode} />}
       </Resizable>
       <input contentEditable={false} className="ed-title-input ed-caption" value={node.attrs.alt ?? ''} placeholder="Add a caption" aria-label="Caption" onChange={e => updateAttributes({ alt: e.target.value })} />
     </NodeViewWrapper>
@@ -391,10 +427,15 @@ function VideoView({ node, updateAttributes, selected, deleteNode, editor, getPo
     <NodeViewWrapper className="ed-media">
       <Resizable width={widthOf(node.attrs.width)} selected={selected} onSize={({ width }) => updateAttributes({ width })}>
         {file.url ? <FromApp className="doc-video"><VideoPlayer src={file.url} title={file.file?.name ?? 'Video'} onDownload={save} /></FromApp>
+          : file.trashed ? <div className="ed-ask" contentEditable={false}>
+            <p className="ed-ask-title"><VideoIcon size={16} />This video is in Trash</p>
+            <div className="ed-ask-row"><button type="button" className="ed-ask-btn primary" onClick={() => void file.restore()}><RotateCcw size={14} />Bring it back</button></div>
+          </div>
           : <div className="ed-ask" contentEditable={false}>
             <p className="ed-ask-title"><VideoIcon size={16} />This video isn’t on this computer yet</p>
             <div className="ed-ask-row"><button type="button" className="ed-ask-btn primary" disabled={file.fetching === 'yes'} onClick={() => void file.fetchIt()}>{file.fetching === 'yes' ? <Loader2 size={14} className="spin" /> : <HardDrive size={14} />}Fetch it</button></div>
           </div>}
+        {file.id && <Kept src={src} shown="video" editor={editor} getPos={getPos} node={node} deleteNode={deleteNode} />}
       </Resizable>
     </NodeViewWrapper>
   )

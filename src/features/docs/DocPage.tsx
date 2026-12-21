@@ -2,8 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { ArrowUpRight, BookOpen, ChevronDown, Download, FileText, GitPullRequest, History, MapPin, MoreHorizontal, Pencil, Printer, RotateCcw, Trash2, TriangleAlert } from 'lucide-react'
 import { base64ToBytes, github } from '../../core/github/client'
 import { exportMarkdownDoc } from '../../core/docs/load'
-import { embeddedFiles } from '../../core/docs/embedded'
-import { isDrawing } from '../../core/drawing/scene'
+import { listedDocs } from '../../core/docs/embedded'
 import { docProblems } from '../../core/docs/validate'
 import { TEMPLATES } from '../../core/docs/templates'
 import { deserializeRecord, pathFor } from '../../core/sync/files'
@@ -31,8 +30,9 @@ export function DocPage({ project, id, scope }: { project: Project | null; id: s
   const read = useRecord('doc', id)
   const all = useRecords('doc', d => (scope ? inScope(scope, d.projectId) : d.projectId === (project?.id ?? null)), [project?.id, scope])
   // What a doc shows inside itself isn't listed beside it, unless it is the one open. A drawing is always part of a doc.
-  const inside = useMemo(() => embeddedFiles(all ?? []), [all])
-  const siblings = all?.filter(d => d.format !== 'file' || d.id === id || !(inside.has(d.id) || isDrawing(d.file)))
+  const notes = useRecords('note', n => (scope ? inScope(scope, n.projectId) : n.projectId === (project?.id ?? null)), [project?.id, scope])
+  const listed = useMemo(() => all && listedDocs(all, [...all, ...(notes ?? [])], id), [all, notes, id])
+  const siblings = listed?.slice()
     // As the docs list orders them: what was written first, then the files.
     .sort((a, b) => (scope ? Number(a.format === 'file') - Number(b.format === 'file') : 0) || a.order - b.order)
   // Another doc from the list is already here with it: only the doc changes then, with no loading in between.

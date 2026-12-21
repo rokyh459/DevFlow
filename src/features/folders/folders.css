@@ -14,3 +14,7 @@
 .folder-tile-name { overflow: hidden; font: var(--t-strong); text-overflow: ellipsis; white-space: nowrap; }
 .folder-tile-meta { font: var(--t-meta); color: var(--text-muted); }
 .folder-tile > :is(button, [role='button']):not(.row-open) { position: relative; z-index: 1; }
+
+/* A doc or note dragged over a folder, or over a folder in the path, goes in there when dropped. */
+.folder-tile[data-drop-over] { border-color: var(--accent-text); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent-text); }
+.folder-path a[data-drop-over] { border-radius: var(--r-control); background: var(--accent-soft); color: var(--accent-text); outline: 2px solid var(--accent-text); outline-offset: 1px; }

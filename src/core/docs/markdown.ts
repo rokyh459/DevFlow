@@ -120,6 +120,9 @@ function build() {
       },
       link({ href, title, tokens }) {
         const text = this.parser.parseInline(tokens)
+        // A file of the project in the text: filled in as a chip after sanitising.
+        const file = /^file:([\w-]+)$/.exec(href ?? '')
+        if (file) return `<a data-file-link="${esc(file[1])}">${text}</a>`
         if (!safeLink(href)) return text
         const out = !href.startsWith('#')
         return `<a href="${esc(href)}"${title ? ` title="${esc(title)}"` : ''}${out ? ' target="_blank" rel="noreferrer noopener"' : ''}>${text}</a>`
@@ -156,6 +159,7 @@ function fileUrl(file: { doc: { file: { mime: string } | null }; data: string },
   return url
 }
 const blobs = new Map<string, string>()
+const sizeOf = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
 
 /** A drawing (an SVG saved from the drawing editor) is drawn dark on light: in the dark theme it is turned round. */
 const drawingClass = (file: { name: string; mime: string } | null) => (file && file.mime === 'image/svg+xml' && /\.excalidraw\.svg$/i.test(file.name) ? ' class="drawing"' : '')
@@ -195,6 +199,13 @@ function fillLive(html: string, live: LiveData | null, diagrams: string[], inlin
       try { a = JSON.parse(decodeURIComponent(raw)) } catch { /* shown without its settings */ }
       if (name === 'roadmap' || name === 'tasks') return `<div class="live">${!live ? '' : name === 'roadmap' ? roadmapHtml(live) : taskTableHtml(live, { show: a.show ?? '', milestone: a.milestone ?? '' })}</div>`
       return mediaHtml(name, a, live, inline)
+    })
+    .replace(/<a data-file-link="([\w-]+)">([\s\S]*?)<\/a>/g, (_, id: string, text: string) => {
+      const file = live?.files.get(id)
+      const icon = `<span class="file-chip-icon" aria-hidden="true">${svg(FILE)}</span>`
+      if (!file?.doc.file) return `<span class="file-chip missing">${icon}<span>${text}</span></span>`
+      const size = file.doc.file.size ? `<span class="file-chip-size">${esc(sizeOf(file.doc.file.size))}</span>` : ''
+      return `<a class="file-chip" href="${esc(fileUrl(file, inline))}" download="${esc(file.doc.file.name)}" title="Download ${esc(file.doc.file.name)}">${icon}<span>${text}</span>${size}</a>`
     })
     .replace(/<img data-file="([\w-]+)" alt="([^"]*)">/g, (_, id, alt) => {
       const file = live?.files.get(id)

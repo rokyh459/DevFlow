@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import React, { useMemo, useState } from 'react'
 import { ChevronRight, Folder as FolderIcon, FolderInput, FolderPlus, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import type { Doc, Folder, Note, Project } from '../../core/model/schemas'
 import { act, useRecords } from '../../app/hooks'
@@ -86,15 +86,54 @@ export function FolderPath({ view, root }: { view: FolderView; root: string }) {
   return (
     <nav className="folder-path" aria-label="Folder">
       <ol>
-        <li><a href={at(null)}>{root}</a></li>
+        <li><PathLink folderId={null} href={at(null)}>{root}</PathLink></li>
         {view.path.map((f, i) => (
           <li key={f.id}>
             <ChevronRight size={13} aria-hidden className="faint" />
-            {i === view.path.length - 1 ? <span aria-current="page">{f.name}</span> : <a href={at(f.id)}>{f.name}</a>}
+            {i === view.path.length - 1 ? <span aria-current="page">{f.name}</span> : <PathLink folderId={f.id} href={at(f.id)}>{f.name}</PathLink>}
           </li>
         ))}
       </ol>
     </nav>
+  )
+}
+
+/** What a row of the docs or notes list carries when it is dragged onto a folder. */
+export const DRAG_DOC = 'text/devflow-doc', DRAG_NOTE = 'text/devflow-note'
+
+/** A folder (or the top, null) that docs and notes can be dropped on, to move them into it. */
+function useFolderDrop(folderId: string | null) {
+  const [over, setOver] = useState(false)
+  const carries = (e: React.DragEvent) => e.dataTransfer.types.includes(DRAG_DOC) || e.dataTransfer.types.includes(DRAG_NOTE)
+  return {
+    'data-drop-over': over || undefined,
+    onDragOver: (e: React.DragEvent) => { if (!carries(e)) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'move'; setOver(true) },
+    onDragLeave: (e: React.DragEvent) => { if (!(e.currentTarget as Element).contains(e.relatedTarget as globalThis.Node | null)) setOver(false) },
+    onDrop: (e: React.DragEvent) => {
+      if (!carries(e)) return
+      e.preventDefault(); e.stopPropagation(); setOver(false)
+      const doc = e.dataTransfer.getData(DRAG_DOC), note = e.dataTransfer.getData(DRAG_NOTE)
+      if (doc) void act('doc.update', { id: doc, folderId })
+      if (note) void act('note.update', { id: note, folderId })
+    },
+  }
+}
+
+function PathLink({ folderId, href: to, children }: { folderId: string | null; href: string; children: React.ReactNode }) {
+  return <a href={to} {...useFolderDrop(folderId)}>{children}</a>
+}
+
+function FolderTile({ folder: f, meta, project, all }: { folder: Folder; meta: string; project: Project; all: Folder[] }) {
+  return (
+    <li className="item-card folder-tile" {...useFolderDrop(f.id)}>
+      <button type="button" className="row-open" aria-label={`Open ${f.name}`} onClick={() => setParam('folder', f.id)} />
+      <span className="dt-card-tile amber" aria-hidden><FolderIcon size={16} /></span>
+      <span className="folder-tile-text">
+        <span className="folder-tile-name" title={f.name}>{f.name}</span>
+        <span className="folder-tile-meta">{meta}</span>
+      </span>
+      <FolderMenu folder={f} project={project} all={all} />
+    </li>
   )
 }
 
@@ -116,17 +155,7 @@ export function FolderGrid({ view, project, items, noun }: { view: FolderView; p
         const n = counts.get(f.id) ?? 0
         const sub = view.all.filter(x => x.parentId === f.id).length
         const meta = [n ? plural(n, noun[0], noun[1]) : `No ${noun[1]}`, sub && plural(sub, 'folder')].filter(Boolean).join(' · ')
-        return (
-          <li key={f.id} className="item-card folder-tile">
-            <button type="button" className="row-open" aria-label={`Open ${f.name}`} onClick={() => setParam('folder', f.id)} />
-            <span className="dt-card-tile amber" aria-hidden><FolderIcon size={16} /></span>
-            <span className="folder-tile-text">
-              <span className="folder-tile-name" title={f.name}>{f.name}</span>
-              <span className="folder-tile-meta">{meta}</span>
-            </span>
-            <FolderMenu folder={f} project={project} all={view.all} />
-          </li>
-        )
+        return <FolderTile key={f.id} folder={f} meta={meta} project={project} all={view.all} />
       })}
     </ul>
   )

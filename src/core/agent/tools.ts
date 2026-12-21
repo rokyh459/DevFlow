@@ -382,6 +382,8 @@ export function agentTools(host: ToolHost): AgentTool[] {
   add('reorder', 'Reorder', 'Put the records of one list in a new order.', z.object({ type: z.enum(ordered), ids: z.array(z.string()).min(1) }).strict(), { idempotentHint: true },
     async ({ type, ids }, agent) => write(`${type}.reorder`, { ids: type === 'task' ? await Promise.all(ids.map(taskId)) : ids }, agent), ordered.map(t => `${t}.reorder`))
   action('doc.attach', 'doc_attach')
+  // Only the app puts files into a doc's text as it is written: agents aren't told of it.
+  delete (tools.at(-1)!.inputSchema as { properties: Record<string, unknown> }).properties.embed
   action('doc.link', 'doc_link')
 
   /* Work */

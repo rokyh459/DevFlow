@@ -14,7 +14,7 @@
 .ed-block-menu { position: absolute; top: 1.75rem; left: 1.5rem; width: 13rem; padding: 0.375rem; }
 .ed-block-menu hr { margin: 0.375rem 0; border: 0; border-top: 1px solid var(--border); }
 
-.ed-bar { display: flex; gap: 2px; align-items: center; min-width: 0; padding: 0.25rem; }
+.ed-bar { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; min-width: 0; padding: 0.25rem; }
 .ed-bar-btn { display: grid; place-items: center; min-width: 2rem; height: 2rem; padding: 0 0.375rem; border: 0; border-radius: var(--r-md); background: none; color: var(--fg-muted); font: inherit; font-weight: 500; cursor: pointer; }
 .ed-bar-btn:hover { background: var(--hover); color: var(--fg); }
 .ed-bar-btn[aria-pressed='true'] { background: var(--primary-soft); color: var(--primary); }

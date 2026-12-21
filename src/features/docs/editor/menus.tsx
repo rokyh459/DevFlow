@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useOnScreen } from '../../../ui/onScreen'
 import { Extension, type Editor, type Range } from '@tiptap/core'
 import { NodeSelection, TextSelection, type Transaction } from '@tiptap/pm/state'
 import Suggestion from '@tiptap/suggestion'
 import {
   Bold, ChevronsUpDown, Code, Code2, Copy, GripVertical, Heading1, Heading2, Heading3, Image as ImageIcon, Info, Italic, Link2, List, ListChecks,
-  Film, Globe, PenTool, ListOrdered, ListTodo, Map as MapIcon, Minus, Plus, Quote, Rows3, SquareStack, Strikethrough, Table, Trash2, TriangleAlert, Type, LayoutGrid, Lightbulb,
+  Film, Globe, Paperclip, PenTool, ListOrdered, ListTodo, Map as MapIcon, Minus, Plus, Quote, Rows3, SquareStack, Strikethrough, Table, Trash2, TriangleAlert, Type, LayoutGrid, Lightbulb,
 } from 'lucide-react'
 import { Pick, type PickOption } from './Pick'
 
@@ -66,6 +67,7 @@ export function blockItems(): BlockItem[] {
     { id: 'tasks', group: 'DevFlow', label: 'Task table', hint: 'The project’s tasks, live', keywords: 'todo live list', icon: i(<Rows3 size={16} />), run: e => e.chain().focus().insertContent({ type: 'liveBlock', attrs: { name: 'tasks' } }).run() },
     { id: 'image', group: 'Media', label: 'Picture', hint: 'Upload, Google Drive or Photos, or a link', keywords: 'image photo upload google drive photos', icon: i(<ImageIcon size={16} />), run: e => e.chain().focus().insertContent({ type: 'image', attrs: { src: '' } }).run() },
     { id: 'video', group: 'Media', label: 'Video', hint: 'Upload, Google Drive or Photos, or a link', keywords: 'movie clip upload google drive photos youtube vimeo loom', icon: i(<Film size={16} />), run: e => e.chain().focus().insertContent({ type: 'video', attrs: { src: '' } }).run() },
+    { id: 'file', group: 'Media', label: 'File', hint: 'Any file: upload to GitHub or Google Drive, or pick one in Drive', keywords: 'attach attachment upload pdf zip document drive paperclip', icon: i(<Paperclip size={16} />), run: e => e.chain().focus().insertContent([{ type: 'fileChip', attrs: { src: '' } }]).run() },
     { id: 'embed', group: 'Media', label: 'Embed', hint: 'YouTube, Figma, Google Docs, Maps or any page', keywords: 'iframe youtube figma maps google sheets slides codepen link', icon: i(<Globe size={16} />), run: e => e.chain().focus().insertContent({ type: 'embed', attrs: { src: '' } }).run() },
   ]
 }
@@ -154,6 +156,7 @@ export function SlashMenu({ editor }: { editor: Editor }) {
     return () => { window.removeEventListener('scroll', on, true); window.removeEventListener('resize', on) }
   }, [open])
   useLayoutEffect(() => { list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }) }, [s?.index])
+  useOnScreen(list, () => (editor.isDestroyed ? null : editor.view.dom))
   if (!s) return null
   const rect = s.at()
   // Scrolled out of sight, the “/” takes the menu with it; back in sight, the menu is as it was.
@@ -223,6 +226,7 @@ export function SelectionBar({ editor }: { editor: Editor }) {
     window.addEventListener('scroll', on, true)
     return () => { editor.off('selectionUpdate', on); editor.off('transaction', on); editor.off('blur', on); editor.off('focus', on); window.removeEventListener('scroll', on, true) }
   }, [editor])
+  useOnScreen(bar, () => (editor.isDestroyed ? null : editor.view.dom))
   const { state, view } = editor
   const sel = state.selection
   const show = linking !== null || (!sel.empty && sel instanceof TextSelection && (editor.isFocused || held.current) && sel.$from.parent.type.name !== 'codeBlock')
@@ -298,6 +302,8 @@ function blockAt(editor: Editor, y: number): Omit<Hovered, 'top'> | null {
 export function BlockHandle({ editor, surface, items }: { editor: Editor; surface: HTMLElement | null; items: BlockItem[] }) {
   const [hover, setHover] = useState<Hovered | null>(null)
   const [menu, setMenu] = useState(false)
+  const blockMenu = useRef<HTMLDivElement>(null)
+  useOnScreen(blockMenu)
   useEffect(() => {
     if (!surface) return
     const move = (e: MouseEvent) => {
@@ -359,7 +365,7 @@ export function BlockHandle({ editor, surface, items }: { editor: Editor; surfac
         }}
         onClick={() => { select(); setMenu(m => !m) }}><GripVertical size={16} /></button>
       {menu && (
-        <div className="ed-pop ed-block-menu" role="menu" onMouseLeave={() => setMenu(false)}>
+        <div ref={blockMenu} className="ed-pop ed-block-menu" role="menu" onMouseLeave={() => setMenu(false)}>
           {textual && <>
             <p className="ed-pop-group">Turn into</p>
             {items.filter(i => i.turnInto).map(i => <button key={i.id} type="button" role="menuitem" className="ed-pop-item small" onClick={() => act(i.id)}><span className="ed-pop-icon">{i.icon}</span><span className="ed-pop-text"><strong>{i.label}</strong></span></button>)}
@@ -376,6 +382,8 @@ export function BlockHandle({ editor, surface, items }: { editor: Editor; surfac
 /** While the cursor is in a table: rows and columns added or removed. Sits above the table's right end, clear of a heading over it. */
 export function TableBar({ editor }: { editor: Editor }) {
   const [, redraw] = useState(0)
+  const bar = useRef<HTMLDivElement>(null)
+  useOnScreen(bar, () => (editor.isDestroyed ? null : editor.view.dom))
   useEffect(() => {
     const on = () => redraw(n => n + 1)
     editor.on('selectionUpdate', on); editor.on('transaction', on); editor.on('blur', on); editor.on('focus', on)
@@ -394,12 +402,15 @@ export function TableBar({ editor }: { editor: Editor }) {
   const box = table.getBoundingClientRect(), room = scrollEdge(editor.view.dom)
   // Over the table while any of it shows, and gone with it.
   if (box.bottom < room + 46 || box.top > window.innerHeight) return null
+  // Its bottom edge just above the table, so when it wraps in a narrow window it grows up, off the table.
+  const tall = bar.current?.offsetHeight ?? 40
+  const roomAbove = box.top - 6 - tall >= Math.max(8, room + 4)
   const run = (fn: (c: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => () => fn(editor.chain().focus()).run()
   const btn = (label: string, icon: ReactNode, onClick: () => void, danger?: boolean) => (
     <button type="button" className="ed-bar-btn" data-danger={danger || undefined} aria-label={label} title={label} onClick={onClick}>{icon}</button>
   )
   return (
-    <div className="ed-pop ed-bar ed-table-bar" role="toolbar" aria-label="Table" style={{ position: 'fixed', top: Math.max(8, room + 4, box.top - 46), right: Math.max(8, document.documentElement.clientWidth - box.right) }} onMouseDown={e => e.preventDefault()}>
+    <div ref={bar} className="ed-pop ed-bar ed-table-bar" role="toolbar" aria-label="Table" style={{ position: 'fixed', right: Math.max(8, document.documentElement.clientWidth - box.right), ...(roomAbove ? { bottom: document.documentElement.clientHeight - box.top + 6 } : { top: Math.max(8, room + 4) }) }} onMouseDown={e => e.preventDefault()}>
       {btn('Add a row above', <span className="ed-tb">↑ Row</span>, run(c => c.addRowBefore()))}
       {btn('Add a row below', <span className="ed-tb">↓ Row</span>, run(c => c.addRowAfter()))}
       {btn('Add a column to the left', <span className="ed-tb">← Column</span>, run(c => c.addColumnBefore()))}

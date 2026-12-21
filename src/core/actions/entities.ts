@@ -486,8 +486,9 @@ defineAction({
     driveId: z.string().optional().describe('With store "drive": the Google Drive file it was uploaded as (DevFlow uploads it first)'),
     photosId: z.string().optional().describe('With store "photos": the Google Photos item it was added as (DevFlow adds it first)'),
     from: z.enum(['photos']).optional().describe('"photos" when it was picked from Google Photos'),
+    embed: z.boolean().optional().describe('Shown in a doc or note, not listed'),
   }).strict(),
-  async run(ctx, { projectId, folderId, mime, store, driveId, photosId, from, ...file }) {
+  async run(ctx, { projectId, folderId, mime, store, driveId, photosId, from, embed, ...file }) {
     const { name, data } = fileOf(file)
     if (folderId) await checkFolder(ctx, folderId, projectId)
     if (store === 'photos' && !photosId) throw new ActionError('A file kept in Google Photos needs its photosId.')
@@ -497,7 +498,7 @@ defineAction({
     const media = /^(audio|video)\//.test(mime) || store === 'photos'
     if (size > (media ? MAX_MEDIA_BYTES : MAX_FILE_BYTES)) throw new ActionError(media ? 'Audio, video and files in Google Photos can be up to 20 MB.' : 'Files can be up to 5 MB.')
     const doc = await ctx.create('doc', {
-      projectId, folderId, title: name, format: 'file', file: { name, mime, size, ...(store === 'drive' ? { store, driveId } : store === 'photos' ? { store, photosId } : {}) }, ...(from ? { from } : {}), order: await nextOrder('doc', d => d.projectId === projectId),
+      projectId, folderId, title: name, format: 'file', file: { name, mime, size, ...(store === 'drive' ? { store, driveId } : store === 'photos' ? { store, photosId } : {}), ...(embed ? { embed } : {}) }, ...(from ? { from } : {}), order: await nextOrder('doc', d => d.projectId === projectId),
     })
     await ctx.put('files', doc.id, { id: doc.id, data })
     return { result: doc, summary: `Attached${quoted(name)}` }
@@ -524,11 +525,14 @@ const newTask = z.object({
   title: z.string().trim().min(1), description: z.string().optional(), done: z.boolean().optional(),
   priority: z.enum(PRIORITY).optional(), size: z.enum(SIZE).nullable().optional(), dueDate: z.string().nullable().optional(), dueTime: z.string().nullable().optional(),
 }).strict()
+type NewTask = z.infer<typeof newTask> & { subtasks?: NewTask[] }
+/** A task and the ones under it, as deep as they go. */
+const newTaskTree: z.ZodType<NewTask> = z.lazy(() => newTask.extend({ subtasks: z.array(newTaskTree).default([]) }))
 defineAction({
   name: 'task.createMany',
   title: 'Make several tasks',
   description: 'Tasks with their subtasks, in order: all of them or none, and one undo takes them away.',
-  input: z.object({ projectId: z.string().nullable(), tasks: z.array(newTask.extend({ subtasks: z.array(newTask).default([]) })).min(1).max(500) }).strict(),
+  input: z.object({ projectId: z.string().nullable(), tasks: z.array(newTaskTree).min(1).max(500) }).strict(),
   internal: true, // agents pass task_create a list
   async run(ctx, { projectId, tasks }) {
     let count = 0
@@ -537,11 +541,12 @@ defineAction({
       return ctx.create('task', await beforeCreate('task', ctx, { ...t, ...(done ? { status: 'Done' } : {}), ...more }))
     }
     const made: string[] = []
-    for (const { subtasks, ...t } of tasks) {
-      const parent = await make(t, { projectId })
-      made.push(parent.id)
-      for (const s of subtasks) await make(s, { parentId: parent.id })
+    const tree = async ({ subtasks = [], ...t }: NewTask, more: object): Promise<string> => {
+      const task = await make(t, more)
+      for (const s of subtasks) await tree(s, { parentId: task.id })
+      return task.id
     }
+    for (const t of tasks) made.push(await tree(t, { projectId }))
     return { result: { ids: made }, summary: `Made ${count} task${count === 1 ? '' : 's'}` }
   },
 })

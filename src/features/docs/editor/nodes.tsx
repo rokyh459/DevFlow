@@ -6,6 +6,7 @@ import { keepDrawing } from '../drawing/save'
 import { Pick } from './Pick'
 import { LiveContext } from './context'
 import { DocContext, DrawnContext, EmbedNode, Picture, Video } from './media'
+import { FileChip } from './fileChip'
 import { Extension, Node, mergeAttributes, type Editor } from '@tiptap/core'
 import { Plugin, Selection } from '@tiptap/pm/state'
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
@@ -13,6 +14,7 @@ import StarterKit from '@tiptap/starter-kit'
 import { CodeBlock } from '@tiptap/extension-code-block'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { TableKit } from '@tiptap/extension-table'
+import { TableCells } from './tableCells'
 import { Placeholder } from '@tiptap/extensions'
 import { drawAnywhere } from '../../../core/drawing/offscreen'
 import { useUi } from '../../../app/state'
@@ -371,9 +373,9 @@ export function docExtensions(template: Template) {
       heading: { levels: [1, 2, 3, 4] }, codeBlock: false, underline: false,
       link: { openOnClick: false, autolink: true, linkOnPaste: true, protocols: ['mailto'], HTMLAttributes: { rel: 'noreferrer noopener', target: '_blank' } },
     }),
-    Code, Picture, Video, EmbedNode, Callout, Steps, Accordion, Tabs, Tab, Cards, Card, LiveBlock,
+    Code, Picture, Video, EmbedNode, FileChip, Callout, Steps, Accordion, Tabs, Tab, Cards, Card, LiveBlock,
     TaskList, TaskItem.configure({ nested: true }),
-    TableKit.configure({ table: { resizable: false } }), ColumnAlign,
+    TableKit.configure({ table: { resizable: true, cellMinWidth: 64, lastColumnResizable: true } }), TableCells, ColumnAlign,
     Placeholder.configure({
       showOnlyCurrent: false, includeChildren: true,
       placeholder: ({ editor, node, pos, hasAnchor }) => {
