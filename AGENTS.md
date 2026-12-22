@@ -7,4 +7,4 @@ pointer into `docs/ai/skills/`. **When a task matches a row, load the skill befo
 
 | Skill | Use when |
 |---|---|
-| [`ui-design`](docs/ai/skills/ui-design/SKILL.md) | Use when planning or designing any page, screen or component, when a UI looks messy, boring, cluttered, generic or "AI-made", when asked to improve, critique or review a design, or before writing a UI's code. |
+| [`ui-design`](docs/ai/skills/ui-design/SKILL.md) | Use when planning, designing or building any page, screen or component, when a UI looks messy, boring, generic or "AI-made", or when asked to improve or review a design, before writing the UI's code. |
