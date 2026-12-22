@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
-import { PortalProvider, cx, reducedMotion, tabbables, useStableId } from './core'
+import { returnFocus, ringOn, PortalProvider, cx, reducedMotion, tabbables, useStableId } from './core'
 import { IconButton } from './Button'
 import { ScrollArea } from './ScrollArea'
 
@@ -90,6 +90,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
     const el = ref.current
     if (!open || !mounted || !el || el.open) return
     returnTo.current = document.activeElement as HTMLElement | null
+    const ring = ringOn(returnTo.current)
     el.showModal()
     el.dataset.state = 'open'
     if (++openCount === 1) document.documentElement.classList.add('modal-open')
@@ -101,7 +102,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
     return () => {
       if (--openCount === 0) document.documentElement.classList.remove('modal-open')
       const back = returnTo.current
-      if (back?.isConnected) requestAnimationFrame(() => back.focus({ preventScroll: true }))
+      if (back?.isConnected) requestAnimationFrame(() => returnFocus(back, ring))
     }
   }, [open, mounted])
 

@@ -54,21 +54,25 @@ export function runServer() {
   const cachedTools = () => {
     try { return JSON.parse(readFileSync(path.join(home(), 'tools.json'), 'utf8')) } catch { return [] }
   }
-  const toolsChanged = () => { if (initialized) send({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }) }
+  // The list the agent has. A new one makes it read every tool again and drops what its model had cached, so it is told
+  // only when the tools are really others, not each time Chrome starts, stops or restarts the helper.
+  let listed = null
+  const toolsChanged = () => {
+    if (!initialized || listed === JSON.stringify(cachedTools())) return
+    send({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' })
+  }
 
   function connect() {
     const s = net.createConnection(socketPath())
     s.on('connect', () => { socket = s })
     s.on('data', lineReader(message => {
       if (message.type === 'event' && message.event === 'connected') { extension = message.extension; toolsChanged() }
-      if (message.type === 'event' && message.event === 'disconnected') { extension = null; toolsChanged() }
+      if (message.type === 'event' && message.event === 'disconnected') { extension = null }
       if (message.type === 'response' && waiting.has(message.id)) { waiting.get(message.id)(message); waiting.delete(message.id) }
     }))
     s.on('close', () => {
-      const was = !!extension
       socket = null; extension = null
       for (const [id, resolve] of waiting) { resolve({ error: { message: NOT_CONNECTED } }); waiting.delete(id) }
-      if (was) toolsChanged()
       setTimeout(connect, 1500)
     })
     s.on('error', () => { /* close follows; retry there */ })
@@ -97,12 +101,13 @@ export function runServer() {
           protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
           capabilities: { tools: { listChanged: true } },
           serverInfo: { name: 'devflow', title: 'DevFlow', version: VERSION },
-          instructions: 'DevFlow is where the user plans and tracks their projects: roadmaps, tasks, notes, docs and the GitHub repo of each project. '
-            + 'Start with `overview`; in a git repo pass its remote URL as `repo` to find the project. `task_start` gives you a task with everything needed to work on it, '
-            + '`task_log` records progress, and `task_finish` or `task_handoff` ends your turn on it. Before writing a doc or a roadmap, read `guide`. '
-            + 'Changes inside DevFlow can be undone with `undo`. Changes to the GitHub repo go through `repo_write`, and changes in connected Google services (Calendar, Gmail, Drive, Docs, Sheets, Photos) through the `_write` tool of each (`sheets_write`, `gmail_write`, `photos_write` …); the user has to allow both in DevFlow; to upload a file on this computer (to Drive, Photos or a project’s docs) pass its `localPath`, not its contents; '
-            + 'if it is denied, do not make the same change another way. If a tool says DevFlow is not reachable, call `status`; not before. '
-            + 'Ask only for what you need (find, limit), send related changes in one call, and don’t read back what a tool says is done.',
+          // Every agent carries this along in every session: only what no tool says itself.
+          instructions: 'DevFlow is where the user plans and tracks their projects: roadmaps, tasks, notes, docs and each project’s GitHub repo. '
+            + 'Start with `overview`; in a git repo pass its remote URL as `repo`. `task_start` gives a task with all it needs, `task_log` records progress, `task_finish` or `task_handoff` ends your turn on it. '
+            + 'Projects and tasks go by key (DF, DF-12) wherever an id goes. A list may come as { cols, rows }: a row for each item, null for what it lacks. '
+            + 'Read `guide` before writing a doc or a roadmap. `undo` takes back changes inside DevFlow. Changes to GitHub (`repo_write`) and Google (`gmail_write`, `sheets_write` …) wait for the user; if one is denied, do not make it another way. '
+            + 'To upload a file on this computer pass its `localPath`, not its contents. '
+            + 'Ask only for what you need (find, limit, path), send related changes in one call, and don’t read back what a tool says is done.',
         })
         return
       }
@@ -111,6 +116,7 @@ export function runServer() {
       case 'tools/list': {
         const live = extension ? await ask('tools/list', {}) : null
         const tools = live?.result?.tools ?? cachedTools()
+        listed = JSON.stringify(tools)
         reply({ tools: [STATUS_TOOL, ...tools] })
         return
       }

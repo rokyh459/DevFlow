@@ -185,6 +185,8 @@ defineAction({
             ...(acceptance ? { acceptance: acceptance.map(a => (typeof a === 'string' ? { text: a, done: false } : a)) } : {}),
             ...(fields.status ? { completedAt: fields.status === 'Done' ? ctx.now : null } : {}),
           }, () => ({ projectId, number: number++, order: ++taskOrder }))
+          // One that repeats made its next one, which took a number.
+          if (id && fields.status === 'Done') number = Math.max(number, await nextNumber(project))
           if (ref) {
             if (refs.has(ref)) throw new ActionError(`Two tasks use the ref “${ref}”.`)
             refs.set(ref, task.id)

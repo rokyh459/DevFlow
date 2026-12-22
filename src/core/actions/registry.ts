@@ -59,6 +59,11 @@ export interface ExecuteResult {
   runId: string | null
 }
 
+/** What follows from a change to a record, whoever made it and through whichever action. Returns the record when it changed again. */
+type Follow = (ctx: ActionContext, type: EntityType, before: any, after: any) => Promise<any | void>
+const follows: Follow[] = []
+export const onUpdate = (fn: Follow) => { follows.push(fn) }
+
 const actions = new Map<string, ActionDef>()
 export const defineAction = <I>(def: ActionDef<I>) => { actions.set(def.name, def as ActionDef); return def }
 export const listActions = () => [...actions.values()]
@@ -122,7 +127,15 @@ export async function execute(name: string, rawInput: unknown, opts: ExecuteOpti
       const clean = Object.fromEntries(Object.entries(patch).filter(([k, v]) => v !== undefined && !BASE_KEYS.includes(k as any)))
       // Moved on to another status, by anyone or anything: the person's own one no longer describes it.
       if ((type === 'task' || type === 'project') && clean.status !== undefined && clean.status !== (before as any).status && clean.customStatus === undefined) clean.customStatus = null
-      return save(type, before, { ...before, ...clean, ...stamp })
+      // What it was before it was finished, so that reopening it brings that back.
+      if (type === 'task' && clean.status !== undefined && clean.status !== (before as any).status) {
+        const was = before as any
+        if (clean.status === 'Done') clean.doneFrom = { status: was.status, customStatus: was.customStatus ?? null }
+        else if (was.doneFrom) clean.doneFrom = null
+      }
+      let after = await save(type, before, { ...before, ...clean, ...stamp })
+      for (const follow of follows) after = (await follow(ctx, type, before, after)) ?? after
+      return after
     },
     async trash(type, id, at) {
       const before = await db.entityTable(type).get(id)

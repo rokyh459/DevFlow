@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { TaskGoogle } from '../google/TaskGoogle'
 import {
-  ArrowUpRight, Ban, Bot, CircleDot, Copy, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Link2, Milestone as MilestoneIcon, MoreHorizontal, Plus, ClipboardPaste, RotateCcw, Tag, Trash2, X, MapPin,
-} from 'lucide-react'
+  ArrowUpRight, Ban, Bot, CircleDot, Copy, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Link2, Milestone as MilestoneIcon, MoreHorizontal, Plus, ClipboardPaste, RotateCcw, Tag, Trash2, X, MapPin, Repeat as RepeatIcon } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../database/db'
 import { activeClaim, isClosed, openBlockers, taskKey } from '../../core/model/plan'
@@ -24,6 +23,7 @@ import { NoteText } from '../notes/NoteText'
 import { HistoryList } from '../activity/HistoryList'
 import { newProject } from '../projects/NewProject'
 import { DayPicker } from './TaskOptions'
+import { RepeatSelect } from './Repeat'
 import { QuickAdd, TaskRow, toggleDone } from './TaskRow'
 import './detail.css'
 import { DetailShape } from './DetailShape'
@@ -117,6 +117,8 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
       </dl>
       <dl className="props">
         {place}
+        <dt><RepeatIcon size={14} />Repeats</dt>
+        <dd title="Finishing it makes the next one"><RepeatSelect value={task.repeat} onChange={repeat => update({ repeat })} /></dd>
         {project && <>
           <dt><MilestoneIcon size={14} />Milestone</dt>
           <dd className="prop-milestone">{task.parentId ? (inherited

@@ -1,7 +1,8 @@
 import { isDrawing } from '../../core/drawing/scene'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { base64ToBytes } from '../../core/github/client'
+import { base64ToBytes, bytesToBase64 } from '../../core/github/client'
+import { isTextName, looksEncrypted, looksLikeText, sniffType, typeOfFile } from '../../core/docs/fileKinds'
 import { liveData } from '../../core/docs/load'
 import { readerHtml, renderDocMarkdown, type ReaderParts } from '../../core/docs/markdown'
 import { readerCss } from '../../core/docs/readerAssets'
@@ -14,6 +15,7 @@ import { useUi } from '../../app/state'
 import DOMPurify from 'dompurify'
 import { PageFrame } from './PageFrame'
 import { PdfView } from './PdfView'
+import { BytesView, Empty, FontView, GzipView, NotAsNamed, SlidesView, ZipView } from './OtherFiles'
 import { connectServices, useGoogle } from '../../app/google'
 import { addsPhotos } from '../../core/google/auth'
 import { loadFromGoogle } from '../../core/google/files'
@@ -83,35 +85,60 @@ export function FileView({ doc, onDownload }: { doc: Doc; onDownload: () => void
   return <FileContents data={row.data} name={doc.file?.name ?? doc.title} mime={doc.file?.mime ?? ''} title={doc.title} projectId={doc.projectId} onDownload={onDownload} />
 }
 
-/** What is in a file, wherever it came from. `data` is base64. */
-export function FileContents({ data, name, mime, title, projectId = null, onDownload }: { data: string; name: string; mime: string; title: string; projectId?: string | null; onDownload: () => void }) {
-  // Office files are zips whose type has "xml" in its name (openxmlformats): never text.
-  const isText = (/^text\/|json|xml|yaml|javascript/.test(mime) && !/officedocument|opendocument/.test(mime)) || /\.(md|txt|csv|tsv|json|ya?ml|log|toml|ini|js|ts|tsx|jsx|py|rs|go|sh|css|sql)$/i.test(name)
-  const isImage = /^image\//.test(mime)
-  const isMedia = /^(audio|video)\//.test(mime)
-  const isWord = /\.docx$/i.test(name) || mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-  const [url, setUrl] = useState<string | null>(null)
+/**
+ * What is in a file, wherever it came from: every kind is shown as well as it can be, and a file that is empty, damaged
+ * or encrypted says so. `data` is base64. `size` when `data` is only the beginning of a bigger file.
+ */
+export function FileContents({ data, name, mime: said, title, projectId = null, size, onDownload }: { data: string; name: string; mime: string; title: string; projectId?: string | null; size?: number; onDownload: () => void }) {
+  const bytes = useMemo(() => base64ToBytes(data), [data]), mime = useMemo(() => typeOfFile(name, said, bytes), [name, said, bytes])
+  const cut = size !== undefined && size > bytes.length, is = sniffType(bytes)
+  const text = useMemo(() => (looksLikeText(bytes) ? new TextDecoder().decode(bytes.subarray(0, cut ? 500_000 : bytes.length)) : null), [bytes])
+  if (!bytes.length) return <Empty />
+  if (!cut) {
+    // Office files are zips; before 2007, or with a password, something of their own.
+    const office = /\.docx$/i.test(name) || mime.endsWith('.wordprocessingml.document') ? 'word' : /\.xls[xm]$/i.test(name) || mime.endsWith('.spreadsheetml.sheet') ? 'excel' : /\.pptx$/i.test(name) || mime.endsWith('.presentationml.presentation') ? 'slides' : null
+    if (mime === 'application/pdf' || (/\.pdf$/i.test(name) && !/^(image|audio|video)\//.test(mime))) return is === 'application/pdf' ? <PdfView data={data} title={title} onDownload={onDownload} /> : <NotAsNamed what="a PDF" bytes={bytes} />
+    if (/^(image|audio|video)\//.test(mime)) return <MediaFile {...{ data, bytes, name, mime, title, onDownload }} />
+    if (is === 'application/x-ole-storage' && (office || /\.(doc|xls|ppt)$/i.test(name))) return <div className="card file-other"><p>{office ? 'This file is protected with a password.' : 'This is an Office file from before 2007, which can’t be shown here.'} Download it to open it.</p><Button onClick={onDownload}>Download {name}</Button></div>
+    if (office && is !== 'application/zip') return <NotAsNamed what={{ word: 'a Word file', excel: 'an Excel file', slides: 'a presentation' }[office]} bytes={bytes} />
+    if (office === 'excel') return <ExcelView data={data} title={title} />
+    if (office === 'word') return <WordView data={data} title={title} />
+    if (office === 'slides') return <SlidesView bytes={bytes} />
+    if (is === 'application/zip') return <ZipView bytes={bytes} label={name} />
+    if (is === 'application/gzip' && !/\.(tgz|tar\.gz)$/i.test(name)) return <GzipView bytes={bytes}>{inside => <FileContents data={bytesToBase64(inside)} name={name.replace(/\.gz$/i, '')} mime="" title={title} projectId={projectId} onDownload={onDownload} />}</GzipView>
+    if (/font/.test(mime) || /\.(woff2?|ttf|otf)$/i.test(name)) return <FontView bytes={bytes} />
+  }
+  // Text that isn't UTF-8 (an old Windows file) still reads better as letters than as bytes.
+  const shown = text ?? (isTextName(name) && !bytes.subarray(0, 8192).includes(0) && !looksEncrypted(bytes) ? new TextDecoder('windows-1252').decode(bytes) : null)
+  if (shown === null) return <BytesView {...{ bytes, size, name, onDownload }} />
+  const note = cut && <p className="muted">The beginning of the file. Download it for the rest.</p>
+  if (!cut && (/\.html?$/i.test(name) || mime === 'text/html')) return <PageFrame className="page-doc" html={shown} title={title} />
+  if (/\.(md|markdown)$/i.test(name) || mime === 'text/markdown') return <>{note}<DocView doc={{ projectId, title, format: 'md', body: shown }} /></>
+  if (/\.(csv|tsv)$/i.test(name) || mime === 'text/csv') return <>{note}<Csv text={shown} separator={/\.tsv$/i.test(name) ? '\t' : ','} label={title} /></>
+  let pretty = shown
+  if (!cut && (/json/.test(mime) || /\.json$/i.test(name))) try { pretty = JSON.stringify(JSON.parse(shown), null, 2) } catch { /* shown as it is */ }
+  return <>{note}<pre className="card file-text" tabIndex={0}>{pretty.slice(0, 500_000)}</pre></>
+}
+
+/** A picture, a video or a sound, or why this browser can't show it. `src` for one that is read as it plays. */
+export function MediaFile({ data = '', bytes, src, name, mime, title, onDownload }: { data?: string; bytes?: Uint8Array; src?: string; name: string; mime: string; title: string; onDownload: () => void }) {
+  const [made, setUrl] = useState<string | null>(null), [failed, setFailed] = useState(false), url = src ?? made
   useEffect(() => {
-    if (!(isImage || isMedia)) return
-    const u = URL.createObjectURL(new Blob([base64ToBytes(data)], { type: mime }))
+    setFailed(false)
+    if (!bytes) return
+    const u = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }))
     setUrl(u)
     return () => URL.revokeObjectURL(u)
-  }, [data, mime])
-  if (isImage) return url ? <ImageViewer src={url} title={title} drawing={isDrawing({ name, mime })} onDownload={onDownload} /> : null
-  if (mime === 'application/pdf' || /\.pdf$/i.test(name)) return <PdfView data={data} title={title} onDownload={onDownload} />
-  if (isMedia) return url ? (mime.startsWith('audio/') ? <AudioPlayer src={url} data={data} title={name} onDownload={onDownload} /> : <VideoPlayer src={url} title={title} onDownload={onDownload} />) : null
-  if (/\.xls[xm]$/i.test(name) || mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') return <ExcelView data={data} title={title} />
-  if (isWord) return <WordView data={data} title={title} />
-  if (/\.html?$/i.test(name) || mime === 'text/html') return <PageFrame className="page-doc" html={new TextDecoder().decode(base64ToBytes(data))} title={title} />
-  if (/\.(md|markdown)$/i.test(name) || mime === 'text/markdown') return <DocView doc={{ projectId, title, format: 'md', body: new TextDecoder().decode(base64ToBytes(data)) }} />
-  if (isText) {
-    const text = new TextDecoder().decode(base64ToBytes(data))
-    if (/\.(csv|tsv)$/i.test(name) || mime === 'text/csv') return <Csv text={text} separator={/\.tsv$/i.test(name) ? '\t' : ','} label={title} />
-    let shown = text
-    if (/json/.test(mime) || /\.json$/i.test(name)) try { shown = JSON.stringify(JSON.parse(text), null, 2) } catch { /* shown as it is */ }
-    return <pre className="card file-text" tabIndex={0}>{shown.slice(0, 500_000)}</pre>
+  }, [bytes, mime])
+  const kind = mime.startsWith('audio/') ? 'audio' : mime.startsWith('video/') ? 'video' : 'image'
+  if (failed) {
+    const real = !bytes || sniffType(bytes)?.startsWith(`${kind}/`) || !looksEncrypted(bytes) && /heic|heif|tiff|photoshop|matroska|msvideo|quicktime/.test(mime)
+    return real ? <div className="card file-other"><p>This browser can’t {kind === 'image' ? 'draw this kind of picture' : `play this kind of ${kind === 'audio' ? 'sound' : 'video'}`}.</p><Button onClick={onDownload}>Download {name}</Button></div>
+      : <NotAsNamed what={{ image: 'a picture', video: 'a video', audio: 'a sound' }[kind]} bytes={bytes!} />
   }
-  return <div className="card file-other"><p>This kind of file can’t be shown here.</p><Button onClick={onDownload}>Download {name}</Button></div>
+  if (!url) return null
+  return <div className="file-media" onErrorCapture={() => setFailed(true)}>{kind === 'image' ? <ImageViewer src={url} title={title} drawing={isDrawing({ name, mime })} onDownload={onDownload} />
+    : kind === 'audio' ? <AudioPlayer src={url} data={data} title={name} onDownload={onDownload} /> : <VideoPlayer src={url} title={title} onDownload={onDownload} />}</div>
 }
 
 /** Roughly what a file will look like, by its name and type: for its skeleton, before any of it is here. */

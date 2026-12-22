@@ -30,7 +30,8 @@ export function launch(profile = mkdtempSync(join(tmpdir(), 'devflow-e2e-')), en
     // The default headless shell can't load extensions; full Chromium in new headless mode can.
     channel: executablePath ? undefined : 'chromium',
     headless: true, env,
-    args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
+    // GPU=1 draws on the graphics card, for measuring: headless Chrome draws on the processor.
+    args: [...(process.env.GPU ? ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'] : []), `--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
   })
 }
 

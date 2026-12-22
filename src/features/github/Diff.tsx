@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { ChevronRight, FileMinus, FilePen, FilePlus, FileSearch, FileSymlink, MessageSquarePlus } from 'lucide-react'
+import { isPicture } from '../../core/media/thumb'
+import { RepoImage } from './RepoPicture'
 import { parsePatch, splitRows, type DiffLine } from '../../core/github/diff'
 import type { DiffFile } from '../../core/github/reads'
 import { plural } from '../../app/format'
@@ -77,6 +79,9 @@ function FileDiff({ file: f, layout, open, onToggle, onComment, notes, url }: { 
     : <><td className="diff-num empty" /><td className="diff-code empty" /></>
   const noteRow = (list: LineNote[], span: number) => list.length > 0 && <tr className="diff-notes" data-no-drag><td colSpan={span}>{list.map(n => <div key={n.id}>{n.render}</div>)}</td></tr>
   const fileNotes = notes.filter(n => n.line === null)
+  const none = <p className="diff-none muted">{f.status === 'renamed' && !f.additions && !f.deletions ? 'Renamed without changes.' : <>A binary file, or too big a change to show here.{url && <> <a href={url} target="_blank" rel="noreferrer">See it on GitHub</a></>}</>}</p>
+  const repo = url && /^https:\/\/[^/]+\/([^/]+\/[^/]+)\/blob\//.exec(url)?.[1]
+  const picture = repo && f.sha && !f.patch && isPicture(f.filename) ? { repo, sha: f.sha, name: f.filename } : null
   return (
     <section className="diff-file" id={fileId(f.filename)} data-open={open || undefined}>
       <header className="sticky-head">
@@ -87,7 +92,7 @@ function FileDiff({ file: f, layout, open, onToggle, onComment, notes, url }: { 
           <span className="diff-count"><span className="add">+{f.additions}</span> <span className="del">−{f.deletions}</span></span>
         </button>
       </header>
-      {open && (!f.patch ? <p className="diff-none muted">{f.status === 'renamed' && !f.additions && !f.deletions ? 'Renamed without changes.' : <>A binary file, or too big a change to show here.{url && <> <a href={url} target="_blank" rel="noreferrer">See it on GitHub</a></>}</>}</p> : (
+      {open && (picture ? <RepoImage {...picture}>{none}</RepoImage> : !f.patch ? none : (
         <ScrollArea axis="both" draggable className="diff-scroll-area" innerClassName="diff-scroll" role="region" aria-label={`Changes in ${f.filename}`}>
           <table className="diff-table">
             {/* Fixed columns take their widths from here: the first row is a hunk line across all of them. */}

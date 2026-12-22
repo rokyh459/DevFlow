@@ -1,5 +1,6 @@
-import React, { useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Code2, Copy, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
+import { highlightCode } from '../../core/docs/highlight'
 import type { Snippet } from '../../core/model/schemas'
 import { Page } from '../../app/Shell'
 import { act, useProjects, useRecords } from '../../app/hooks'
@@ -10,16 +11,44 @@ import { STAND_IN } from '../../app/samples'
 
 const LANGUAGES = ['text', 'bash', 'css', 'go', 'html', 'java', 'javascript', 'json', 'kotlin', 'markdown', 'php', 'python', 'ruby', 'rust', 'sql', 'swift', 'typescript', 'yaml']
 
+/** What a card shows of its code before “Show all”. */
+const LINES = 8
+/** The code, coloured as its language once that has loaded; plain until then, and for plain text. */
+function Code({ body, language }: { body: string; language: string }) {
+  const lines = useMemo(() => body.split('\n'), [body])
+  const [all, setAll] = useState(false)
+  const shown = all ? body : lines.slice(0, LINES).join('\n')
+  const [html, setHtml] = useState<{ of: string; html: string } | null>(null)
+  useEffect(() => {
+    let live = true
+    if (language !== 'text' && shown.length < 100_000) highlightCode(shown, language).then(h => { if (live) setHtml(h === null ? null : { of: `${language}:${shown}`, html: h }) }, () => {})
+    return () => { live = false }
+  }, [shown, language])
+  return <>
+    <pre data-all={all || undefined}>{html?.of === `${language}:${shown}` ? <code className="hl" dangerouslySetInnerHTML={{ __html: html.html }} /> : <code>{shown}</code>}</pre>
+    {lines.length > LINES && <button type="button" className="link-btn snippet-all" aria-expanded={all} onClick={() => setAll(a => !a)}>{all ? 'Show less' : `Show all ${lines.length} lines`}</button>}
+  </>
+}
+
 export function Snippets() {
   const snippets = useRecords('snippet')
   const projects = useProjects() ?? []
   const [search, setSearch] = useState('')
+  const [language, setLanguage] = useState<string | null>(null), [tag, setTag] = useState<string | null>(null), [projectId, setProjectId] = useState<string | null>(null)
   const words = search.trim().toLowerCase()
-  const shown = snippets?.filter(s => !words || `${s.title} ${s.language} ${s.tags.join(' ')} ${s.body}`.toLowerCase().includes(words)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  const languages = [...new Set(snippets?.map(s => s.language))].sort(), tags = [...new Set(snippets?.flatMap(s => s.tags))].sort()
+  const used = projects.filter(p => snippets?.some(s => s.projectId === p.id))
+  const narrowed = !!(words || language || tag || projectId)
+  const shown = snippets?.filter(s => (!language || s.language === language) && (!tag || s.tags.includes(tag)) && (!projectId || s.projectId === projectId)).filter(s => !words || `${s.title} ${s.language} ${s.tags.join(' ')} ${s.body}`.toLowerCase().includes(words)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   const copy = (s: Snippet) => navigator.clipboard.writeText(s.body).then(() => useUi.getState().toast({ text: `Copied “${s.title}”` }))
   return (
     <Page title="Snippets" icon={Code2} count={snippets?.length} actions={<Button variant="primary" icon={<Plus size={14} />} onClick={() => openSnippet()}>New snippet</Button>}>
-      {(!snippets || snippets.length > 0) && <div className="toolbar"><SearchField wrapperClassName="toolbar-search" value={search} onChange={setSearch} placeholder="Find code…" aria-label="Find a snippet" /></div>}
+      {(!snippets || snippets.length > 0) && <div className="toolbar"><SearchField wrapperClassName="toolbar-search" value={search} onChange={setSearch} placeholder="Find code…" aria-label="Find a snippet" />
+        {(languages.length > 1 || language) && <Select size="s" className="toolbar-pick" label="Language" prefix={language ? undefined : 'Language'} allowEmpty="Any" value={language} options={languages} onChange={setLanguage} />}
+        {(tags.length > 0 || tag) && <Select size="s" className="toolbar-pick" label="Tag" prefix={tag ? undefined : 'Tag'} allowEmpty="Any" value={tag} options={tags} onChange={setTag} />}
+        {(used.length > 0 || projectId) && <Select size="s" className="toolbar-pick" label="Project" prefix={projectId ? undefined : 'Project'} allowEmpty="Any" value={projectId} options={projectOptions(used)} onChange={setProjectId} />}
+        {(language || tag || projectId) && <Button small variant="ghost" onClick={() => { setLanguage(null); setTag(null); setProjectId(null) }}>Clear</Button>}
+      </div>}
       <Ghost on={!shown}>{!shown || shown.length ? (
         <div className="snippet-grid">
           {(shown ?? STAND_IN.snippet).map(s => (
@@ -31,12 +60,12 @@ export function Snippets() {
                   items={[{ value: 'edit', label: 'Edit', icon: <Pencil size={14} /> }, { value: 'trash', label: 'Move to Trash', icon: <Trash2 size={14} />, danger: true }]}
                   trigger={p => <IconButton small label={`Actions for ${s.title}`} {...p}><MoreHorizontal size={15} /></IconButton>} />
               </header>
-              <pre><code>{s.body.split('\n').slice(0, 8).join('\n')}</code></pre>
+              <div className="snippet-code"><Code body={s.body} language={s.language} /></div>
               <p className="faint">{[s.language, ...s.tags, projects.find(p => p.id === s.projectId)?.name].filter(Boolean).join(' · ')}</p>
             </article>
           ))}
         </div>
-      ) : words ? <EmptyState art="search" title="No snippet matches">Search looks at titles, tags, languages and the code itself.</EmptyState>
+      ) : narrowed ? <EmptyState art="search" title="No snippet matches">Search looks at titles, tags, languages and the code itself.</EmptyState>
         : <EmptyState art="snippets" title="No snippets yet">Keep commands and bits of code you look up again and again. Copying one takes a click.</EmptyState>}</Ghost>
     </Page>
   )

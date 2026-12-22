@@ -23,8 +23,8 @@
 4. **Colour:** grey first; accent only with meaning; status colours people know; both themes.
 5. **Depth and borders:** thick borders out; shades and shadows in; raise the interactive, sink the
    secondary.
-6. **Context and states:** numbers with comparison; charts with axis, tooltip, previous period; empty,
-   loading, no-results and error states; hover on everything clickable.
+6. **Context and states:** numbers with comparison; charts with axis, tooltip, previous period; every
+   data screen in its five states (`states.md`); hover on everything clickable.
 7. **Conventions and expected features:** icons in nav, search, breadcrumbs, profile, theme switch, the
    right control for each choice, duplicates removed.
 8. **Craft:** alignment, equal heights, optical balance, radius consistency, polish in every section.
@@ -60,8 +60,21 @@
 **Components and states**
 - [ ] Native controls styled to the theme; one radius and height per row of controls.
 - [ ] Hover on everything clickable (inside `@media (hover: hover)`), visible focus, clear selected state.
-- [ ] Empty, loading (named step, real progress), no-results (suggestions) and error states designed.
-- [ ] Missing content handled (placeholder image, "New").
+- [ ] Every data screen has loading, empty, error, overflow and loaded versions (`states.md`).
+- [ ] Loading keeps the page shell; spinner after 500 ms, held ≥ 200 ms; a refresh fades the old data
+      instead of a skeleton; long jobs name the step and the progress.
+- [ ] Skeletons are 1:1 with the loaded UI (overlaid on its screenshot, every block lines up).
+- [ ] The load has no flicker and no layout shift: sizes reserved, one change from skeleton to data,
+      nothing pushed down, CLS 0.
+- [ ] Empty says which of the three it is (first time: headline, one line, one action; no results: the
+      query echoed and a clear button; all done: a reward), each with its own custom SVG; a failed
+      request never shows as empty.
+- [ ] Errors say what failed and whose fault, have Try again and a copyable ID; one panel fails alone;
+      partial failures name what failed, with a fix and a persistent warning.
+- [ ] Buttons can't double-submit (width locked, spinner inside); failed saves keep the form; fields
+      validate on blur and clear when fixed; errors have an icon and text, not colour alone.
+- [ ] Messy data holds: missing icons fall back, missing numbers read "Not set", big numbers compact,
+      long strings wrap and clamp, ellipsis works in flex (`min-width: 0`), plurals right (no "1 results").
 - [ ] Numbers have context (change, comparison); charts have axis, tooltip, comparison.
 
 **Generic-look check (websites)**
@@ -85,9 +98,20 @@
 | Flat UI with no hierarchy | Page darkest, surfaces middle, interactive lightest + small shadow; sink the table |
 | Same 0.5rem gap everywhere | Group 0.5rem, default 1rem, groups 1.5rem, sections 2rem |
 | A radio list for important options | Option cards with icon, title, description, check; selected raised |
-| "No data" | Heading, one line, primary + secondary action |
+| "No data" | Which empty: first time (headline, one line, one action), no results (echo + clear), all done |
+| A full-screen spinner | Keep the shell; skeleton in the real layout only where data is coming |
+| A skeleton that's roughly the shape | Build it from the real component: 1:1 sizes, rows, lines |
+| Content jumping or flashing as it loads | Reserve every size, swap once, fade in over the skeleton |
+| The same generic icon on every empty state | A custom SVG drawn for each empty state |
+| A spinner flashing on fast loads | Show after 500 ms, hold ≥ 200 ms |
 | A spinner for a long job | Named step, count, determinate bar |
-| "0 results" | Did-you-mean and related items |
+| "0 results" | Echo the query, clear button, did-you-mean and related items |
+| "Something went wrong" | What failed, whose fault, Try again, copyable error ID |
+| A failed fetch showing an empty account | Start lists as `null`, keep the error apart, never `[]` on error |
+| A form emptied after a failed save | Keep the input, error at the top, retry in one click |
+| Errors shown while typing | Validate on blur; clear the moment it's fixed |
+| `NaN`, `undefined`, "1 results" | "Not set", fallback icon, explicit zero/one/many |
+| Text pushing siblings out of a row | `min-width: 0` on the flex child, ellipsis or a 2-line clamp |
 | Card content poking into big corners | Padding ≥ radius, or a smaller radius |
 | Button inside a clickable card's link | Stretched link + button above it |
 | Icon invisible on a light photo | Dark circle behind it, or dark fill with a light edge |

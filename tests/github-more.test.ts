@@ -114,7 +114,7 @@ describe('agents', () => {
     const list = toolList(tools)
     for (const t of list) expect(t.description.length, t.name).toBeLessThanOrEqual(2000)
     // About four characters a token, sent with every request. Raise it only for something worth that.
-    expect(JSON.stringify(list).length).toBeLessThan(78_000)
+    expect(JSON.stringify(list).length).toBeLessThan(63_000)
     const write = list.find(t => t.name === 'repo_write')!.inputSchema as any
     expect(write.properties.changes.description).toContain('issue.close(number:int, reason?:completed|not_planned|duplicate=completed)')
   })

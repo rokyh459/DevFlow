@@ -77,6 +77,31 @@ test('drive: more files than Google gives at once are read page by page', async 
   await expect(app.getByRole('link', { name: 'log-001.csv' })).toBeVisible()
 })
 
+test('picking from Drive: what is shared is listed, and its folders open', async ({ app, context }) => {
+  const google = new FakeGoogle()
+  await google.connect(context, app)
+  const like = google.files.find(f => f.name === 'Contract Norrland AB.pdf')!
+  google.files.push({ ...like, id: 'sf', name: 'Shared assets', mimeType: 'application/vnd.google-apps.folder', parents: [] },
+    { ...like, id: 'in', name: 'Price list.pdf', parents: ['sf'] }, { ...like, id: 'gd', name: 'Shared notes', mimeType: 'application/vnd.google-apps.document', parents: [] })
+  await app.reload()
+  await app.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Docs', exact: true }).click()
+  await app.getByRole('button', { name: 'Attach files' }).click()
+  await app.getByRole('menuitem', { name: 'Google Drive…' }).click()
+  const pick = app.getByRole('dialog', { name: /Pick a file/ })
+  await expect(pick.getByRole('button', { name: 'signature-spec.md' })).toBeVisible()
+  await pick.getByRole('button', { name: 'Shared with me' }).click()
+  await expect(pick.getByRole('button', { name: 'Contract Norrland AB.pdf' })).toBeVisible()
+  await expect(pick.getByRole('button', { name: 'signature-spec.md' })).toHaveCount(0)
+  await expect(pick.getByRole('button', { name: 'Shared notes' })).toHaveCount(0)
+  if (process.env.OUT) await pick.screenshot({ path: `${process.env.OUT}/shared.png` })
+  await pick.getByRole('button', { name: 'Shared assets' }).click()
+  await expect(pick.getByRole('button', { name: 'Price list.pdf' })).toBeVisible()
+  await expect(pick.getByRole('button', { name: 'Contract Norrland AB.pdf' })).toHaveCount(0)
+  if (process.env.OUT) await pick.screenshot({ path: `${process.env.OUT}/folder.png` })
+  await pick.getByRole('navigation', { name: 'Folder' }).getByRole('button', { name: 'Shared with me' }).click()
+  await expect(pick.getByRole('button', { name: 'Contract Norrland AB.pdf' })).toBeVisible()
+})
+
 test('Docs and Sheets lists Office files too, also ones other people shared', async ({ app, context }) => {
   const google = new FakeGoogle()
   await google.connect(context, app)

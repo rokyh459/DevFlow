@@ -1,0 +1,53 @@
+import React, { useEffect, useRef } from 'react'
+import { File } from 'lucide-react'
+import { Ghost, ScrollArea } from '../../ui'
+import { useHoldSnapshot } from '../../app/snapshot'
+
+/** While a part of the page that is loaded on its own arrives. */
+export const Later = ({ children }: { children: React.ReactNode }) => <React.Suspense fallback={<BlockGhost />}>{children}</React.Suspense>
+/** Where something large is about to be: the diagram, the SQL editor. */
+export function BlockGhost() {
+  useHoldSnapshot(true)
+  return <Ghost><div className="db-block"><i /><i /><i /><i /><i /><i /></div></Ghost>
+}
+const WIDTHS = [11, 7, 14, 9, 12, 6, 10, 13]
+/** Items of a tree still being read, each as tall and as far in as a real one. */
+export const TreeGhost = ({ rows = 6, icon = true, className = 'dbx-list' }: { rows?: number; icon?: boolean; className?: string }) => (
+  <ul className={className}>{Array.from({ length: rows }, (_, i) => <li key={i}><span className="dbx-item">{icon && <File size={14} />}<span className="dbx-name">{'n'.repeat(WIDTHS[i % WIDTHS.length])}</span></span></li>)}</ul>
+)
+/** A last thing in a tree's list: brings what is open into view once it is there. */
+export function Reveal({ at }: { at?: string | null }) {
+  const here = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    const box = here.current?.closest<HTMLElement>('.scroll-area-inner'), item = box?.querySelector<HTMLElement>('[aria-current]')
+    if (!box || !item) return
+    const a = box.getBoundingClientRect(), b = item.getBoundingClientRect()
+    if (b.top < a.top || b.bottom > a.bottom) box.scrollTop += b.top - a.top - a.height / 3
+  }, [at])
+  return <span ref={here} hidden />
+}
+
+/** What is open in a server's page: its name, the ways to look at it, and what can be done with it. */
+export function PaneHead({ icon, title, sub, views, actions }: { icon: React.ReactNode; title: string; sub?: React.ReactNode; views?: React.ReactNode; actions?: React.ReactNode }) {
+  return (
+    <header className="dbx-head">
+      <span className="dbx-head-icon" aria-hidden="true">{icon}</span>
+      <h2>{title}</h2>
+      {sub && <span className="dbx-head-sub">{sub}</span>}
+      <span className="page-spacer" />
+      {views}
+      {actions}
+    </header>
+  )
+}
+
+/** What a server holds, beside what is open: the search stays, the list scrolls under it. */
+export function Tree({ label, head, foot, children }: { label: string; head: React.ReactNode; foot?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <nav className="dbx-tree" aria-label={label}>
+      <div className="dbx-tree-head">{head}</div>
+      <ScrollArea className="dbx-tree-list" focusable={false}>{children}</ScrollArea>
+      {foot && <div className="dbx-tree-foot">{foot}</div>}
+    </nav>
+  )
+}

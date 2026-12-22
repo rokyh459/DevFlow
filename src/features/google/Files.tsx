@@ -25,6 +25,12 @@ const MAX_UPLOAD = 100 * 1024 * 1024
 export const isFolder = (f: DriveFile) => f.mimeType === DRIVE_TYPE.folder
 const isGoogleFile = (f: DriveFile) => f.mimeType.startsWith('application/vnd.google-apps.')
 
+/** Google's own small copy of a picture. Its address runs out after a few hours: then the icon stands in. */
+function DriveThumb({ file, icon }: { file: DriveFile; icon: React.ReactNode }) {
+  const [gone, setGone] = useState<string | null>(null), src = file.mimeType.startsWith('image/') && file.thumbnailLink !== gone ? file.thumbnailLink : undefined
+  return <span className="thumb" aria-hidden="true">{src ? <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setGone(src)} /> : icon}</span>
+}
+
 /** What a file is, in the words people use, with its icon and the colour people know it by. */
 export function kindOf(f: Pick<DriveFile, 'mimeType' | 'name'>): { label: string; icon: LucideIcon; tone?: CardTone } {
   const m = f.mimeType
@@ -119,7 +125,7 @@ function FileList({ service, google, folder, view, text }: { service: Service; g
   const columns = useMemo<TableColumn<DriveFile>[]>(() => [
     { id: 'name', header: 'Name', hideable: false, card: 'title', sortValue: f => f.name, cell: f => {
       const Icon = kindOf(f).icon
-      return <a className="cell-open" href={href(isFolder(f) ? `google/drive/${f.id}` : `google/${service}/file/${f.id}`)}><Icon size={16} className={isFolder(f) ? 'g-folder' : 'faint'} /><span className="g-name">{f.name}</span>{f.starred && <Star size={12} className="g-star" fill="currentColor" aria-label="Starred" />}</a>
+      return <a className="cell-open" href={href(isFolder(f) ? `google/drive/${f.id}` : `google/${service}/file/${f.id}`)}><DriveThumb file={f} icon={<Icon size={16} className={isFolder(f) ? 'g-folder' : 'faint'} />} /><span className="g-name">{f.name}</span>{f.starred && <Star size={12} className="g-star" fill="currentColor" aria-label="Starred" />}</a>
     } },
     { id: 'kind', header: 'Type', width: '8rem', card: 'subtitle', sortValue: f => kindOf(f).label, cell: f => <span className="muted">{kindOf(f).label}</span> },
     ...(whole ? [{ id: 'owner', header: 'Owner', width: '9rem', card: 'meta' as const, cardCell: (f: DriveFile) => !f.ownedByMe && f.owners?.[0]?.displayName, sortValue: (f: DriveFile) => (f.ownedByMe ? 'Me' : f.owners?.[0]?.displayName), cell: (f: DriveFile) => <span className="muted">{f.ownedByMe ? 'Me' : f.owners?.[0]?.displayName ?? '—'}</span> }] : []),

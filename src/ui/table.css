@@ -259,7 +259,8 @@
 .dt-card-titles { flex: 1; min-width: 0; min-height: 2.5rem; display: grid; align-content: center; gap: 1px; }
 .dt-card-title { font: var(--t-strong); line-height: 1.4; }
 .dt-card-title .cell-open { display: flex; gap: 6px; white-space: nowrap; }
-.dt-card[data-icon] .dt-card-title .cell-open > svg:first-child { display: none; }
+.dt-card[data-icon] .dt-card-title .cell-open > :is(svg, .thumb):first-child { display: none; }
+.dt-card-tile > .thumb { width: 100%; height: 100%; border-radius: inherit; }
 /* One line: what it is, and when at the right edge, in the same place on every card. */
 .dt-card-meta { display: flex; align-items: center; gap: var(--s-3); min-width: 0; font: var(--t-meta); color: var(--text-muted); }
 .dt-card-facts { flex: 1; }
@@ -354,3 +355,26 @@
 /* A screen's own view (a board, a list by day) and the icon of each view. */
 .dt-own { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); min-width: 0; padding-top: var(--s-2); }
 .dt-view-icon { display: inline-grid; }
+
+/* ── Selecting several in the screen's own rows and cards ── */
+/* The box covers the row or card it is in, so a click anywhere ticks it instead of opening it. */
+.dt-pick { flex: none; display: inline-flex; }
+:is(.row, .item-card) > .dt-pick, :is(.row, .item-card) .dt-pick :is(.check-row, .checkbox) { position: static; }
+:is(.row, .item-card) .dt-pick .checkbox { margin-top: 0; }
+:is(.row, .item-card) .dt-pick input { z-index: 5; width: 100%; height: 100%; pointer-events: auto; border-radius: inherit; }
+.row:has(> .dt-pick input:checked) { background: var(--bg-selected); }
+.item-card:has(.dt-pick input:checked) { border-color: var(--accent); }
+.item-card.item-card > .dt-pick { position: absolute; inset: 0; z-index: 6; justify-content: flex-end; align-items: flex-start; padding: var(--s-3); border-radius: inherit; }
+.item-card:has(> .dt-pick) :is(.note-more, .board-card-menu) { visibility: hidden; }
+.item-card > .dt-pick svg { background: var(--bg-raised); }
+.item-card > .dt-pick input:checked + svg { background: var(--accent); }
+.dt-picking[aria-pressed='true'], .dt-saved[data-on] { background: var(--accent-soft); color: var(--accent-text); }
+
+/* ── Saved filters ── */
+.dt-saved-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; max-height: 14rem; overflow-y: auto; }
+.dt-saved-list li { display: flex; align-items: center; }
+.dt-saved-list .dt-opt { flex: 1; min-width: 0; }
+.dt-saved-list .dt-opt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dt-saved-list .dt-opt[aria-pressed='true'], .dt-saved-list .dt-opt[aria-pressed='true'] svg { color: var(--accent-text); }
+.dt-saved-new { display: flex; gap: var(--s-2); }
+.dt-saved-new .input { min-width: 0; flex: 1; height: var(--control-h-s); }

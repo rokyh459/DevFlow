@@ -235,8 +235,9 @@ test('the sidebar has an edit mode: rename, hide, move, add and remove groups, a
   const sidebar = app.getByRole('complementary', { name: 'Sidebar' })
   const groups = () => app.locator('.nav-group').evaluateAll(els => els.map(g => [g.querySelector('.nav-label span')?.textContent ?? '', ...[...g.querySelectorAll('.nav-link .nav-text')].map(t => t.textContent)]))
   const account = ['GitHub', 'Profile', 'Notifications', 'Pull requests', 'Issues', 'Search GitHub', 'Repositories', 'Stars', 'Gists', 'Project boards', 'Packages', 'Organizations', 'People', 'Account']
+  const data = ['Data', 'Databases', 'Caches', 'Object storage']
   await addProjects(app, ['Alpha', 'Beta', 'Gamma'])
-  expect(await groups()).toEqual([['', 'Home', 'Projects', 'Snippets'], ['Everything', 'Tasks', 'Docs', 'Notes'], ['Your projects', 'Alpha', 'Beta', 'Gamma'], account])
+  expect(await groups()).toEqual([['', 'Home', 'Projects', 'Snippets', 'Approvals'], ['Everything', 'Tasks', 'Docs', 'Notes'], ['Your projects', 'Alpha', 'Beta', 'Gamma'], account, data])
 
   // Outside edit mode, right-click to hide.
   for (const name of ['Snippets', 'Beta']) {
@@ -271,7 +272,8 @@ test('the sidebar has an edit mode: rename, hide, move, add and remove groups, a
   await hidden.filter({ hasText: 'Beta' }).getByRole('button', { name: 'Show' }).click()
   await app.getByRole('button', { name: 'Done' }).click()
 
-  const expected = [['', 'Home', 'Projects'], ['Everything', 'Tasks', 'Papers', 'Notes', 'Alpha'], ['Your projects', 'Beta'], account, ['Clients', 'Gamma']]
+  // Approvals is always there: after Snippets, or by itself where those are hidden.
+  const expected = [['', 'Approvals'], ['', 'Home', 'Projects'], ['Everything', 'Tasks', 'Papers', 'Notes', 'Alpha'], ['Your projects', 'Beta'], account, data, ['Clients', 'Gamma']]
   expect(await groups()).toEqual(expected)
   await app.reload()
   await expect(app.locator('#snapshot')).toHaveCount(0) // the pre-reload picture has been swapped out
@@ -287,13 +289,13 @@ test('the sidebar has an edit mode: rename, hide, move, add and remove groups, a
   await app.evaluate(() => { location.hash = '#/projects' })
   await app.getByRole('heading', { level: 1, name: 'Projects' }).waitFor()
   await addProjects(app, ['Delta'])
-  await expect.poll(groups).toEqual([['', 'Home', 'Projects'], ['Everything', 'Tasks', 'Papers', 'Notes', 'Alpha', 'Beta'], account, ['Clients', 'Gamma', 'Delta']])
+  await expect.poll(groups).toEqual([['', 'Approvals'], ['', 'Home', 'Projects'], ['Everything', 'Tasks', 'Papers', 'Notes', 'Alpha', 'Beta'], account, data, ['Clients', 'Gamma', 'Delta']])
 
   // Reset goes back to the start.
   await app.getByRole('button', { name: 'Edit sidebar' }).click()
   await app.getByRole('button', { name: 'Reset' }).click()
   await app.getByRole('button', { name: 'Done' }).click()
-  await expect.poll(groups).toEqual([['', 'Home', 'Projects', 'Snippets'], ['Everything', 'Tasks', 'Docs', 'Notes'], ['Your projects', 'Alpha', 'Beta', 'Gamma', 'Delta'], account])
+  await expect.poll(groups).toEqual([['', 'Home', 'Projects', 'Snippets', 'Approvals'], ['Everything', 'Tasks', 'Docs', 'Notes'], ['Your projects', 'Alpha', 'Beta', 'Gamma', 'Delta'], account, data])
 })
 
 test('dragging in edit mode reorders live, and Esc cancels the drag', async ({ app }) => {
@@ -329,7 +331,7 @@ test('a sidebar arranged before v3 starts over, keeping the names of pages that 
   await app.evaluate(() => localStorage.setItem('devflow-nav', JSON.stringify({ version: 2, sections: [{ id: 'track', name: 'Track', items: ['time', 'inbox'] }], labels: { inbox: 'Triage', time: 'Hours' }, hidden: ['bugs'], folded: [] })))
   await app.reload()
   await expect(app.locator('#snapshot')).toHaveCount(0)
-  await expect(app.locator('.nav-link .nav-text')).toHaveText(['Home', 'Projects', 'Snippets', 'Tasks', 'Docs', 'Notes', 'Profile', 'Notifications', 'Pull requests', 'Issues', 'Search GitHub', 'Repositories', 'Stars', 'Gists', 'Project boards', 'Packages', 'Organizations', 'People', 'Account'])
+  await expect(app.locator('.nav-link .nav-text')).toHaveText(['Home', 'Projects', 'Snippets', 'Approvals', 'Tasks', 'Docs', 'Notes', 'Profile', 'Notifications', 'Pull requests', 'Issues', 'Search GitHub', 'Repositories', 'Stars', 'Gists', 'Project boards', 'Packages', 'Organizations', 'People', 'Account', 'Databases', 'Caches', 'Object storage'])
   await expect(app.locator('.nav-label span')).toContainText(['Triage'])
 })
 
@@ -340,7 +342,7 @@ test('a sidebar with Google above the projects gets it below them, and Unsorted 
   await expect(app.locator('.nav-label span').first()).toHaveText('Everything')
   await app.getByRole('button', { name: 'Edit sidebar' }).click()
   await app.getByRole('textbox', { name: 'Name for Notes' }).fill('Jots') // any edit saves the layout
-  expect(await app.evaluate(() => JSON.parse(localStorage.getItem('devflow-nav')!).sections.map((s: { id: string }) => s.id))).toEqual(['top', 'unsorted', 'projects', 'github', 'google'])
+  expect(await app.evaluate(() => JSON.parse(localStorage.getItem('devflow-nav')!).sections.map((s: { id: string }) => s.id))).toEqual(['top', 'unsorted', 'projects', 'github', 'google', 'tools'])
 })
 
 test('a sidebar from when the GitHub account was one page gets it as a group below the projects, hidden if it was', async ({ app }) => {
@@ -375,7 +377,7 @@ test('a sidebar from when Unsorted was one page gets it as a group, with its nam
   await app.evaluate(() => localStorage.setItem('devflow-nav', JSON.stringify({ version: 3, sections: [{ id: 'top', name: '', items: ['snippets', 'inbox', 'home', 'projects'] }, { id: 'projects', name: 'Mine', items: [] }], labels: { inbox: 'Triage' }, hidden: [], folded: [] })))
   await app.reload()
   await expect(app.locator('#snapshot')).toHaveCount(0)
-  await expect(app.locator('.nav-link .nav-text')).toHaveText(['Snippets', 'Home', 'Projects', 'Tasks', 'Docs', 'Notes', 'Profile', 'Notifications', 'Pull requests', 'Issues', 'Search GitHub', 'Repositories', 'Stars', 'Gists', 'Project boards', 'Packages', 'Organizations', 'People', 'Account'])
+  await expect(app.locator('.nav-link .nav-text')).toHaveText(['Snippets', 'Approvals', 'Home', 'Projects', 'Tasks', 'Docs', 'Notes', 'Profile', 'Notifications', 'Pull requests', 'Issues', 'Search GitHub', 'Repositories', 'Stars', 'Gists', 'Project boards', 'Packages', 'Organizations', 'People', 'Account', 'Databases', 'Caches', 'Object storage'])
   await expect(app.locator('.nav-label span').first()).toHaveText('Triage')
 })
 

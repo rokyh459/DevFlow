@@ -147,15 +147,15 @@ export const driveDownload = async (id: string, service: GoogleService = 'drive'
   new Uint8Array(await (await call<Response>(service, `${DRIVE}/files/${id}?alt=media`, { raw: true })).arrayBuffer())
 const quoted = (v: string) => `'${v.replace(/['\\]/g, '\\$&')}'`
 export type DriveView = 'folder' | 'recent' | 'starred' | 'shared' | 'trash'
-export interface DriveQuery { view?: DriveView; folder?: string; text?: string; types?: string[]; /** Only pictures, or only videos. */ media?: 'image' | 'video'; limit?: number; page?: string }
+export interface DriveQuery { view?: DriveView; folder?: string; text?: string; types?: string[]; /** Only pictures, or only videos. */ media?: 'image' | 'video'; /** With `media`: folders too, to look inside them. */ folders?: boolean; /** Another order than newest changed first. */ order?: string; limit?: number; page?: string }
 /** The search Google is asked for. A search by text looks everywhere but in the trash. */
-export function driveQuery({ view = 'recent', folder = 'root', text, types, media }: DriveQuery) {
+export function driveQuery({ view = 'recent', folder = 'root', text, types, media, folders }: DriveQuery) {
   const words = text?.trim()
   return [
     `trashed=${view === 'trash'}`,
     words ? `(name contains ${quoted(words)} or fullText contains ${quoted(words)})`
       : view === 'folder' ? `${quoted(folder)} in parents` : view === 'starred' ? 'starred=true' : view === 'shared' ? 'sharedWithMe=true' : '',
-    media ? `mimeType contains ${quoted(`${media}/`)}` : '',
+    media ? folders ? `(mimeType contains ${quoted(`${media}/`)} or mimeType=${quoted(DRIVE_TYPE.folder)})` : `mimeType contains ${quoted(`${media}/`)}` : '',
     types?.length ? `(${types.map(t => `mimeType=${quoted(t)}`).join(' or ')})` : view === 'recent' && !words ? `mimeType!=${quoted(DRIVE_TYPE.folder)}` : '',
   ].filter(Boolean).join(' and ')
 }
@@ -163,7 +163,7 @@ export function driveQuery({ view = 'recent', folder = 'root', text, types, medi
 export const driveBrowse = (service: GoogleService, opts: DriveQuery = {}) =>
   call<{ files: DriveFile[]; nextPageToken?: string }>(service, `${DRIVE}/files?${q({
     // Google sorts by how well a file matches when it searches the text inside files, and refuses another order.
-    q: driveQuery(opts), pageSize: opts.limit ?? 50, orderBy: opts.text?.trim() ? undefined : opts.view === 'folder' ? 'folder,name_natural' : 'modifiedTime desc', pageToken: opts.page, fields: `nextPageToken,files(${FIELDS})`,
+    q: driveQuery(opts), pageSize: opts.limit ?? 50, orderBy: opts.text?.trim() ? undefined : opts.order ?? (opts.view === 'folder' ? 'folder,name_natural' : 'modifiedTime desc'), pageToken: opts.page, fields: `nextPageToken,files(${FIELDS})`,
   })}`)
 export const driveList = (service: GoogleService, opts: DriveQuery = {}) => driveBrowse(service, opts).then(r => r.files)
 /** The folders a folder is in, the outermost first, without My Drive itself. */

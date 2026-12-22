@@ -12,8 +12,15 @@
 const [command, ...rest] = process.argv.slice(2)
 
 if (command === 'host' || command?.startsWith('chrome-extension://')) {
+  // Only the installed copy keeps itself up to date, never a checkout. In a process of its own: see update.js.
+  const { home } = await import('../src/paths.js'), { resolve, join } = await import('node:path'), { fileURLToPath } = await import('node:url')
+  const app = join(home(), 'app'), script = join(app, 'src', 'update.js')
+  if (resolve(fileURLToPath(new URL('..', import.meta.url))) === resolve(app)) {
+    const { spawnSync } = await import('node:child_process')
+    spawnSync(process.execPath, [script, process.argv.slice(2).find(a => a.startsWith('chrome-extension://')) ?? ''], { stdio: 'ignore', timeout: 20_000, windowsHide: true })
+  }
   const { runHost } = await import('../src/host.js')
-  runHost()
+  runHost({ agents: !rest.includes('--no-agents') })
 } else if (command === 'install') {
   const { install } = await import('../src/install.js')
   await install(rest).catch(e => { console.error(e.message); process.exit(1) })

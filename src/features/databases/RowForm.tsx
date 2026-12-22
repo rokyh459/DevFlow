@@ -20,6 +20,8 @@ interface Spec {
   key: Record<string, string | null> | null
   /** Values too long to have been read whole: they can't be changed here. */
   cut: string[]
+  /** For a new row: another one's values to start from. */
+  from?: Record<string, string | null>
 }
 
 /** One row in a window: every column with its type, to read, change, add or delete. */
@@ -29,10 +31,11 @@ export const openRowForm = (spec: Spec) => openWindow(close => <RowForm spec={sp
 const long = (c: Column) => /text|json|xml|blob/i.test(c.type) || Number(/char(?:acter)?(?: varying)?\((\d+)\)/i.exec(c.type)?.[1] ?? 0) >= 256
 
 function RowForm({ spec, onClose }: { spec: Spec; onClose: () => void }) {
-  const { server, database, t, columns, values, key, cut } = spec
+  const { server, database, t, columns, values, key, cut, from } = spec
   const adding = values === null
   const readOnly = !adding && !key
   const [cells, setCells] = useState<Record<string, Cell>>(() => Object.fromEntries(columns.map(c => {
+    if (from && !c.primary && !c.auto && from[c.name] !== undefined) return [c.name, from[c.name] === null ? { mode: 'null' } : { mode: 'value', text: from[c.name]! }]
     if (adding) return [c.name, c.auto || c.default !== null ? { mode: 'default' } : c.nullable ? { mode: 'null' } : { mode: 'value', text: '' }]
     const v = values[c.name]
     return [c.name, v === null || v === undefined ? { mode: 'null' } : { mode: 'value', text: v }]
@@ -70,7 +73,7 @@ function RowForm({ spec, onClose }: { spec: Spec; onClose: () => void }) {
 
   return (
     <WindowForm size="l" title={adding ? `New row in ${t.table}` : readOnly ? `Row of ${t.table}` : `Edit row`} name={title} onSubmit={save}
-      description={readOnly ? 'The table has no primary key, so this row can be read here but changed only in SQL.' : undefined}
+      description={readOnly ? (server.readOnly ? 'This connection is read-only.' : 'The table has no primary key, so this row can be read here but changed only in SQL.') : undefined}
       footer={<>
         {!adding && key && <Button variant="danger" icon={<Trash2 size={14} />} onClick={remove} className="db-row-delete">Delete</Button>}
         <Button variant="ghost" onClick={onClose}>{readOnly ? 'Close' : 'Cancel'}</Button>

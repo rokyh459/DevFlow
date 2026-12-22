@@ -129,3 +129,31 @@ it, the update is refused: `get` the doc again.
 ## Changing a doc
 
 `get` first, then `doc_update` with the whole new `body`. Keep what you weren't asked to change.
+
+## ER diagrams
+
+A data model is drawn right in a Markdown doc, as an `erd` block. DevFlow draws it and places the tables. Use it for tables and
+their relations, not a Mermaid `erDiagram`. The text is Eraser's ER syntax:
+
+```erd
+users [color: blue] {
+  id uuid pk
+  email string unique
+  nickname string null
+}
+posts {
+  id uuid pk
+  author_id uuid fk
+}
+posts.author_id > users.id
+```
+
+- A column is a name, a type, then `pk`, `fk`, `unique` or `null`. Without `null` it always has a value.
+- Relations: `>` many to one, `<` one to many, `-` one to one, `<>` many to many (no join table needed).
+- Names with blanks or signs go in quotes: `"order items"`. Colours: red, orange, green, blue, purple.
+
+`get` on the doc gives each diagram as its text with a `rev`; leave `rev` in when you send the doc back. A large one comes as
+an outline of names: send that block back as it is, and it stays whole. For a change, use `erd_edit({ id: <doc>, ... })`, which
+takes only the difference; its answer says what couldn't be read, so don't read it back. `erd_read` gives single tables, or SQL
+with `sql: "postgres"`. A doc with several diagrams needs `diagram: 2`. `erd_import` draws a database the person has connected,
+without its structure passing through you. For tasks from tables, `task_create` them with a link to the doc: `[Title](#/open/doc/<id>)`.

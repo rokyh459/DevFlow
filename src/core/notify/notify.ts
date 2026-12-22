@@ -30,6 +30,8 @@ export interface NotifyInput {
   ref?: string | null
   at?: string
   sticky?: boolean
+  /** Up to two, on the popup; what they do is in background/notifications.ts. */
+  buttons?: string[]
   /**
    * For an account that several workspaces use: each of them, the one the project is in first. Without it, the
    * workspace being worked in, and the key is its own (two workspaces may both have a `backup:failed:never`).
@@ -91,7 +93,7 @@ export async function notify(input: NotifyInput): Promise<NotificationRow | null
     return r
   })
   if (!row) return null
-  if (row.popup) await raise(row, (keep.find(v => v.verdict.popup) ?? keep[0]).prefs)
+  if (row.popup) await raise(row, (keep.find(v => v.verdict.popup) ?? keep[0]).prefs, input.buttons)
   await updateBadge()
   return row
 }
@@ -106,7 +108,7 @@ export async function notifyAll(inputs: NotifyInput[]) {
   return out
 }
 
-async function raise(row: NotificationRow, prefs: NotifyPrefs) {
+async function raise(row: NotificationRow, prefs: NotifyPrefs, buttons?: string[]) {
   if (!hasChrome() || !chrome.notifications) return
   // This kind's sound, else the main one: the system's own, or DevFlow's chosen one in its place.
   const sound = kindSound(prefs, row.kind)
@@ -117,7 +119,7 @@ async function raise(row: NotificationRow, prefs: NotifyPrefs) {
   await chrome.notifications.create(POPUP_PREFIX + row.id, {
     type: 'basic', iconUrl: chrome.runtime.getURL('images/logo-128.png'),
     title: row.title, message: row.body || ' ', contextMessage: [names.join(', '), SOURCE_LABEL[row.source]].filter(Boolean).join(' · '),
-    priority: row.priority === 'high' ? 2 : 0, silent: !sound || own, requireInteraction: !!row.sticky,
+    priority: row.priority === 'high' ? 2 : 0, silent: !sound || own, requireInteraction: !!row.sticky, ...(buttons?.length ? { buttons: buttons.map(title => ({ title })) } : {}),
   }).catch(() => {})
   if (own) await soundForPopup(sound!)
 }

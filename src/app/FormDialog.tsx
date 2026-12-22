@@ -1,6 +1,7 @@
-import React, { useState, type ReactNode } from 'react'
+import React, { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CircleHelp, SquarePen, TriangleAlert } from 'lucide-react'
-import { Button, Checkbox, ColorField, DateField, Dropdown, Field, Input, PasswordField, TextArea, WindowForm, closeWindow, openWindow, useWindows, type DropdownOption } from '../ui'
+import { useUi } from './state'
+import { Button, Checkbox, ColorField, DateField, Dropdown, Field, Input, PasswordField, RadioGroup, TextArea, WindowForm, closeWindow, openWindow, useWindows, type DropdownOption } from '../ui'
 
 /**
  * One look for every small form (new phase, new issue, confirm delete…): each is a window of its own.
@@ -9,8 +10,8 @@ import { Button, Checkbox, ColorField, DateField, Dropdown, Field, Input, Passwo
 export interface FormField {
   key: string
   label: string
-  /** 'checkbox' gives 'true' or ''; 'multiselect' the values joined by commas. */
-  type?: 'text' | 'textarea' | 'select' | 'multiselect' | 'checkbox' | 'date' | 'password' | 'color'
+  /** 'checkbox' gives 'true' or ''; 'multiselect' the values joined by commas; 'choice' shows every option as a card (two or three, each worth a line of explanation). */
+  type?: 'text' | 'textarea' | 'select' | 'multiselect' | 'choice' | 'checkbox' | 'date' | 'password' | 'color'
   options?: readonly (string | DropdownOption)[]
   /** The colours to choose from, for type 'color'. */
   swatches?: string[]
@@ -24,6 +25,8 @@ export interface FormField {
   numeric?: boolean
   /** For type 'date': also take a time of day (HH:MM), kept under this key. */
   timeKey?: string
+  /** Shown, and required, only while this holds for what is filled in. */
+  when?: (values: Record<string, string>) => boolean
 }
 
 interface FormSpec {
@@ -34,7 +37,8 @@ interface FormSpec {
   fields: FormField[]
   submitLabel: string
   danger?: boolean
-  onSubmit: (values: Record<string, string>) => Promise<string | void | null> | string | void | null
+  /** `say` shows how far it is, for what takes a while. */
+  onSubmit: (values: Record<string, string>, say: (step: string) => void) => Promise<string | void | null> | string | void | null
 }
 
 /** The last question asked. A new one takes its place, unless it was minimized to answer later. */
@@ -54,25 +58,31 @@ export const confirmAction = (title: string, description: string, submitLabel: s
 function useSubmit(spec: FormSpec, close: () => void) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [step, setStep] = useState('')
+  const open = useRef(true)
+  useEffect(() => { open.current = true; return () => { open.current = false } }, [])
+  // A window closed while it was still working can't show what went wrong.
+  const wrong = (text: string) => { if (open.current) setError(text); else useUi.getState().toast({ text, tone: 'error' }) }
   const run = async (values: Record<string, string>) => {
     setBusy(true)
     setError(null)
     try {
-      const problem = await spec.onSubmit(values)
-      if (typeof problem === 'string') setError(problem)
+      const problem = await spec.onSubmit(values, setStep)
+      if (typeof problem === 'string') wrong(problem)
       else close()
     } catch (err) {
-      setError((err as Error).message)
+      wrong((err as Error).message)
     } finally {
       setBusy(false)
+      setStep('')
     }
   }
-  return { error, busy, run }
+  return { error, busy, step, run }
 }
 
 /** Nothing to fill in, only a yes or no. Focus starts on Cancel when the answer can't be taken back. */
 function Question({ spec, close }: { spec: FormSpec; close: () => void }) {
-  const { error, busy, run } = useSubmit(spec, close)
+  const { error, busy, step, run } = useSubmit(spec, close)
   return (
     <WindowForm question title={spec.title} description={spec.description} onSubmit={e => { e.preventDefault(); void run({}) }}
       footer={<>
@@ -80,6 +90,7 @@ function Question({ spec, close }: { spec: FormSpec; close: () => void }) {
         <Button type="submit" data-autofocus={!spec.danger || undefined} variant={spec.danger ? 'danger' : 'primary'} solid={spec.danger} loading={busy}>{spec.submitLabel}</Button>
       </>}>
       {error && <p className="notice red" role="alert">{error}</p>}
+      {step && <p className="faint" role="status">{step}</p>}
     </WindowForm>
   )
 }
@@ -90,16 +101,17 @@ function FormWindow({ spec, close }: { spec: FormSpec; close: () => void }) {
       const first = f.options?.[0]
       return [f.key, f.initial ?? (f.type === 'select' && f.required && first ? (typeof first === 'string' ? first : first.value) : '')]
     })))
-  const { error, busy, run } = useSubmit(spec, close)
+  const { error, busy, step, run } = useSubmit(spec, close)
   const [missing, setMissing] = useState<Set<string>>(new Set())
   const set = (key: string, value: string) => {
     setValues(v => ({ ...v, [key]: value }))
     if (missing.has(key) && value.trim()) setMissing(m => { const n = new Set(m); n.delete(key); return n })
   }
 
+  const shown = spec.fields.filter(f => !f.when || f.when(values))
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
-    const empty = new Set(spec.fields.filter(f => f.required && !values[f.key]?.trim()).map(f => f.key))
+    const empty = new Set(shown.filter(f => f.required && !values[f.key]?.trim()).map(f => f.key))
     setMissing(empty)
     if (empty.size) return
     void run(Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim()])))
@@ -114,13 +126,15 @@ function FormWindow({ spec, close }: { spec: FormSpec; close: () => void }) {
         <Button type="submit" variant={spec.danger ? 'danger' : 'primary'} loading={busy}>{spec.submitLabel}</Button>
       </>}>
       <div className="form-grid">
-        {spec.fields.map((f, i) => {
+        {shown.map((f, i) => {
           const value = values[f.key] ?? ''
           const invalid = missing.has(f.key)
           const common = { value, placeholder: f.placeholder, autoFocus: i === 0 }
           return (
             // A select with a default can't be left empty, so it doesn't need the required marker.
-            f.type === 'checkbox' ? <div key={f.key} className={f.half ? 'half' : undefined}><Checkbox checked={value === 'true'} onChange={v => set(f.key, v ? 'true' : '')} label={f.label} />{f.hint && <p className="field-hint">{f.hint}</p>}</div> :
+            f.type === 'checkbox' ? <div key={f.key} className={f.half ? 'half' : undefined}><Checkbox checked={value === 'true'} onChange={v => set(f.key, v ? 'true' : '')} label={f.label} description={f.hint} /></div> :
+            f.type === 'choice' ? <RadioGroup key={f.key} legend={f.label} hint={f.hint} variant="cards" columns={1} value={value} onChange={v => set(f.key, v)}
+              options={(f.options ?? []).map(o => typeof o === 'string' ? { value: o, label: o } : { value: o.value, label: o.label, description: o.description, icon: o.icon })} /> :
             <Field key={f.key} className={f.half ? 'half' : undefined} label={f.label} hint={f.hint} required={f.required && f.type !== 'select'} error={invalid ? `${f.label} is required.` : undefined}>
               {f.type === 'multiselect' ? <Dropdown multiple value={value ? value.split(',') : []} options={f.options ?? []} placeholder={f.placeholder ?? 'None'} onChange={v => set(f.key, v.join(','))} />
                 : f.type === 'textarea' ? <TextArea rows={3} autosize {...common} onChange={e => set(f.key, e.target.value)} />
@@ -137,6 +151,7 @@ function FormWindow({ spec, close }: { spec: FormSpec; close: () => void }) {
           )
         })}
         {error && <p className="notice red" role="alert">{error}</p>}
+        {step && <p className="faint" role="status">{step}</p>}
       </div>
     </WindowForm>
   )

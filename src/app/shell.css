@@ -465,6 +465,9 @@ html.nav-dragging .nav-edit-btn { visibility: hidden; }
 @media (max-width: 40rem) {
   .page-head:not(:has(> .page-views, > .page-sub)) { flex-wrap: nowrap; }
   .page-head .page-sep { display: none; }
+  /* The title needs the room: a path of several steps is left out. */
+  .page-head > .page-path:has(a ~ a) { display: none; }
+  .page-meta .hide-phone { display: none; }
   .page-head .page-views { order: 10; flex: 1 1 100%; min-width: 0; }
   .page-actions .btn:not(.primary, .solid):has(> svg:first-child + .btn-label) { width: var(--control-h-s); padding: 0; justify-content: center; }
   .page-actions .btn:not(.primary, .solid):has(> svg:first-child + .btn-label) > .btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

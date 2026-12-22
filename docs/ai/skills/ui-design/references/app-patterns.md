@@ -44,28 +44,16 @@ light and dark modes (light / dark / system switch), notifications.
   raised.
 - Actions at the end, right-aligned: the quiet one first ("Reset defaults", "Cancel"), the primary last
   ("Apply changes", "Save"). Specific labels.
-- Validate where the error is: say what's wrong and how to fix it next to the field; shake the field
-  briefly on a failed submit; confirm success visibly.
+- Validate on blur, where the error is: say what's wrong and how to fix it next to the field, clear it
+  once fixed; keep everything typed when a save fails; confirm success visibly (details in `states.md`).
 - Don't ask for what you can infer (ZIP from location, country from the card); don't force an account
   before a purchase.
 
-## States: never blank, never silent
+## States
 
-- **Empty:** an icon, a heading saying what's missing ("No invoices yet"), one line saying what will
-  appear and why it's useful ("Once you send one, it'll show up here with its payment status"), and the
-  next actions: a primary ("Create invoice") and a secondary ("Import from CSV").
-- **Loading:** name the exact step and show real progress: "Verifying with your bank… Reconciling 214 of
-  340 transactions" with a determinate bar, not an unlabelled spinner. Silence makes three seconds feel
-  long. For content, skeletons in the shape of what's coming.
-- **No results:** never "0 results" alone. Suggest the likely term ("Did you mean 'wire transfer'?") and
-  show related or popular items, so people don't retype or leave.
-- **Error:** what happened in plain words, whether anything was lost, and the way out (retry, go back,
-  contact).
-- **Success:** confirm it where the action happened, briefly; for add-to-cart, show the item reaching the
-  cart, then update the count.
-- **Selected / active:** clearly different (a lighter shade, raised, a check), with its text and icon at
-  full contrast.
-- **Disabled:** visibly faded and not clickable; say why if it isn't obvious.
+Every data screen has five versions: loading, empty, error, overflow and loaded. The rules for each
+(spinner timing, skeletons, the three kinds of empty, errors and partial failures, forms under load,
+messy data) are in `states.md`.
 
 ## Search
 

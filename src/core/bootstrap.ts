@@ -1,5 +1,6 @@
 import './actions/entities'
 import './actions/work'
+import './actions/importData'
 import './github/automation'
 import './notify/actions'
 import { db } from '../database/db'

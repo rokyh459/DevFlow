@@ -92,6 +92,16 @@ export const claimSchema = z.object({
   at: isoDate.describe('Last activity; a claim lapses after 2 hours without any'),
 })
 
+/** How often a task comes back. */
+export const REPEAT_UNIT = ['day', 'week', 'month', 'year'] as const
+export const repeatSchema = z.object({
+  every: z.number().int().min(1).max(99),
+  unit: z.enum(REPEAT_UNIT),
+  /** The day of the month that is meant, when a short month moved it. */
+  day: z.number().int().min(1).max(31).optional(),
+})
+export type Repeat = z.infer<typeof repeatSchema>
+
 export const taskSchema = record({
   number: z.number().int().positive().nullable().default(null).describe('Per-project number; null while in Unsorted. Managed by DevFlow'),
   aliases: z.array(z.string()).default([]).describe('Earlier keys of this task. Managed by DevFlow'),
@@ -116,6 +126,12 @@ export const taskSchema = record({
   sourceUrl: z.string().nullable().default(null),
   order: z.number().default(0),
   completedAt: isoDate.nullable().default(null),
+  // Optional, not defaulted: a task that never had them stays the same file in the backup.
+  repeat: repeatSchema.nullable().optional().describe('Finishing it makes the next one'),
+  doneFrom: z.object({
+    status: z.enum(TASK_STATUS), customStatus: ref.nullable().default(null),
+    repeat: repeatSchema.optional(), next: ref.optional(),
+  }).nullable().optional().describe('What it was before it was finished, for reopening it. Managed by DevFlow'),
   applied: z.array(z.string()).default([]).describe('GitHub events already applied. Managed by DevFlow'),
 })
 
@@ -161,6 +177,8 @@ export const docSchema = record({
     written: z.enum(['md', 'page']).optional(),
     /** Put in from inside a doc or a note, where it is shown: it isn't listed among the docs by itself. */
     embed: z.boolean().optional(),
+    /** Put in a folder (or a project's top) by hand: listed among the docs there, even while a text shows it. */
+    listed: z.boolean().optional(),
   }).nullable().default(null)
     .describe('For format "file": the attachment. Managed by DevFlow'),
   from: z.enum(['photos', 'docs']).optional().describe('Where a copy came from: "photos" (Google Photos) or "docs" (copied from Google Docs). Left out: written or uploaded in DevFlow'),
@@ -215,7 +233,7 @@ export const ENTITY_META: Record<EntityType, { table: string; text?: boolean; ti
 /** Fields DevFlow sets itself; not accepted from forms or agents. */
 export const MANAGED: Partial<Record<EntityType, string[]>> = {
   project: ['repoSince'],
-  task: ['number', 'aliases', 'claim', 'applied', 'completedAt'],
+  task: ['number', 'aliases', 'claim', 'applied', 'completedAt', 'doneFrom'],
   milestone: ['completedAt'],
   note: ['doneAt'],
   doc: ['file'],

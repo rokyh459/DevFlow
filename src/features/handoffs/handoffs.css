@@ -1,14 +1,8 @@
-/* ── Handoffs: the next step is the headline; the rest is a brief in two columns, label and text ── */
-.handoff-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
-.handoff { container-type: inline-size; background: var(--bg-raised); box-shadow: var(--shadow-s); }
-.handoff-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'meta actions' 'brief brief'; align-items: center; gap: var(--s-4) var(--s-5); padding: var(--s-4) var(--s-5) var(--s-5); }
-.handoff-meta { grid-area: meta; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); min-width: 0; font: var(--t-meta); color: var(--text-muted); }
+/* ── A handoff as a brief: label and text in two columns, the next step a little heavier ── */
 .handoff-about { display: inline-flex; align-items: center; gap: var(--s-2); min-width: 0; max-width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: var(--t-meta); font-weight: 500; text-align: left; }
 .handoff-about > :first-child { flex: none; color: var(--text-muted); }
 .handoff-about > :last-child { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 button.handoff-about { cursor: pointer; }
-.handoff-actions { grid-area: actions; display: flex; align-items: center; gap: var(--s-2); margin-right: calc(-1 * var(--s-2)); }
-.handoff-in > :is(.handoff-brief, .markdown) { grid-area: brief; }
 
 .handoff-brief { display: grid; gap: var(--s-3); margin: 0; font: var(--t-body); }
 .handoff-brief > div { display: grid; grid-template-columns: 8rem minmax(0, 1fr); }
@@ -18,24 +12,33 @@ button.handoff-about { cursor: pointer; }
 .handoff-brief dd { min-width: 0; margin: 0; }
 .handoff-brief .markdown { max-width: 80ch; }
 .handoff-next .markdown { font-weight: 500; }
-.handoff[data-past] .handoff-brief .markdown { color: var(--text-muted); }
-
-.handoff-fold:not([data-open]) { max-height: calc(var(--fs-s) * 1.5 * 4); overflow: hidden; }
-.handoff-fold[data-long]:not([data-open]) { mask-image: linear-gradient(black 55%, transparent); }
-.handoff-more { margin-top: var(--s-1); padding: 0; border: 0; background: none; color: var(--accent-text); font: var(--t-meta); font-weight: 500; cursor: pointer; }
+.handoff-watch dt svg { color: var(--amber); }
 .handoff-branch { max-width: 100%; margin: 0; padding: 0; border: 0; overflow: hidden; background: none; color: var(--text); font: var(--t-mono); line-height: calc(var(--fs-s) * 1.5); text-align: left; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; vertical-align: top; cursor: pointer; }
 @media (hover: hover) {
-  :is(button.handoff-about, .handoff-more, .handoff-branch):hover { text-decoration: underline; text-underline-offset: 2px; }
-}
-
-/* No room for two columns: labels go above their text, the actions under it all. */
-@container (max-width: 38rem) {
-  .handoff-brief { gap: var(--s-4); }
-  .handoff-in { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'meta' 'brief' 'actions'; padding: var(--s-4); }
-  .handoff-brief > div { grid-template-columns: minmax(0, 1fr); gap: var(--s-1); }
-  .handoff-actions { margin-right: 0; }
-  .handoff-actions > :last-child { margin-left: auto; }
+  :is(button.handoff-about, .handoff-branch):hover { text-decoration: underline; text-underline-offset: 2px; }
 }
 @media (max-width: 40rem) {
   .note-page .handoff-brief > div { grid-template-columns: minmax(0, 1fr); gap: var(--s-1); }
 }
+
+/* ── The grid of them: cards of one height per row, their actions level at the foot ── */
+.handoff-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: var(--s-4); }
+.handoff { display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-4) var(--s-5); }
+/* The whole card opens the handoff; what else can be pressed lies above that. */
+.handoff > .row-open { position: absolute; inset: 0; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
+.handoff > :not(.row-open) { position: relative; z-index: 1; pointer-events: none; }
+.handoff > :not(.row-open) :is(a, button, input) { pointer-events: auto; }
+.handoff-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); }
+.handoff-head > :last-child { margin: -4px -8px 0 0; }
+.handoff-meta { display: grid; justify-items: start; gap: 2px; min-width: 0; font: var(--t-meta); color: var(--text-muted); }
+.handoff-state { display: flex; margin-top: calc(-1 * var(--s-2)); }
+.handoff .handoff-brief { gap: var(--s-3); }
+.handoff .handoff-brief > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+/* One word long: beside its label. */
+.handoff .handoff-brief > div:has(.handoff-branch) { grid-template-columns: auto minmax(0, 1fr); gap: var(--s-3); }
+.handoff .markdown { --lines: 2; max-height: calc(var(--lines) * 1lh); overflow: hidden; color: var(--text-muted); animation: fade-lines linear both; animation-timeline: scroll(self block); }
+.handoff > .markdown, .handoff .handoff-next .markdown { --lines: 4; color: var(--text); }
+.handoff .handoff-next .markdown { font-size: var(--fs-m); }
+.handoff[data-past] .handoff-next .markdown { color: var(--text-muted); }
+.handoff-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); margin-top: auto; padding-top: var(--s-3); border-top: 1px solid var(--border-muted); }
+.handoff-actions > .btn.ghost { margin-right: calc(-1 * var(--s-2)); }

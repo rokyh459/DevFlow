@@ -5,8 +5,7 @@ import { NodeSelection, TextSelection, type Transaction } from '@tiptap/pm/state
 import Suggestion from '@tiptap/suggestion'
 import {
   Bold, ChevronsUpDown, Code, Code2, Copy, GripVertical, Heading1, Heading2, Heading3, Image as ImageIcon, Info, Italic, Link2, List, ListChecks,
-  Film, Globe, Paperclip, PenTool, ListOrdered, ListTodo, Map as MapIcon, Minus, Plus, Quote, Rows3, SquareStack, Strikethrough, Table, Trash2, TriangleAlert, Type, LayoutGrid, Lightbulb,
-} from 'lucide-react'
+  Film, Globe, Paperclip, PenTool, ListOrdered, ListTodo, Map as MapIcon, Minus, Plus, Quote, Rows3, SquareStack, Strikethrough, Table, Trash2, TriangleAlert, Type, LayoutGrid, Lightbulb, Table2 } from 'lucide-react'
 import { Pick, type PickOption } from './Pick'
 
 /**
@@ -63,6 +62,7 @@ export function blockItems(): BlockItem[] {
     { id: 'tabs', group: 'DevFlow', label: 'Tabs', hint: 'The same thing several ways', keywords: 'tabbed', icon: i(<SquareStack size={16} />), run: e => insertBlock(e, { type: 'tabs', content: [{ type: 'tab', attrs: { title: 'First' }, content: [para] }, { type: 'tab', attrs: { title: 'Second' }, content: [para] }] }) },
     { id: 'cards', group: 'DevFlow', label: 'Cards', hint: 'Links side by side', keywords: 'links grid', icon: i(<LayoutGrid size={16} />), run: e => insertBlock(e, { type: 'cards', content: [{ type: 'card', attrs: { title: 'First', href: '' }, content: [para] }, { type: 'card', attrs: { title: 'Second', href: '' }, content: [para] }] }) },
     { id: 'diagram', group: 'DevFlow', label: 'Diagram', hint: 'Boxes, arrows and sketches; agents can change it too', keywords: 'drawing mermaid graph excalidraw whiteboard sketch diagram draw flowchart chart', icon: i(<PenTool size={16} />), run: e => e.chain().focus().insertContent({ type: 'image', attrs: { src: '', drawing: true } }).run() },
+    { id: 'erd', group: 'DevFlow', label: 'ER diagram', hint: 'Tables and how they are related, drawn and as text', keywords: 'erd entity relationship database schema tables sql data model eraser', icon: i(<Table2 size={16} />), run: e => e.chain().focus().insertContent({ type: 'erd', attrs: { fresh: true } }).run() },
     { id: 'roadmap', group: 'DevFlow', label: 'Roadmap', hint: 'The project’s phases and milestones, live', keywords: 'plan phases milestones live', icon: i(<MapIcon size={16} />), run: e => e.chain().focus().insertContent({ type: 'liveBlock', attrs: { name: 'roadmap' } }).run() },
     { id: 'tasks', group: 'DevFlow', label: 'Task table', hint: 'The project’s tasks, live', keywords: 'todo live list', icon: i(<Rows3 size={16} />), run: e => e.chain().focus().insertContent({ type: 'liveBlock', attrs: { name: 'tasks' } }).run() },
     { id: 'image', group: 'Media', label: 'Picture', hint: 'Upload, Google Drive or Photos, or a link', keywords: 'image photo upload google drive photos', icon: i(<ImageIcon size={16} />), run: e => e.chain().focus().insertContent({ type: 'image', attrs: { src: '' } }).run() },
@@ -78,7 +78,7 @@ const match = (item: BlockItem, query: string) => {
 }
 
 /* A small store, so the menus can live outside the editor's own DOM and still follow it. */
-function store<T>(initial: T) {
+export function store<T>(initial: T) {
   let value = initial
   const subs = new Set<() => void>()
   return {
@@ -132,7 +132,7 @@ export const SlashCommand = Extension.create<{ items: () => BlockItem[] }>({
  * Placed under the cursor; above it when there is no room below and more above. The side is chosen for the full list
  * (`height`), so it doesn't jump while typing; above, its bottom edge is what's fixed, so a short list stays by the cursor.
  */
-function floatAt(rect: DOMRect | null, height: number) {
+export function floatAt(rect: DOMRect | null, height: number) {
   if (!rect) return { display: 'none' }
   const gap = 6, edge = 8, view = document.documentElement.clientHeight
   const under = view - rect.bottom - gap - edge, over = rect.top - gap - edge
@@ -191,7 +191,7 @@ const TEXT_KINDS: PickOption<string>[] = [
 ]
 
 /** Where the part of the page that scrolls begins on the screen: what stays above it isn't covered. */
-function scrollEdge(from: HTMLElement) {
+export function scrollEdge(from: HTMLElement) {
   for (let el: Element | null = from; el;) {
     if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return Math.max(0, el.getBoundingClientRect().top)
     const up: Node | null = el.assignedSlot ?? el.parentNode

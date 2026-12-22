@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Archive, ArrowRight, Code2, CornerDownLeft, FileText, FolderKanban, Github, ListTodo, Moon, PanelLeft, Plus, Search as Glass, Settings as Gear, StickyNote } from 'lucide-react'
+import { Archive, ArrowRight, Code2, CornerDownLeft, FileText, FolderKanban, Github, ListTodo, Moon, PanelLeft, Plus, Search as Glass, Settings as Gear, StickyNote, Keyboard } from 'lucide-react'
 import { excerpt, scoreOf, wordsOf } from '../../core/query'
 import { useAuth } from '../../app/format'
 import { useGoogle } from '../../app/google'
@@ -14,7 +14,8 @@ import { googleSources } from '../google/search'
 import { newDoc, newNote, newTask } from '../home/create'
 import { newProject } from '../projects/NewProject'
 import { openSnippet } from '../snippets/Snippets'
-import { parseQuickAdd } from '../tasks/TaskRow'
+import { openShortcuts } from '../../app/shortcuts'
+import { parseQuickAdd } from '../tasks/quickAdd'
 import { githubSources } from './github'
 import { useLocal, type Entry } from './local'
 import { useOnline, type Found } from './online'
@@ -49,6 +50,7 @@ export function Search({ close }: { close: () => void }) {
       c('new-doc', 'New doc…', <FileText size={15} />, () => newDoc(projects), 'create add write document'), c('new-snippet', 'New snippet…', <Code2 size={15} />, () => openSnippet(), 'create add code'),
       c('new-project', 'New project…', <FolderKanban size={15} />, newProject, 'create add'), c('backup', 'Sync now', <Archive size={15} />, () => void syncNow(), 'backup back up save github'),
       c('theme', 'Switch light and dark', <Moon size={15} />, () => useUi.getState().setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'), 'theme mode appearance'),
+      c('shortcuts', 'Keyboard shortcuts', <Keyboard size={15} />, openShortcuts, 'keys help hotkeys'),
       c('edit-sidebar', 'Edit sidebar', <PanelLeft size={15} />, () => editSidebar(), 'groups order names'),
       ...pages.map((n): Entry => ({ id: `go-${n.path}`, label: `Go to ${n.label}`, icon: <ArrowRight size={15} />, group: 'Go to', open: () => navigate(n.path) })),
       ...SETTINGS_SECTIONS.map((n): Entry => ({ id: `set-${n.id}`, label: `Settings: ${n.label}`, body: n.find, icon: <Gear size={15} />, group: 'Go to', open: () => navigate(`settings/${n.id}`) })),
@@ -74,7 +76,7 @@ export function Search({ close }: { close: () => void }) {
       const g = out.find(x => x.name === f.group)
       if (g) g.items.push(f); else out.push({ name: f.group, items: [f] })
     }
-    const add = parseQuickAdd(q)
+    const add = parseQuickAdd(q, local?.projects)
     out.push({ name: LAST, items: [
       ...(add.title ? [{ id: 'add-task', label: `Add “${add.title}” to Unsorted`, icon: <Plus size={15} />, group: LAST, open: () => void act('task.create', { ...add.fields, title: add.title }) }] : []),
       ...(signedIn ? [{ id: 'all-github', label: `Search all of GitHub for “${term}”`, icon: <Github size={15} />, group: LAST, open: () => navigate('github/search', { q: term }) }] : []),
@@ -147,6 +149,7 @@ function Hit({ found: f, words, on, point, run }: { found: Found; words: string[
         <span className="search-label"><Marked text={f.label} words={words} /></span>
         {inText && <span className="search-excerpt"><Marked text={piece(words.filter(w => !label.includes(w)), f.body!)} words={words} /></span>}
       </span>
+      {f.mark && <span className="search-hint search-mark">{f.mark}</span>}
       {f.hint && <span className="search-hint">{f.hint}</span>}
       <CornerDownLeft size={13} className="search-enter" aria-hidden="true" />
     </div>

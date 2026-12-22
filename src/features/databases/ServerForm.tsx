@@ -1,22 +1,17 @@
 import React, { useState } from 'react'
 import { CheckCircle2, Database, FolderOpen, PlugZap, TriangleAlert } from 'lucide-react'
-import { ENGINES, db, saveServer, type DbEngine, type DbServer, type FoundServer } from '../../core/databases/client'
+import { ENGINES, db, enginesOf, fromFound, saveServer, type DbEngine, type DbServer, type FoundServer, type ServiceKind } from '../../core/databases/client'
+import { parseUrl } from '../../core/databases/url'
 import { navigate } from '../../app/router'
 import { useUi } from '../../app/state'
-import { Button, Field, Input, NumberField, PasswordField, Select, WindowForm, windowKind } from '../../ui'
-import { refreshDb } from './shared'
+import { Button, Field, Input, NumberField, PasswordField, Select, Switch, WindowForm, windowKind } from '../../ui'
+import { refreshDb, serverPath } from './shared'
 
 type Draft = Omit<DbServer, 'id' | 'createdAt'> & { id?: string }
 
-const fromFound = (f: FoundServer): Draft => ({
-  name: f.label, engine: f.engine, host: f.host, port: f.port ?? ENGINES[f.engine].port, user: f.user ?? ENGINES[f.engine].user,
-  password: f.password ?? '', database: f.database ?? '', source: f.source, container: f.container ?? null,
-})
-/** Saves a found server as it was found, without asking. */
-export const saveFound = (f: FoundServer) => saveServer(fromFound(f))
-const blank = (engine: DbEngine = 'mysql'): Draft => ({ name: '', engine, host: engine === 'sqlite' ? '' : '127.0.0.1', port: ENGINES[engine].port, user: ENGINES[engine].user, password: '', database: '', source: 'manual', container: null })
+const blank = (engine: DbEngine = 'postgres'): Draft => ({ name: '', engine, host: engine === 'sqlite' ? '' : '127.0.0.1', port: ENGINES[engine].port, user: ENGINES[engine].user, password: '', database: engine === 's3' ? 'us-east-1' : '', source: 'manual', container: null })
 
-type Start = { engine?: DbEngine; server?: DbServer; found?: FoundServer; open?: boolean }
+type Start = { kind?: ServiceKind; engine?: DbEngine; server?: DbServer; found?: FoundServer; open?: boolean; /** A new one goes in this project. */ project?: string }
 const serverWindow = windowKind('db-server', (start: Start) => ({
   content: close => <ServerForm start={start} onClose={close} />,
   icon: <Database size={16} />,
@@ -26,7 +21,8 @@ const serverWindow = windowKind('db-server', (start: Start) => ({
 export const openServerForm = (start: Start = {}) => serverWindow(start)
 
 function ServerForm({ start, onClose }: { start: Start; onClose: () => void }) {
-  const [v, setV] = useState<Draft>(() => start.server ?? (start.found ? fromFound(start.found) : blank(start.engine)))
+  const [v, setV] = useState<Draft>(() => start.server ?? (start.found ? fromFound(start.found) : blank(start.engine ?? enginesOf(start.kind ?? 'databases')[0])))
+  const [pasted, setPasted] = useState('')
   const [test, setTest] = useState<{ ok: boolean; text: string } | 'testing' | null>(null)
   const [busy, setBusy] = useState(false)
   const [choosing, setChoosing] = useState(false)
@@ -34,7 +30,14 @@ function ServerForm({ start, onClose }: { start: Start; onClose: () => void }) {
   const pick = (engine: DbEngine) => {
     if (v.engine !== engine) set({ ...blank(engine), name: v.name })
   }
-  const sqlite = v.engine === 'sqlite'
+  const sqlite = v.engine === 'sqlite', storage = v.engine === 's3', cache = v.engine === 'redis'
+  const choices = enginesOf(ENGINES[v.engine].kind)
+  const paste = (text: string) => {
+    setPasted(text)
+    const read = parseUrl(text)
+    if (read && choices.includes(read.engine)) { const { user, password, ...rest } = read; set({ ...rest, bucket: read.bucket ?? v.bucket, srv: !!read.srv, ...(user || password ? { user, password } : {}) }) }
+  }
+  const wrong = pasted.trim() && !choices.includes(parseUrl(pasted)?.engine as DbEngine)
   const valid = !choosing && (sqlite ? !!v.host.trim() : !!v.port)
   const filename = v.host.split(/[\\/]/).pop()
   const chooseFile = async () => {
@@ -57,43 +60,56 @@ function ServerForm({ start, onClose }: { start: Start; onClose: () => void }) {
     e.preventDefault()
     if (!valid || busy) return
     setBusy(true)
-    const saved = await saveServer({ ...v, name, host: v.host.trim() || '127.0.0.1', user: v.user.trim(), database: v.database.trim() })
+    // Pointed somewhere else, it is no longer the container it was found as.
+    const was = start.server ?? start.found, moved = was && (was.host !== v.host.trim() || was.port !== v.port)
+    let saved: DbServer
+    try { saved = await saveServer({ ...v, ...(moved ? { source: 'manual', container: null } : {}), auto: false, ...(start.project ? { projects: [start.project] } : {}), name, host: v.host.trim() || '127.0.0.1', user: v.user.trim(), database: v.database.trim() }) } catch (e) { setTest({ ok: false, text: (e as Error).message }); setBusy(false); return }
     setBusy(false)
     refreshDb()
     useUi.getState().toast({ text: start.server ? `Saved “${saved.name}”` : `Added “${saved.name}”` })
     onClose()
-    if (start.open) navigate(`databases/${saved.id}`)
+    if (start.open) navigate(serverPath(saved))
   }
 
   return (
-    <WindowForm name={name} title={start.server ? 'Edit connection' : sqlite ? 'Open SQLite file' : 'Add a database server'} onSubmit={save}
-      description={start.server ? undefined : 'Kept on this computer only: never in your backup.'}
+    <WindowForm name={name} title={start.server ? 'Edit connection' : sqlite ? 'Open SQLite file' : storage ? 'Add object storage' : cache ? 'Add a cache' : 'Add a database'} onSubmit={save}
+      description={start.server ? undefined : 'Kept on this computer only, with the password encrypted: never in your backup.'}
       footer={<>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
         <Button icon={<PlugZap size={14} />} loading={test === 'testing'} onClick={run} disabled={!valid}>Test</Button>
-        <Button type="submit" variant="primary" loading={busy} disabled={!valid}>{start.server ? 'Save' : sqlite ? 'Open file' : 'Add server'}</Button>
+        <Button type="submit" variant="primary" loading={busy} disabled={!valid}>{start.server ? 'Save' : sqlite ? 'Open file' : 'Connect'}</Button>
       </>}>
       <div className="form-grid">
-        <Field label="Database engine">
+        {!sqlite && !start.server && !start.found && <Field label={storage ? 'Paste an endpoint' : 'Paste a connection URL'} optional error={wrong ? `That isn’t ${storage ? 'an endpoint URL' : cache ? 'a Redis URL' : 'a database URL'} DevFlow knows.` : undefined} hint="Fills in the rest.">
+          <Input autoFocus data-secret value={pasted} spellCheck={false} placeholder={storage ? 'https://s3.example.com' : cache ? 'redis://:password@host:6379' : 'postgresql://user:password@host:5432/app'} onChange={e => paste(e.target.value)} />
+        </Field>}
+        {choices.length > 1 && <Field label="Database engine" className="half">
           <Select label="Database engine" value={v.engine} disabled={choosing} searchable={false} onChange={e => e && pick(e as DbEngine)}
-            options={(Object.keys(ENGINES) as DbEngine[]).map(e => ({ value: e, label: ENGINES[e].label }))} />
-        </Field>
-        <Field label="Name" optional><Input autoFocus={!sqlite} value={v.name} placeholder={name} onChange={e => set({ name: e.target.value })} /></Field>
+            options={choices.map(e => ({ value: e, label: ENGINES[e].label }))} />
+        </Field>}
+        <Field label="Name" optional className={choices.length > 1 ? 'half' : undefined}><Input value={v.name} placeholder={name} onChange={e => set({ name: e.target.value })} /></Field>
         {sqlite ? <div className="db-file-picker">
           <Button type="button" icon={<FolderOpen size={15} />} loading={choosing} disabled={busy || test === 'testing'} onClick={chooseFile}>
             {v.host ? 'Change file' : 'Select file'}
           </Button>
           <span className="muted" aria-live="polite" title={v.host}>{filename || 'No file selected'}</span>
         </div> : <>
-        <Field label="Host" className="half"><Input value={v.host} spellCheck={false} onChange={e => set({ host: e.target.value })} /></Field>
+        <Field label={storage ? 'Endpoint host' : 'Host'} className="half"><Input value={v.host} spellCheck={false} onChange={e => set({ host: e.target.value })} /></Field>
         <Field label="Port" className="half" required><NumberField value={v.port || null} min={1} max={65535} onChange={port => set({ port: port ?? 0 })} /></Field>
-        <Field label="User" className="half"><Input value={v.user} spellCheck={false} autoComplete="off" onChange={e => set({ user: e.target.value })} /></Field>
-        <Field label="Password" className="half" optional><PasswordField value={v.password} autoComplete="new-password" onChange={e => set({ password: e.target.value })} /></Field>
-        <Field label={v.engine === 'mongodb' ? 'Authentication database' : v.engine === 'postgres' ? 'Database to connect to' : 'Default database'} optional
-          hint={v.engine === 'mongodb' ? 'Defaults to admin. Use a standard MongoDB host and port.' : v.engine === 'postgres' ? `Empty connects to “${v.user || 'postgres'}”, then you can open any other.` : 'You can open every database the user may see.'}>
+        <Field label={storage ? 'Access key' : 'User'} className="half" optional={cache || v.engine === 'mongodb'}><Input value={v.user} spellCheck={false} autoComplete="off" onChange={e => set({ user: e.target.value })} /></Field>
+        <Field label={storage ? 'Secret key' : 'Password'} className="half" optional={!storage}><PasswordField value={v.password} autoComplete="new-password" onChange={e => set({ password: e.target.value })} /></Field>
+        {!cache && <Field label={storage ? 'Region' : v.engine === 'mongodb' ? 'Authentication database' : v.engine === 'postgres' ? 'Database' : 'Default database'} optional={!storage} className="half"
+          hint={storage ? undefined : v.engine === 'mongodb' ? 'Defaults to admin.' : v.engine === 'postgres' ? 'You can open any other.' : 'You can open any other.'}>
           <Input value={v.database} spellCheck={false} placeholder={v.engine === 'postgres' ? v.user || 'postgres' : ''} onChange={e => set({ database: e.target.value })} />
+        </Field>}
+        {storage && <Field label="Only this bucket" optional className="half" hint="For keys that may not list buckets."><Input value={v.bucket ?? ''} spellCheck={false} onChange={e => set({ bucket: e.target.value.trim() })} /></Field>}
+        <Field label="Encryption" className="half" hint={v.tls === 'require' ? 'Doesn’t check who the server is.' : undefined}>
+          <Select label="Encryption" searchable={false} value={v.tls || 'off'} onChange={t => set({ tls: t === 'off' ? '' : (t as 'require' | 'verify') })}
+            options={[{ value: 'off', label: 'None' }, ...(storage ? [] : [{ value: 'require', label: 'TLS' }]), { value: 'verify', label: storage ? 'HTTPS' : 'TLS, certificate checked' }]} />
         </Field>
+        {v.engine === 'mongodb' && <div className="half db-form-switch"><Switch checked={!!v.srv} onChange={srv => set({ srv, tls: srv ? 'verify' : v.tls })} label="SRV address" description="mongodb+srv://, as Atlas gives">SRV address</Switch></div>}
         </>}
+        <div className="db-form-switch"><Switch checked={!!v.readOnly} onChange={readOnly => set({ readOnly })} label="Read-only" description="Refuse every change made through this connection. Good for production.">Read-only</Switch></div>
         {test && test !== 'testing' && (
           <p className={`notice ${test.ok ? 'green' : 'red'}`} role="status">{test.ok ? <CheckCircle2 size={15} /> : <TriangleAlert size={15} />}<span>{test.text}</span></p>
         )}

@@ -1,11 +1,12 @@
 import { createRequire } from 'node:module'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, constants, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { HOST_NAME, browsers, findInstalledDevFlow, home, manifestDir, socketPath, builtExtensionId } from './paths.js'
+import { HOST_NAME, RELEASE_ID, browsers, findInstalledDevFlow, home, manifestDir, socketPath, builtExtensionId } from './paths.js'
+import { replaceApp, supersedes } from './update.js'
 import { line, lineReader } from './framing.js'
 import { VERSION } from './version.js'
 
@@ -38,17 +39,18 @@ function parseArgs(argv) {
     if (a === '--extension-id') opts.ids.push(argv[++i])
     else if (a === '--dir') opts.dirs.push(path.resolve(argv[++i]))
     else if (a === '--no-claude') opts.claude = false
+    else if (a === '--from-app') { opts.fromApp = true; opts.claude = false }
     else if (a === '--help' || a === '-h') opts.help = true
     else throw new Error(`Unknown option ${a}`)
   }
   return opts
 }
 
-/** DevFlow ids to allow: given with --extension-id, an unpacked build next to this package, or found in browser profiles. */
+/** DevFlow ids to allow: the released one, given with --extension-id, an unpacked build next to this package, or found in browser profiles. */
 function extensionIds(opts) {
-  const ids = new Set(opts.ids)
-  const repoBuild = path.resolve(packageRoot, '..', '..', 'dist-extension')
-  if (existsSync(path.join(repoBuild, 'manifest.json'))) ids.add(builtExtensionId(repoBuild))
+  const ids = new Set([RELEASE_ID, ...opts.ids])
+  // This package in the repository, next to the build; or in the build itself.
+  for (const build of [path.resolve(packageRoot, '..', '..', 'dist-extension'), path.resolve(packageRoot, '..')]) if (existsSync(path.join(build, 'manifest.json'))) ids.add(builtExtensionId(build))
   for (const f of findInstalledDevFlow()) ids.add(f.id)
   return [...ids].filter(id => /^[a-p]{32}$/.test(id))
 }
@@ -77,6 +79,25 @@ function copyDependencies(source, target, copied = new Set()) {
   }
 }
 
+/**
+ * The Node.js that came with the desktop app, which runs this. An AppImage's files are there only while it runs, so
+ * then it is copied; an installed app's stay where they are.
+ */
+function ownNode() {
+  if (!process.env.APPIMAGE) return process.execPath
+  const dir = path.join(home(), 'runtime'), file = path.join(dir, path.basename(process.execPath)), mark = path.join(dir, 'version')
+  const have = () => { try { return readFileSync(mark, 'utf8') === process.version && statSync(file).size === statSync(process.execPath).size } catch { return false } }
+  if (!have()) {
+    mkdirSync(dir, { recursive: true })
+    const next = `${file}.${process.pid}`
+    copyFileSync(process.execPath, next, constants.COPYFILE_FICLONE)
+    chmodSync(next, 0o755)
+    renameSync(next, file) // a helper running from the old one keeps it
+    writeFileSync(mark, process.version)
+  }
+  return file
+}
+
 export async function install(argv) {
   const opts = parseArgs(argv)
   if (opts.help) {
@@ -91,27 +112,25 @@ Connects AI agents to the DevFlow Chrome extension:
   console.log(`DevFlow MCP ${VERSION}\n`)
 
   const ids = extensionIds(opts)
-  if (!ids.length) {
-    warn('Could not find DevFlow in any browser profile. Install it first, or pass --extension-id <id>')
-    warn('(the id is shown in DevFlow → Settings → AI agents, and on chrome://extensions).')
-    process.exitCode = 1
-    return
-  }
   ok(`DevFlow extension: ${ids.join(', ')}`)
 
   // 1. A stable copy of this package, so the helper keeps working after npx clears its cache.
   mkdirSync(home(), { recursive: true })
-  if (path.resolve(packageRoot) !== path.resolve(appDir())) {
+  if (opts.fromApp && !supersedes(packageRoot, appDir())) ok('Already up to date')
+  else if (existsSync(path.join(packageRoot, 'vendor'))) replaceApp(packageRoot, appDir())
+  else if (path.resolve(packageRoot) !== path.resolve(appDir())) {
     rmSync(appDir(), { recursive: true, force: true })
     for (const part of ['bin', 'src', 'skills', 'package.json']) cpSync(path.join(packageRoot, part), path.join(appDir(), part), { recursive: true })
     copyDependencies(packageRoot, appDir())
   }
   ok(`Installed to ${appDir()}`)
 
+  const node = opts.fromApp ? ownNode() : process.execPath
+
   // 2. The launcher Chrome runs (manifests can't pass arguments, and Chrome may not have node on its PATH).
-  if (process.platform === 'win32') writeFileSync(launcher(), `@echo off\r\n"${process.execPath}" "${appBin()}" host %*\r\n`)
+  if (process.platform === 'win32') writeFileSync(launcher(), `@echo off\r\n"${node}" "${appBin()}" host %*\r\n`)
   else {
-    writeFileSync(launcher(), `#!/bin/sh\nexec "${process.execPath}" "${appBin()}" host "$@"\n`)
+    writeFileSync(launcher(), `#!/bin/sh\nexec "${node}" "${appBin()}" host "$@"\n`)
     chmodSync(launcher(), 0o755)
   }
 
@@ -142,6 +161,8 @@ Connects AI agents to the DevFlow Chrome extension:
     }
   }
   if (!targets.length) warn('No Chromium-based browser found to register with.')
+
+  if (opts.fromApp) return
 
   // 3. Agents
   const server = `${process.execPath} ${appBin()}`
@@ -176,7 +197,7 @@ export async function uninstall() {
   if (spawnSync('claude', ['mcp', 'remove', '--scope', 'user', 'devflow'], { stdio: 'ignore' }).status === 0) ok('Removed from Claude Code')
   if (existsSync(path.join(skillDir(), SKILL_MARK))) { rmSync(skillDir(), { recursive: true, force: true }); ok('Removed the DevFlow skill') }
   // Only what install and the helper created, in case DEVFLOW_HOME points at a folder with other things in it.
-  for (const name of ['app', path.basename(launcher()), 'tools.json', 'host.log', 'bridge.sock', 'bridge.pid']) rmSync(path.join(home(), name), { recursive: true, force: true })
+  for (const name of ['app', 'runtime', path.basename(launcher()), 'tools.json', 'host.log', 'bridge.sock', 'bridge.pid']) rmSync(path.join(home(), name), { recursive: true, force: true })
   try { rmdirSync(home()) } catch { /* not empty: leave it */ }
   ok(`Removed the helper from ${home()}`)
 }

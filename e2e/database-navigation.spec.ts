@@ -1,23 +1,81 @@
+import { mkdirSync, readFileSync } from 'node:fs'
+import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 
-test('database sidebar opens the matching connection form', async ({ app: page }) => {
+/** The pages with a stand-in for the helper: what it would find, and every request it got. */
+async function helper(page: Page) {
   await page.addInitScript(() => {
-    const send = chrome.runtime.sendMessage.bind(chrome.runtime)
-    const choices = ['C:/data/প্রজেক্ট demo.sqlite', null, 'C:/data/new.db']
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime), files = ['C:/data/প্রজেক্ট demo.sqlite', null, 'C:/data/new.db']
+    const servers = [
+      { engine: 'postgres', host: '127.0.0.1', port: 5499, version: '17', label: 'shop-db', source: 'docker', container: 'shop-db', running: true, user: 'app', password: 'pa55word', database: 'shop' },
+      { engine: 'mysql', host: '127.0.0.1', port: 3306, version: '8', label: 'old-db', source: 'docker', container: 'old-db', running: false, user: 'root', password: '', database: '' },
+      { engine: 'redis', host: '127.0.0.1', port: 6399, version: '7', label: 'shop-cache', source: 'docker', container: 'shop-cache', running: true, user: '', password: '', database: '' },
+      { engine: 's3', host: '127.0.0.1', port: 9099, version: '', label: 'shop-files', source: 'docker', container: 'shop-files', running: true, user: 'key', password: 'secret', database: 'us-east-1' },
+    ]
+    const answers: Record<string, (r: any) => unknown> = {
+      secretKey: () => ({ key: btoa('k'.repeat(32)) }), ping: () => ({ version: '0.5.0', engines: ['mysql', 'mariadb', 'postgres', 'sqlite', 'mongodb', 'redis', 's3'] }), discover: () => ({ servers }), test: () => ({ version: '1.0' }),
+      pickSqliteFile: () => ({ path: files.shift() }), databases: () => ({ databases: [{ name: 'shop', size: 1, tables: 0, encoding: 'UTF8', system: false }] }), 's3.buckets': () => ({ buckets: [] }),
+    }
     ;(chrome.runtime as any).sendMessage = (message: any, ...rest: any[]) =>
-      message.type === 'devflow:db' ? Promise.resolve({ ok: true, result: message.request.op === 'pickSqliteFile'
-        ? { path: choices.shift() } : { version: '0.4.1', engines: ['mysql', 'postgres', 'sqlite', 'mongodb'], servers: [] } }) : send(message, ...rest)
+      message.type === 'devflow:db' ? Promise.resolve({ ok: true, result: answers[message.request.op]?.(message.request) ?? {} }) : send(message, ...rest)
   })
   await page.reload()
+}
+
+test('databases, caches and object storage are one page each, connected by the scan', async ({ app: page }) => {
+  await helper(page)
   const nav = page.getByRole('complementary', { name: 'Sidebar' })
-  await expect(nav.getByText('Database', { exact: true })).toBeVisible()
-  for (const engine of ['MySQL', 'PostgreSQL', 'MongoDB', 'SQLite']) {
-    await nav.getByText(engine, { exact: true }).click()
-    await expect(page.getByRole('heading', { name: engine, exact: true })).toBeVisible()
+  await expect(nav.getByText('Data', { exact: true })).toBeVisible()
+  for (const engine of ['MySQL', 'PostgreSQL', 'MongoDB', 'SQLite']) await expect(nav.getByText(engine, { exact: true })).toHaveCount(0)
+  for (const [title, name] of [['Databases', 'shop-db'], ['Caches', 'shop-cache'], ['Object storage', 'shop-files']]) {
+    await nav.getByText(title, { exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 3 })).toHaveText([name])
   }
-  await page.getByRole('button', { name: 'Open file' }).first().click()
-  const dialog = page.getByRole('dialog', { name: 'Open SQLite file' })
-  const open = dialog.getByRole('button', { name: 'Open file' })
+
+  // A stopped container is offered, not connected.
+  await nav.getByText('Databases', { exact: true }).click()
+  await page.getByRole('button', { name: 'Show stopped containers' }).click()
+  await expect(page.getByText('old-db')).toBeVisible()
+
+  // Credentials stay hidden until asked for.
+  await page.getByRole('button', { name: 'Actions for shop-db' }).click()
+  await page.getByRole('menuitem', { name: 'View credentials' }).click()
+  const credentials = page.getByRole('dialog', { name: 'Credentials' })
+  await expect(credentials.getByText('5499', { exact: true })).toBeVisible()
+  await expect(credentials.getByText('pa55word')).toHaveCount(0)
+  await credentials.getByRole('button', { name: 'Show secrets' }).click()
+  await expect(credentials.getByText('postgresql://app:pa55word@127.0.0.1:5499/shop', { exact: true })).toBeVisible()
+  await credentials.getByRole('button', { name: 'Done' }).click()
+
+  // Removed by hand, the next scan leaves it out.
+  await page.getByRole('button', { name: 'Actions for shop-db' }).click()
+  await page.getByRole('menuitem', { name: 'Remove' }).click()
+  await page.getByRole('button', { name: 'Remove', exact: true }).last().click()
+  await expect(page.getByText('No databases yet')).toBeVisible()
+  await page.getByRole('button', { name: 'Scanning' }).click()
+  await page.getByRole('menuitem', { name: 'Scan this computer again' }).click()
+  await expect(page.getByText('Not connected')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 3, name: 'shop-db' })).toHaveCount(0)
+})
+
+test('a connection is made from a URL, or from a SQLite file', async ({ app: page }) => {
+  await helper(page)
+  await page.evaluate(() => { location.hash = '#/databases/mysql' }) // where MySQL's own page was
+  await expect(page.getByRole('heading', { level: 1, name: 'Databases' })).toBeVisible()
+  await page.getByRole('button', { name: 'Add database' }).first().click()
+  const form = page.getByRole('dialog', { name: 'Add a database' })
+  await form.getByLabel('Paste a connection URL').fill('mysql://root:s%40fe@db.example.com:3307/app?ssl=true')
+  await expect(form.getByLabel('Host')).toHaveValue('db.example.com')
+  await expect(form.getByLabel('Port')).toHaveValue('3307')
+  await expect(form.getByLabel('Password', { exact: false }).first()).toHaveValue('s@fe')
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('button', { name: 'Add database' }).first().click()
+  const again = page.getByRole('dialog').last()
+  await again.getByRole('combobox', { name: 'Database engine' }).click()
+  await page.getByRole('option', { name: 'SQLite' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Open SQLite file' }), open = dialog.getByRole('button', { name: 'Open file' })
   await expect(open).toBeDisabled()
   await dialog.getByRole('button', { name: 'Select file' }).click()
   await expect(dialog.getByText('প্রজেক্ট demo.sqlite')).toBeVisible()
@@ -27,18 +85,133 @@ test('database sidebar opens the matching connection form', async ({ app: page }
   await expect(dialog.getByText('প্রজেক্ট demo.sqlite')).toBeVisible()
   await change.click()
   await expect(dialog.getByText('new.db')).toBeVisible()
-  if (process.env.DB_SHOTS) {
-    for (const theme of ['dark', 'light']) {
-      await page.setViewportSize({ width: 1280, height: 800 })
-      await page.evaluate(t => localStorage.setItem('devflow-theme', t), theme)
-      await page.reload()
-      await nav.getByText('SQLite', { exact: true }).scrollIntoViewIfNeeded()
-      await page.getByRole('button', { name: 'Open file' }).first().click()
-      for (const width of [1280, 390]) {
-        await page.setViewportSize({ width, height: 800 })
-        await page.waitForTimeout(500)
-        await page.screenshot({ path: 'test-results/db-' + theme + width + '.png' })
-      }
+})
+
+test('without the helper the page says how to get it, from anywhere, and notices when it is there', async ({ app: page }) => {
+  const { version } = JSON.parse(readFileSync('packages/devflow-chrome-mcp/package.json', 'utf8'))
+  let tag = 'v0.26.9'
+  await page.route('https://api.github.com/repos/rokyh459/DevFlow/releases/latest', route => route.fulfill({ json: { tag_name: tag, html_url: 'https://example.com/release', assets: [{ name: 'DevFlow_amd64.AppImage' }] } }))
+  await page.addInitScript(() => {
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime)
+    ;(chrome.runtime as any).sendMessage = (message: any, ...rest: any[]) => {
+      if (message.type !== 'devflow:db') return send(message, ...rest)
+      if (!(window as any).__helper) return Promise.resolve({ ok: true, failure: { code: 'no-helper', message: 'DevFlow’s helper isn’t installed on this computer.' } })
+      return Promise.resolve({ ok: true, result: { version: '0.7.0', engines: ['postgres', 'redis', 's3'], servers: [] } })
     }
+  })
+  await page.evaluate(() => { location.hash = '#/databases' })
+  await page.reload()
+  await expect(page.getByText(new RegExp(`^npx -y devflow-chrome-mcp@${version.replaceAll('.', '\\.')} install --no-claude`))).toBeVisible()
+  // The app is offered once a release of it brings the helper.
+  await expect(page.getByRole('button', { name: 'Get the desktop app' })).toHaveCount(0)
+  tag = 'v0.27.0'
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Get the desktop app' })).toBeVisible({ visible: /Linux/.test(await page.evaluate(() => navigator.userAgent)) })
+  if (process.env.OUT) for (const theme of ['light', 'dark']) for (const width of [1280, 390]) {
+    await page.evaluate(t => { document.documentElement.dataset.theme = t }, theme)
+    await page.setViewportSize({ width, height: 800 })
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: `${process.env.OUT}/setup-${theme}-${width}.png` })
   }
+  await page.evaluate(() => { (window as any).__helper = true })
+  await expect(page.getByText('No databases yet')).toBeVisible({ timeout: 10_000 })
+})
+
+test('long table names fade in the tree without a sideways scroll, and rows show up together with their boxes', async ({ app: page }) => {
+  await helper(page)
+  await page.addInitScript(() => {
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime)
+    const later = (ms: number, result: unknown) => new Promise(done => setTimeout(() => done({ ok: true, result }), ms))
+    const column = (name: string) => ({ name, type: 'number', rawType: 'int', nullable: false, default: null, primary: name === 'id', auto: false, comment: '' })
+    ;(chrome.runtime as any).sendMessage = (message: any, ...rest: any[]) => {
+      const op = message?.type === 'devflow:db' ? message.request.op : ''
+      if (op === 'tables') return later(0, { tables: ['a_table_with_a_name_far_too_long_for_the_tree', 'hours'].map(name => ({ schema: 'public', name, kind: 'table', rows: 2, size: 1 })) })
+      if (op === 'rows') return later(0, { columns: [{ name: 'id', type: 'number' }, { name: 'day', type: 'number' }], rows: [['1', '1'], ['2', '2']], total: 2, approximate: false, cut: [] })
+      if (op === 'structure') return later(1200, { columns: [column('id'), column('day')], indexes: [], foreignKeys: [], checks: [], triggers: [], ddl: '' })
+      if (op === 'schema') return later(0, { tables: [] })
+      return send(message, ...rest)
+    }
+  })
+  await page.reload()
+  await page.evaluate(() => { location.hash = '#/databases' })
+  await expect(page.getByRole('heading', { level: 3, name: 'shop-db' })).toBeVisible()
+  const id = await page.evaluate(async () => ((await chrome.storage.local.get('devflow_db_servers')).devflow_db_servers as any[]).find(s => s.engine === 'postgres').id)
+  await page.evaluate(to => { location.hash = to }, `#/databases/${id}?db=shop&schema=public&table=hours`)
+
+  const tree = page.getByRole('navigation', { name: 'Databases' }), long = tree.getByText('a_table_with_a_name')
+  await expect(long).toBeVisible()
+  expect(await tree.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+  expect(await long.evaluate(el => getComputedStyle(el).maskImage)).toContain('gradient')
+  expect(await tree.getByText('hours').evaluate(el => getComputedStyle(el).maskImage)).toBe('none')
+  await long.hover()
+  await expect(page.getByRole('tooltip', { includeHidden: true })).toHaveText('a_table_with_a_name_far_too_long_for_the_tree')
+
+  // The moment the first row is there, so is its box. Until then it is a skeleton.
+  const first = await page.waitForFunction(() => { const row = document.querySelector('.load:not(.skel) .db-table tbody tr'); return row && { boxes: row.querySelectorAll('.db-check').length, cells: row.children.length } })
+  expect(await first.jsonValue()).toEqual({ boxes: 1, cells: 4 })
+  await expect(page.getByRole('checkbox', { name: 'Select row 1' })).toBeEnabled()
+  await page.screenshot({ path: 'test-results/db-tree.png' })
+})
+
+test('a project holds the connections it uses, picked from what is there or connected new', async ({ app: page }) => {
+  const shoot = async (name: string) => {
+    const dir = process.env.OUT; if (!dir) return
+    mkdirSync(dir, { recursive: true })
+    for (const scheme of ['dark', 'light'] as const) for (const width of [1280, 390]) {
+      await page.emulateMedia({ colorScheme: scheme }); await page.setViewportSize({ width, height: 800 }); await page.waitForTimeout(500)
+      await page.screenshot({ path: `${dir}/data-${name}-${scheme}-${width}.png` })
+    }
+    await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(300)
+  }
+  await helper(page)
+  await page.getByRole('button', { name: 'New project' }).first().click()
+  const made = page.getByRole('dialog', { name: 'New project' })
+  await made.getByRole('radio', { name: /No repo yet/ }).check()
+  await made.getByLabel('Name').fill('Shop')
+  await made.getByRole('button', { name: 'Create project' }).click()
+  const tab = page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: /^Data/ }), cards = page.getByRole('heading', { level: 3 })
+  await tab.click()
+  await expect(page.getByText('No data in this project yet')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Pick from connected' })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 800 })
+  await expect.poll(() => page.locator('.empty').evaluate(el => [...el.querySelectorAll('button')].every(b => b.getBoundingClientRect().right <= el.getBoundingClientRect().right))).toBe(true)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await shoot('empty')
+
+  // Picked from what the scan connected.
+  await page.getByRole('button', { name: 'Pick from connected' }).click()
+  const pick = page.getByRole('dialog', { name: 'Data in Shop' })
+  await expect(pick.getByRole('checkbox')).toHaveCount(3)
+  await expect(pick.getByRole('button', { name: 'Save' })).toBeDisabled()
+  for (const name of ['shop-db', 'shop-files']) await pick.getByRole('listitem').filter({ hasText: name }).click()
+  await shoot('pick')
+  await pick.getByRole('button', { name: 'Save' }).click()
+  await expect(pick).toHaveCount(0)
+  await expect(cards).toHaveText(['shop-db', 'shop-files'])
+  await expect(tab).toContainText('2')
+
+  // Connected new: it is in the project at once.
+  await page.getByRole('button', { name: 'Connect new' }).click()
+  await page.getByRole('menuitem', { name: 'Cache' }).click()
+  const form = page.getByRole('dialog', { name: 'Add a cache' })
+  await form.getByLabel('Name').fill('sessions'); await form.getByLabel('Host').fill('cache.example.com')
+  await form.getByRole('button', { name: 'Connect' }).click()
+  await expect(cards).toHaveText(['shop-db', 'sessions', 'shop-files'])
+  await shoot('full')
+
+  // Taken out, the connection stays; from its own page it goes back in. All of it is there after a reload.
+  await page.getByRole('button', { name: 'Actions for shop-db' }).click()
+  await page.getByRole('menuitem', { name: 'Take out of project' }).click()
+  await expect(cards).toHaveText(['sessions', 'shop-files'])
+  await page.getByRole('complementary', { name: 'Sidebar' }).getByText('Databases', { exact: true }).click()
+  await page.getByRole('button', { name: 'Actions for shop-db' }).click()
+  await page.getByRole('menuitem', { name: 'Projects…' }).click()
+  const projects = page.getByRole('dialog', { name: 'Projects with shop-db' })
+  await projects.getByRole('listitem').filter({ hasText: 'Shop' }).click(); await projects.getByRole('button', { name: 'Save' }).click()
+  await expect(page.locator('.db-card .db-source')).toContainText('Shop')
+  await shoot('card')
+  await page.goBack(); await page.reload()
+  await expect(cards).toHaveText(['shop-db', 'sessions', 'shop-files'])
+  await page.getByRole('link', { name: 'Open shop-db' }).click()
+  await expect(page).toHaveURL(/#\/databases\//)
 })

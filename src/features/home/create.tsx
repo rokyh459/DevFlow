@@ -7,23 +7,25 @@ import { act, placeHref, useMedia } from '../../app/hooks'
 import { navigate } from '../../app/router'
 import { Button, Menu } from '../../ui'
 import { newProject } from '../projects/NewProject'
+import { openNewNote } from '../notes/NewNote'
 import { openSnippet } from '../snippets/Snippets'
 import { priorityOptions, projectOptions } from '../../app/options'
 import { TEMPLATE_ICON } from '../docs/TemplatePicker'
 
 /** Where it goes: the only project when there is one, else Unsorted until someone chooses. */
-const projectField = (projects: Project[], half = false) => ({
-  key: 'projectId', label: 'Project', type: 'select' as const, required: true, half, initial: projects.length === 1 ? projects[0].id : 'unsorted',
+const projectField = (projects: Project[], half = false, at?: string) => ({
+  key: 'projectId', label: 'Project', type: 'select' as const, required: true, half, initial: projects.find(p => p.id === at)?.id ?? (projects.length === 1 ? projects[0].id : 'unsorted'),
   options: [{ value: 'unsorted', label: 'Unsorted' }, ...projectOptions(projects)],
 })
 const placeOf = (id: string) => (id === 'unsorted' ? null : id)
 const FAILED = 'It wasn’t saved.'
 
-export const newTask = (projects: Project[]) => openForm({
+/** `at`: the project it is made in, unless they choose another. */
+export const newTask = (projects: Project[], at?: string) => openForm({
   title: 'New task', icon: <ListTodo size={16} />, submitLabel: 'Add task',
   fields: [
     { key: 'title', label: 'Title', required: true, placeholder: 'What needs to be done' },
-    projectField(projects),
+    projectField(projects, false, at),
     { key: 'priority', label: 'Priority', type: 'select', required: true, half: true, initial: 'None', options: priorityOptions() },
     { key: 'dueDate', label: 'Due', type: 'date', half: true, timeKey: 'dueTime' },
     { key: 'description', label: 'Description', type: 'textarea', placeholder: 'Markdown works here' },
@@ -33,11 +35,7 @@ export const newTask = (projects: Project[]) => openForm({
   },
 })
 
-export const newNote = (projects: Project[]) => openForm({
-  title: 'New note', icon: <StickyNote size={16} />, submitLabel: 'Add note',
-  fields: [{ key: 'title', label: 'Title' }, { key: 'body', label: 'Note', type: 'textarea', required: true, placeholder: 'Markdown works here' }, projectField(projects)],
-  onSubmit: async v => { if (!await act('note.create', { title: v.title, body: v.body, projectId: placeOf(v.projectId) })) return FAILED },
-})
+export const newNote = openNewNote
 
 export const newDoc = (projects: Project[]) => openForm({
   title: 'New doc', icon: <FileText size={16} />, submitLabel: 'Create and write',

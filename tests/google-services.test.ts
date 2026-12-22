@@ -116,7 +116,7 @@ describe('Contacts and Forms', () => {
     const f = await call('form_read', { formId: 'f1', responses: 5 })
     expect(f.questions.map((x: any) => [x.question, x.kind])).toEqual([['Name', 'text'], ['Rate: Speed', 'grid']])
     expect(f.responseCount).toBe(2)
-    expect(f.responses).toEqual([{ at: '2026-12-03', answers: { Name: 'Bo' } }, { at: '2026-12-01', answers: { 'Rate: Speed': '2' } }])
+    expect(f.responses).toEqual([{ at: '2026-12-03', Name: 'Bo' }, { at: '2026-12-01', 'Rate: Speed': '2' }])
   })
   it('tells people in a list apart, and quotes a name with a comma in it', () => {
     expect(lastPerson('ana@example.com, bo')).toBe(16)
@@ -134,7 +134,7 @@ describe('Slides', () => {
     on(/presentations\/p1:batchUpdate$/, () => ({ replies: [] }))
   })
   it('reads boxes with their ids, and the notes', async () => {
-    expect(await call('slides_read', { presentationId: 'p1' })).toEqual({ title: 'Launch', slides: [{ id: 's1', number: 1, boxes: [{ id: 't1', kind: 'title', text: 'Hello' }, { id: 'b1', kind: 'body', text: '' }], notes: 'Say hi' }] })
+    expect(await call('slides_read', { presentationId: 'p1' })).toEqual({ title: 'Launch', slides: [{ id: 's1', number: 1, boxes: [{ id: 't1', kind: 'title', text: 'Hello' }, { id: 'b1', kind: 'body' }], notes: 'Say hi' }] })
   })
   it('empties a box before writing only when there is something in it', async () => {
     const { asked } = await change('slides.write', { presentationId: 'p1', boxId: 't1', text: 'Hi' })

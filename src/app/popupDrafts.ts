@@ -37,7 +37,7 @@ const editorOf = (el: Element | null): Editor | null => {
 /** The element a draft belongs to: a plain text field, or the editable area of a rich-text editor. */
 const fieldOf = (target: EventTarget | null): Field | null => {
   const el = target as HTMLElement | null
-  if (!el?.closest || el.closest('#snapshot, [data-no-draft]')) return null
+  if (!el?.closest || el.closest('#snapshot, [data-no-draft], [data-secret]')) return null
   if (el instanceof HTMLTextAreaElement) return el.readOnly || el.disabled ? null : el
   if (el instanceof HTMLInputElement) return TYPED.has(el.type) && !el.readOnly && !el.disabled && el.type !== 'password' ? el : null
   const pm = el.closest<HTMLElement>('.ProseMirror')

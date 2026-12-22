@@ -1,5 +1,6 @@
-import { ArrowUpRight, Download, ExternalLink, FileText, FolderInput, Github, HardDrive, Image as ImageIcon, Images, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Download, ExternalLink, FileText, FolderInput, Image as ImageIcon, Trash2 } from 'lucide-react'
 import type { Doc } from '../../../core/model/schemas'
+import { STORE_LABEL, storeOf } from '../../../core/model/store'
 import { base64ToBytes } from '../../../core/github/client'
 import { loadFromGoogle } from '../../../core/google/files'
 import { db } from '../../../database/db'
@@ -12,6 +13,7 @@ import { navigate } from '../../../app/router'
 import { moveToFolder } from '../../folders/Folders'
 import { Menu, type MenuItem } from '../../../ui/Menu'
 import { forPhotos, moveDocFile, moveToPhotos } from '../Docs'
+import { STORE_ICON } from '../StoreMark'
 
 /**
  * What can be done with a file shown in a doc or a note, as a chip or as a picture or video: open or download it, move it
@@ -51,16 +53,15 @@ async function saveFile(doc: Doc) {
 async function toFolder(doc: Doc) {
   if (!doc.projectId) return
   const [project, folders] = await Promise.all([db.projects.get(doc.projectId), db.folders.where('projectId').equals(doc.projectId).toArray()])
-  if (project) moveToFolder({ type: 'doc', id: doc.id, title: doc.title, folderId: doc.folderId ?? null }, project, folders.filter(f => !f.deletedAt))
+  if (project) moveToFolder({ type: 'doc', id: doc.id, title: doc.title, folderId: doc.folderId ?? null, always: !doc.file?.listed }, project, folders.filter(f => !f.deletedAt))
 }
 
 /** Where a file is kept, said the same way everywhere. */
 export const STORES = {
-  github: { icon: <Github size={14} aria-hidden />, label: 'GitHub backup' },
-  drive: { icon: <HardDrive size={14} aria-hidden />, label: 'Google Drive' },
-  photos: { icon: <Images size={14} aria-hidden />, label: 'Google Photos' },
+  github: { icon: <STORE_ICON.github size={14} aria-hidden />, label: STORE_LABEL.github },
+  drive: { icon: <STORE_ICON.drive size={14} aria-hidden />, label: STORE_LABEL.drive },
+  photos: { icon: <STORE_ICON.photos size={14} aria-hidden />, label: STORE_LABEL.photos },
 } as const
-export const storeOf = (doc: Doc) => (doc.file?.linked ? 'drive' : doc.file?.store ?? 'github') as keyof typeof STORES
 
 /** Shown as a picture or a video in place of a chip, where the editor has that block. */
 export const showsAs = (doc: Doc, has: (type: string) => boolean): 'image' | 'video' | null => {

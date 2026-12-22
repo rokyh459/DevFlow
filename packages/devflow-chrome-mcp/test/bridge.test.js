@@ -57,13 +57,15 @@ function fakeExtension() {
     seen.push(message)
     if (message.type !== 'request') return
     const result = message.method === 'tools/list'
-      ? { tools: [{ name: 'task_create', description: 'Create a task', inputSchema: { type: 'object' } }] }
+      ? { tools: TOOLS }
       : { content: [{ type: 'text', text: `created ${message.params.arguments.title}` }] }
     host.stdin.write(encode({ type: 'response', id: message.id, result }))
   }))
-  host.stdin.write(encode({ type: 'hello', version: '2.0.0', id: 'abc', workspace: 'Personal', tools: [{ name: 'task_create' }] }))
+  host.stdin.write(encode({ type: 'hello', version: '2.0.0', id: 'abc', workspace: 'Personal', tools: TOOLS }))
   return { host, seen }
 }
+
+const TOOLS = [{ name: 'task_create', description: 'Create a task', inputSchema: { type: 'object' } }]
 
 /** An MCP client driving the real server over stdio. */
 function mcpClient() {
@@ -102,7 +104,7 @@ test('agent ⇄ server ⇄ host ⇄ DevFlow', async () => {
   const early = await client.request('tools/call', { name: 'task_create', arguments: { title: 'x' } })
   assert.match(early.result.content[0].text, /not reachable/)
 
-  const { seen } = fakeExtension()
+  const { host, seen } = fakeExtension()
   await until(async () => !(await client.request('tools/call', { name: 'status', arguments: {} })).result.isError)
   assert.ok(client.notes.some(n => n.method === 'notifications/tools/list_changed'))
   await until(() => seen.some(m => m.type === 'clients' && m.count === 1))
@@ -120,6 +122,14 @@ test('agent ⇄ server ⇄ host ⇄ DevFlow', async () => {
   const second = await other.request('tools/call', { name: 'task_create', arguments: { title: 'Two' } })
   assert.equal(second.result.content[0].text, 'created Two')
   await until(() => seen.some(m => m.type === 'clients' && m.count === 2))
+
+  // Chrome starts again with the same tools: the agent isn't made to read them all again.
+  const told = client.notes.length, isUp = async () => !(await client.request('tools/call', { name: 'status', arguments: {} })).result.isError
+  host.stdin.end()
+  await until(async () => !(await isUp()))
+  fakeExtension()
+  await until(isUp)
+  assert.equal(client.notes.length, told)
 })
 
 test('a request over 1 MB goes to Chrome in parts that join back', async () => {

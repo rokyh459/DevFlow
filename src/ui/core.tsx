@@ -96,6 +96,27 @@ export function useOutsidePress(active: boolean, refs: React.RefObject<HTMLEleme
   }, [active])
 }
 
+/** Whether the focus ring is on this: focused with the keyboard, not given back quietly (below). */
+export const ringOn = (el: Element | null) => !!el?.matches(':focus-visible') && !el.hasAttribute('data-quiet-focus')
+
+/**
+ * Gives the focus back to what opened a window. Browsers draw the ring after any typing, also on a button that was
+ * clicked: `ring: false` leaves it out until the next key is pressed, so only who uses the keyboard sees it.
+ */
+export function returnFocus(el: HTMLElement, ring: boolean) {
+  if (!ring) {
+    el.setAttribute('data-quiet-focus', '')
+    const end = () => {
+      el.removeAttribute('data-quiet-focus')
+      el.removeEventListener('blur', end)
+      document.removeEventListener('keydown', end, true)
+    }
+    el.addEventListener('blur', end)
+    document.addEventListener('keydown', end, true)
+  }
+  el.focus({ preventScroll: true })
+}
+
 /** A stable id for aria wiring, with an optional one from props winning. */
 export function useStableId(given?: string) {
   const id = React.useId()

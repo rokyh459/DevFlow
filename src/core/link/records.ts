@@ -80,7 +80,7 @@ const merges = (key: string) => tableOf(key) in typeOf || KV.includes(idOf(key))
 
 let shape: string | null = null
 /** Two versions of DevFlow whose records look different don't exchange them: the older would drop what it doesn't know. */
-export const recordShape = () => (shape ??= hashOf([2, ...ENTITY_TYPES.map(t => z.toJSONSchema(ENTITY_SCHEMAS[t], { io: 'input', unrepresentable: 'any' }))]))
+export const recordShape = () => (shape ??= hashOf([3, ...ENTITY_TYPES.map(t => z.toJSONSchema(ENTITY_SCHEMAS[t], { io: 'input', unrepresentable: 'any' }))]))
 
 interface Base { hash: string; value?: Row }
 interface Tx {
@@ -112,15 +112,22 @@ function workspaceStore(db: DevFlowDB): Store {
     async get(key) {
       const table = tableOf(key), id = idOf(key)
       if (table === 'kv') return (await db.kv.get(id))?.value ?? null
-      if (table === 'backup') { const c = await db.backup.get('backup'); return c ? { owner: c.owner, repo: c.repo, branch: c.branch } : null }
+      if (table === 'backup') { const c = await db.backup.get('backup'); return c ? { owner: c.owner, repo: c.repo, branch: c.branch, ...(c.account ? { account: c.account } : {}) } : null }
       return (await db.table(table).get(id)) ?? null
     },
     async put(key, row) {
       const table = tableOf(key), id = idOf(key)
       if (table === 'backup') {
+        const to = row as { owner: string; repo: string; branch: string; account?: string }
+        const had = await db.backup.get('backup')
+        // The same repo, now with another account, or first known whose it is.
+        if (had && had.owner === to.owner && had.repo === to.repo && had.branch === to.branch) {
+          if ((had.account ?? undefined) !== to.account) await db.backup.update('backup', { account: to.account ?? null, paused: null, lastError: null })
+          return
+        }
         // Another repo: what was agreed with the old one says nothing about it.
         await db.syncBase.clear()
-        await db.backup.put({ id: 'backup', ...row as { owner: string; repo: string; branch: string }, lastCommit: null, lastSyncAt: null, lastError: null, paused: null })
+        await db.backup.put({ id: 'backup', ...to, lastCommit: null, lastSyncAt: null, lastError: null, paused: null })
       } else if (row === null) await db.table(table).delete(id)
       else if (table === 'kv') await db.kv.put({ key: id, value: row })
       else await db.table(table).put(row)
@@ -203,7 +210,7 @@ function readRow(key: string, row: Row | null): Row | null | undefined {
   const o = row as Record<string, unknown>
   if (table === 'files') return o.id === id && typeof o.data === 'string' ? row : undefined
   if (table === 'conflicts') return o.id === id ? row : undefined
-  if (table === 'backup') return ['owner', 'repo', 'branch'].every(k => typeof o[k] === 'string') ? { owner: o.owner, repo: o.repo, branch: o.branch } : undefined
+  if (table === 'backup') return ['owner', 'repo', 'branch'].every(k => typeof o[k] === 'string') ? { owner: o.owner, repo: o.repo, branch: o.branch, ...(typeof o.account === 'string' ? { account: o.account } : {}) } : undefined
   if (table === 'workspaces') return o.id === id && typeof o.name === 'string' && !!o.logo ? row : undefined
   if (table === 'settings') return SETTINGS.some(s => keyWorkspace(id, s) !== null) ? row : undefined
   return KV.includes(id) || KV_STARTS.some(s => id.startsWith(s)) ? row : undefined

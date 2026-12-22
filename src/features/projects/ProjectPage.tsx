@@ -24,9 +24,14 @@ import { DocPage } from '../docs/DocPage'
 import { GitHubTab } from '../github/GitHubTab'
 import { ActivityFeed } from '../activity/Activity'
 import { COLORS, Overview } from './Overview'
+import { useLinkedCount } from '../databases/links'
 import { STAND_IN } from '../../app/samples'
+import { useHoldSnapshot } from '../../app/snapshot'
 
-const TABS = [['', 'Overview'], ['roadmap', 'Roadmap'], ['tasks', 'Tasks'], ['handoff', 'Handoff'], ['notes', 'Notes'], ['docs', 'Docs'], ['github', 'GitHub'], ['google', 'Google'], ['activity', 'Activity']] as const
+const Loading = () => { useHoldSnapshot(true); return null }
+const ProjectData = React.lazy(() => import('../databases/ProjectData').then(m => ({ default: m.ProjectData })))
+
+const TABS = [['', 'Overview'], ['roadmap', 'Roadmap'], ['tasks', 'Tasks'], ['handoff', 'Handoff'], ['notes', 'Notes'], ['docs', 'Docs'], ['data', 'Data'], ['github', 'GitHub'], ['google', 'Google'], ['activity', 'Activity']] as const
 
 export function ProjectPage({ id }: { id: string }) {
   const found = useRecord('project', id)
@@ -45,9 +50,10 @@ export function ProjectPage({ id }: { id: string }) {
     return currentHandoffs(list, new Map((await db.tasks.where('projectId').equals(id).toArray()).map(t => [t.id, t]))).length
   }, [id])
   const docs = useRecords('doc', d => d.projectId === id, [id])?.length
+  const data = useLinkedCount(id)
   const google = useGoogle()
   const linked = project?.google?.filter(r => r.kind !== 'file').length ?? 0
-  const counts: Record<string, number | undefined> = { tasks: open, handoff: handoffs, notes, docs, google: linked || undefined }
+  const counts: Record<string, number | undefined> = { tasks: open, handoff: handoffs, notes, docs, data: data || undefined, google: linked || undefined }
   // The Google tab is there once Google is connected, or while the project still holds something from it.
   const tabs = TABS.filter(([path]) => path !== 'google' || !!google || linked > 0)
   if (!project || project.deletedAt) {
@@ -64,10 +70,10 @@ export function ProjectPage({ id }: { id: string }) {
   return (
     <Page title={<Ghost on={waiting} quiet><ProjectMark project={project} size="m" /><EditableText fit className="page-title-edit" value={project.name} label="Project name" onSave={name => name && act('project.update', { id, name }, { quiet: true })} /></Ghost>}
       actions={<Ghost on={waiting} quiet><ProjectActions project={project} /></Ghost>}
-      tabs={<TabNav label="Project" items={tabs.map(([path, label]) => ({ href: href(projectHref(id, path), { folder: path === 'notes' || path === 'docs' ? folder : null }), label, current: tab === path, count: counts[path] }))} />}>
+      tabs={<TabNav fold label="Project" items={tabs.map(([path, label]) => ({ href: href(projectHref(id, path), { folder: path === 'notes' || path === 'docs' ? folder : null }), label, current: tab === path, count: counts[path] }))} />}>
       <div key={tab} className="tab-body" data-enter={firstTab.current !== tab || undefined}>
         <Ghost on={waiting}>{tab === 'roadmap' ? <Roadmap project={project} /> : tab === 'tasks' ? <ProjectTasks project={project} /> : tab === 'handoff' ? <Handoffs project={project} /> : tab === 'notes' ? <ProjectNotes project={project} />
-          : tab === 'docs' ? <ProjectDocs project={project} /> : tab === 'github' ? <GitHubTab project={project} /> : tab === 'google' ? <ProjectGoogleTab project={project} /> : tab === 'activity' ? <ActivityFeed projectId={id} /> : <Overview project={project} />}</Ghost>
+          : tab === 'docs' ? <ProjectDocs project={project} /> : tab === 'data' ? <React.Suspense fallback={<Loading />}><ProjectData project={project} /></React.Suspense> : tab === 'github' ? <GitHubTab project={project} /> : tab === 'google' ? <ProjectGoogleTab project={project} /> : tab === 'activity' ? <ActivityFeed projectId={id} /> : <Overview project={project} />}</Ghost>
       </div>
     </Page>
   )

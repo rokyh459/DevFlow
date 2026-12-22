@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { DATABASES, GITHUB, GOOGLE, NAV, UNSORTED } from './nav'
+import { GITHUB, GOOGLE, NAV, SERVICES as DATA, UNSORTED } from './nav'
 
 /**
  * The sidebar's width and collapsed state, kept in localStorage so it looks the same after a reload.
@@ -77,10 +77,10 @@ const githubGroup = (name = 'GitHub'): NavSection => ({ id: GITHUB_GROUP, name, 
 export const GOOGLE_GROUP = 'google'
 const SERVICES = GOOGLE.map(i => i.path)
 const googleGroup = (): NavSection => ({ id: GOOGLE_GROUP, name: 'Google', items: [...SERVICES] })
-/** Tools for this computer (the database servers): a group, under Google's. */
+/** Databases, caches and object storage: a group, under Google's. */
 export const TOOLS_GROUP = 'tools'
-const TOOLS = DATABASES.map(i => i.path)
-const toolsGroup = (): NavSection => ({ id: TOOLS_GROUP, name: 'Database', items: [...TOOLS] })
+const TOOLS = DATA.map(i => i.path)
+const toolsGroup = (): NavSection => ({ id: TOOLS_GROUP, name: 'Data', items: [...TOOLS] })
 const unsortedGroup = (name = 'Everything'): NavSection => ({ id: UNSORTED_GROUP, name, items: [...LOOSE] })
 
 export const defaultLayout = (): NavLayout => ({
@@ -176,12 +176,17 @@ function withEngines(old: NavLayout): NavLayout {
   return { ...old, sections }
 }
 
+/** Version 11: a page per engine became Databases, Caches and Object storage. Their group's name says so, unless it was changed. */
+function withServices(old: NavLayout): NavLayout {
+  return { ...old, sections: old.sections.map(g => (g.id === TOOLS_GROUP && g.name === 'Database' ? { ...g, name: 'Data' } : g)) }
+}
+
 function saved(): NavLayout {
   try {
     const s = JSON.parse(localStorage.getItem(NAV_KEY) ?? 'null')
     if (s?.version >= 3 && Array.isArray(s.sections) && Array.isArray(s.hidden)) {
       // Each step takes it one version further.
-      const steps = [withUnsorted, withGoogle, withEverything, withGitHub, withWaiting, withTools, withEngines]
+      const steps = [withUnsorted, withGoogle, withEverything, withGitHub, withWaiting, withTools, withEngines, withServices]
       return steps.slice(s.version - 3).reduce((layout, step) => step(layout), s as NavLayout)
     }
     // Version 2 arranged pages that are gone. Names given to the ones that stayed carry over.
@@ -225,7 +230,7 @@ export const useNavLayout = create<NavLayoutState>((set, get) => {
     const { sections, labels, hidden, folded } = { ...get(), ...next }
     const layout = normalize({ sections, labels, hidden, folded }, get().projects)
     set(layout)
-    localStorage.setItem(NAV_KEY, JSON.stringify({ ...layout, version: 10 }))
+    localStorage.setItem(NAV_KEY, JSON.stringify({ ...layout, version: 11 }))
   }
   const without = (path: string) => get().sections.map(sec => ({ ...sec, items: sec.items.filter(p => p !== path) }))
   return {

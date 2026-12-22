@@ -16,6 +16,8 @@ import { REOPEN_KEY } from '../core/reopen'
 import { isBackingUp, runBackup } from '../core/sync/backup'
 import { getSyncMinutes, nextSyncAt, noteChange, SYNC_KEY, syncState } from '../core/sync/schedule'
 import { db } from '../database/db'
+import { clearOldTrash } from '../core/storage/trash'
+import { captureParts } from '../core/model/capture'
 import { announceApprovals } from './approvals'
 import { checkNotifications, checkRunsSoon, handleNotificationClicks } from './notifications'
 import { DbFailure, connectBridge, dbRequest, reconnectBridge } from './mcpBridge'
@@ -27,9 +29,9 @@ const TICK = 'devflow-tick'
 
 // The desktop app's sign-ins first, if it is installed: it may have renewed a token this side still has the old one of.
 const ready = bootstrap().then(connectLink)
-handleNotificationClicks()
+handleNotificationClicks(ready)
 ready.then(() => inEach(async () => { await tidyApprovals(true); await announceApprovals() }))
-ready.then(connectBridge)
+ready.then(() => connectBridge())
 // DevFlow restarted itself after an update, and Chrome closed its page: open it where it was.
 void getLocal<string | null>(REOPEN_KEY, null).then(async page => { if (page !== null) { await setLocal(REOPEN_KEY, null); await openPage(page) } })
 
@@ -140,6 +142,8 @@ export const appAnswers = {
   deadlines: forWorkspace(async () => { deadlinesAt.set(currentWorkspace(), Date.now()); await deadlinesInStep(); return true as const }),
 }
 
+/** When each workspace's Trash was last looked through for what is older than its person wants. */
+const trashAt = new Map<string, number>()
 async function tick() {
   await ready
   connectBridge()
@@ -154,6 +158,7 @@ async function tick() {
     await backUpIfDue()
     await refreshDue(5)
     if (Date.now() - (deadlinesAt.get(currentWorkspace()) ?? 0) > 5 * 60_000) syncDeadlinesSoon(0)
+    if (Date.now() - (trashAt.get(currentWorkspace()) ?? 0) > 6 * 3_600_000) { trashAt.set(currentWorkspace(), Date.now()); await clearOldTrash() }
   })
 }
 chrome.alarms.onAlarm.addListener(a => { if (a.name === TICK) tick() })
@@ -205,9 +210,11 @@ async function addFromMenu(info: chrome.contextMenus.OnClickData, tab?: chrome.t
   const url = info.menuItemId === 'link' ? info.linkUrl : info.pageUrl
   // Issues, PRs and repos have more to them than a title: ask where they go.
   if (url && info.menuItemId !== 'selection' && parseGitHubUrl(url)) return openPage(`add?url=${encodeURIComponent(url)}`)
-  const title = info.menuItemId === 'selection' ? info.selectionText : info.menuItemId === 'link' ? info.linkUrl : tab?.title || info.pageUrl
+  // A selection longer than a title keeps all of its text as the description.
+  const { title, description } = info.menuItemId === 'selection' ? captureParts(info.selectionText ?? '')
+    : { title: ((info.menuItemId === 'link' ? info.linkUrl : tab?.title || info.pageUrl) ?? '').trim().replace(/\s+/g, ' '), description: undefined }
   if (!title) return
-  await execute('task.capture', { title: title.trim().replace(/\s+/g, ' '), sourceUrl: url ?? null })
+  await execute('task.capture', { title, ...(description ? { description } : {}), sourceUrl: url ?? null })
   chrome.action.setBadgeText({ text: '✓' })
   setTimeout(() => void inHome(announceApprovals), 2000)
 }
@@ -235,6 +242,8 @@ const handlers: Record<string, (m: any) => Promise<unknown>> = {
 }
 /** Pages say which workspace they work in; one from before workspaces works in the active one. */
 const pageWorkspace = (message: { workspace?: unknown }) => (typeof message?.workspace === 'string' ? message.workspace : homeWorkspace())
+// What is stored here is for DevFlow's own pages, never for a script in a web page.
+for (const area of [chrome.storage?.local, chrome.storage?.session]) void area?.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' })?.catch(() => {})
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return false
   const ws = pageWorkspace(message)

@@ -206,3 +206,19 @@ img.ProseMirror-separator { display: inline !important; width: 0 !important; hei
 .ed-prose :is(td, th).cell-writing > p { white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; animation: none; }
 .ed-prose .column-resize-handle { position: absolute; z-index: 2; top: 0; bottom: -1px; right: -2px; width: 3px; border-radius: 2px; background: var(--accent, var(--primary)); opacity: 0.7; pointer-events: none; }
 .ProseMirror.resize-cursor { cursor: col-resize; }
+
+/* ── An ER diagram: a picture that opens the planner ── */
+.ed-erd { margin: 1.5rem 0; }
+.ed-erd .ed-diagram { padding: 0.75rem; border-color: var(--border); background: var(--surface); }
+.ed-erd .ed-diagram:hover { border-color: var(--border-strong); }
+.ed-erd[data-selected] .ed-diagram, .ed-erd .ed-diagram:focus-visible { border-color: var(--primary); outline: none; }
+.ed-erd .diagram { display: block; }
+.ed-erd-frame { position: relative; }
+.ed-erd-actions { position: absolute; top: 0.5rem; right: 0.5rem; display: flex; gap: 0.375rem; opacity: 0; transition: opacity var(--dur); }
+.ed-erd-frame:is(:hover, :focus-within) > .ed-erd-actions, .ed-erd[data-selected] .ed-erd-actions { opacity: 1; }
+@media (hover: none) { .ed-erd-actions { opacity: 1; } }
+.ed-erd-actions button { display: inline-flex; gap: 0.375rem; align-items: center; height: 1.875rem; padding: 0 0.625rem; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); box-shadow: 0 2px 8px -2px oklch(0 0 0 / 0.2); color: var(--fg); font: inherit; font-size: 0.8125rem; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; }
+.ed-erd-actions button:hover { border-color: var(--border-strong); background: var(--hover); }
+.ed-erd-actions button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.ed-erd-board { height: clamp(26rem, 70vh, 44rem); }
+.ed-erd-empty { display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 5rem; color: var(--fg-muted); font-size: 0.875rem; }

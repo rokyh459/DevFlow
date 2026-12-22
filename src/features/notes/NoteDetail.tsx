@@ -12,6 +12,7 @@ import { Button, IconButton, PanelIcon, ScrollArea, Select, Switch, WindowPanel,
 import { PutInProject } from '../projects/PutInProject'
 import { HandoffBrief } from '../handoffs/HandoffBrief'
 import { KIND, NOTE_KINDS } from './NoteItem'
+import { openVersions } from '../docs/Versions'
 import { makeNoteTasks } from './NoteTasks'
 import { NoteText } from './NoteText'
 import './notes.css'
@@ -89,6 +90,7 @@ function NoteWindow({ note, startEditing }: { note: Note; startEditing: boolean 
             {tasks > 0 && <Button small icon={<ListTodo size={13} />} onClick={() => makeNoteTasks({ id: note.id })}>Make {tasks === 1 ? 'a task' : `${tasks} tasks`}</Button>}
             <Button small icon={<Copy size={13} />} onClick={copy}>Copy</Button>
             <span className="page-spacer" />
+            {!handoff && <IconButton small label="Earlier versions" onClick={() => openVersions('note', note)}><History size={14} /></IconButton>}
             <IconButton small label="Copy location for AI" onClick={() => copyLocation('note', note.id)}><MapPin size={14} /></IconButton>
             <IconButton small label="Move to Trash" onClick={async () => { if (await act('note.delete', { id: note.id })) close() }}><Trash2 size={14} /></IconButton>
           </footer>

@@ -6,11 +6,11 @@ works for every calendar, read-only ones too, and one conversation or event can 
 | Tie | Where it lives | Made with |
 |---|---|---|
 | Mail of a project | A link on the project, and the Gmail label `DevFlow/<project>` | `gmail_write` → `gmail.project` (`remove: true` takes it out) |
-| Meeting of a project | A link on the project | `project_google_link` / `project_google_unlink`, or `projectId` on `calendar.event.create` |
-| Notes about a meeting or an email | `google` on the note | `google` on `note_create`, or `note_google_link` |
+| Meeting of a project | A link on the project | `google_link` (`remove: true` unties it), or `projectId` on `calendar.event.create` |
+| Notes about a meeting or an email | `google` on the note | `google` on `note_create`, or `google_link` |
 | Time planned for a task | An event in the main calendar, marked with the task | `calendar.block` |
 | A Drive file among a project's docs | A doc that points at the file; the file stays in Drive | `doc_link` |
-| A conversation, event or file a task came from | `task.google` (id and title only) | `task_google_link`, `task_google_unlink`, or `google` on `task_create` |
+| A conversation, event or file a task came from | `task.google` (id and title only) | `google_link`, or `google` on `task_create` |
 
 Reading: `project_google` gives a project's meetings, mail and Drive files in one call. `calendar_events` with
 `projectId` gives only that project's meetings. `task_start` returns the task's `google` links.

@@ -114,6 +114,26 @@ export const WORKSPACE_LOCAL_KEYS = ['devflow_auth', 'devflow_google', 'devflow_
 export const WORKSPACE_SESSION_KEYS = ['google_token']
 
 /**
+ * A workspace is about to lose its GitHub sign-in (signed out, or deleted). Workspaces that used it get it: the first
+ * one keeps it, the others point there.
+ */
+export async function handOverAuth(id: string) {
+  const s = local()
+  if (!s) return
+  const own = wsKey('devflow_auth', id)
+  const auth = (await s.get(own))[own] as { sameAs?: string } | undefined
+  const users: string[] = []
+  for (const w of await listWorkspaces()) {
+    const key = wsKey('devflow_auth', w.id)
+    if (w.id !== id && ((await s.get(key))[key] as { sameAs?: string } | undefined)?.sameAs === id) users.push(key)
+  }
+  if (!users.length) return
+  if (!auth) await s.remove(users)
+  else if (auth.sameAs) await s.set(Object.fromEntries(users.map(key => [key, { sameAs: auth.sameAs }])))
+  else await s.set({ ...Object.fromEntries(users.map(key => [key, { sameAs: keyWorkspace(users[0], 'devflow_auth') }])), [users[0]]: auth })
+}
+
+/**
  * Delete a workspace from this computer: its database, sign-ins and timers. Its backup repo and what it made in
  * Google stay, so it can be restored. The last workspace can't be deleted.
  */
@@ -125,22 +145,7 @@ export async function deleteWorkspace(id: string) {
   const wasActive = (await activeWorkspaceId()) === id
   await save(rest)
   const s = local()
-  // Workspaces that used its GitHub sign-in get it: the first one keeps it, the others point there.
-  if (s) {
-    const own = wsKey('devflow_auth', id)
-    const auth = (await s.get(own))[own] as { sameAs?: string } | undefined
-    const users = []
-    for (const w of rest) {
-      const key = wsKey('devflow_auth', w.id)
-      if (((await s.get(key))[key] as { sameAs?: string } | undefined)?.sameAs === id) users.push(key)
-    }
-    if (users.length && auth && !auth.sameAs) {
-      await s.set({ [users[0]]: auth })
-      for (const key of users.slice(1)) await s.set({ [key]: { sameAs: keyWorkspace(users[0], 'devflow_auth') } })
-    } else if (users.length && auth?.sameAs) {
-      for (const key of users) await s.set({ [key]: { sameAs: auth.sameAs } })
-    } else if (users.length) await s.remove(users)
-  }
+  await handOverAuth(id)
   if (s) await s.remove(WORKSPACE_LOCAL_KEYS.map(k => wsKey(k, id)))
   if (typeof chrome !== 'undefined' && chrome.storage?.session) await chrome.storage.session.remove(WORKSPACE_SESSION_KEYS.map(k => wsKey(k, id)))
   await dropDatabase(id)

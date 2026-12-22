@@ -39,6 +39,7 @@ describe('setting up', () => {
     const t = await task(p.id, 'Task', { blockedBy: [], acceptance: [{ text: 'ok' }] })
     const note = (await execute('note.create', { projectId: p.id, taskId: t.id, title: 'N', body: 'line\n\n---\nmore\n' })).result
     const html = (await execute('doc.create', { projectId: p.id, title: 'a --> b', format: 'page', body: '<!DOCTYPE html>\n<!-- a comment -->\n<p>é</p>\n' })).result
+    const erd = (await execute('doc.create', { projectId: p.id, title: 'Data', body: 'x\n\n```erd places="users:10,-20 a%20b:0,3"\n// --- note\nusers { id uuid pk }\n"a b" > users\n```\n' })).result
     const png = Buffer.from([0x89, 0x50, 0, 255, 254, 10])
     const file = (await execute('doc.attach', { projectId: p.id, name: 'a.png', mime: 'image/png', data: png.toString('base64') })).result
     await start()
@@ -52,6 +53,7 @@ describe('setting up', () => {
     expect({ tasks: await db.tasks.toArray(), notes: await db.notes.toArray(), docs: await db.docs.toArray() }).toEqual(before)
     expect((await db.notes.get(note.id))!.body).toBe('line\n\n---\nmore\n')
     expect((await db.docs.get(html.id))!.title).toBe('a --> b')
+    expect(await db.docs.get(erd.id)).toMatchObject({ format: 'md', body: erd.body })
     expect((await db.files.get(file.id))!.data).toBe(png.toString('base64'))
     expect((await db.activity.count())).toBeGreaterThan(3)
   })

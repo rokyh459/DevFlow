@@ -1,10 +1,21 @@
-import { db } from '../database/db'
+import { db, type Approval } from '../database/db'
 import { keyIn, notify, markRead, updateBadge } from '../core/notify/notify'
 import { shared } from '../database/shared'
 import { currentWorkspace } from '../core/workspace/scope'
 
+/** Popups cut what is longer than a few short lines. */
+const FITS = 140
+/** All of what is asked for, when that is one change short enough to read in a popup; null when it isn't, or is of a kind that is always looked at. */
+export function wholeChange(a: Pick<Approval, 'items' | 'always'>): string | null {
+  if (a.always || a.items.length !== 1) return null
+  const { title, details } = a.items[0]
+  const text = [title, ...details.map(d => `${d.label}: ${d.text}`)].join('\n')
+  return text.length <= FITS && text.split('\n').length <= 4 ? text : null
+}
+
 /**
- * Tells the person that an agent is waiting. Allowing only happens in DevFlow, where the whole change is shown.
+ * Tells the person that an agent is waiting. It can be allowed right there only when the popup shows the whole change,
+ * word for word; anything longer is allowed in DevFlow, where all of it is shown. Saying no is always one click.
  * The popup stays until the request is decided or runs out, then goes away by itself.
  */
 export async function announceApprovals() {
@@ -13,7 +24,8 @@ export async function announceApprovals() {
     await notify({
       kind: 'app.approval', dedupeKey: `approval:${a.id}`, projectId: a.projectId, route: `approvals?id=${a.id}`, sticky: true,
       title: `${a.agent} wants to change ${a.repo}`,
-      body: a.items.length === 1 ? a.items[0].title : `${a.items.length} changes: ${a.items.map(i => i.title).join(' · ')}`,
+      buttons: [wholeChange(a) ? 'Allow once' : 'Review', 'Deny'],
+      body: wholeChange(a) ?? (a.items.length === 1 ? a.items[0].title : `${a.items.length} changes: ${a.items.map(i => i.title).join(' · ')}`),
     }).catch(e => console.warn('[DevFlow] notify:', (e as Error).message))
   }
   // Decided or run out: its notification is done with.

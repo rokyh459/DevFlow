@@ -1,6 +1,6 @@
 import React from 'react'
 import { Minus, TriangleAlert } from 'lucide-react'
-import type { Project } from '../core/model/schemas'
+import type { Milestone, Project } from '../core/model/schemas'
 import { PRIORITY } from '../core/model/schemas'
 import type { DropdownOption } from '../ui'
 
@@ -20,6 +20,12 @@ export function projectOptions(projects: readonly Project[]): DropdownOption[] {
     group: done(p) ? 'Finished' : undefined,
   }))
 }
+
+/** Milestones of several projects as choices: under their project's name, in the order the projects are offered. */
+export const milestoneOptions = (milestones: readonly Milestone[], projects: readonly Project[]): DropdownOption[] =>
+  projectOptions(projects).flatMap(p => milestones.filter(m => m.projectId === p.value).map(m => ({
+    value: m.id, label: m.title, icon: p.icon, keywords: `${p.label} ${p.keywords ?? ''}`, group: p.label,
+  })))
 
 const BARS: Partial<Record<string, number>> = { Low: 1, Medium: 2, High: 3 }
 

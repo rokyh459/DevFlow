@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { BookText, Copy, ChevronDown, HardDrive, Github, Image, FileText, Globe, FolderKanban, MapPin, MoreHorizontal, Paperclip, Pencil, Trash2, Upload } from 'lucide-react'
 import { bytesToBase64 } from '../../core/github/client'
+import { erdFence } from '../../core/erd/block'
 import { pageStarter, starter, TEMPLATES, type Template } from '../../core/docs/templates'
 import { MAX_FILE_BYTES, MAX_MEDIA_BYTES } from '../../core/actions/entities'
 import { compressMedia, isMediaFile } from '../../core/media/compress'
@@ -17,13 +18,16 @@ import { act, copyLocation, inScope, placeHref, type Scope, useBusy, useProjects
 import { ago, fileSize, personOf, useAuth } from '../../app/format'
 import { listedDocs } from '../../core/docs/embedded'
 import { href, navigate } from '../../app/router'
+import { Thumb, docPicture } from '../../app/Thumb'
 import { PutInProject } from '../projects/PutInProject'
+import { StoreMark } from './StoreMark'
 import { TemplatePicker } from './TemplatePicker'
 import { useUi } from '../../app/state'
 import { webPicture } from '../../core/media/picture'
 import { backUpFiles, Sending } from '../../app/uploads'
 import { Button, DataTable, EmptyState, Ghost, IconButton, Menu, Select, pageViewKey, type TableColumn, type TableFilter } from '../../ui'
 import { projectOptions } from '../../app/options'
+import { itemBulkActions } from '../folders/bulk'
 import { DRAG_DOC, FolderGrid, FolderPath, moveItem as folderItem, moveToFolder, NewFolderButton, useFolders, type FolderView } from '../folders/Folders'
 
 export const FORMAT_ICON = { md: FileText, page: Globe, file: Paperclip }
@@ -48,9 +52,9 @@ export async function attachFiles(place: Place, files: File[], to?: FileStore, f
     let waits = false
     try {
       row.signal.throwIfAborted()
-      const writable = /\.(md|markdown)$/i.test(f.name) ? 'md' : /\.html?$/i.test(f.name) ? 'page' : null
+      const writable = /\.(md|markdown)$/i.test(f.name) ? 'md' : /\.html?$/i.test(f.name) ? 'page' : /\.erd$/i.test(f.name) ? 'erd' : null
       if (writable && !opts.embed && f.size <= 2 * 1024 * 1024) {
-        await act('doc.create', { projectId, ...inFolder, title: f.name.replace(/\.[^.]+$/, ''), format: writable, template: 'blank', body: await f.text() })
+        await act('doc.create', { projectId, ...inFolder, title: f.name.replace(/\.[^.]+$/, ''), format: writable === 'erd' ? 'md' : writable, template: 'blank', body: writable === 'erd' ? `${erdFence({ text: await f.text(), places: {} })}\n` : await f.text() })
         continue
       }
       let file = f
@@ -67,7 +71,7 @@ export async function attachFiles(place: Place, files: File[], to?: FileStore, f
           continue
         }
         if (result.compressed) toast({ text: `${f.name}: ${fileSize(f.size)} → ${fileSize(file.size)}` })
-      } else if (f.size > (photoIds ? MAX_MEDIA_BYTES : MAX_FILE_BYTES)) { toast({ text: photoIds ? `${f.name} is ${fileSize(f.size)}. It is in Google Photos, but only photos up to 20 MB can be shown here too.` : `${f.name} is ${fileSize(f.size)}. Files can be up to 5 MB.`, tone: 'error' }); continue }
+      } else if (f.size > (store === 'github' ? MAX_FILE_BYTES : MAX_MEDIA_BYTES)) { toast({ text: photoIds ? `${f.name} is ${fileSize(f.size)}. It is in Google Photos, but only photos up to 20 MB can be shown here too.` : store === 'drive' ? `${f.name} is ${fileSize(f.size)}. Files kept in Google Drive can be up to 20 MB.` : `${f.name} is ${fileSize(f.size)}. Files in the GitHub backup can be up to 5 MB. In Google Drive they can be up to 20 MB.`, tone: 'error' }); continue }
       const bytes = new Uint8Array(await file.arrayBuffer())
       const mime = file.type || 'application/octet-stream'
       if (store === 'drive') row.to('drive', file.size)
@@ -142,7 +146,7 @@ export function ProjectDocs({ project, scope = 'all' }: { project: Project | nul
         {!folders?.inside.length && <EmptyState art="docs" title={here ? `Nothing in ${here.name} yet` : 'No docs yet'}>{here ? 'Name a doc above or drop a file here and it goes in this folder. Its notes are on the Notes tab.' : project ? 'Plans, specs and decisions, all in one format. Name one above, drop a file here, or ask your agent for one.' : scope === 'project' ? 'The docs in your projects show up here.' : 'Name one above or drop a file here. It belongs to no project until you put it in one.'}</EmptyState>}
       </> : (
         <DataTable label="Docs" noun={['doc', 'docs']} data={rows} columns={columns} filters={filters} getRowId={d => d.id} searchPlaceholder={here ? `Find a doc in ${here.name}…` : 'Find a doc…'} persistKey={pageViewKey('docs', projectId)} pageKey={scope}
-          selectable={false} cardIcon={iconOf} defaultState={{ pageSize: 25 }} top={<>{add}{grid}</>} onRowOpen={d => navigate(openHref(d, !project))} rowDrag={project && folders?.all.length ? d => ({ type: DRAG_DOC, value: d.id }) : undefined} rowActions={d => <DocActions doc={d} project={project} folders={project ? folders : undefined} />} />
+          selectable="toggle" savable bulkActions={some => itemBulkActions('doc', some, { project, folders, projects: projects ?? [] })} cardIcon={iconOf} defaultState={{ pageSize: 25 }} top={<>{add}{grid}</>} onRowOpen={d => navigate(openHref(d, !project))} rowDrag={project && folders?.all.length ? d => ({ type: DRAG_DOC, value: d.id }) : undefined} rowActions={d => <DocActions doc={d} project={project} folders={project ? folders : undefined} />} />
       )}</Ghost>}
     </div>
   )
@@ -154,13 +158,13 @@ const typeOf = (d: Doc) => (d.format === 'file' && !d.file?.written ? /\.([a-z0-
 const iconOf = (d: Doc) => {
   if (d.format !== 'file' || !d.file) return { icon: React.createElement(FORMAT_ICON[d.format], { size: 18 }), tone: d.format === 'page' ? 'violet' as const : 'accent' as const }
   const kind = kindOf({ mimeType: d.file.mime, name: d.file.name })
-  return { icon: <kind.icon size={18} />, tone: kind.tone }
+  return { icon: <Thumb picture={docPicture(d)} icon={<kind.icon size={18} />} />, tone: kind.tone }
 }
 /** A project's docs open in the project; on the page of all docs they open in place, beside every doc it lists. */
 const openHref = (d: Doc, all: boolean) => (all ? `inbox/docs/${d.id}` : placeHref(d.projectId, 'docs', d.id))
 const docColumns = (all: boolean, me?: string): TableColumn<Doc>[] => [
   { id: 'title', header: 'Doc', hideable: false, card: 'title', sortValue: d => d.title, searchValue: d => `${d.title} ${d.file?.name ?? ''}`,
-    cell: d => <a className="cell-open" href={href(openHref(d, all))} aria-label={`Open ${d.title}`}>{React.createElement(FORMAT_ICON[d.format], { size: 15, className: 'faint' })}<span className="cell-name" title={d.title}>{d.title}</span>{d.file?.store === 'drive' && <HardDrive size={13} className="faint in-drive" aria-label="Kept in Google Drive" />}{d.file?.store === 'photos' && <Image size={13} className="faint in-drive" aria-label="Kept in Google Photos" />}</a> },
+    cell: d => <a className="cell-open" href={href(openHref(d, all))} aria-label={`Open ${d.title}`}><Thumb picture={docPicture(d)} icon={React.createElement(FORMAT_ICON[d.format], { size: 15, className: 'faint' })} /><span className="cell-name" title={d.title}>{d.title}</span><StoreMark doc={d} className="faint" /></a> },
   { id: 'type', header: 'Type', width: '8rem', card: 'subtitle', sortValue: typeOf, cell: typeOf },
   { id: 'size', header: 'Size', width: '6rem', align: 'end', card: 'meta', cardCell: d => d.file && d.file.size > 0 && fileSize(d.file.size), sortValue: d => d.file?.size, cell: d => (d.file ? fileSize(d.file.size) : <span className="faint">—</span>) },
   { id: 'by', header: 'Changed by', width: '9rem', card: 'meta', sortValue: d => personOf(d.updatedBy, me),
@@ -388,8 +392,8 @@ function AddDoc({ project, folders, autoFocus }: { project: Project | null; /** 
         <Button small type="submit" variant={title.trim() ? 'primary' : undefined} loading={busy}>Create doc</Button>
       </div>
       <div className="task-options">
-        {format !== 'page' && <TemplatePicker value={template} onChange={setTemplate} />}
-        <Select size="s" searchable={false} icon={React.createElement(FORMAT_ICON[format], { size: 13 })} label="Format" value={format} onChange={v => v && setFormat(v as 'md' | 'page')} options={[
+        {format === 'md' && <TemplatePicker value={template} onChange={setTemplate} />}
+        <Select size="s" searchable={false} icon={React.createElement(FORMAT_ICON[format], { size: 13 })} label="Format" value={format} onChange={v => v && setFormat(v)} options={[
           { value: 'md', label: 'Markdown', description: 'Docs: callouts, steps, tabs, diagrams and the live roadmap' },
           { value: 'page', label: 'Web page', description: 'Interactive work: any HTML, CSS and JavaScript, run in a sandbox' },
         ]} />

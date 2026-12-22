@@ -15,13 +15,16 @@ const KEY = 'devflow-snapshot'
 const POPUP_KEY = 'devflow-popup-snapshot'
 const POPUP_SAVE_MS = 900
 const MAX = 3_000_000 // characters; a very large page just isn't saved
+const MAX_DRAWN = 1_500_000 // the same, for all its canvases
 const QUIET_MS = 160
 const GIVE_UP_MS = 2500
+/** The frame has an empty page in it: better the page's own skeletons than nothing, when its answers take longer than this. */
+const FRAME_MS = 350
 const SETTLE_MS = 1400 // > glass-scroll's 1100ms hide delay
 const USER_EVENTS = ['wheel', 'pointerdown', 'keydown', 'touchstart'] as const
 
 /** css: the stylesheets the page had (a page's own come with its code, later than the first paint). */
-interface Snapshot { css?: string[]; hash: string; theme?: string; sidebar?: string; w: number; h: number; at: number; html: string; scroll: number[]; frame?: boolean }
+interface Snapshot { css?: string[]; hash: string; theme?: string; sidebar?: string; w: number; h: number; at: number; html: string; scroll: number[]; /** What the canvases showed: markup has only their size. */ drawn?: string[]; frame?: boolean }
 /** The sidebar and an empty page, kept for good: what a reload without a snapshot (a new tab, a resized window) shows. */
 const FRAME_KEY = 'devflow-frame'
 
@@ -39,6 +42,33 @@ export function useHoldSnapshot(busy: boolean) {
   const [token] = useState(() => ({}))
   useLayoutEffect(() => { holdSnapshot(token, busy) }, [busy])
   useLayoutEffect(() => () => holdSnapshot(token, false), [])
+}
+
+/** The canvases of `from` as pictures in `drawn`, each marked in the copy with its number. public/snapshot.js draws them. */
+function copyDrawings(from: HTMLElement, copy: HTMLElement, drawn: string[]) {
+  const copies = copy.querySelectorAll('canvas')
+  from.querySelectorAll('canvas').forEach((canvas, i) => {
+    if (!canvas.clientWidth || !canvas.width || canvas.closest('dialog')) return
+    try {
+      const picture = canvas.toDataURL()
+      if (picture.length + drawn.reduce((n, d) => n + d.length, 0) > MAX_DRAWN) return
+      copies[i].dataset.drawn = String(drawn.push(picture) - 1)
+    } catch { /* it shows a picture from elsewhere, which can't be read: left empty */ }
+  })
+}
+
+/** A field that takes the focus by itself has its ring in the picture too, which can't be focused. */
+function keepFocusRing(from: HTMLElement, copy: HTMLElement) {
+  const el = document.activeElement
+  if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) || !from.contains(el)) return
+  const all = 'input, textarea', at = [...from.querySelectorAll(all)].indexOf(el), box = (e?: Element | null) => e?.closest<HTMLElement>('.control') ?? e as HTMLElement | undefined
+  const twin = box(copy.querySelectorAll(all)[at]), now = getComputedStyle(box(el)!)
+  if (twin) Object.assign(twin.style, { outline: now.outline, outlineOffset: now.outlineOffset, boxShadow: now.boxShadow, borderColor: now.borderColor })
+}
+
+/** A password or credentials on screen aren't written to disk with the picture of the page. */
+function dropSecrets(copy: HTMLElement) {
+  copy.querySelectorAll('[data-secret], input[type="password"]').forEach(el => { if (el instanceof HTMLInputElement) { el.removeAttribute('value'); el.value = '' } else el.textContent = '••••••••' })
 }
 
 let forgotten = false
@@ -59,17 +89,21 @@ export function saveSnapshotOnLeave(popup = false) {
       return
     }
     // Open dialogs and anything in the top layer can't be painted statically: leave them out.
-    const copy = root.cloneNode(true) as HTMLElement
+    const drawn: string[] = []
+    const copyOf = (el: HTMLElement) => { const copy = el.cloneNode(true) as HTMLElement; if (!popup) { copyDrawings(el, copy, drawn); keepFocusRing(el, copy) } dropSecrets(copy); return copy }
+    const copy = copyOf(root)
     copy.querySelectorAll('dialog, .boot').forEach(el => el.remove())
     // Windows and their dock are portalled to <body>, outside #root: the picture has them too, after the page, so the
     // page's scroll boxes keep their order (scroll below).
-    const layers = [...document.querySelectorAll<HTMLElement>('.windows, .dock')].filter(el => !root.contains(el) && !el.closest('#snapshot'))
-    const html = copy.innerHTML + layers.map(el => el.outerHTML).join('')
+    const layers = [...document.querySelectorAll<HTMLElement>('.windows, .dock, .db-diagram.full')].filter(el => !root.contains(el) && !el.closest('#snapshot'))
+    const html = copy.innerHTML + layers.map(el => copyOf(el).outerHTML).join('')
     if (!html || html.length > MAX) return
+    // What scripts style themselves (the SQL editor) isn't in any file: it goes with the picture.
+    const own = [...document.adoptedStyleSheets, ...[...document.querySelectorAll('style')].filter(el => !el.closest('#snapshot')).map(el => el.sheet)].flatMap(sheet => [...sheet?.cssRules ?? []].map(r => r.cssText)).join('\n')
     const scroll = [...root.querySelectorAll<HTMLElement>('.scroll-area-inner')].map(el => el.scrollTop)
     const s: Snapshot = {
       hash: location.hash, theme: document.documentElement.dataset.theme, sidebar: document.documentElement.dataset.sidebar,
-      w: innerWidth, h: innerHeight, at: Date.now(), html, scroll,
+      w: innerWidth, h: innerHeight, at: Date.now(), html: own ? `<style>${own.replace(/<\//g, '<\\/')}</style>${html}` : html, scroll, drawn,
       css: [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].map(l => l.href),
     }
     if (popup) { try { localStorage.setItem(POPUP_KEY, JSON.stringify(s)) } catch { /* full: skip */ } return }
@@ -79,7 +113,7 @@ export function saveSnapshotOnLeave(popup = false) {
     if (shell) {
       shell.querySelectorAll('.main-inner').forEach(el => { el.innerHTML = '' })
       shell.querySelectorAll('[aria-current]').forEach(el => el.removeAttribute('aria-current'))
-      try { localStorage.setItem(FRAME_KEY, JSON.stringify({ ...s, hash: '', html: copy.innerHTML, scroll: [...root.querySelectorAll<HTMLElement>('.scroll-area-inner')].map(el => (el.closest('.stage') ? 0 : el.scrollTop)), frame: true })) } catch { /* full: skip */ }
+      try { localStorage.setItem(FRAME_KEY, JSON.stringify({ ...s, drawn: undefined, hash: '', html: copy.innerHTML, scroll: [...root.querySelectorAll<HTMLElement>('.scroll-area-inner')].map(el => (el.closest('.stage') ? 0 : el.scrollTop)), frame: true })) } catch { /* full: skip */ }
     }
   }
   addEventListener('pagehide', save)
@@ -127,6 +161,8 @@ export function releaseSnapshotWhenSettled() {
     for (const e of USER_EVENTS) addEventListener(e, settled, { capture: true, passive: true })
     // Two frames: the scroll events from the restore run first and set the edge fades (instantly, see .settling).
     requestAnimationFrame(() => requestAnimationFrame(() => {
+      // What was arriving underneath has arrived: a fade that still runs would show as a blink.
+      if (saved && !saved.frame) for (const a of root.getAnimations({ subtree: true })) if (a.timeline === document.timeline && Number.isFinite(a.effect?.getComputedTiming().endTime)) a.finish()
       shot.remove()
       html.classList.remove('restoring')
     }))
@@ -139,7 +175,7 @@ export function releaseSnapshotWhenSettled() {
   // Content and state only: style attributes change on every scrollbar or animation frame and would never settle.
   mo.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'aria-current', 'data-on', 'data-state'] })
   wait()
-  const giveUp = setTimeout(done, GIVE_UP_MS)
+  const giveUp = setTimeout(done, saved?.frame ? FRAME_MS : GIVE_UP_MS)
   // Going to another page right after a reload: the old picture mustn't cover it.
   addEventListener('hashchange', done)
   if (saved && !saved.frame && saved.hash !== location.hash) done()

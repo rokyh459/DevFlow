@@ -9,6 +9,8 @@ import { ago, plural } from '../../app/format'
 import { repoAct } from '../../app/hooks'
 import { confirmAction } from '../../app/FormDialog'
 import { setParam, setParams, useRoute } from '../../app/router'
+import { Thumb } from '../../app/Thumb'
+import { repoPicture } from './RepoPicture'
 import { PanelIcon, Avatar, Button, ButtonLink, Checkbox, Dropdown, Ghost, ScrollArea, EmptyState, Field, IconButton, Input, Segmented, TextArea, WindowForm, openWindow, useGhosted } from '../../ui'
 import { COMMITS } from '../../app/samples'
 import { RenderedMarkdown, renderMarkdown } from './Readme'
@@ -67,7 +69,7 @@ export function Code({ project, snap }: { project: Project; snap: RepoSnapshot }
       {!tree.loading && !items.length ? <EmptyState art="repo" title="No files">This branch has no files yet.</EmptyState>
         : isFile ? (
           <div className={`gh-file-layout${treeOpen ? '' : ' tree-hidden'}`}>
-            {treeOpen && <Ghost on={tree.loading}><FileTree items={shown} path={path} onOpen={go} /></Ghost>}
+            {treeOpen && <Ghost on={tree.loading}><FileTree repo={snap.repo} items={shown} path={path} onOpen={go} /></Ghost>}
             <FileView project={project} snap={snap} refName={ref} path={path} editable={snap.canPush && isBranch}
               treeToggle={<IconButton small label={treeOpen ? 'Hide the files' : 'Show the files'} aria-pressed={treeOpen} onClick={() => toggleTree()}><PanelIcon open={treeOpen} /></IconButton>} />
           </div>
@@ -95,7 +97,7 @@ function fileKind(path: string): { Icon: typeof File; tone: string } {
  * The repo's folders beside an open file, as on github.com: the folders on the way to it are open, the file is
  * marked, and any folder opens in place.
  */
-function FileTree({ items, path, onOpen }: { items: TreeItem[]; path: string; onOpen: (path: string) => void }) {
+function FileTree({ repo, items, path, onOpen }: { repo: string; items: TreeItem[]; path: string; onOpen: (path: string) => void }) {
   const children = useMemo(() => {
     const out = new Map<string, TreeItem[]>()
     for (const i of items) { const p = parent(i.path); const l = out.get(p) ?? []; l.push(i); out.set(p, l) }
@@ -116,7 +118,7 @@ function FileTree({ items, path, onOpen }: { items: TreeItem[]; path: string; on
         <button type="button" ref={here ? current : undefined} className={`gh-tree-row${here ? ' here' : ''}`} style={{ paddingLeft: `calc(${depth} * 0.875rem + var(--s-2))` }}
           onClick={() => (isFolder ? toggle(i.path) : onOpen(i.path))}>
           {isFolder ? <ChevronRight size={13} className={`gh-tree-chev${expanded ? ' open' : ''}`} aria-hidden="true" /> : <span className="gh-tree-chev" />}
-          {kind ? <kind.Icon size={15} className={`gh-file-icon ${kind.tone}`} aria-hidden="true" /> : expanded ? <FolderOpen size={15} className="gh-folder" aria-hidden="true" /> : <Folder size={15} className="gh-folder" aria-hidden="true" />}
+          {kind ? <Thumb className="small" picture={repoPicture(repo, i)} icon={<kind.Icon size={15} className={`gh-file-icon ${kind.tone}`} />} /> : expanded ? <FolderOpen size={15} className="gh-folder" aria-hidden="true" /> : <Folder size={15} className="gh-folder" aria-hidden="true" />}
           <span className="gh-tree-name">{name}</span>
         </button>
       </li>
@@ -173,7 +175,7 @@ function Folder_({ items, path, truncated, snap, refName, onOpen }: { items: Tre
         return (
           <div key={i.path} className="gh-file">
             <button type="button" className="row-open" aria-label={`Open ${nameOf(i.path)}`} onClick={() => onOpen(i.path)} />
-            {kind ? <kind.Icon size={16} className={`gh-file-icon ${kind.tone}`} aria-hidden="true" /> : <Folder size={16} className="gh-folder" aria-hidden="true" />}
+            {kind ? <Thumb picture={repoPicture(snap.repo, i)} icon={<kind.Icon size={16} className={`gh-file-icon ${kind.tone}`} />} /> : <Folder size={16} className="gh-folder" aria-hidden="true" />}
             <span className="gh-file-name">{nameOf(i.path)}</span>
             <span className="gh-file-commit">{c ? <button type="button" onClick={() => setParam('commit', c.sha)}>{c.message}</button> : !last.data && !last.error ? <span className="gh-ph" style={{ width: `${35 + ((i.path.length * 37) % 45)}%` }} /> : null}</span>
             <span className="gh-file-size faint">{i.type === 'blob' ? size(i.size) : i.type === 'commit' ? 'submodule' : h ? `${plural(h.files, 'file')} · ${size(h.bytes)}` : ''}</span>

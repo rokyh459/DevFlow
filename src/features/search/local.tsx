@@ -3,16 +3,18 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowRightLeft, Bell, Boxes, CheckSquare, CircleDot, Code2, FileText, Flag, Folder, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Layers, ShieldCheck, StickyNote, Tag } from 'lucide-react'
 import { statusName } from '../../core/model/status'
 import { isLive } from '../../core/model/plan'
-import type { EntityType, Project } from '../../core/model/schemas'
+import type { Doc, EntityType, Project } from '../../core/model/schemas'
 import { searchRecords, type Searchable } from '../../core/query'
 import { currentWorkspace } from '../../core/workspace/scope'
 import { db } from '../../database/db'
 import { shared } from '../../database/shared'
 import { placeHref, projectHref } from '../../app/hooks'
 import { navigate } from '../../app/router'
+import { Thumb, docPicture } from '../../app/Thumb'
 import { openWorkspace, useWorkspaces } from '../../app/workspace'
 import { openNotification } from '../notifications/Notifications'
 import { openSnippet } from '../snippets/Snippets'
+import { StoreMark } from '../docs/StoreMark'
 import type { Found } from './online'
 
 /** Something on this device, with what it is found by. `at`: when it last changed, for the ones offered before anything is typed. */
@@ -39,7 +41,7 @@ export function useLocal(): { entries: Entry[]; projects: Project[] } | undefine
         case 'milestone': return { ...base, hint: where(projectId), open: () => navigate(projectHref(projectId!, 'roadmap'), { milestone: id }) }
         case 'phase': return { ...base, hint: where(projectId), at: undefined, open: () => navigate(projectHref(projectId!, 'roadmap')) }
         case 'folder': return { ...base, hint: where(projectId), at: undefined, open: () => navigate(projectHref(projectId!, 'docs'), { folder: id }) }
-        case 'doc': return { ...base, hint: where(projectId), open: () => navigate(placeHref(projectId, 'docs', id)) }
+        case 'doc': return { ...base, icon: <Thumb className="small" picture={docPicture(row as Doc)} icon={base.icon} />, mark: <StoreMark doc={row as Doc} size={12} />, hint: where(projectId), open: () => navigate(placeHref(projectId, 'docs', id)) }
         case 'snippet': return { ...base, keys: [row.language], hint: row.language, open: () => openSnippet(row) }
         default: {
           const handoff = row.kind === 'handoff'

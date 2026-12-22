@@ -55,3 +55,67 @@ test('a new workspace on an account with no backup repo gets one without being a
   await expect(page.getByRole('heading', { level: 1, name: 'Where should Side back up?' })).toHaveCount(0)
   await backedUp(github, 'octo/devflow-backup-side')
 })
+
+/** Sign out in Settings, and in again as someone else. */
+async function switchAccount(page: Page, github: FakeGitHub, login: string) {
+  await page.evaluate(() => { location.hash = '#/settings/account' })
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await page.locator('.win').getByRole('button', { name: 'Sign out' }).click()
+  github.login = login
+  await page.getByRole('button', { name: 'Use a token instead' }).click()
+  await page.getByLabel('GitHub token').fill('ghp_other')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.getByRole('heading', { level: 1, name: 'You’re signed in with another account' }).waitFor()
+}
+
+test('another account signs in: asked first, then the workspace moves there', async ({ blank: page, github, extensionId }) => {
+  test.setTimeout(120_000)
+  await signIn(page, extensionId)
+  await backedUp(github, 'octo/devflow-backup')
+  await switchAccount(page, github, 'bob')
+  await expect(page.getByText('set up with @octo')).toBeVisible()
+  if (process.env.OUT) for (const theme of ['light', 'dark']) for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 860 })
+    await page.evaluate(t => { document.documentElement.dataset.theme = t }, theme)
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: `${process.env.OUT}/account-${theme}-${width}.png` })
+  }
+  await page.getByRole('button', { name: /^Move Personal to @bob/ }).click()
+  await expect(page.getByText('@bob · with a token you pasted')).toBeVisible()
+  await backedUp(github, 'bob/devflow-backup')
+})
+
+test('another account signs in: it gets a workspace of its own', async ({ blank: page, github, extensionId }) => {
+  test.setTimeout(120_000)
+  await signIn(page, extensionId)
+  await backedUp(github, 'octo/devflow-backup')
+  const before = github.files('octo/devflow-backup')
+  await switchAccount(page, github, 'bob')
+  await page.getByRole('button', { name: /^Open @bob as a separate workspace/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Where should bob back up?' })).toBeVisible()
+  await page.getByRole('button', { name: /^New private repo/ }).click()
+  await page.getByRole('heading', { level: 1, name: 'Home' }).waitFor()
+  await backedUp(github, 'bob/devflow-backup-bob')
+  expect(github.files('octo/devflow-backup')).toEqual(before)
+})
+
+test('a backup repo that is gone can be left', async ({ blank: page, github, extensionId }) => {
+  test.setTimeout(120_000)
+  await signIn(page, extensionId)
+  await backedUp(github, 'octo/devflow-backup')
+  await page.evaluate(() => { location.hash = '#/settings/backup' })
+  await page.locator('#settings-backup').getByRole('button', { name: 'Sync now' }).click()
+  await expect(page.getByText(/Everything is already in sync|Synced:/)).toBeVisible()
+  github.repos.delete('octo/devflow-backup')
+  await page.locator('#settings-backup').getByRole('button', { name: 'Sync now' }).click()
+  await expect(page.locator('.notice', { hasText: 'The last backup failed.' })).toContainText('@octo can’t see it')
+  if (process.env.OUT) await page.screenshot({ path: `${process.env.OUT}/failed.png` })
+  await page.getByRole('button', { name: 'Change repo' }).click()
+  await expect(page.locator('.win').getByLabel('Repo', { exact: true })).toHaveCount(0)
+  await page.locator('.win').getByRole('button', { name: 'Change repo' }).click()
+  await expect(page.getByText('Change without a last backup?').first()).toBeVisible()
+  if (process.env.OUT) { await page.waitForTimeout(500); await page.screenshot({ path: `${process.env.OUT}/anyway.png` }) }
+  await page.getByRole('button', { name: 'Change anyway' }).click()
+  await expect(page.getByText('Personal now backs up to octo/devflow-backup')).toBeVisible()
+  await backedUp(github, 'octo/devflow-backup')
+})

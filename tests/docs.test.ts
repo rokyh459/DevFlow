@@ -4,6 +4,7 @@ import { docProblems } from '../src/core/docs/validate'
 import { starter, TEMPLATES, type Template } from '../src/core/docs/templates'
 import { EXAMPLES } from '../src/core/docs/examples'
 import { renderDocMarkdown, readerHtml } from '../src/core/docs/markdown'
+import { keptIn } from '../src/core/model/store'
 import { execute, project } from './helpers'
 
 const md = (source: string) => renderDocMarkdown(source).html
@@ -122,5 +123,25 @@ describe('files shown inside a doc', () => {
     expect(listedDocs(docs, texts).map(d => d.id)).toEqual(['plan', 'loose'])
     // The open one is listed, whatever it is.
     expect(listedDocs(docs, texts, 'stray').map(d => d.id)).toEqual(['plan', 'loose', 'stray'])
+  })
+})
+
+describe('where a file is kept', () => {
+  const doc = (id: string, name: string, mime: string, more = {}) => ({ id, title: name, format: 'file', file: { name, mime, size: 2048, ...more } })
+  const live = { project: null, plan: [], tasks: [], files: new Map([
+    ['a', { doc: doc('a', 'a.pdf', 'application/pdf'), data: 'AAAA' }],
+    ['b', { doc: doc('b', 'b.png', 'image/png', { store: 'drive', driveId: 'x' }), data: 'AAAA' }],
+    ['c', { doc: doc('c', 'c.mp4', 'video/mp4', { store: 'photos', photosId: 'y' }), data: 'AAAA' }],
+  ]) } as never
+  const text = '[a.pdf](file:a)\n\n![](file:b)\n\n::image{src="file:b" width="50"}\n\n::video{src="file:c"}\n'
+  it('is marked on every file, picture and video in the text', () => {
+    const { html } = renderDocMarkdown(text, live)
+    expect([...html.matchAll(/class="store-mark" role="img" aria-label="([^"]*)"/g)].map(m => m[1])).toEqual(['Kept in the GitHub backup', 'Kept in Google Drive', 'Kept in Google Drive', 'Kept in Google Photos'])
+  })
+  it('is left out of a page that stands alone, which carries its files', () => {
+    expect(renderDocMarkdown(text, live, { inline: true }).html).not.toContain('store-mark')
+  })
+  it('says a linked file is linked', () => {
+    expect(keptIn(doc('d', 'd', 'x', { store: 'drive', linked: true }) as never)).toBe('Linked from Google Drive')
   })
 })

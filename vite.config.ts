@@ -24,9 +24,17 @@ function pdfjsData(): Plugin {
   }
 }
 
+/** The script that paints the picture of the page comes after the app's stylesheet: a page's own, which it adds, override that one. */
+function snapshotLast(): Plugin {
+  const tag = /[ \t]*<script src="[^"]*snapshot\.js"><\/script>\n?/
+  return { name: 'snapshot-last', apply: 'build', transformIndexHtml: { order: 'post', handler: html => { const found = tag.exec(html)?.[0]; return found ? html.replace(found, '').replace('</head>', () => `${found.trimEnd()}\n  </head>`) : html } } }
+}
+
 export default defineConfig({
-  plugins: [react(), pdfjsData()],
+  plugins: [react(), pdfjsData(), snapshotLast()],
   base: './',
+  // The diagram's painter loads its layout engine only when it is needed, which a classic worker can't.
+  worker: { format: 'es' },
   build: {
     outDir: process.env.VITE_GITHUB_API ? 'dist-e2e' : 'dist',
     // The background service worker has no document: no preload polyfill, no dynamic-import helper.

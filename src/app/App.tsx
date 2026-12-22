@@ -1,10 +1,14 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react'
 import { bootstrap } from '../core/bootstrap'
 import { db } from '../database/db'
+import { accountChanged } from '../core/sync/engine'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Shell } from './Shell'
 import { navigate, useRoute } from './router'
 import { useSearchKeys } from '../features/search/open'
+import { useShortcuts } from './shortcuts'
+import { OpenLink, useLinkClicks } from './links'
+import { projectKeys } from '../core/model/links'
 import { NAV, navPath } from './nav'
 import { Corner } from './Corner'
 import { useAuth } from './format'
@@ -21,10 +25,13 @@ const InboxPage = React.lazy(() => import('../features/inbox/Inbox').then(m => (
 const Projects = React.lazy(() => import('../features/projects/Projects').then(m => ({ default: m.Projects })))
 const NotificationsPage = React.lazy(() => import('../features/notifications/Notifications').then(m => ({ default: m.NotificationsPage })))
 const SignIn = React.lazy(() => import('../features/onboarding/SignIn').then(m => ({ default: m.SignIn })))
+const AccountChanged = React.lazy(() => import('../features/onboarding/AccountChanged').then(m => ({ default: m.AccountChanged })))
 const DetailWindows = React.lazy(() => import('./DetailWindows').then(m => ({ default: m.DetailWindows })))
 const ProjectPage = React.lazy(() => import('../features/projects/ProjectPage').then(m => ({ default: m.ProjectPage })))
 const Snippets = React.lazy(() => import('../features/snippets/Snippets').then(m => ({ default: m.Snippets })))
 const Databases = React.lazy(() => import('../features/databases/Databases').then(m => ({ default: m.Databases })))
+const Caches = React.lazy(() => import('../features/databases/Databases').then(m => ({ default: m.Caches })))
+const ObjectStorage = React.lazy(() => import('../features/databases/Databases').then(m => ({ default: m.ObjectStorage })))
 const ActivityPage = React.lazy(() => import('../features/activity/Activity').then(m => ({ default: m.ActivityPage })))
 const Trash = React.lazy(() => import('../features/activity/Activity').then(m => ({ default: m.Trash })))
 const Approvals = React.lazy(() => import('../features/approvals/Approvals').then(m => ({ default: m.Approvals })))
@@ -36,8 +43,8 @@ const AccountPage = React.lazy(() => import('../features/account/AccountPage').t
 const Sandbox = React.lazy(() => import('../features/design/Sandbox').then(m => ({ default: m.Sandbox })))
 
 const PAGES: Record<string, React.ComponentType> = {
-  home: Home, inbox: InboxPage, projects: Projects, snippets: Snippets, databases: Databases, activity: ActivityPage, trash: Trash,
-  approvals: Approvals, notifications: NotificationsPage, add: AddPage, settings: Settings, google: Google, github: AccountPage,
+  home: Home, inbox: InboxPage, projects: Projects, snippets: Snippets, databases: Databases, caches: Caches, storage: ObjectStorage, activity: ActivityPage, trash: Trash,
+  approvals: Approvals, notifications: NotificationsPage, add: AddPage, settings: Settings, google: Google, github: AccountPage, open: OpenLink,
 }
 
 export function App() {
@@ -48,6 +55,11 @@ export function App() {
   // Signed in but the first backup hasn't been set up yet: sign-in isn't finished.
   const backup = useLiveQuery(async () => (opened ? (await db.backup.get('backup')) ?? null : undefined), [opened])
   useNotificationToasts()
+  useShortcuts()
+  useLinkClicks()
+  // Which keys in a text are tasks (“REL-7”).
+  const keys = useLiveQuery(async () => (opened ? (await db.projects.toArray()).filter(p => !p.deletedAt).map(p => p.key) : undefined), [opened])
+  useEffect(() => { if (keys) projectKeys.set(keys) }, [keys])
   useEffect(() => { bootstrap().then(() => setOpened(true), e => setError(e.message)) }, [])
   const ready = opened && auth !== undefined && backup !== undefined
   // The pre-reload snapshot (if any) stays on top until the real page has filled in.
@@ -60,6 +72,7 @@ export function App() {
   // Signing in opens GitHub's window, and the popup closes when it loses the focus: that happens in a tab.
   if ((!auth || !backup) && inPopup()) return <PopupSignIn />
   if (!auth || !backup) return <><SigningIn /><React.Suspense fallback={<HoldSnapshot />}><SignIn auth={auth} /></React.Suspense><Corner /></>
+  if (accountChanged(backup, auth.login) && !inPopup()) return <><SigningIn /><React.Suspense fallback={<HoldSnapshot />}><AccountChanged auth={auth} backup={backup} /></React.Suspense><Corner /></>
   return <><SignedIn /><Routed /></>
 }
 
@@ -85,7 +98,7 @@ function Routed() {
   useSearchKeys()
 
   const Current = PAGES[section] ?? Home
-  const page = <React.Suspense fallback={null}>{projectId ? <ProjectPage key={projectId} id={projectId} /> : <Current />}</React.Suspense>
+  const page = <React.Suspense fallback={<HoldSnapshot />}>{projectId ? <ProjectPage key={projectId} id={projectId} /> : <Current />}</React.Suspense>
   useEffect(() => {
     const label = project?.name ?? NAV.find(n => n.path === navPath(route.path))?.label ?? section.charAt(0).toUpperCase() + section.slice(1)
     document.title = `${label} · DevFlow`

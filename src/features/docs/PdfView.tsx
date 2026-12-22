@@ -65,7 +65,8 @@ export function PdfView({ data, title, onDownload }: { data: string; title: stri
     ro.observe(el)
     return () => ro.disconnect()
   }, [pdf])
-  useEffect(() => { if (box.w && box.w < 640) setThumbs(false) }, [box.w < 640])
+  const narrow = box.w > 0 && box.w < 640 // 0: not measured yet
+  useEffect(() => { if (narrow) setThumbs(false) }, [narrow])
 
   const widest = useMemo(() => Math.max(1, ...sizes.map(s => turned(s, rotation).w)), [sizes, rotation])
   const scale = useMemo(() => {

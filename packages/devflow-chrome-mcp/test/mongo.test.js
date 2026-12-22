@@ -9,6 +9,7 @@ test('MongoDB keeps BSON ids and large numbers through the document editor', asy
   const docs = [original]
   const collection = {
     find: () => ({ sort() { return this }, skip() { return this }, limit() { return this }, toArray: () => docs }),
+    estimatedDocumentCount: async () => docs.length,
     insertOne(doc) { docs.push(doc) },
     replaceOne(filter, doc) {
       assert.ok(filter._id.$eq.equals(original._id))

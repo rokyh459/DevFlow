@@ -140,7 +140,7 @@ describe('A backup repo shared by workspaces', () => {
     await personalBackup()
     const ws = await work()
     await withWorkspace(ws.id, async () => { await joinBackup('octo/devflow-backup', client()); await syncBackup(client()) })
-    expect(await backupRepos(client())).toEqual([{ fullName: 'octo/devflow-backup', defaultBranch: 'main', workspaces: ['Personal', 'Work'] }])
+    expect(await backupRepos(client())).toEqual([{ fullName: 'octo/devflow-backup', defaultBranch: 'main', workspaces: ['Personal', 'Work'], own: true }])
     // Another computer, where only Personal is: Work's branch is offered to restore.
     await databaseOf(ws.id).backup.clear()
     await deleteWorkspace(ws.id)

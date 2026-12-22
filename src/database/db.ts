@@ -1,3 +1,4 @@
+import { fromErdDoc } from '../core/erd/block'
 import Dexie, { type Table } from 'dexie'
 import type {
   Activity, Doc, EntityRecord, EntityType, Folder, Milestone, Note, Phase, Project, Snippet, Status, Task, Via,
@@ -65,13 +66,18 @@ export interface BackupConfig {
   owner: string
   repo: string
   branch: string
+  /** The GitHub account it was set up with. Missing in one from before this was kept, until a backup works. */
+  account?: string | null
   lastCommit: string | null
   lastSyncAt: string | null
   /** The last time something was sent, not only looked at. */
   lastPushedAt?: string | null
   lastError: string | null
-  /** Set when the repo is no longer private: nothing is pushed until it is again. */
-  paused: 'public' | null
+  /**
+   * public: the repo is no longer private, and nothing is pushed until it is again. account: another GitHub account is
+   * signed in than the one the backup belongs to, and nothing is sent or taken in until the person has said what to do.
+   */
+  paused: 'public' | 'account' | null
 }
 
 /** Contents of a doc with format "file", base64. */
@@ -195,6 +201,8 @@ export class DevFlowDB extends Dexie {
       await tx.table('files').clear()
     })
     this.version(7).stores({ linkBase: 'key' })
+    // A diagram that was a doc of its own kind becomes a doc with the diagram in it.
+    this.version(8).stores({}).upgrade(tx => tx.table('docs').filter((d: { format?: string }) => d.format === 'erd').modify((d, ref) => { ref.value = fromErdDoc(d) }))
   }
 
   entityTable(type: EntityType): Table<EntityRecord, string> {

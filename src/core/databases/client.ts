@@ -1,22 +1,29 @@
+import { version as helperVersion } from '../../../packages/devflow-chrome-mcp/package.json'
 import { ulid } from 'ulid'
+import { flushStorage, seal, unseal, vaultKey } from './vault'
 
 /**
- * The Databases page's side of the helper (packages/devflow-chrome-mcp/src/db): the database servers this computer
- * knows, and the requests that go to them. An extension can't open a socket to a database, so every request goes
+ * The Databases, Caches and Object storage pages' side of the helper (packages/devflow-chrome-mcp/src/db): the servers
+ * this computer knows, and the requests that go to them. An extension can't open a socket to a database, so every request goes
  * page → service worker → helper (native messaging), which runs it here and answers.
  *
  * The servers, passwords included, are kept in chrome.storage.local: on this computer only, never in the backup,
  * never shared with the desktop app or another workspace's sign-in. They belong to the computer, not a workspace.
  */
 
-export type DbEngine = 'mysql' | 'mariadb' | 'postgres' | 'mongodb' | 'sqlite'
-export const ENGINES: Record<DbEngine, { label: string; port: number; user: string; tone: 'amber' | 'violet' | 'blue' | 'green' }> = {
-  mysql: { label: 'MySQL', port: 3306, user: 'root', tone: 'amber' },
-  mongodb: { label: 'MongoDB', port: 27017, user: '', tone: 'green' },
-  sqlite: { label: 'SQLite', port: 0, user: '', tone: 'blue' },
-  mariadb: { label: 'MariaDB', port: 3306, user: 'root', tone: 'violet' },
-  postgres: { label: 'PostgreSQL', port: 5432, user: 'postgres', tone: 'blue' },
+export type DbEngine = 'mysql' | 'mariadb' | 'postgres' | 'mongodb' | 'sqlite' | 'redis' | 's3'
+/** The three pages: databases of every kind, caches, and object storage. */
+export type ServiceKind = 'databases' | 'caches' | 'storage'
+export const ENGINES: Record<DbEngine, { label: string; kind: ServiceKind; port: number; user: string; tone: 'amber' | 'violet' | 'blue' | 'green' | 'red' }> = {
+  postgres: { label: 'PostgreSQL', kind: 'databases', port: 5432, user: 'postgres', tone: 'blue' },
+  mysql: { label: 'MySQL', kind: 'databases', port: 3306, user: 'root', tone: 'amber' },
+  mariadb: { label: 'MariaDB', kind: 'databases', port: 3306, user: 'root', tone: 'violet' },
+  mongodb: { label: 'MongoDB', kind: 'databases', port: 27017, user: '', tone: 'green' },
+  sqlite: { label: 'SQLite', kind: 'databases', port: 0, user: '', tone: 'blue' },
+  redis: { label: 'Redis', kind: 'caches', port: 6379, user: '', tone: 'red' },
+  s3: { label: 'S3 storage', kind: 'storage', port: 9000, user: '', tone: 'amber' },
 }
+export const enginesOf = (kind: ServiceKind) => (Object.keys(ENGINES) as DbEngine[]).filter(e => ENGINES[e].kind === kind)
 
 export interface DbServer {
   id: string
@@ -28,9 +35,21 @@ export interface DbServer {
   password: string
   /** PostgreSQL connects to one database at a time: the one to start in. Optional for MySQL. */
   database: string
+  /** Encrypted: `require` takes the server as it is, `verify` also checks its certificate. */
+  tls?: '' | 'require' | 'verify'
+  /** MongoDB: the host is looked up as an SRV record (mongodb+srv://). */
+  srv?: boolean
+  /** Object storage: the only bucket these keys may open, when they may not list them. */
+  bucket?: string
+  /** Nothing can be changed through this connection. */
+  readOnly?: boolean
+  /** Added by the scan and not edited since: it follows its container's port and password. */
+  auto?: boolean
   /** Where it was found: a Docker container can be started and stopped from here. */
   source: 'docker' | 'wamp' | 'port' | 'manual'
   container?: string | null
+  /** The projects it is in, by id. Kept here and not in the project, so it stays on this computer. */
+  projects?: string[]
   createdAt: string
 }
 
@@ -43,6 +62,8 @@ export interface FoundServer {
   label: string
   source: 'docker' | 'wamp' | 'port'
   container?: string
+  /** The Compose project it belongs to. */
+  project?: string | null
   image?: string
   running: boolean
   user?: string
@@ -56,25 +77,63 @@ export interface DbDatabase { name: string; size: number | null; tables: number 
 export interface DbTable { schema: string | null; name: string; kind: 'table' | 'view'; rows: number | null; size: number | null; engine?: string; comment: string }
 export interface DbStructure {
   columns: { name: string; type: string; nullable: boolean; default: string | null; primary: boolean; auto: boolean; comment: string }[]
-  indexes: { name: string; unique: boolean; primary: boolean; definition: string }[]
+  indexes: { name: string; unique: boolean; primary: boolean; constraint?: boolean; definition: string }[]
 }
+export interface SchemaKey { name: string; columns: string[]; schema: string | null; table: string; targets: string[]; onUpdate: string; onDelete: string }
+export interface SchemaTable { schema: string | null; name: string; comment: string; columns: { name: string; type: string; nullable: boolean; primary: boolean }[]; foreignKeys: SchemaKey[]; uniques: string[][] }
+export interface DbObject { kind: 'function' | 'trigger' | 'type' | 'sequence' | 'extension' | 'event'; schema: string | null; name: string; about: string; definition: string }
+export interface DbUser { name: string; host: string | null; can: string[] }
+export interface DbStatus {
+  version: string; uptime: number | null; connections: number | null; maxConnections: number | null; size: number | null; cacheHits: number | null
+  running: { id: number; user: string | null; database: string | null; state: string; seconds: number; query: string; wait: string }[]
+  settings: { name: string; value: string; about: string }[]
+}
+export type FilterOp = 'eq' | 'ne' | 'gt' | 'gte' | 'lt' | 'lte' | 'has' | 'starts' | 'in' | 'null' | 'set'
+export interface RowFilter { column: string; op: FilterOp; value: string }
+export interface MongoFound { documents: { id: string | null; json: string }[]; more: boolean; total?: number | null }
+export type RedisReply = string | number | null | { error: string } | RedisReply[]
+export interface RedisInfo { sections: Record<string, Record<string, string>>; keys: Record<string, number>; databases: number; slow: { id: number; at: number; us: number; command: string }[] }
+export interface RedisKey { key: string; type: string; ttl: number }
+export interface RedisValue { type: string; ttl: number; memory: number | null; encoding: string | null; length: number | null; text?: string; cut?: boolean; items?: [string, string][]; next?: { cursor?: string; offset?: number } | null }
+export interface S3Object { key: string; size: number; modifiedAt: string | null; etag: string; storage: string | null }
+export interface S3Head { type: string | null; size: number; modifiedAt: string | null; etag: string; cache: string | null; encoding: string | null; version: string | null; meta: Record<string, string> }
 export interface DbRows { columns: DbColumn[]; rows: (string | null)[][]; total: number | null; approximate: boolean; cut: [number, number][] }
 export interface DbQuery { results: DbResult[]; ms: number; error?: { message: string; code: string | number | null; position: number | null } }
+
+/** Sets the helper up from anywhere. With its version: npm keeps older ones around, and `latest` may not be this one. */
+export const installCommand = (options = '') => {
+  const id = typeof chrome !== 'undefined' ? chrome.runtime?.id : undefined
+  return `npx -y devflow-chrome-mcp@${helperVersion} install${options && ` ${options}`}${id && id !== RELEASE_ID ? ` --extension-id ${id}` : ''}`
+}
+const RELEASE_ID = 'kfdgjlelbchnjeakddeobnobocoologa' // follows from the key in scripts/extension-keys.mjs
 
 export class DbError extends Error {
   constructor(message: string, readonly code: 'no-helper' | 'old-helper' | 'failed') { super(message) }
 }
 
 /** The connection details a request carries. */
-const wire = (s: DbServer) => ({ engine: s.engine, host: s.host, port: s.port, user: s.user, password: s.password, database: s.database })
+export type Target = Pick<DbServer, 'engine' | 'host' | 'port' | 'user' | 'password' | 'database' | 'tls' | 'srv' | 'bucket' | 'readOnly' | 'container'>
+export const wire = (s: Target): Target => ({ engine: s.engine, host: s.host, port: s.port, user: s.user, password: s.password, database: s.database, tls: s.tls, srv: s.srv, bucket: s.bucket, readOnly: s.readOnly, container: s.container })
 
 async function send<T>(request: Record<string, unknown> & { op: string }, fresh = false): Promise<T> {
-  if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) throw new DbError('Databases work in the DevFlow extension.', 'no-helper')
+  if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) throw new DbError('This works in the DevFlow extension.', 'no-helper')
   const answer = await chrome.runtime.sendMessage({ type: 'devflow:db', request, fresh }).catch((e: Error) => ({ ok: false, error: e.message }))
   if (!answer?.ok) throw new DbError(answer?.error ?? 'DevFlow’s background worker didn’t answer.', 'failed')
   if (answer.failure) throw new DbError(answer.failure.message, answer.failure.code)
   return answer.result as T
 }
+
+/** Work that takes as long as there is data: the helper starts it and is asked how it is doing until it ends. */
+async function run<T>(request: Record<string, unknown> & { op: string }, say?: (step: string) => void): Promise<T> {
+  const { job } = await send<{ job: string }>(request)
+  for (let step = ''; ;) {
+    const now = await send<{ step: string; done: boolean; result?: T; error?: string }>({ op: 'job', server: request.server, job, step })
+    if (now.done) { if (now.error) throw new DbError(now.error, 'failed'); return now.result as T }
+    if (now.step !== step) say?.(step = now.step)
+  }
+}
+const PIECE = 8 * 1024 * 1024
+export const base64 = (blob: Blob) => new Promise<string>((done, fail) => { const r = new FileReader(); r.onload = () => done(String(r.result).split(',')[1] ?? ''); r.onerror = () => fail(r.error); r.readAsDataURL(blob) })
 
 export const db = {
   pickSqliteFile: () => send<{ path: string | null }>({ op: 'pickSqliteFile' }).then(r => r.path),
@@ -82,11 +141,11 @@ export const db = {
   ping: (fresh = false) => send<{ version: string; engines: DbEngine[] }>({ op: 'ping' }, fresh),
   discover: () => send<{ servers: FoundServer[] }>({ op: 'discover' }).then(r => r.servers),
   docker: (action: 'start' | 'stop' | 'restart', container: string) => send({ op: 'docker', action, container }),
-  test: (s: Pick<DbServer, 'engine' | 'host' | 'port' | 'user' | 'password' | 'database'>) => send<{ version: string }>({ op: 'test', server: { ...s } }),
+  test: (s: Target) => send<{ version: string }>({ op: 'test', server: wire(s) }),
   databases: (s: DbServer) => send<{ databases: DbDatabase[] }>({ op: 'databases', server: wire(s) }).then(r => r.databases),
   tables: (s: DbServer, database: string) => send<{ tables: DbTable[] }>({ op: 'tables', server: wire(s), database }).then(r => r.tables),
   structure: (s: DbServer, database: string, t: TableRef) => send<DbStructure>({ op: 'structure', server: wire(s), database, ...t }),
-  rows: (s: DbServer, database: string, t: TableRef, page: { limit: number; offset: number; sort: { column: string; direction: 'asc' | 'desc' } | null; estimate: number | null }) =>
+  rows: (s: DbServer, database: string, t: TableRef, page: { limit: number; offset: number; sort: { column: string; direction: 'asc' | 'desc' } | null; estimate: number | null; filters?: RowFilter[]; whole?: boolean }) =>
     send<DbRows>({ op: 'rows', server: wire(s), database, ...t, ...page }),
   query: (s: DbServer, database: string | null, sql: string) => send<DbQuery>({ op: 'query', server: wire(s), database, sql }),
   insert: (s: DbServer, database: string, t: TableRef, values: Record<string, string | null>) => send<{ affected: number }>({ op: 'insert', server: wire(s), database, ...t, values }),
@@ -96,38 +155,183 @@ export const db = {
   dropDatabase: (s: DbServer, name: string) => send({ op: 'dropDatabase', server: wire(s), name }),
   dropTable: (s: DbServer, database: string, t: TableRef & { view: boolean }) => send({ op: 'dropTable', server: wire(s), database, ...t }),
   emptyTable: (s: DbServer, database: string, t: TableRef) => send({ op: 'emptyTable', server: wire(s), database, ...t }),
-  documents: (s: DbServer, database: string, table: string, action: 'find' | 'insert' | 'replace' | 'delete', json: string, offset = 0, id?: string) =>
-    send<{ documents: { id: string; json: string }[]; more: boolean }>({ op: 'documents', server: wire(s), database, table, action, json, offset, documentId: id }),
+  insertMany: (s: DbServer, database: string, t: TableRef, columns: string[], rows: (string | null)[][]) => send<{ affected: number }>({ op: 'insertMany', server: wire(s), database, ...t, columns, rows }),
+  schema: (s: DbServer, database: string) => send<{ tables: SchemaTable[] }>({ op: 'schema', server: wire(s), database }).then(r => r.tables),
+  objects: (s: DbServer, database: string) => send<{ objects: DbObject[] }>({ op: 'objects', server: wire(s), database }).then(r => r.objects),
+  definition: (s: DbServer, database: string, t: TableRef & { view?: boolean }) => send<{ sql: string }>({ op: 'definition', server: wire(s), database, ...t }).then(r => r.sql),
+  users: (s: DbServer) => send<{ users: DbUser[] }>({ op: 'users', server: wire(s) }).then(r => r.users),
+  status: (s: DbServer) => send<DbStatus>({ op: 'status', server: wire(s) }),
+  kill: (s: DbServer, id: number, hard: boolean) => send({ op: 'kill', server: wire(s), id, hard }),
+  /** A change to the schema or a user, as `{ action, … }` (admin.js in the helper); `previewChange` gives its SQL instead. */
+  change: (s: DbServer, database: string | null, change: Change) => send({ op: 'change', server: wire(s), database, change }),
+  previewChange: (s: DbServer, database: string | null, change: Change) => send<{ sql: string }>({ op: 'change', server: wire(s), database, change, preview: true }).then(r => r.sql),
+  backup: (s: DbServer, database: string, what: { data: boolean; schema?: string | null; table?: string }) => run<{ file: string; size: number; left?: string }>({ op: 'startBackup', server: wire(s), database, ...what }),
+  /** `replace` takes the place of everything there, which is first saved to `saved`. */
+  async restore(s: DbServer, database: string, file: File, replace: boolean, say?: (step: string) => void) {
+    const { upload } = await send<{ upload: string }>({ op: 'restoreStart', server: wire(s) })
+    try {
+      for (let at = 0; at < file.size; at += PIECE) {
+        if (file.size > PIECE) say?.(`Reading the file… ${Math.floor(at / file.size * 100)}%`)
+        await send({ op: 'restorePart', server: wire(s), upload, data: await base64(file.slice(at, at + PIECE)) })
+      }
+    } catch (e) { await send({ op: 'restoreStop', server: wire(s), upload }).catch(() => {}); throw e }
+    return run<{ saved?: string }>({ op: 'startRestore', server: wire(s), database, upload, replace }, say)
+  },
+  cancel: (s: DbServer, database: string | null) => send<{ stopped: boolean }>({ op: 'cancel', server: wire(s), database }),
+  documents: (s: DbServer, database: string, table: string, action: 'find' | 'insert' | 'replace' | 'delete' | 'aggregate', json: string, more: { offset?: number; documentId?: string; sort?: string; projection?: string } = {}) =>
+    send<MongoFound>({ op: 'documents', server: wire(s), database, table, action, json, ...more }),
+  manage: <T = object>(s: DbServer, database: string, action: string, more: { table?: string; name?: string; json?: string; unique?: boolean } = {}) => send<T>({ op: 'manage', server: wire(s), database, action, ...more }),
   disconnect: (s: DbServer) => send({ op: 'disconnect', server: wire(s) }),
 }
 export interface TableRef { schema: string | null; table: string }
+export type Change = { action: string } & Record<string, unknown>
+
+export const redis = {
+  info: (s: DbServer) => send<RedisInfo>({ op: 'redis.info', server: wire(s) }),
+  scan: (s: DbServer, database: number, page: { cursor?: string; match?: string; type?: string }) => send<{ cursor: string; keys: RedisKey[] }>({ op: 'redis.scan', server: wire(s), database, ...page }),
+  value: (s: DbServer, database: number, key: string, next: { cursor?: string; offset?: number } = {}) => send<RedisValue>({ op: 'redis.value', server: wire(s), database, key, ...next }),
+  run: (s: DbServer, database: number, commands: (string | number)[][]) => send<{ replies: RedisReply[] }>({ op: 'redis.commands', server: wire(s), database, commands }).then(r => r.replies),
+}
+
+const s3op = <T = object>(op: string) => (s: DbServer, bucket: string, more: Record<string, unknown> = {}) => send<T>({ op: `s3.${op}`, server: wire(s), bucket, ...more })
+export const s3 = {
+  buckets: (s: DbServer) => send<{ buckets: { name: string; createdAt: string | null }[] }>({ op: 's3.buckets', server: wire(s) }).then(r => r.buckets),
+  createBucket: s3op('createBucket'), deleteBucket: s3op('deleteBucket'),
+  list: s3op<{ folders: string[]; objects: S3Object[]; next: string | null }>('list'), usage: s3op<{ objects: number; size: number; more: boolean }>('usage'),
+  head: s3op<S3Head>('head'), types: s3op<{ types: Record<string, string | null> }>('types'), read: s3op<{ type: string | null; data: string }>('read'), link: s3op<{ url: string }>('link'),
+  put: s3op('put'), uploadStart: s3op<{ upload: string }>('uploadStart'), uploadPart: s3op<{ etag: string }>('uploadPart'), uploadEnd: s3op('uploadEnd'), uploadStop: s3op('uploadStop'),
+  remove: s3op<{ deleted: number }>('delete'), copy: s3op<{ copied: number }>('copy'), access: s3op<{ open: boolean; custom: boolean }>('access'),
+}
 
 /* ── The servers this computer knows ── */
 
 export const SERVERS_KEY = 'devflow_db_servers'
 
+/** As stored: the password sealed (vault.ts). `sealed` stays on a server only while it can't be opened. */
+type Stored = DbServer & { sealed?: string }
+const keyFor = () => vaultKey(() => send<{ key?: string }>({ op: 'secretKey' }).then(r => r.key ?? (() => { throw new DbError('The helper on this computer is too old to keep passwords safe. Restart the browser, or run its installer again.', 'old-helper') })()))
+/** One change to the list at a time, whichever page makes it. */
+const alone = <T>(work: () => Promise<T>): Promise<T> => (typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request(SERVERS_KEY, work) as Promise<T> : work())
+
+async function open(): Promise<Stored[]> {
+  const got = await chrome.storage.local.get(SERVERS_KEY), list = Array.isArray(got[SERVERS_KEY]) ? got[SERVERS_KEY] as Stored[] : []
+  if (!list.some(s => s.sealed)) return list
+  const key = await keyFor().catch(() => null)
+  return Promise.all(list.map(async s => {
+    if (!s.sealed) return s
+    const password = key && await unseal(key, s.id, s.sealed).catch(() => null)
+    if (password === null) return { ...s, password: '' }
+    const { sealed: _, ...rest } = s
+    return { ...rest, password }
+  }))
+}
+/** Written with every password sealed. Without the key nothing new is written in the clear: it fails instead. */
+async function store(servers: Stored[]) {
+  const key = servers.some(s => s.password) ? await keyFor() : null
+  await chrome.storage.local.set({ [SERVERS_KEY]: await Promise.all(servers.map(async s => (s.password ? { ...s, password: '', sealed: await seal(key!, s.id, s.password) } : s))) })
+}
+
+let cleaning: Promise<void> | null = null
+/** Seals the passwords an earlier DevFlow left in the clear, and pushes the old text out of the browser's file, which keeps what was overwritten until it is rewritten. */
+const clean = () => (cleaning ??= alone(async () => {
+  const got = (await chrome.storage.local.get(SERVERS_KEY))[SERVERS_KEY] as Stored[] | undefined
+  if (!got?.some(s => s.password)) return
+  await store(await open())
+  await flushStorage(SERVERS_KEY, async () => store(await open()))
+}).catch(() => { cleaning = null }))
+
+/** The saved servers at once, without their passwords: what a page can be drawn with while those are opened. */
+export async function peekServers(): Promise<DbServer[]> {
+  if (typeof chrome === 'undefined' || !chrome.storage?.local) return []
+  const got = (await chrome.storage.local.get(SERVERS_KEY))[SERVERS_KEY] as Stored[] | undefined
+  return Array.isArray(got) ? got.map(({ sealed: _, ...s }) => ({ ...s, password: '' })) : []
+}
 export async function loadServers(): Promise<DbServer[]> {
   if (typeof chrome === 'undefined' || !chrome.storage?.local) return []
-  const got = await chrome.storage.local.get(SERVERS_KEY)
-  return Array.isArray(got[SERVERS_KEY]) ? (got[SERVERS_KEY] as DbServer[]) : []
+  void clean()
+  return open()
 }
-const store = (servers: DbServer[]) => chrome.storage.local.set({ [SERVERS_KEY]: servers })
 
-export async function saveServer(server: Omit<DbServer, 'id' | 'createdAt'> & { id?: string }): Promise<DbServer> {
-  const all = await loadServers()
+export const saveServer = (server: Omit<DbServer, 'id' | 'createdAt'> & { id?: string }): Promise<DbServer> => alone(async () => {
+  const all = await open()
   const old = server.id ? all.find(s => s.id === server.id) : undefined
-  const saved: DbServer = { ...server, id: old?.id ?? ulid(), createdAt: old?.createdAt ?? new Date().toISOString() }
-  await store(old ? all.map(s => (s.id === saved.id ? saved : s)) : [...all, saved])
+  const { sealed: _, ...given } = server as Stored
+  // Its projects are chosen elsewhere (linkServers), maybe while this form was open.
+  const saved: DbServer = { ...given, projects: old ? old.projects : given.projects, id: old?.id ?? ulid(), createdAt: old?.createdAt ?? new Date().toISOString() }
+  // Left empty because it couldn't be opened, not because it was cleared.
+  const kept: Stored = old?.sealed && !saved.password ? { ...saved, sealed: old.sealed } : saved
+  await store(old ? all.map(s => (s.id === saved.id ? kept : s)) : [...all, kept])
   return saved
-}
+})
+/** Several at once, as one write: two writes side by side would each lose the other's. */
+export const saveServers = (added: Omit<DbServer, 'id' | 'createdAt'>[], changed: DbServer[]) => alone(async () => {
+  const all = await open(), createdAt = new Date().toISOString()
+  // Another tab may have scanned too and added the same ones first.
+  const fresh = added.filter(a => !all.some(s => isFound(s, a)))
+  const next = (s: Stored): Stored => { const c = changed.find(x => x.id === s.id); if (!c) return s; const { sealed, ...rest } = c as Stored; const kept = sealed && !rest.password ? c : rest; return { ...kept, projects: s.projects } }
+  await store([...all.map(next), ...fresh.map(a => ({ ...a, id: ulid(), createdAt }))])
+  return fresh.length
+})
 
-export async function removeServer(id: string) {
-  await store((await loadServers()).filter(s => s.id !== id))
-}
+/** Puts connections in projects and takes them out. As stored, so this needs no key. */
+export const linkServers = (link: { server: string; project: string }[], unlink: { server: string; project: string }[]) => alone(async () => {
+  const all = ((await chrome.storage.local.get(SERVERS_KEY))[SERVERS_KEY] ?? []) as Stored[]
+  await chrome.storage.local.set({ [SERVERS_KEY]: all.map(s => {
+    const own = (list: typeof link) => list.filter(l => l.server === s.id).map(l => l.project), out = own(unlink), into = own(link)
+    return out.length || into.length ? { ...s, projects: [...new Set([...(s.projects ?? []), ...into])].filter(p => !out.includes(p)) } : s
+  }) })
+})
+
+export const removeServer = (id: string) => alone(async () => {
+  // Taken out as it is stored: this needs no key.
+  const all = ((await chrome.storage.local.get(SERVERS_KEY))[SERVERS_KEY] ?? []) as Stored[], gone = all.find(s => s.id === id)
+  // What was removed by hand stays removed: the scan doesn't bring it back. Said first, or a scan going on now could.
+  if (gone && gone.source !== 'manual') await setScan({ ignored: [...new Set([...(await loadScan()).ignored, placeKey(gone)])] })
+  await chrome.storage.local.set({ [SERVERS_KEY]: all.filter(s => s.id !== id) })
+})
 
 /** The same server: same engine family at the same address. */
 const place = (host: string) => (['127.0.0.1', 'localhost', '::1', '0.0.0.0'].includes(host.trim().toLowerCase()) ? 'here' : host.trim().toLowerCase())
 export const sameServer = (a: { engine: DbEngine; host: string; port: number | null }, b: { engine: DbEngine; host: string; port: number | null }) =>
   a.port === b.port && (a.engine === b.engine || [a.engine, b.engine].every(e => ['mysql','mariadb'].includes(e))) && place(a.host) === place(b.host)
+
+/* ── The scan ── */
+
+export const SCAN_KEY = 'devflow_db_scan'
+export interface ScanSettings { /** Connect what is found without asking. */ auto: boolean; /** Removed by hand, so not added again (placeKey). */ ignored: string[] }
+export async function loadScan(): Promise<ScanSettings> {
+  const base = { auto: true, ignored: [] }
+  if (typeof chrome === 'undefined' || !chrome.storage?.local) return base
+  return { ...base, ...((await chrome.storage.local.get(SCAN_KEY))[SCAN_KEY] as Partial<ScanSettings> | undefined) }
+}
+export const setScan = async (change: Partial<ScanSettings>) => chrome.storage.local.set({ [SCAN_KEY]: { ...(await loadScan()), ...change } })
+
+type Placed = { engine: DbEngine; host: string; port: number | null; container?: string | null }
+/** What the same thing is known by between scans: a container keeps its name when its port changes. */
+export const placeKey = (s: Placed) => (s.container ? `container:${s.container}` : `${ENGINES[s.engine].kind}:${place(s.host)}:${s.port}`)
+/** Whether a saved connection is this found one. */
+export const isFound = (s: Placed, f: Placed) => (s.container && f.container ? s.container === f.container : sameServer(s, f))
+
+export const fromFound = (f: FoundServer): Omit<DbServer, 'id' | 'createdAt'> => ({
+  name: f.label, engine: f.engine, host: f.host, port: f.port ?? ENGINES[f.engine].port, user: f.user ?? ENGINES[f.engine].user,
+  password: f.password ?? '', database: f.database ?? '', source: f.source, container: f.container ?? null,
+})
+
+/**
+ * What a scan changes in the saved connections: what is running and new is added, and one the scan added follows its
+ * container to a new port or password. Something on a port has no known sign-in, so it is only added once `opens` says
+ * the usual one works.
+ */
+export async function connectFound(servers: DbServer[], found: FoundServer[], scan: ScanSettings, opens: (s: Omit<DbServer, 'id' | 'createdAt'>) => Promise<boolean>) {
+  const added: Omit<DbServer, 'id' | 'createdAt'>[] = [], moved: DbServer[] = []
+  for (const f of found) {
+    if (!f.port || !f.running) continue
+    const saved = servers.find(s => isFound(s, f)), now = fromFound(f)
+    if (saved) {
+      if (saved.auto && (['host', 'port', 'user', 'password'] as const).some(k => saved[k] !== now[k])) moved.push({ ...saved, host: now.host, port: now.port, user: now.user, password: now.password })
+    } else if (scan.auto && !scan.ignored.includes(placeKey(f)) && (f.source === 'docker' || await opens(now))) added.push({ ...now, auto: true })
+  }
+  return { added, moved }
+}
 
 export const engineLabel = (e: DbEngine) => ENGINES[e]?.label ?? e

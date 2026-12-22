@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 /** Something found. `body` is text it was found by that its label doesn't show. */
-export interface Found { id: string; label: string; hint?: string; body?: string; icon: React.ReactNode; group: string; open: () => void }
+export interface Found { id: string; label: string; hint?: string; body?: string; /** A small marker after the label, such as where a file is kept. */ mark?: React.ReactNode; icon: React.ReactNode; group: string; open: () => void }
 /** A service that is asked over the network. */
 export interface Source { name: string; find: (term: string) => Promise<Found[]> }
 

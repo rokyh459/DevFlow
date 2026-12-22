@@ -843,6 +843,11 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 /* A picture or a page before it is here. */
 .file-bone { width: 100%; height: 60vh; border-radius: var(--r-m, 12px); background: color-mix(in oklch, var(--text) 9%, var(--bg-raised)); animation: fade-in 0.2s ease-out 0.12s backwards, pulse-soft 1.6s ease-in-out 0.5s infinite; }
 .file-bone.page { justify-self: center; width: min(40rem, 100%); height: auto; aspect-ratio: 1 / 1.414; border-radius: 2px; }
+.file-media { display: contents; }
+.file-slides { display: grid; gap: var(--s-4); } .file-slides ol { display: grid; gap: var(--s-3); margin: 0; padding: 0; list-style: none; }
+.file-slides li { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: var(--s-3); padding: var(--s-4); } .file-slides h3 { font: var(--t-strong); } .file-slides p { margin: 0; overflow-wrap: anywhere; }
+.file-font { display: grid; gap: var(--s-4); padding: var(--s-6); overflow: hidden; } .file-font p { margin: 0; line-height: 1.3; overflow-wrap: anywhere; }
+.file-bytes-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); }
 .file-other { display: grid; justify-items: center; gap: var(--s-3); padding: var(--s-8); }
 .doc-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-4); height: calc(100vh - 9rem); min-height: 24rem; }
 .doc-editor > textarea { height: 100%; resize: none; }
@@ -977,13 +982,16 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 .doc-side-title svg { flex: none; color: var(--text-muted); }
 .doc-side ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .doc-side a { display: flex; align-items: center; gap: var(--s-2); padding: 5px var(--s-2); border-radius: var(--r-xs); color: var(--text-muted); text-decoration: none; transition: color var(--dur), background var(--dur); }
+.doc-side a:focus-visible { outline-offset: -2px; border-radius: var(--r-xs); } /* inside: the list cuts off what stands out at its sides */
 .doc-side a:hover { color: var(--text); background: var(--bg-hover); }
 .doc-side a[aria-current='page'] { background: var(--accent-soft); color: var(--accent-text); font-weight: 500; }
-.doc-side a span { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.doc-side a .doc-side-name { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .doc-side-icon { display: inline-flex; flex: none; color: var(--text-faint); }
 .doc-side-icon svg { width: 15px; height: 15px; }
 .doc-side a[aria-current='page'] .doc-side-icon { color: currentColor; }
-.doc-side a span:last-child { flex: 1; }
+.doc-side a .doc-side-name { flex: 1; }
+.doc-side a .store-mark { color: var(--text-faint); }
+.doc-side a[aria-current='page'] .store-mark { color: currentColor; }
 /* The PDF viewer (PdfView.tsx): a toolbar, page thumbnails, and the pages on a sunken backdrop. */
 .pdf { display: grid; grid-template-rows: auto minmax(0, 1fr); height: calc(100dvh - 10rem); min-height: 24rem; border: 1px solid var(--border-muted); border-radius: var(--r-card); background: var(--bg-raised); overflow: hidden; }
 .pdf-bar { display: flex; align-items: center; gap: 2px; min-height: 2.75rem; padding: 0 var(--s-2); border-bottom: 1px solid var(--border-muted); background: var(--bg-raised); overflow-x: auto; scrollbar-width: none; }
@@ -1133,7 +1141,8 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 .conn-copy { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
 .conn-copy code { padding: 2px 6px; border-radius: var(--r-xs); background: var(--bg-hover); font: var(--t-mono); word-break: break-all; }
 .conn-copy .input { flex: 1; min-width: 14rem; }
-.in-drive { margin-left: 6px; flex: none; }
+/* Where an attached file is kept (StoreMark.tsx). */
+.store-mark { display: inline-flex; flex: none; align-items: center; vertical-align: -2px; }
 .set-below:empty { display: none; }
 
 /* Settings → Workspace */
@@ -1146,4 +1155,30 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 .ws-swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .set-row .set-icon .ws-mark { width: 2rem; height: 2rem; font-size: 0.875rem; border-radius: 8px; }
 /* The first picture in a note, under its text. */
+.note-thumb-box { position: relative; }
+.note-thumb-box .store-mark { position: absolute; top: 6px; left: 6px; padding: 4px; border: 1px solid var(--border); border-radius: var(--r-xs); background: var(--bg-raised); color: var(--text-muted); }
 .note-thumb { display: block; width: 100%; max-height: 9rem; object-fit: cover; border: 1px solid var(--border); border-radius: var(--r-control); background: var(--surface); }
+button.home-late { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+button.home-late:hover { text-decoration: underline; text-underline-offset: 3px; }
+.trash-note { margin: 0; font: var(--t-meta); }
+.shortcuts section { display: grid; gap: var(--s-2); }
+.shortcuts h3 { margin: 0; font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
+.shortcuts dl { margin: 0; display: grid; }
+.shortcuts dl > div { display: grid; grid-template-columns: 7rem minmax(0, 1fr); align-items: center; gap: var(--s-3); min-height: 2rem; }
+.shortcuts dt { display: flex; gap: var(--s-1); }
+.shortcuts dd { margin: 0; color: var(--text-muted); }
+.new-note-text { grid-column: 1 / -1; display: grid; gap: var(--s-2); }
+.new-note-text .textarea { min-height: 14rem; height: auto; max-height: 50vh; overflow-y: auto; padding: var(--s-3); }
+
+/* Code colours, from the theme's own colours so both themes read well. */
+:is(.gh-source, .hl) :is(.hljs-comment, .hljs-quote) { color: var(--text-faint); font-style: italic; }
+:is(.gh-source, .hl) :is(.hljs-keyword, .hljs-selector-tag, .hljs-built_in, .hljs-type, .hljs-literal, .hljs-meta) { color: var(--violet); }
+:is(.gh-source, .hl) :is(.hljs-string, .hljs-attr, .hljs-symbol, .hljs-template-tag, .hljs-template-variable, .hljs-addition) { color: var(--green); }
+:is(.gh-source, .hl) :is(.hljs-number, .hljs-regexp, .hljs-variable, .hljs-deletion) { color: var(--amber); }
+:is(.gh-source, .hl) :is(.hljs-title, .hljs-section, .hljs-name, .hljs-selector-id, .hljs-selector-class) { color: var(--blue); }
+:is(.gh-source, .hl) :is(.hljs-params, .hljs-property) { color: var(--text-muted); }
+.snippet-code { display: grid; gap: var(--s-1); align-content: start; }
+.snippet-all { justify-self: start; font: var(--t-meta); }
+.snippet-card pre[data-all] { max-height: 26rem; overflow: auto; }
+.snippet-card pre[data-all] code { mask-image: none; width: max-content; }
+.toolbar-pick { width: auto; flex: none; max-width: 12rem; }

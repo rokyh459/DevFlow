@@ -24,6 +24,8 @@
 .search-label, .search-excerpt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-excerpt { font: var(--t-meta); color: var(--text-muted); }
 .search-hit mark { background: none; color: var(--accent-text); font-weight: 600; }
+.search-hint.search-mark { flex: none; }
+.search-mark:empty { display: none; }
 .search-hint { flex: 0 1 auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-meta); color: var(--text-muted); }
 .search-enter { flex: none; color: var(--text-muted); visibility: hidden; }
 .search-hit[aria-selected='true'] .search-enter { visibility: visible; }

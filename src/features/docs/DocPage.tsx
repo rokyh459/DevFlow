@@ -15,8 +15,11 @@ import { act, copyLocation, inScope, placeHref, projectHref, repoAct, useBusy, u
 import { PutInProject } from '../projects/PutInProject'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { href, navigate, setParam, useRoute } from '../../app/router'
+import { Thumb, docPicture } from '../../app/Thumb'
 import { Button, EmptyState, Ghost, IconButton, Menu, PanelIcon, ScrollArea, WindowForm, openWindow, useFolded } from '../../ui'
 import { DocView, FileShape, FileView } from './DocView'
+import { openVersions } from './Versions'
+import { StoreMark } from './StoreMark'
 import { PageFrame, type PageFrameHandle } from './PageFrame'
 import { withKit } from '../../core/docs/pageKit'
 import { googleAct, useGoogle } from '../../app/google'
@@ -53,7 +56,7 @@ export function DocPage({ project, id, scope }: { project: Project | null; id: s
   const at = siblings?.findIndex(d => d.id === id) ?? -1
   const link = (d: Doc | undefined) => d && { title: d.title, href: href(docsHref(d.id)) }
   const pager = at >= 0 ? { prev: link(siblings![at - 1]), next: link(siblings![at + 1]) } : undefined
-  const nav = siblings && { title: scope ? 'All docs' : project?.name ?? 'No project', heading: 'Docs', items: siblings.map(d => ({ ...link(d)!, current: d.id === id, icon: docIcon(d) })) }
+  const nav = siblings && { title: scope ? 'All docs' : project?.name ?? 'No project', heading: 'Docs', items: siblings.map(d => ({ ...link(d)!, current: d.id === id, icon: docIcon(d), doc: d })) }
   const meta = `${personOf(doc.updatedBy, me?.login)} · ${ago(doc.updatedAt)}`
   const saveFile = async () => {
     if (doc.format === 'file') { const row = await db.files.get(doc.id); if (row) download(doc.file!.name, base64ToBytes(row.data) as BlobPart, doc.file!.mime) }
@@ -87,7 +90,7 @@ export function DocPage({ project, id, scope }: { project: Project | null; id: s
     else if (v === 'locate') copyLocation('doc', id)
     else if (v === 'md') download(`${slug}.md`, `# ${doc.title}\n\n${doc.description ? `${doc.description}\n\n` : ''}${doc.body}`, 'text/markdown')
     else if (v === 'print') print()
-    else if (v === 'history') openWindow(close => <Versions doc={doc} onClose={close} />, { id: `versions-${id}`, icon: <History size={16} /> })
+    else if (v === 'history') openVersions('doc', doc)
     else if (v === 'rename') openForm({
       title: 'Title and description', submitLabel: 'Save',
       fields: [{ key: 'title', label: 'Title', required: true, initial: doc.title }, { key: 'description', label: 'Description', initial: doc.description ?? '', placeholder: 'One sentence: what this doc is for' }],
@@ -108,7 +111,7 @@ export function DocPage({ project, id, scope }: { project: Project | null; id: s
     </div>
   )
   return (
-    <Page title={doc.title} crumbs={crumbs} meta={doc.format === 'md' && saving.state !== 'saved' ? SAVE_TEXT[saving.state] : `${personOf(doc.updatedBy, me?.login)} · ${ago(doc.updatedAt)}`} actions={<>
+    <Page title={doc.title} crumbs={crumbs} meta={doc.format === 'md' && saving.state !== 'saved' ? SAVE_TEXT[saving.state] : <span className="hide-phone">{personOf(doc.updatedBy, me?.login)} · {ago(doc.updatedAt)}{doc.file && <> · <StoreMark doc={doc} /></>}</span>} actions={<>
       {!doc.projectId && <PutInProject type="doc" id={id} title={doc.title} onMoved={p => { if (!scope) navigate(placeHref(p, 'docs', id)) }} />}
       {doc.format === 'page' && <Button icon={<Pencil size={13} />} onClick={() => setParam('edit', '1')}>Edit</Button>}
       <Menu label="Doc actions" placement="bottom-end" onPick={pick} items={[
@@ -148,8 +151,8 @@ function docIcon(d: Doc): DocIcon {
  * The project's docs beside the open one. A long list scrolls by itself, so it stays in reach however long the doc is.
  * Hidden, only the button that brings it back is left and the doc takes the room; every doc then opens that way.
  */
-function DocNav({ nav }: { nav: NonNullable<React.ComponentProps<typeof DocView>['nav']> }) {
-  const list = <ul>{nav.items.map(i => <li key={i.href}><a href={i.href} aria-current={i.current ? 'page' : undefined}><span className="doc-side-icon" dangerouslySetInnerHTML={{ __html: DOC_ICONS[i.icon ?? 'md'] }} /><span>{i.title}</span></a></li>)}</ul>
+function DocNav({ nav }: { nav: { title: string; heading: string; items: { title: string; href: string; current?: boolean; icon?: DocIcon; doc: Doc }[] } }) {
+  const list = <ul>{nav.items.map(i => <li key={i.href}><a href={i.href} aria-current={i.current ? 'page' : undefined}><Thumb className="small" picture={docPicture(i.doc)} icon={<span className="doc-side-icon" dangerouslySetInnerHTML={{ __html: DOC_ICONS[i.icon ?? 'md'] }} />} /><span className="doc-side-name">{i.title}</span><StoreMark doc={i.doc} size={12} /></a></li>)}</ul>
   const current = nav.items.find(i => i.current)
   const scroller = useRef<HTMLElement>(null)
   const [open, flip] = useFolded('docs:list', true)
@@ -247,35 +250,5 @@ function Editor({ doc, crumbs }: { doc: Doc; crumbs: { label: string; href: stri
         <div className="doc-preview">{doc.format === 'page' ? <PageFrame html={shown} title={doc.title} /> : <DocView doc={{ ...doc, body: shown }} />}</div>
       </div>
     </Page>
-  )
-}
-
-const VERSIONS = [0, 1, 2, 3].map(i => ({ sha: `${i}`, date: new Date(Date.now() - i * 864e5).toISOString() }))
-/** Earlier versions, read from the backup repo's commits. */
-function Versions({ doc: opened, onClose }: { doc: Doc; onClose: () => void }) {
-  const doc = useRecord('doc', opened.id) ?? opened  // it can change while this is open
-  const [list, setList] = useState<{ sha: string; date: string }[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [picked, setPicked] = useState<{ sha: string; body: string } | null>(null)
-  const [busy, run] = useBusy()
-  const source = async () => { const c = await db.backup.get('backup'); if (!c) throw new Error('There is no backup yet.'); return { gh: await github(), ref: { owner: c.owner, repo: c.repo }, branch: c.branch } }
-  // On the workspace's own branch: a repo can hold several workspaces' backups.
-  useEffect(() => { source().then(({ gh, ref, branch }) => gh.history(ref, pathFor('doc', doc), branch)).then(setList, e => setError((e as Error).message)) }, [doc.id])
-  const open = (sha: string) => run(async () => {
-    const { gh, ref } = await source()
-    const text = await gh.getFile(ref, pathFor('doc', doc), sha)
-    if (text === null) throw new Error('That version can’t be read.')
-    setPicked({ sha, body: String(deserializeRecord(text, doc.format).body ?? '') })
-  })
-  return (
-    <WindowForm size="xl" title={`Earlier versions of “${doc.title}”`} description="One for every backup in which this doc changed."
-      footer={<><Button variant="ghost" onClick={onClose}>Close</Button><Button variant="primary" disabled={!picked || picked.body === doc.body} loading={busy} onClick={() => run(async () => { if (await act('doc.update', { id: doc.id, body: picked!.body })) onClose() })}>Bring this version back</Button></>}>
-      {error ? <p className="notice red">{error}</p> : <Ghost on={!list}>{list && !list.length ? <p className="muted">Nothing yet. The first version is kept with the next backup.</p> : (
-        <div className="versions">
-          <ol>{(list ?? VERSIONS).map((v, i) => <li key={v.sha}><button type="button" aria-pressed={picked?.sha === v.sha} onClick={() => open(v.sha)}>{i === 0 ? 'Latest backup' : ago(v.date)}<span className="faint">{new Date(v.date).toLocaleString()}</span></button></li>)}</ol>
-          <div className="doc-preview">{picked ? doc.format === 'page' ? <PageFrame key={picked.sha} html={picked.body} title={doc.title} /> : <DocView key={picked.sha} doc={{ ...doc, body: picked.body }} /> : <p className="muted">Pick a version to read it.</p>}</div>
-        </div>
-      )}</Ghost>}
-    </WindowForm>
   )
 }

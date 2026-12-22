@@ -7,6 +7,7 @@ import { ago, fileSize, plural } from '../../app/format'
 import { useGoogle } from '../../app/google'
 import { placeHref, useProjects } from '../../app/hooks'
 import { href } from '../../app/router'
+import { Thumb, docPicture } from '../../app/Thumb'
 import { Button, ButtonLink } from '../../ui'
 import { kindOf } from '../google/Files'
 import { SetGroup, SetNote, SetRow } from './parts'
@@ -98,7 +99,7 @@ export function Storage() {
         {files.largest.map(({ doc, place, size }) => {
           const kind = kindOf({ name: doc.file!.name, mimeType: doc.file!.mime }), Icon = kind.icon
           return (
-            <SetRow key={doc.id} icon={<Icon size={16} />} title={<a className="set-link" href={doc.deletedAt ? href('trash') : href(placeHref(doc.projectId, 'docs', doc.id))}>{doc.title}</a>}
+            <SetRow key={doc.id} icon={<Thumb picture={docPicture(doc)} icon={<Icon size={16} />} />} title={<a className="set-link" href={doc.deletedAt ? href('trash') : href(placeHref(doc.projectId, 'docs', doc.id))}>{doc.title}</a>}
               hint={[kind.label, projects.find(p => p.id === doc.projectId)?.name ?? 'Unsorted', `in ${PLACES[place].label}`, doc.deletedAt ? 'in the trash' : `added ${ago(doc.createdAt)}`].join(' · ')}>
               <span className="storage-size">{fileSize(size)}</span>
             </SetRow>

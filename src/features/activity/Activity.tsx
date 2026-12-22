@@ -1,15 +1,18 @@
-import React, { useMemo } from 'react'
+import React, { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Archive, Bot, Github, History, List, RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import { db } from '../../database/db'
-import { ENTITY_META, ENTITY_TYPES, type Activity, type EntityRecord, type EntityType, type Via } from '../../core/model/schemas'
+import { ENTITY_META, ENTITY_TYPES, type Activity, type Doc, type EntityRecord, type EntityType, type Via } from '../../core/model/schemas'
 import { Page, Section } from '../../app/Shell'
 import { ago, personOf, plural, useAuth } from '../../app/format'
 import { act, undo, useProjects } from '../../app/hooks'
 import { confirmAction } from '../../app/FormDialog'
-import { Avatar, Button, DataTable, EmptyState, Ghost, pageViewKey, type TableColumn, type TableFilter, useGhosted } from '../../ui'
+import { getTrashDays } from '../../core/storage/trash'
+import { href } from '../../app/router'
+import { Avatar, Button, DataTable, EmptyState, Ghost, IconButton, pageViewKey, SearchField, type TableColumn, type TableFilter, useGhosted } from '../../ui'
 import { projectOptions } from '../../app/options'
 import { STAND_IN } from '../../app/samples'
+import { StoreMark } from '../docs/StoreMark'
 
 /** Who did it: a person, an agent, GitHub, or an edit in the backup repo. */
 export function ActorMark({ via, actor }: { via: Via; actor: string | null }) {
@@ -96,6 +99,8 @@ export const ActivityPage = () => <Page title="Activity" icon={History}><Activit
 const TRASHED = STAND_IN.task.slice(0, 5).map(t => ({ type: 'task' as EntityType, record: { ...t, deletedAt: t.createdAt } as EntityRecord }))
 export function Trash() {
   const projects = useProjects()
+  const [search, setSearch] = useState(''), words = search.trim().toLowerCase()
+  const days = useLiveQuery(getTrashDays, [])
   const items = useLiveQuery(async () => {
     const all: { type: EntityType; record: EntityRecord }[] = []
     for (const type of ENTITY_TYPES) for (const record of await db.entityTable(type).filter(r => !!r.deletedAt).toArray()) all.push({ type, record })
@@ -105,18 +110,22 @@ export function Trash() {
     return all.filter(i => !withParent(i.record)).sort((a, b) => b.record.deletedAt!.localeCompare(a.record.deletedAt!))
   }, [])
   const titleOf = (type: EntityType, r: any) => String(r[ENTITY_META[type].titleField] || r.body?.split('\n')[0] || ENTITY_META[type].label)
+  const shown = items?.filter(({ type, record }) => !words || `${titleOf(type, record)} ${ENTITY_META[type].label} ${projects?.find(p => p.id === (record as any).projectId)?.name ?? ''}`.toLowerCase().includes(words))
   return (
     <Page title="Trash" icon={Trash2} count={items?.length} actions={!!items?.length && <Button variant="danger" onClick={() =>
       confirmAction('Delete everything in Trash?', `${plural(items.length, 'item')} will be deleted for good, here and in the backup.`, 'Delete forever', () => act('trash.empty', {}))}>Empty Trash</Button>}>
-      <Ghost on={!items}>{!items || items.length ? (
+      {!!items?.length && <div className="toolbar"><SearchField wrapperClassName="toolbar-search" value={search} onChange={setSearch} placeholder="Find in Trash…" aria-label="Find in Trash" />
+        <p className="muted trash-note">{days ? `Things are deleted for good after ${days} days here. ` : 'Things stay here until you delete them. '}<a href={href('settings/data')}>Change</a></p></div>}
+      <Ghost on={!items}>{items && items.length > 0 && !shown!.length ? <EmptyState art="search" title="Nothing in Trash matches">Try another word, or a kind like “task”.</EmptyState> : !items || items.length ? (
         <div className="rows">
-          {(items ?? TRASHED).map(({ type, record }) => (
+          {(shown ?? TRASHED).map(({ type, record }) => (
             <div key={record.id} className="row">
-              <div className="row-main"><span className="row-title">{titleOf(type, record)}</span><span className="key">{ENTITY_META[type].label}</span></div>
+              <div className="row-main"><span className="row-title">{titleOf(type, record)}</span><span className="key">{ENTITY_META[type].label}</span>{type === 'doc' && <StoreMark doc={record as Doc} className="faint" />}</div>
               <div className="row-meta">
                 <span className="hide-narrow">{projects?.find(p => p.id === (record as any).projectId)?.name}</span>
                 <span className="hide-narrow">{ago(record.deletedAt!)}</span>
                 <Button small icon={<RotateCcw size={12} />} onClick={() => act(`${type}.restore`, { id: record.id })}>Restore</Button>
+                <IconButton small label={`Delete “${titleOf(type, record)}” forever`} onClick={() => confirmAction(`Delete “${titleOf(type, record)}” forever?`, 'It goes from here and from the backup, with everything that went to Trash with it. This can’t be undone.', 'Delete forever', () => act('trash.empty', { ids: [record.id] }))}><Trash2 size={13} /></IconButton>
               </div>
             </div>
           ))}

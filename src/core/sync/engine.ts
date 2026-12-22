@@ -3,6 +3,7 @@ import { emitChange } from '../events'
 import { newId, nowIso, uniqueKey } from '../model/ids'
 import { activitySchema, ENTITY_META, ENTITY_SCHEMAS, ENTITY_TYPES, type Activity, type Doc, type EntityRecord, type EntityType } from '../model/schemas'
 import { NonFastForwardError, type FileWrite, type GitHub, type Head } from '../github/client'
+import { getAuth } from '../session'
 import { nextNumber } from '../actions/entities'
 import { execute } from '../actions/registry'
 import { docProblems } from '../docs/validate'
@@ -64,30 +65,62 @@ async function localFiles(): Promise<Map<string, LocalFile>> {
   return files
 }
 
+/** The backup was pointed at another repo while one ran: what that one learnt says nothing about the new place. */
+class MovedError extends Error {}
+const samePlace = (a: BackupConfig, b: BackupConfig | undefined) => !!b && a.owner === b.owner && a.repo === b.repo && a.branch === b.branch
+/** Note how a backup to this place went; not when the backup is somewhere else by now. */
+const note = (config: BackupConfig, patch: Partial<BackupConfig>) => db.transaction('rw', db.backup, async () => {
+  if (!samePlace(config, await db.backup.get('backup'))) return false
+  await db.backup.update('backup', patch)
+  return true
+})
+
+/**
+ * Is another GitHub account signed in than the one this backup belongs to? In a backup from before the account was
+ * kept, that shows once its repo can't be seen (`paused`).
+ */
+export const accountChanged = (config: Pick<BackupConfig, 'owner' | 'account' | 'paused'>, login: string) =>
+  config.account ? config.account.toLowerCase() !== login.toLowerCase() : config.paused === 'account' && config.owner.toLowerCase() !== login.toLowerCase()
+
 export async function syncBackup(client: GitHub): Promise<SyncResult> {
-  const config = await db.backup.get('backup')
-  if (!config) throw new Error('The backup isn’t set up yet.')
+  const login = (await getAuth())?.login
+  const who = login ? `@${login}` : 'your account'
+  let config: BackupConfig | undefined
   let failure: unknown
   for (let attempt = 0; attempt < 4; attempt++) {
+    config = await db.backup.get('backup')
+    if (!config) throw new Error('The backup isn’t set up yet.')
+    const { owner, repo } = config
     try {
+      if (login && accountChanged(config, login)) {
+        await note(config, { paused: 'account' })
+        throw new Error(`This workspace backs up to ${owner}/${repo} with @${config.account ?? owner}, but ${who} is signed in. Open DevFlow to choose where it backs up.`)
+      }
       // Asked together: each is a round trip, and nothing is read in or sent before the repo is known to be private.
       const [info, head] = await Promise.all([client.getRepo(config), client.getHead(config, config.branch)])
-      if (!info) throw new Error(`The backup repo ${config.owner}/${config.repo} is gone, or your account can’t see it.`)
+      if (!info) {
+        // Set up before the account was kept, in a repo of someone else's by now: most likely another account signed in.
+        if (login && !config.account && owner.toLowerCase() !== login.toLowerCase()) await note(config, { paused: 'account' })
+        throw new Error(`The backup repo ${owner}/${repo} is gone, or ${who} can’t see it.`)
+      }
       if (!info.private) {
         const lastError = `${config.owner}/${config.repo} is public, so backup is paused. Make it private on GitHub to continue.`
-        await db.backup.update('backup', { paused: 'public', lastError })
+        await note(config, { paused: 'public', lastError })
         throw new Error(lastError)
       }
+      if (!info.canPush) throw new Error(`${who[0] === '@' ? who : 'Your account'} can’t write to the backup repo ${owner}/${repo}.`)
       const { commit, ...result } = await syncOnce(config, client, head)
-      await db.backup.update('backup', { lastCommit: commit, lastSyncAt: nowIso(), ...(result.pushed ? { lastPushedAt: nowIso() } : {}), lastError: null, paused: null })
+      const done = await note(config, { ...(login ? { account: login } : {}), lastCommit: commit, lastSyncAt: nowIso(), ...(result.pushed ? { lastPushedAt: nowIso() } : {}), lastError: null, paused: null })
+      if (!done) throw new MovedError('The backup moved to another repo meanwhile.')
       return result
     } catch (error) {
       failure = error
+      if (error instanceof MovedError) continue // again, to where it is now
       if (!(error instanceof NonFastForwardError)) break
       await new Promise(r => setTimeout(r, 200 * 2 ** attempt))
     }
   }
-  await db.backup.update('backup', { lastError: (failure as Error).message })
+  await note(config!, { lastError: (failure as Error).message })
   throw failure
 }
 
@@ -95,8 +128,12 @@ async function syncOnce(config: BackupConfig, client: GitHub, head: Head | null)
   const { branch } = config
   const bases = new Map((await db.syncBase.toArray()).map(b => [b.path, b]))
   const remote = new Map<string, string>()
+  const stay = async () => { if (!samePlace(config, await db.backup.get('backup'))) throw new MovedError('The backup moved to another repo meanwhile.') }
   if (head && head.commitSha === config.lastCommit) for (const b of bases.values()) remote.set(b.path, b.sha)
   else if (head) for (const e of await client.getTree(config, head.treeSha)) remote.set(e.path, e.sha)
+  // No backup there any more: the repo was deleted and made again, or emptied, or its branch is gone. That isn't
+  // everything having been deleted on another computer: what was agreed no longer counts, and all of it is sent again.
+  if (!head || (bases.has('devflow.json') && !remote.has('devflow.json'))) bases.clear()
 
   await adoptOldIds()
   let local = await localFiles()
@@ -120,6 +157,7 @@ async function syncOnce(config: BackupConfig, client: GitHub, head: Head | null)
   const importIds = await idsForNewFiles(incoming)
 
   await db.transaction('rw', db.tables, async () => {
+    await stay()
     const pulled: { type: EntityType; id: string }[] = []
     for (const { path, kind, sha, text } of incoming) {
       let base = bases.get(path)
@@ -263,7 +301,8 @@ async function syncOnce(config: BackupConfig, client: GitHub, head: Head | null)
     result.pushed = writes.length
   }
 
-  await db.transaction('rw', db.syncBase, async () => {
+  await db.transaction('rw', db.syncBase, db.backup, async () => {
+    await stay()
     const rows: SyncBase[] = [...ignored.values()].filter(b => !local.has(b.path))
     for (const [path, file] of local) {
       const skipped = !writes.length && generated.some(g => g.path === path)

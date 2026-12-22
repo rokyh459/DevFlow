@@ -220,3 +220,27 @@
 @media (hover: none) { .checklist-x { opacity: 1; } }
 .checklist-add:not(:only-child) { border-top: 1px solid var(--border-muted); border-radius: 0 0 8px 8px; }
 .checklist:focus-within { border-color: var(--border); }
+
+/* What a word being typed in an add line could become, right under it. */
+.quick-input { position: relative; flex: 1; min-width: 0; display: flex; }
+.quick-input > .input { flex: 1; min-width: 0; }
+.quick-hints {
+  position: absolute; z-index: 30; top: calc(100% + 2px); left: 0; min-width: 15rem; max-width: 100%; margin: 0; padding: var(--s-1); list-style: none;
+  border: 1px solid var(--border); border-radius: var(--r-popover); background: var(--bg-raised); box-shadow: var(--shadow-l);
+}
+.quick-hints li { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); height: 2rem; padding: 0 var(--s-2); border-radius: var(--r-xs); font: var(--t-body); cursor: pointer; }
+.quick-hints li.on { background: var(--bg-hover); }
+.quick-hints span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-hints code { flex: none; font: var(--t-mono); font-size: 0.75rem; color: var(--text-faint); }
+/* Where a task that is dragged will go. */
+.row[data-drop='before']::after, .row[data-drop='after']::after, .board-card[data-drop='before']::after, .board-card[data-drop='after']::after {
+  content: ''; position: absolute; left: var(--s-2); right: var(--s-2); height: 2px; border-radius: 2px; background: var(--accent); pointer-events: none; z-index: 4;
+}
+[data-drop='before']::after { top: -2px; }
+[data-drop='after']::after { bottom: -2px; }
+.board-new { display: flex; align-items: center; gap: var(--s-2); width: 100%; height: 2.25rem; padding: 0 var(--s-2); border: 0; border-radius: var(--r-control); background: none; color: var(--text-muted); font: var(--t-meta); cursor: pointer; }
+.board-new:hover { background: var(--bg-hover); color: var(--text); }
+.board-new:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.board-col > .quick-add { background: var(--bg-raised); }
+.board-col .quick-add-hints { display: none; }
+.task-list-window { display: grid; gap: var(--s-1); }

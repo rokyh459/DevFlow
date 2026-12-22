@@ -96,7 +96,7 @@ export class GitHub {
     let message: string = data.message ?? res.statusText
     const details = (data.errors ?? []).map((e: any) => e.message ?? `${e.field} ${e.code}`).filter(Boolean).join('; ')
     if (details) message = `${message}: ${details}`
-    if (res.status === 401) message = 'GitHub no longer accepts your sign-in. Sign in again in Settings.'
+    if (res.status === 401) message = 'GitHub no longer accepts your sign-in. Sign out in Settings and sign in again.'
     else if ((res.status === 403 || res.status === 429) && res.headers.get('x-ratelimit-remaining') === '0') message = 'GitHub’s hourly limit is reached. DevFlow tries again later.'
     else if (/OAuth App access restrictions/i.test(message)) message = 'This organisation hasn’t approved DevFlow yet. An owner can approve it under the organisation’s Settings → Third-party access.'
     else if (res.status === 404) message = `GitHub can’t find ${path.replace(/^\/repos\//, '').split('?')[0]}, or your account can’t see it.`
