@@ -7,4 +7,4 @@ are pointers to it. Don't change a copy here: change the skill in the skills rep
 
 | Skill | From | Commit | Copied |
 |---|---|---|---|
-| ui-design | https://github.com/sami999khan999/skills | `53c6f9f74b447e1eeb71eb538fcbe5d65e1dff9c` | 2026-12-07 |
+| ui-design | https://github.com/sami999khan999/skills | `b67b385b953d1e786cfe551b4436b0a0fc601f7c` | 2026-12-22 |

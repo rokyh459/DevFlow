@@ -66,7 +66,8 @@ Work in this order, and fix one problem at a time:
 5. **Type.** One family (or a display + body pair with a job each), one base size, few sizes.
 6. **Colour.** Greys first; one accent only where it means something.
 7. **Depth.** Lighter = closer; shadows for raised things; sink the secondary.
-8. **States.** Hover, focus, selected, disabled; empty, loading, no results, error.
+8. **States.** Hover, focus, selected, disabled; for every data screen its five versions: loading,
+   empty, error, overflow, loaded (`states.md`).
 9. **Motion.** Only where it explains something.
 10. **Craft.** Carry the same care to every section, not just the hero.
 
