@@ -68,11 +68,20 @@ the same checks, the same history and the same undo.
 
 1. A person's click runs it directly (merging shows a confirmation first).
 2. An agent's request becomes an approval. Nothing happens until a person allows it on the approvals page, where the
-   full text of the change is shown. "For 1 hour" is remembered per project, repo and kind of change.
+   full text of the change is shown, or in its popup when that shows all of it (`wholeChange` in `background/approvals.ts`:
+   one short change, never a kind that always asks). `decideApproval` checks again that what runs is what was shown. "For 1 hour" is remembered per project, repo and kind of change.
 3. Merging, deleting and committing to the default branch ask every time. A merge is tied to the commit that was shown.
 
 No tool can approve a request or change a grant. This covers DevFlow's tools only: an agent with its own `git`, `gh` or
 browser control can go around it.
+
+An action can have effects that follow it, added with `onUpdate`: a repeating task that becomes Done makes its next one
+(`model/repeat.ts`) in the same run, so one Undo takes both back. `doneFrom` on a finished task remembers its status before,
+for `task.reopen`. `data.import` (`actions/importData.ts`) only adds records whose id isn't here. `clearOldTrash`
+(`storage/trash.ts`) runs from the worker's tick, and does nothing unless the person chose a number of days.
+
+Links between texts are Markdown links to `#/open/<task|doc|note|key>/<id>` (`model/links.ts`), opened by `app/links.ts`
+wherever the thing is now. Task keys are only shown as links, in the editor and in `Markdown`; the text isn't changed.
 
 ## Backup
 
@@ -91,6 +100,13 @@ restore one as a workspace with its own id (`restoreWorkspace`, given `owner/rep
 commit; if someone pushed meanwhile it starts over. When both sides changed the same field, this device's value stays
 and the other waits as a conflict in Settings. Files that don't match the schema are set aside and listed, not applied.
 If the repo becomes public, backup pauses.
+
+The config keeps the GitHub `account` it was set up with. With another one signed in (`accountChanged`), nothing is sent
+or taken in and `AccountChanged.tsx` asks where the workspace goes. The first workspace's id is `default` on every
+account, so its id alone never makes a backup its own: `isOwn` also wants a record in common when there is something here
+already. A branch or `devflow.json` that is gone means the repo was made anew, not that everything was deleted: the
+agreed state is dropped and all of it is sent again. A backup that ran while the repo was changed writes nothing down
+and starts over at the new place.
 
 `schedule.ts` decides when, per workspace: each has its own period, what waits and its own run. Changes wait until the period (`devflow_sync_minutes`, per computer, 15 minutes by default)
 since the last push is over, then go together; after that, a change starts a 10 second countdown that each further change
@@ -162,6 +178,8 @@ Per service a person can limit agents to reading, or to nothing.
 
 Attached files are kept in the GitHub backup or, when chosen, in `DevFlow/<project>` in Google Drive (`files.ts`).
 A Drive file is only described in the backup; each computer fetches its contents from Drive when it is opened.
+Where a file is kept is read with `storeOf` and said with `keptIn` (`core/model/store.ts`); the app shows it with
+`StoreMark`, the reader with the same marker as HTML. A page exported to stand alone carries its files, so it has none.
 
 ### DevFlow's own work in Google
 
@@ -272,28 +290,138 @@ the offscreen document, which also plays sounds. `rev` refuses a change made to 
 `packages/devflow-chrome-mcp/skills/devflow` is the one source of the agent guides: the installer copies it for Claude
 Code and the `guide` tool serves the same text to every other agent.
 
+What an agent is told costs tokens again on every later step, so `core/agent` says it once and briefly. `tools.ts` slims the
+schemas and gives a write tool's actions as one line each (`terse.ts` holds the wording where a name says most of it).
+Tools that were merged still answer under their old names (`hidden`). Every answer goes through `compact.ts`: no empty
+fields, minutes instead of milliseconds, and a list of alike things as `{ cols, rows }`. A change answers with what the agent
+doesn't know yet, tasks and projects go by key, and generated files in a diff are only named. The MCP server sends
+`tools/list_changed` only when the tools are other ones, since a new list also empties the model's prompt cache.
+`tests/github-more.test.ts` keeps the size of the list in check.
+
 An agent uploads a file from its computer (`drive.upload`, `photos.add`, `doc_attach`) by naming a `localPath`: the
 MCP server reads it (`localFiles.js`, up to 50 MB) and fills in `data`, `name` and `mime`, and the path stays in the
 input so the approval shows where the file came from. Chrome refuses messages over 1 MB from the helper, so the helper
 sends a bigger request as base64 parts (`toParts` in `framing.js`) that `background/mcpBridge.ts` joins. Once an
 approval has run, the file's contents are dropped from it.
 
-## Databases
+## Databases, caches and object storage
 
-`src/features/databases/`, `src/core/databases/client.ts`, `packages/devflow-chrome-mcp/src/db/`. An extension can't open a
-TCP socket, so the native helper connects to MySQL, MariaDB and PostgreSQL for the page: page → `devflow:db` → the
-service worker's port to the helper (`dbRequest` in `background/mcpBridge.ts`) → `handleDb` in the helper, answered as
-`db-result`. The helper speaks both wire protocols itself, without packages (`mysql.js`: 4.1 protocol, native,
-caching_sha2 with the server's RSA key, sha256; `pg.js`: protocol 3.0, MD5 and SCRAM-SHA-256, simple queries), no TLS.
-It keeps a connection per server, user and database for two minutes, one request at a time on each. Every statement it
-writes itself quotes names and values (`mysqlName`/`pgName`, `mysqlValue`/`pgValue`); a row is changed by its primary key.
-`discover.js` finds servers: Docker containers of a known image (credentials from their environment), WampServer's
-`wampmanager.conf`, and the usual ports, told apart by their greeting (MySQL speaks first, PostgreSQL answers an SSL
-request). A helper from before databases never answers, so a ping waits 4 seconds and the page asks for the installer.
+`src/features/databases/`, `src/core/databases/`, `packages/devflow-chrome-mcp/src/db/`. Three pages, one per kind of
+service (`ServiceKind`, `ENGINES` in `client.ts`): `#/databases` (PostgreSQL, MySQL, MariaDB, MongoDB, SQLite), `#/caches`
+(Redis and what speaks its protocol) and `#/storage` (anything with the S3 API). An extension can't open a TCP socket, so the
+native helper does it for the page: page → `devflow:db` → the service worker's port to the helper (`dbRequest` in
+`background/mcpBridge.ts`) → `handleDb` in the helper, answered as `db-result`. A page asks for the installer when the
+helper's `ping` doesn't name `redis` and `s3` among its engines.
 
-The saved servers, passwords included, are `devflow_db_servers` in `chrome.storage.local`: per computer, outside every
-workspace, never backed up or linked to the desktop app. The desktop app has no native messaging, so the page says
-databases need the extension.
+**In projects** (`links.tsx`, `ProjectData.tsx`). A connection carries the ids of its projects (`DbServer.projects`), not the other way round: it stays on
+this computer, so the backup never names one. `linkServers` writes them as stored, without the key, and saving a connection keeps them.
+The tab's count reads `peekServers`, so opening a project doesn't start the helper.
+
+**The helper.** `mysql.js`, `pg.js` and `redis.js` speak the wire protocols themselves; `s3.js` signs its requests (SigV4);
+only MongoDB uses a package. All can use TLS (`Wire.secure`), checking the certificate or not. A connection is kept per
+server, user and database for two minutes, one request at a time on each; a running statement is stopped over a second one
+(`cancel`). Every statement it writes itself quotes names and values, and a row is changed by its primary key. `admin.js` has
+the schema work: `changeSql` turns `{ action, … }` into statements, which the forms show before running (`preview`). A read-only connection is
+refused every writing operation in the helper, not only in the page, and its SQL session is read-only.
+
+**Backups** (`backup.js`, `mongoArchive.js`). SQL servers use their own tools, from the server's container when it has them (the
+version always fits) or this computer; MongoDB is written and read here in `mongodump --archive --gzip`'s format; SQLite uses its
+backup API. A backup is a `.part` file until it is whole. A file to restore comes in 8 MB pieces (`restoreStart`, `restorePart`)
+into `~/.devflow/restore`, stays bytes the whole way, and is checked (kind, engine, its end) before anything is touched.
+Replacing first saves what is there. PostgreSQL then empties and fills the database in one transaction and puts owners and
+rights back, which the file doesn't have; MongoDB loads under other names and renames at the end; SQLite fills a new file and
+copies it over; MySQL can't undo such changes, so on a failure the saved copy is put back. Both run as jobs (`startBackup`,
+`startRestore`, then `job` until it ends), since Chrome stops a worker whose answer takes over five minutes. The tests in
+`test/backup.test.js` compare a dump of what came back with the original (`DB_LIVE=1`, containers named in the file).
+
+**Passwords** (`vault.ts`, `key.js`). `devflow_db_servers` in chrome.storage.local holds each password sealed with AES-GCM, bound to
+the connection's id. The helper makes the key once, keeps it in `~/.devflow/databases.key` (0600) and answers `secretKey` only
+to DevFlow's own id (`allowed_origins`); in the browser it is only in chrome.storage.session. Without the key nothing is
+written in the clear: saving fails. Passwords from before are sealed on first read, and `flushStorage` makes LevelDB drop the
+old text. Anything marked `data-secret` (password fields, a pasted URL, shown credentials) is left out of the reload picture and
+the popup's drafts, and statements that set a password out of the SQL history. `externally_connectable` is empty. The key is no
+record type, so neither it nor a connection can reach the backup or the app link; `tests/credentials.test.ts` and
+`e2e/credentials.spec.ts` look for marked passwords in the backup, in every file of the profile, and from another extension.
+
+**Getting the helper there.** Chrome doesn't let an extension install a native helper, so something outside it has to, once:
+
+- `npx -y devflow-chrome-mcp@<version> install`, from any folder. The pages name the version in the helper's package.json
+  (`installCommand` in `client.ts`), so that version has to be on npm before a build that names it goes out.
+- The desktop app (Linux so far). `npm run desktop:build` (`scripts/build-desktop.mjs`) puts the helper and a Node.js from
+  nodejs.org, checked against its hash, into the installers. Each start of the app runs `install --from-app`
+  (`src-tauri/src/helper.rs`), which leaves a newer helper alone and, for an AppImage, copies Node.js to `~/.devflow/runtime`.
+
+From then on it updates itself. The extension's build carries the helper too, in `dist-extension/helper` (`packHelper` in
+`scripts/helper.mjs`: its files, MongoDB's driver bundled in `vendor`, and `build.json` with a hash). When Chrome starts the
+installed copy, `src/update.js` looks up the folder of the extension that started it in the browser's profile, and takes over
+its helper when that is another build of the same or a newer version. It only reads that folder; nothing comes over the wire.
+
+**In the desktop app** the same pages use a helper the app starts for itself when they ask (`chrome.runtime.connectHelper` in
+`desktop/web/chrome.ts`), with `--no-agents`, so agents stay with Chrome's. `DATABASES=1` runs their e2e test
+(`desktop/e2e/databases.test.ts`).
+
+**The scan.** `discover.js` finds servers in Docker or Podman (known images, credentials from their environment),
+WampServer's `wampmanager.conf`, and on the usual ports, told apart by how they answer. `scan.ts` asks every 20 seconds while
+one of the pages is on screen; `connectFound` decides what changes: a running container is added, something on a port only
+when the usual sign-in works, and a connection the scan made (`auto`) follows its container to a new port or password. One
+edited by hand isn't touched, and one removed by hand is remembered in `devflow_db_scan` and not added again. The saved
+connections, passwords included, are `devflow_db_servers` in `chrome.storage.local`: per computer, outside every workspace,
+never backed up, and the extension and the desktop app each have their own.
+
+**Skeletons.** A saved connection's page is drawn at once from `useKnownServers` (everything but the password); `Opening` keeps
+`useLoad` from reading until the password is there. What is still read is a `Ghost` of the real component with stand-in data.
+A page opened without a reload picture gives its empty frame up after 350 ms, so its skeletons show.
+
+**Pictures in lists.** Every list of files (storage, docs, a repo's code, attachments) starts a row with `Thumb` (`app/Thumb.tsx`): the
+picture itself, or its icon in the same room. `core/media/thumb.ts` makes the small copies in the page, four at a time and only of
+what is about to be seen, up to 25 MB a file, and keeps them in `chrome.storage.session`, so in memory only. An `id` with the file's ETag,
+hash or change date makes a new one when the picture changes. Drive's own thumbnails are used as they are.
+
+**Showing a file.** Docs, Drive and storage share `FileContents` (`features/docs/DocView.tsx`). `core/docs/fileKinds.ts` decides what a file is
+from its type, name and first bytes; what has no viewer shows as text or bytes, and one that is empty or looks encrypted says so.
+
+**The reload picture** needs the page's own stylesheet with the first paint: `public/snapshot.js` adds it as a render-blocking link, after
+the app's (`snapshotLast` in vite.config.ts), and styles made by scripts go with the picture. `e2e/database-reload.spec.ts` (DB_LIVE=1)
+compares every frame of a reload with the page before it.
+
+**No flicker.** `useLoad` holds the reload picture (`app/snapshot.ts`, canvases included) until the first answers are in, and
+keeps the last 60 answers in memory, so going back to a page shows it at once. `e2e/reload.spec.ts` checks it frame by frame.
+
+**The diagram** (`diagram/`) follows [Liam ERD](https://github.com/liam-hq/liam) (© ROUTE06, Inc., Apache-2.0) in its model of
+relationships, its three amounts of detail, its notation and its ELK options. Liam draws every table as DOM nodes, which is
+what makes it slow on a big schema, so the drawing is DevFlow's own and works like a map: `paint.worker.ts` paints 512-pixel
+tiles away from the page's thread, `board.ts` only puts the ones in view in place each frame, and once the view is still
+the worker paints exactly what is on screen. ELK takes seconds from a few hundred tables on, so above 120 tied tables
+`layout.ts` uses its own `spread`. Places are kept per database and detail in localStorage, until the schema changes.
+What is on screen stays until all of what replaces it is painted, so nothing flickers. Tables too small for words are drawn in
+miniature, with their name on hover.
+`SHOTS=1 npx playwright test databases -g diagram` measures it on 1,500 tables; `GPU=1` uses the graphics card.
+
+## ER diagrams
+
+A block of a Markdown doc: a ```` ```erd ```` fence. Its text is the only source of truth, in
+[Eraser](https://github.com/eraserlabs/eraser-io)'s ER syntax (MIT docs; the code here is DevFlow's own) with `fk`, `unique` and
+`null` added. Where tables stand is `places="users:0,20 …"` in the fence's first line, never in the text, so text can be pasted
+to and from Eraser (`core/erd/block.ts`: finds, writes and replaces the blocks). `core/erd/svg.ts` draws one as a picture for the
+doc, the reader, earlier versions, print and HTML exports. In 0.29.0 and 0.29.1 a diagram was a doc with `format: 'erd'`:
+`fromErdDoc` turns those into Markdown docs, in the database (version 8) and in every backup file read.
+`core/erd/` has no DOM and also runs in the service worker:
+`parse.ts` (text to tables and relations, each with its place in the text; a bad line never stops the rest), `edit.ts` (every
+change as the smallest edit of the text, so comments stay), `sql.ts`, `fromSchema.ts` (a database's structure as text) and
+`outline.ts` (short forms, and `rev`, a fingerprint of the text). `icon`, `styleMode`, `typeface` and Chen notation are kept, not drawn.
+
+`docs/editor/erdBlock.tsx` is the block in the editor: the picture, and the planner when it is clicked: over the page, or in
+the doc through a slot, as drawings are. The planner hands
+every change to the block, and the doc saves it. `features/erd/ErdEditor.tsx` puts CodeMirror beside the Databases canvas: `Stage` takes a `planner`, which gives it `places`,
+edit hooks and a side panel. What is done on the canvas goes into CodeMirror as a transaction, so there is one undo history.
+While typing, tables keep their places and new ones get a free spot (`diagram/place.ts`); ELK runs only for the first layout and
+**Arrange again**, or when an import brings more tables than there are (`crowded`). From 40 tied tables on, `layout.ts` puts the ones
+that belong together, by ties and names, in areas around the hubs (a `users` that nearly everything points at). Opening a diagram never saves it. Text and places change together.
+
+Agents get the text of each diagram with the doc and a `rev`, without places; what they send back gets its places again
+(`erdForAgent`, `erdFromAgent`), and a large one is an outline that can't overwrite the whole. They also have `erd_read`, `erd_edit` and `erd_import` (`core/agent/erd.ts`). They send and get only what changes: a large diagram
+answers with an outline, an edit with counts and the new `rev`. `erd_import` reads a schema through the helper straight into the
+doc, and says only connection, database and table names: no address, user, password or row.
 
 ## Desktop app
 

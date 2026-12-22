@@ -53,7 +53,17 @@ every task's number. When the repo has open issues, you can turn the ones you wa
 
 ## Tasks
 
-Type in **Add a task…** and press Enter. `!high` sets the priority, `~s` the size, `due:fri` or `due:3d` the date.
+Type in **Add a task…** and press Enter. Some words set more than the title, and DevFlow suggests them as you type:
+`!high` the priority, `~s` the size, `#label` a label, `@KEY` or `@name` the project, `due:fri`, `due:3d` or a date the day,
+`at:15:00` or `at:3pm` the time, and `every:week` or `every:2w` how often it comes back.
+
+**Repeats** in an open task makes it come back: finishing it makes the next one, with its next date. Reopening it takes that
+one away again. A finished task that is reopened goes back to the status it had.
+
+In a project, drag tasks to put them in order (or **Move up** and **Move down** in a task's menu), in the list and on the
+board. Every board column has its own **Add**. The tick button above the list selects several tasks, to change, move or
+delete them together; Shift-click takes all in between. Notes and docs have it too. The bookmark beside it keeps the
+search and filters that are on under a name.
 
 A task can wait for others (*Waits for*), have subtasks, a list of what must be true when it is done, notes, and links to
 issues, pull requests and branches. **Ready to start** on Home lists the tasks that wait for nothing.
@@ -98,6 +108,29 @@ go on with it. **Tidy up** lays the boxes out again. **Full screen** makes the s
 A diagram belongs to its doc and isn't listed beside it. It is kept as a picture (an SVG with the drawing inside it), so it shows everywhere a picture does, and
 in the dark theme it turns light on dark. One that is still kept as text becomes a drawing the first time you click it.
 
+**ER diagrams.** Type **/** in a doc and choose **ER diagram** to plan a data model: start from a small example, write it yourself, or
+bring in the tables of a database you connected. A doc can hold several, between its words. In the doc you see the drawing; point at
+it for **Edit here** or **Full screen**, or click it to open it as you last did. The arrow, **Done** or Esc returns to the doc, and **Minimize into the doc** keeps it open there, between your words; it opens that way next time. An ER diagram doc you made in 0.29 is now an ordinary doc with the diagram in it.
+The text is on the left and the drawing on the right; **Code**, **Both** and
+**Diagram** choose what you see, and the line between them can be dragged. So can the left edge of the panel that a table opens; a double click puts it back. Change either and the other follows, with one
+undo (Ctrl or ⌘ Z in the text) for both.
+
+```
+users [color: blue] {
+  id uuid pk
+  email string unique
+  name string null
+}
+posts.author_id > users.id
+```
+
+A column is a name, a type, then `pk`, `fk`, `unique` or `null`. Relations are `>` many to one, `<` one to many, `-` one to
+one and `<>` many to many. It is the syntax of [Eraser](https://eraser.io), so text can be pasted between the two; `unique`,
+`null` and `fk` are DevFlow's own additions. On the drawing, double-click empty space to add a table, drag tables where you
+want them, pull a line from either end of a column to another table, or click a table to change its name, colour, columns and
+relations. **From a database** brings in tables (their structure, never rows), **Make tasks** makes one task per table, and
+**Export** gives SQL for PostgreSQL, MySQL or SQLite, a picture, or the text. Agents can read and change the same diagram.
+
 A new doc starts from its template: its sections, and the blocks each is made of (a table with its columns named,
 a to-do list, a callout, the live roadmap), as in the pictures you choose it from.
 
@@ -109,7 +142,13 @@ The list of docs beside an open doc can be hidden with the button at its top, to
 brings it back, and DevFlow remembers which you chose.
 
 From a doc's menu you can download it as one HTML file, print it or save it as PDF, bring back an earlier version, or
-publish it to the project's repo as a pull request. Other files (images, PDF, CSV, text, up to 5 MB) can be attached.
+publish it to the project's repo as a pull request. Other files (images, PDF, CSV, text, up to 5 MB in the
+GitHub backup, 20 MB in Google Drive) can be attached.
+
+## Links between things
+
+Type `[[` in a note or doc and pick a task, doc or note: the link keeps working when that moves to another project. A task's
+key in a text, like `REL-7`, is a link to the task by itself.
 
 ## Search
 
@@ -134,12 +173,20 @@ them first: rename, leave out or add some, set priority, size, due date and time
 order. Dragging sideways makes a row a subtask or a task (the arrow keys do the same when the dots have the focus).
 What is ticked in the note is made as done. One Undo takes them all away; the note stays as it is.
 
+**Earlier versions** in a note's menu lists the ones in your backup, to read or bring back, as for docs.
+
 ## Folders
 
 A project's notes and docs can be kept in folders, and folders in folders. **New folder** is beside the line that adds a
 note or a doc. The Notes and Docs tabs share the folders: open one on either tab and it stays open when you switch, each
 tab showing its own notes or docs in it. **Move to folder…** in a note's or doc's menu puts it somewhere else, and a
 folder's menu renames it, moves it or puts it in Trash with everything in it.
+
+## Where a file is kept
+
+Every attached file carries a tiny icon for where it is kept: the GitHub backup, Google Drive or Google Photos. It is in
+the docs list, beside an open doc, in search and Trash, on a file in the text of a doc or note, and in the corner of a
+picture or video. Point at the icon to read it in words; on a picture or video, click it to move the file somewhere else.
 
 ## Your GitHub account
 
@@ -216,35 +263,57 @@ copy snippets, read your GitHub and Google pages, all without leaving the page y
 **Tasks**, **Docs** and **Notes** in the sidebar list everything, in a project or not. To see what still has no project, choose
 **No project** at the top. Pick a project for it there and it moves.
 
-## Databases
+## Databases, caches and object storage
 
-Open **Database** below Google in the Chrome extension. Choose **MySQL**, **PostgreSQL**, **MongoDB** or **SQLite**.
-**All connections** also supports MariaDB. For a local build, run `npm ci --prefix packages/devflow-chrome-mcp` then
-`node packages/devflow-chrome-mcp/bin/devflow-mcp.js install --no-claude` from the repository root and reload the extension.
+Under **Data** in the sidebar: **Databases** (PostgreSQL, MySQL, MariaDB, MongoDB, SQLite), **Caches**
+(Redis, Valkey, KeyDB, Dragonfly) and **Object storage** (MinIO, RustFS, Amazon S3, Cloudflare R2 and others with the S3 API).
+A browser can't connect to these, so a small helper does it, the same one your agents use. Chrome doesn't let an extension
+install a program, so it is set up once per computer, in one of two ways. On Linux, install the DevFlow desktop app and open
+it once: it brings the helper and everything it needs. Or, anywhere with Node.js, run the command the page shows, in any
+folder: `npx -y devflow-chrome-mcp@<version> install`. The page notices by itself, and from then on the helper updates itself
+whenever DevFlow does. The desktop app has these pages too. SQLite needs Node.js 22.13 or newer.
 
-For **SQLite**, use Node.js 22.13 or newer. Click **Select file**, choose an existing local database and click **Test**.
-Open the file to browse tables, edit rows with primary keys or run one SQL statement at a time.
+**Connecting.** What runs on this computer connects by itself: Docker and Podman containers with the sign-in they were started
+with, WampServer, and servers on the usual ports that take the usual sign-in. Stopped containers are listed and can be
+started. **⋯ → Stop connecting by itself** leaves the choice to you; what you remove isn't added again. For anything else press
+**Add** and paste its URL, or fill in the form. **Read-only** refuses every change made through a connection. Connections and
+passwords stay on this computer and are never in your GitHub backup. Passwords are stored encrypted, with a key kept outside the
+browser (`~/.devflow/databases.key`), so other extensions, other browsers and a copy of your browser's profile can't read them.
+Don't delete that file: without it, passwords you typed in have to be entered again. A program running as you could still read it,
+and what you copy or paste into a note yourself is backed up like the rest of the note.
 
-For **MongoDB**, enter a host and port (default 27017), plus credentials if needed. The authentication database
-defaults to admin. Use a trusted local network connection. This form does not support TLS or SRV connection strings.
-Pick a database and collection, filter with Extended JSON, add or edit documents, or confirm deletion.
+**In a project.** The **Data** tab of a project holds the connections it uses. **Pick from connected** ticks them from what you
+already have; **Connect new** adds a database, cache or object storage and puts it in the project. From the other side,
+**⋯ → Projects…** on a connection picks its projects; one can be in several. **Take out of project** leaves the connection as
+it is. This is kept with the connection, so on this computer only.
 
-The following server tools work with MySQL, MariaDB and PostgreSQL on your computer or network, wherever
-they run: WampServer, XAMPP, a Docker container or a service. A browser can't connect to a database, so it uses the same
-helper as your agents: if the page asks for it, run the command it shows once, then press **Check again**. After an
-update of DevFlow that adds to the helper, run it again.
+**Credentials**, on each connection's ⋯ menu and page, shows the host, user and password, and the whole of it as a URL,
+`.env` lines and a terminal command. Secrets are hidden until you press **Show secrets**; **Copy** always copies the real ones.
 
-The page lists what it finds on the usual ports, in Docker (with the user and password the container was started with)
-and in WampServer's settings. **Add** saves one, **Add all running** saves them all, and **Add server** takes any
-address. A stopped container can be started from here. Servers and their passwords stay on this computer: they are never
-in your backup.
+**SQL databases.** Databases and tables are on the left, what is open on the right.
 
-Open a server to see its databases on the left and the open one on the right: its tables, a table's rows (100 a page,
-sorted by any column on the server), its columns and indexes, and **SQL** to run statements: all of them, or only the
-part you selected, with Ctrl+Enter, each result as a table you can download as CSV. Click a row to change it, set a
-value to NULL, or delete it; **Add row** adds one, leaving the columns the server fills in to the server. Rows can be
-changed only in tables with a primary key. A database's and a table's ⋯ menus make and drop databases, start a new table
-in SQL, and empty or drop a table, each after asking. System databases are hidden until you show them.
+- **Data**: filter, sort and page through rows. Double-click a cell to change it, or open the row in a window. Follow a foreign
+  key with its arrow. Import CSV or JSON; download CSV, JSON or SQL. Rows can be changed only in tables with a primary key.
+- **Structure**: columns, indexes and foreign keys, and the table's definition. Every form shows the SQL it will run.
+- **SQL**: Ctrl+Enter runs everything or what is selected. It suggests tables and columns, keeps a history, saves queries,
+  explains and stops them.
+- **Diagram**: every table and what ties them together. Scroll to move, Ctrl+scroll or pinch to zoom, drag a table to place
+  it, click one for its details, double-click to open it. Show columns, keys or names; hide tables; save it as a picture.
+- **Code**: functions, triggers, enums, sequences and extensions.
+- The ⋯ menus make, rename, copy, empty and drop tables, and make views.
+- **Back up…**, on a database's ⋯ menu, saves it to your Downloads folder: a .sql file, a copy of a SQLite file, or a
+  MongoDB archive that `mongorestore` can read too. A table can be saved by itself.
+- **Restore from a file…** takes those files at any size, compressed (.gz) ones, and those of `pg_dump`, `mysqldump` and
+  `mongodump --archive`. **Keep it, and add the file** leaves what is there. **Replace everything with the file** saves what is
+  there to Downloads first, then takes its place. If that fails, the database stays, or is put back, as it was. Adding a file
+  to MySQL or MariaDB can't be undone: what ran before an error stays.
+- Without a database open: **Activity** (connections, running statements, settings) and **Users** (add, passwords, access).
+
+**MongoDB**: find documents with a filter, sort and fields, add, edit and delete them, run aggregations, manage indexes and
+collections, back up and restore. **Caches**: browse keys by name and type, change any value, set when it expires, use a console, and see memory
+and slow commands. A cache opens on db0, or on the database with the most keys when db0 is empty. **Object storage**: buckets and folders, what kind of
+file each one is (also when its name doesn't say), pictures shown small in the list, every kind of file opened in place (PDF, Word, Excel, slides, archives, media, code; the beginning when it is very big), uploads by drag and drop, previews, downloads, share links that
+expire, renaming, moving, and whether anyone may read a bucket.
 
 ## Agents
 
@@ -257,7 +326,8 @@ Run the command from Settings → AI agents once, then restart your agent. Ask i
 
 Agents change your plan, notes and docs freely; all of it is in Activity, with Undo. Before they change a project's
 GitHub repo, they ask. Read the request under **Approvals** and choose **Allow once**, **Allow this kind for 1 hour** or
-**Deny**. Merging, deleting and committing to the default branch ask every time.
+**Deny**. Merging, deleting and committing to the default branch ask every time. The notification has **Deny** too, and
+**Allow once** when it is one short change that the notification shows whole; a longer one has **Review**, which opens it.
 
 This covers DevFlow's tools. An agent that can run `git` or `gh` itself doesn't need them.
 
@@ -266,10 +336,20 @@ This covers DevFlow's tools. An agent that can run `git` or `gh` itself doesn't 
 | Key | |
 |---|---|
 | ⌘K / Ctrl+K | Search, go anywhere, run a command |
+| `/` | Search |
+| N | New task |
+| ⌘Z / Ctrl+Z | Undo your last change (in a text, the text's own undo) |
+| ? | Show the keys |
 | `[` | Collapse or expand the sidebar |
 | Esc | Close the pane or dialog |
 | ⌘↵ | Save a note |
 | Alt+Shift+D | Open the popup from any page |
+
+## Your data
+
+**Settings → Your data** exports everything to one file, and **Import** puts back what such a file has and this workspace
+doesn't; what is here already never changes. Trash can be searched, one thing can be deleted for good, and it can clear
+itself after 30 or 90 days. It doesn't unless you choose that.
 
 ## Syncing and storage
 
@@ -304,4 +384,9 @@ While both are open, the app does the GitHub backup for both, as often as you se
 
 - **"Changed in two places"** in Settings: the same field was edited on two computers. Pick the one to keep.
 - **Backup paused**: the backup repo is public. Make it private again.
+- **You’re signed in with another account**: the workspace's backup belongs to the account you used before. Go back to
+  it, open the new account as a workspace of its own, or move this workspace to a new repo on the new account. Nothing
+  is sent until you choose.
+- **The backup repo is gone, or your account can't see it**: **Change repo** under **Settings → Backup** moves the
+  workspace to another one. Everything on this computer is sent there. Change it on your other computers too.
 - **A repo is missing from the list**: for an organisation, an owner may have to approve DevFlow. You can also type its name.
