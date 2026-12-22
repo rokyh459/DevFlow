@@ -8,7 +8,8 @@ import { ChevronDown, RotateCcw, Github, HardDrive, Image as ImageIcon, Images, 
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../../database/db'
 import { act } from '../../../app/hooks'
-import { FileMenu, STORES, storeOf } from './fileMenu'
+import { keptIn, storeOf } from '../../../core/model/store'
+import { FileMenu, STORES } from './fileMenu'
 import { replaceNode } from './fileChip'
 import type { Doc } from '../../../core/model/schemas'
 import { base64ToBytes } from '../../../core/github/client'
@@ -253,7 +254,7 @@ function useFileUrl(src: string) {
 }
 
 /**
- * Where an attached picture or video is kept, on it: a click shows the file's menu, to move it to the GitHub backup,
+ * Where an attached picture or video is kept, on it: always there as a small icon, named when pointed at. A click shows the file's menu, to move it to the GitHub backup,
  * Google Drive or Google Photos, show it as a file instead, download it or take it out.
  */
 function Kept({ src, shown, editor, getPos, node, deleteNode }: { src: string; shown: 'image' | 'video' } & Pick<ReactNodeViewProps, 'getPos' | 'node' | 'deleteNode'> & { editor: Editor }) {
@@ -268,7 +269,7 @@ function Kept({ src, shown, editor, getPos, node, deleteNode }: { src: string; s
   return (
     <span className="ed-media-kept" contentEditable={false}>
       <FileMenu doc={doc} shown={shown} onShow={editor.schema.nodes.fileChip ? asChip : undefined} onRemove={() => deleteNode()}
-        trigger={p => <button type="button" className="ed-media-action" title={`Kept in ${store.label}. Click to move it or for more`} onMouseDown={e => e.preventDefault()} {...p}>
+        trigger={p => <button type="button" className="ed-media-action" aria-label={`${keptIn(doc)}: more`} title={`${keptIn(doc)}. Click to move it or for more`} onMouseDown={e => e.preventDefault()} {...p}>
           {store.icon}<span>{store.label}</span><ChevronDown size={13} aria-hidden />
         </button>} />
     </span>

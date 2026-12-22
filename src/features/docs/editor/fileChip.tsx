@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import type { Editor, JSONContent } from '@tiptap/core'
 import { Node } from '@tiptap/core'
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
@@ -9,15 +9,17 @@ import type { FileStore } from '../../../core/google/files'
 import type { DriveFile } from '../../../core/google/api'
 import { pickFromPhotos } from '../../../core/google/photos'
 import { webPicture } from '../../../core/media/picture'
-import { MAX_FILE_BYTES } from '../../../core/actions/entities'
+import { MAX_FILE_BYTES, MAX_MEDIA_BYTES } from '../../../core/actions/entities'
 import { db } from '../../../database/db'
 import { act } from '../../../app/hooks'
 import { connectServices, useGoogle } from '../../../app/google'
 import { fileSize } from '../../../app/format'
 import { useUi } from '../../../app/state'
+import { Thumb, docPicture } from '../../../app/Thumb'
 import { kindOf } from '../../google/Files'
 import { pickFromDrive } from '../../google/PickDrive'
 import { attachFiles, useAddPhotos } from '../Docs'
+import { StoreMark } from '../StoreMark'
 import { FileMenu, openFile, showsAs } from './fileMenu'
 import { Ask, DocContext, toast, usePicker, type SourceGroup, type Working } from './media'
 
@@ -29,11 +31,6 @@ import { Ask, DocContext, toast, usePicker, type SourceGroup, type Working } fro
  */
 
 const idOf = (src: string) => /^file:([\w-]+)$/.exec(src)?.[1]
-
-const STORE: Record<string, { icon: ReactNode; label: string }> = {
-  drive: { icon: <HardDrive size={12} aria-hidden />, label: 'Kept in Google Drive' },
-  photos: { icon: <Images size={12} aria-hidden />, label: 'Kept in Google Photos' },
-}
 
 /** How each file goes in the text: a picture or a video where the editor shows it, a chip otherwise. */
 export function nodesFor(editor: Editor, made: Doc[]): JSONContent[] {
@@ -87,7 +84,7 @@ function useFileSources({ node, editor, getPos }: Pick<ReactNodeViewProps, 'node
   }
   const fromDrive = async () => {
     if (!on('drive') && !await connectServices(['drive'])) return
-    pickFromDrive('file', async (f: DriveFile) => {
+    pickFromDrive('link', async (f: DriveFile) => {
       setWorking({ text: `Adding ${f.name} from Google Drive…` })
       // Only the link: the file stays in Drive, where it can be a Google Doc or Sheet too.
       try { const made = await act<Doc>('doc.link', { projectId: place.projectId, fileId: f.id, name: f.name, mime: f.mimeType }, { quiet: true }); if (made) show([made]) }
@@ -111,7 +108,7 @@ function useFileSources({ node, editor, getPos }: Pick<ReactNodeViewProps, 'node
   const groups: SourceGroup[] = [
     { title: 'Upload from this computer to', sources: [
       { icon: <Github size={18} />, label: 'GitHub backup', hint: `With the rest of your DevFlow, up to ${fileSize(MAX_FILE_BYTES)}`, run: () => void uploadTo('github') },
-      { icon: <HardDrive size={18} />, label: 'Google Drive', hint: on('drive') ? 'In its DevFlow folder' : 'Connect it to keep it there', run: () => void uploadTo('drive') },
+      { icon: <HardDrive size={18} />, label: 'Google Drive', hint: on('drive') ? `In its DevFlow folder, up to ${fileSize(MAX_MEDIA_BYTES)}` : 'Connect it to keep it there', run: () => void uploadTo('drive') },
       { icon: <Images size={18} />, label: 'Google Photos', hint: on('photos') ? 'A photo or video, with your own' : 'Connect it to keep it there', run: () => void photos.choose() },
     ] },
     { title: 'Or pick one from', sources: [
@@ -143,7 +140,6 @@ function ChipView({ node, editor, getPos, selected, deleteNode }: ReactNodeViewP
   )
   const kind = doc?.file ? kindOf({ mimeType: doc.file.mime, name: doc.file.name }) : null
   const Icon = kind?.icon ?? FileIcon
-  const store = doc?.file?.store ? STORE[doc.file.store] : undefined
   const open = async () => { if (!doc || opening) return; setOpening(true); try { await openFile(doc) } catch (e) { toast((e as Error).message) } finally { setOpening(false) } }
   return (
     <NodeViewWrapper as="span" className="ed-chip-wrap" data-drag-handle="">
@@ -151,10 +147,10 @@ function ChipView({ node, editor, getPos, selected, deleteNode }: ReactNodeViewP
         // Only its own clicks and keys: its menu stands elsewhere in the page, but React still hands the menu's up to here.
         onClick={e => { if (e.currentTarget.contains(e.target as globalThis.Node) && !(e.target as Element).closest('.ed-chip-more')) void open() }}
         onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); void open() } }}>
-        {opening ? <Loader2 size={14} className="ed-chip-icon spin" aria-hidden /> : <Icon size={14} className="ed-chip-icon" aria-label={kind?.label} />}
+        {opening ? <Loader2 size={14} className="ed-chip-icon spin" aria-hidden /> : <Thumb className="small" picture={docPicture(doc)} icon={<Icon size={14} className="ed-chip-icon" />} />}
         <span className="ed-chip-name">{name}</span>
         {!!doc?.file?.size && <span className="ed-chip-meta">{fileSize(doc.file.size)}</span>}
-        {store && <span className="ed-chip-meta" title={store.label} aria-label={store.label}>{store.icon}</span>}
+        {doc && <StoreMark doc={doc} size={12} className="ed-chip-meta" />}
         {doc && <FileMenu doc={doc} shown="chip" onRemove={() => deleteNode()}
           onShow={showsAs(doc, t => !!editor.schema.nodes[t]) ? () => { const at = getPos(); if (at !== undefined) replaceNode(editor, at, node.nodeSize, nodesFor(editor, [doc])) } : undefined}
           trigger={p => <button type="button" className="ed-chip-more" aria-label={`More for ${name}`} onMouseDown={e => e.preventDefault()} {...p}><MoreHorizontal size={14} /></button>} />}

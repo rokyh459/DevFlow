@@ -7,6 +7,7 @@ import { ago, personOf, useAuth } from '../../app/format'
 import { setParam } from '../../app/router'
 import { DataTable, EmptyState, Ghost, pageViewKey, type TableColumn, type TableFilter } from '../../ui'
 import { AddNote, KIND, NOTE_KINDS, NoteItem, NoteMenu, previewOf } from './NoteItem'
+import { itemBulkActions } from '../folders/bulk'
 import { FolderGrid, FolderPath, NewFolderButton, useFolders } from '../folders/Folders'
 
 /** A project's notes (or, with null, those of every project and of none, as `scope` says): its own, and what was written on its tasks. Pinned first. Handoffs have their own tab. */
@@ -50,7 +51,7 @@ export function ProjectNotes({ project, scope = 'all' }: { project: Project | nu
   if (!notes.length) return <Ghost on={false}><div className="stack">{path}{add}{grid}{!folders?.inside.length && <EmptyState art="notes" title={here ? `Nothing in ${here.name} yet` : 'No notes yet'}>{here ? 'Write a note above and it goes in this folder. Its docs are on the Docs tab.' : project ? 'Keep what you learn and decide here. Agents read pinned notes before they start on a task.' : scope === 'project' ? 'Notes in your projects, and on their tasks, show up here.' : 'For anything that belongs to no project. You can put a note in one later.'}</EmptyState>}</div></Ghost>
   return (
     <Ghost on={false}><div className="stack">{path}<DataTable label="Notes" noun={['note', 'notes']} data={rows} columns={columns} filters={filters} getRowId={n => n.id} searchPlaceholder={here ? `Find a note in ${here.name}…` : 'Find a note…'} persistKey={pageViewKey('notes', projectId)} pageKey={scope}
-      selectable={false} defaultView="cards" pageSizes={[12, 24, 48]} defaultState={{ pageSize: 12 }} top={<>{add}{grid}</>} onRowOpen={n => setParam('note', n.id)} rowActions={n => <NoteMenu note={n} project={project ?? undefined} folders={project ? folders : undefined} />}
-      cardsClassName="note-list" renderCard={n => <NoteItem note={n} project={projectOf(n)} showProject={!project} task={n.taskId ? tasks.byId.get(n.taskId) : null} folders={project ? folders : undefined} />} /></div></Ghost>
+      selectable="toggle" savable bulkActions={some => itemBulkActions('note', some, { project, folders, projects: projects ?? [] })} defaultView="cards" pageSizes={[12, 24, 48]} defaultState={{ pageSize: 12 }} top={<>{add}{grid}</>} onRowOpen={n => setParam('note', n.id)} rowActions={n => <NoteMenu note={n} project={project ?? undefined} folders={project ? folders : undefined} />}
+      cardsClassName="note-list" renderCard={(n, tick) => <NoteItem tick={tick} note={n} project={projectOf(n)} showProject={!project} task={n.taskId ? tasks.byId.get(n.taskId) : null} folders={project ? folders : undefined} />} /></div></Ghost>
   )
 }

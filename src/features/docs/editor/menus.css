@@ -51,3 +51,6 @@
 /* The menu takes the keyboard when it opens; its highlighted row shows where you are, so it has no ring. */
 .reader-wrap .ed-pick-menu.ed-pop:focus, .reader-wrap .ed-pick-menu.ed-pop:focus-visible { outline: none; }
 
+
+/* A link to a task, doc or note opens it, in the text being written too. */
+.ProseMirror a[href^='#/open/'] { cursor: pointer; }

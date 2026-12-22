@@ -11,6 +11,7 @@ import { docToNote, noteToDoc } from '../docs/editor/convert'
 import { blockItems, SelectionBar, SlashCommand, SlashMenu, slash, TableBar, type BlockItem } from '../docs/editor/menus'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { liveData } from '../../core/docs/load'
+import { LinkCommand, linking, LinkMenu, TaskKeys } from '../docs/editor/links'
 import { DocContext, Picture } from '../docs/editor/media'
 import { LiveContext } from '../docs/editor/context'
 import { FileChip } from '../docs/editor/fileChip'
@@ -61,7 +62,7 @@ export function NoteEditor({ label, value, onChange, placeholder, autoFocus, cla
         // A line to go on under what can't be left by typing.
         trailingNode: { notAfter: ['paragraph', 'heading', 'bulletList', 'orderedList', 'taskList', 'blockquote'] }, link: { openOnClick: false, autolink: true, linkOnPaste: true, HTMLAttributes: { rel: 'noreferrer noopener', target: '_blank' } } }),
       BulletToCheck, Picture, FileChip, TaskList, TaskItem.configure({ nested: true }), TableKit.configure({ table: { resizable: true, cellMinWidth: 64, lastColumnResizable: true } }), TableCells,
-      SlashCommand.configure({ items: () => items }),
+      SlashCommand.configure({ items: () => items }), LinkCommand, TaskKeys,
       Placeholder.configure({
         includeChildren: true, showOnlyCurrent: true,
         // Only on an empty first line: not in the cells of a table that is all there is.
@@ -93,14 +94,14 @@ export function NoteEditor({ label, value, onChange, placeholder, autoFocus, cla
     wrote.current = value
     editor.commands.setContent(noteToDoc(value), { emitUpdate: false })
   }, [value, editor])
-  useEffect(() => () => { if (slash.get()?.editor === editor) slash.set(null); trashUnused(seen.current) }, [editor])
+  useEffect(() => () => { if (slash.get()?.editor === editor) slash.set(null); if (linking.get()?.editor === editor) linking.set(null); trashUnused(seen.current) }, [editor])
   return (
     // Escape on one of its menus closes the menu, not the note around it. (The editor claims every Escape, so that says nothing.)
-    <div className={`note-rich ${className}`} data-written={value.trim() ? '' : undefined} onKeyDownCapture={() => { menu.current = slash.get()?.editor === editor }}
+    <div className={`note-rich ${className}`} data-written={value.trim() ? '' : undefined} onKeyDownCapture={() => { menu.current = slash.get()?.editor === editor || linking.get()?.editor === editor }}
       onKeyDown={e => { if (e.key === 'Escape' && (menu.current || (e.defaultPrevented && !editor.view.dom.contains(e.target as Node)))) e.stopPropagation() }}
       onMouseDown={e => { if (e.target === e.currentTarget) { e.preventDefault(); editor.commands.focus('end') } }}>
       <LiveContext.Provider value={live ?? null}><DocContext.Provider value={where}><EditorContent editor={editor} className="note-rich-in" /></DocContext.Provider></LiveContext.Provider>
-      <Portal><div className="note-menus"><SlashMenu editor={editor} /><SelectionBar editor={editor} /><TableBar editor={editor} /></div></Portal>
+      <Portal><div className="note-menus"><SlashMenu editor={editor} /><LinkMenu editor={editor} /><SelectionBar editor={editor} /><TableBar editor={editor} /></div></Portal>
     </div>
   )
 }

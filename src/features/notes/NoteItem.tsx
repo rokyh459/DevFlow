@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../database/db'
 import { base64ToBytes } from '../../core/github/client'
-import { ArrowRightLeft, FolderKanban, Gavel, Heading, ListTodo, MoreHorizontal, Check, MapPin, RotateCcw, Pencil, Pin, PinOff, StickyNote, Trash2, TrendingUp } from 'lucide-react'
+import { ArrowRightLeft, FolderKanban, Gavel, Heading, ListTodo, MoreHorizontal, Check, MapPin, RotateCcw, Pencil, Pin, PinOff, StickyNote, Trash2, TrendingUp, History } from 'lucide-react'
 import { NOTE_KIND, type Note, type Project, type Task } from '../../core/model/schemas'
 import { readHandoff } from '../../core/model/handoff'
 import { tasksIn } from '../../core/notes/tasks'
@@ -18,6 +18,8 @@ import { projectOptions } from '../../app/options'
 import { DRAG_NOTE, moveItem, moveToFolder, type FolderView } from '../folders/Folders'
 import { makeNoteTasks } from './NoteTasks'
 import { NoteText } from './NoteText'
+import { StoreMark } from '../docs/StoreMark'
+import { openVersions } from '../docs/Versions'
 import { hasDraft } from '../../app/popupDrafts'
 
 export const KIND = {
@@ -67,6 +69,7 @@ export function NoteMenu({ note, project, folders }: { note: Note; /** With thes
     else if (v === 'pin') act('note.update', { id: note.id, pinned: !note.pinned }, { quiet: true })
     else if (v === 'done' || v === 'reopen') act('handoff.done', { id: note.id, done: v === 'done' })
     else if (v === 'locate') copyLocation('note', note.id)
+    else if (v === 'history') openVersions('note', note)
     else if (v === 'trash') act('note.delete', { id: note.id })
     else act('note.update', { id: note.id, kind: v }, { quiet: true })
   }
@@ -75,6 +78,7 @@ export function NoteMenu({ note, project, folders }: { note: Note; /** With thes
       { value: 'edit', label: 'Edit', icon: <Pencil size={14} /> },
       ...(tasks ? [{ value: 'tasks', label: 'Make tasks…', icon: <ListTodo size={14} /> }] : []),
       { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> },
+      ...(note.kind !== 'handoff' ? [{ value: 'history', label: 'Earlier versions', icon: <History size={14} /> }] : []),
       ...(project && folders?.all.length && note.kind !== 'handoff' ? [moveItem] : []),
       ...(note.kind === 'handoff' ? [{ value: note.doneAt ? 'reopen' : 'done', label: note.doneAt ? 'Open it again' : 'Mark as done', icon: note.doneAt ? <RotateCcw size={14} /> : <Check size={14} /> }] : [
         { value: 'pin', label: note.pinned ? 'Unpin' : note.projectId ? 'Pin to the project' : 'Pin to the top', icon: note.pinned ? <PinOff size={14} /> : <Pin size={14} /> },
@@ -91,15 +95,15 @@ function NoteThumb({ body }: { body: string }) {
   const found = useLiveQuery(async () => {
     if (!id) return null
     const [doc, row] = await Promise.all([db.docs.get(id), db.files.get(id)])
-    return doc?.file && row && !doc.deletedAt && /^image\//.test(doc.file.mime) ? { mime: doc.file.mime, data: row.data } : null
+    return doc?.file && row && !doc.deletedAt && /^image\//.test(doc.file.mime) ? { doc, mime: doc.file.mime, data: row.data } : null
   }, [id])
   const url = useMemo(() => (found ? URL.createObjectURL(new Blob([base64ToBytes(found.data) as BlobPart], { type: found.mime })) : null), [found?.data, found?.mime]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
-  return url ? <img className="note-thumb" src={url} alt="" loading="lazy" draggable={false} /> : null
+  return url && found ? <div className="note-thumb-box"><img className="note-thumb" src={url} alt="" loading="lazy" draggable={false} /><StoreMark doc={found.doc} size={12} /></div> : null
 }
 
 /** A note in a list, read from the top: what it is about, what kind and how old, a few lines, then where it belongs. A click opens all of it in a window (NoteDetail). */
-export function NoteItem({ note, task, project, showProject, folders }: { note: Note; task?: Task | null; project?: Project; /** Say which project it is in: the list has several. */ showProject?: boolean; folders?: FolderView }) {
+export function NoteItem({ note, task, project, showProject, folders, tick }: { /** The box that ticks it, while several are being selected. */ tick?: React.ReactNode; note: Note; task?: Task | null; project?: Project; /** Say which project it is in: the list has several. */ showProject?: boolean; folders?: FolderView }) {
   const Kind = KIND[note.kind]
   const { heading, text } = useMemo(() => previewOf(note), [note])
   const tasks = useMemo(() => hasTasks(note), [note])
@@ -110,7 +114,8 @@ export function NoteItem({ note, task, project, showProject, folders }: { note: 
   const what = [heading && Kind.label, note.doneAt && 'Done', by && `by ${by}`].filter(Boolean).join(' ')
   const loose = !note.projectId && !note.taskId
   return (
-    <article className="item-card note" data-kind={note.kind} draggable={!!folders?.all.length || undefined} onDragStart={folders?.all.length ? e => { e.dataTransfer.setData(DRAG_NOTE, note.id); e.dataTransfer.effectAllowed = 'move' } : undefined}>
+    <article className="item-card note" data-kind={note.kind} draggable={(!tick && !!folders?.all.length) || undefined} onDragStart={folders?.all.length ? e => { e.dataTransfer.setData(DRAG_NOTE, note.id); e.dataTransfer.effectAllowed = 'move' } : undefined}>
+      {tick}
       <button type="button" className="note-open" aria-label={`Open ${heading ?? (text.slice(0, 60) || 'this note')}`} onClick={() => setParam('note', note.id)} />
       <header>
         <span className={`dt-card-tile ${Kind.tone}`} aria-hidden="true"><Kind.icon size={16} /></span>

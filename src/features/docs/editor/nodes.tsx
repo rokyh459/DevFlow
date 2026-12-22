@@ -7,6 +7,7 @@ import { Pick } from './Pick'
 import { LiveContext } from './context'
 import { DocContext, DrawnContext, EmbedNode, Picture, Video } from './media'
 import { FileChip } from './fileChip'
+import { ErdNode } from './erdBlock'
 import { Extension, Node, mergeAttributes, type Editor } from '@tiptap/core'
 import { Plugin, Selection } from '@tiptap/pm/state'
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
@@ -373,7 +374,7 @@ export function docExtensions(template: Template) {
       heading: { levels: [1, 2, 3, 4] }, codeBlock: false, underline: false,
       link: { openOnClick: false, autolink: true, linkOnPaste: true, protocols: ['mailto'], HTMLAttributes: { rel: 'noreferrer noopener', target: '_blank' } },
     }),
-    Code, Picture, Video, EmbedNode, FileChip, Callout, Steps, Accordion, Tabs, Tab, Cards, Card, LiveBlock,
+    Code, Picture, Video, EmbedNode, FileChip, Callout, Steps, Accordion, Tabs, Tab, Cards, Card, LiveBlock, ErdNode,
     TaskList, TaskItem.configure({ nested: true }),
     TableKit.configure({ table: { resizable: true, cellMinWidth: 64, lastColumnResizable: true } }), TableCells, ColumnAlign,
     Placeholder.configure({

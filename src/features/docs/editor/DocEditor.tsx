@@ -19,6 +19,7 @@ import { takeIn } from './takeIn'
 import { fileHandlers, filesIn, filesInUse, noteFiles, trashUnused } from './fileDrop'
 import { BlockHandle, blockItems, SelectionBar, SlashCommand, SlashMenu, slash, TableBar } from './menus'
 import editorCss from './editor.css?raw'
+import { LinkCommand, linking, LinkMenu, TaskKeys } from './links'
 import menusCss from './menus.css?raw'
 import mediaCss from './media.css?raw'
 
@@ -134,7 +135,7 @@ function EditorBody({ doc, live, onState }: { doc: Doc; live: LiveData | null; o
   const files = useMemo(() => fileHandlers(() => ({ projectId: doc.projectId, folderId: doc.folderId ?? null }), { videos: true }), [doc.projectId, doc.folderId])
 
   const editor = useEditor({
-    extensions: [...docExtensions(doc.template), SlashCommand.configure({ items: () => items })],
+    extensions: [...docExtensions(doc.template), SlashCommand.configure({ items: () => items }), LinkCommand, TaskKeys],
     content: markdownToDoc(localStorage.getItem(draftKey(doc.id)) ?? doc.body),
     immediatelyRender: true,
     editorProps: {
@@ -162,7 +163,7 @@ function EditorBody({ doc, live, onState }: { doc: Doc; live: LiveData | null; o
     savedMd.current = docToMarkdown(markdownToDoc(doc.body))
     if (localStorage.getItem(draftKey(doc.id))) void save(editor)
     return () => {
-      clearTimeout(timer.current); slash.set(null)
+      clearTimeout(timer.current); slash.set(null); linking.set(null)
       // A drawing made here whose block was taken out again belongs to nothing: it goes to Trash with the undo that could bring it back.
       const left = docToMarkdown(editor.getJSON()), mine = [...made.current]
       void save(editor).then(async () => {
@@ -212,6 +213,7 @@ function EditorBody({ doc, live, onState }: { doc: Doc; live: LiveData | null; o
         {toc.length > 1 && <aside className="reader-aside"><OnThisPage editor={editor} toc={toc} /></aside>}
       </div></div>
       <SlashMenu editor={editor} />
+      <LinkMenu editor={editor} />
       <SelectionBar editor={editor} />
       <TableBar editor={editor} />
     </DrawnContext.Provider></DocContext.Provider></LiveContext.Provider>

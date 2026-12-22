@@ -1,3 +1,4 @@
+import { erdFence, placesFrom, type Places } from '../../../core/erd/block'
 import type { JSONContent } from '@tiptap/core'
 import { Marked, type Token, type Tokens } from 'marked'
 import { lexDoc } from '../../../core/docs/markdown'
@@ -45,7 +46,7 @@ const written = (n: Node): boolean => n.type === 'text' ? !!n.text?.trim()
   : n.type === 'table' ? (n.content ?? []).slice(1).some(written)
   : (n.content ?? []).some(written)
 /** Blocks that show something by themselves. */
-const SHOWS = new Set(['liveBlock', 'image', 'video', 'embed', 'codeBlock', 'horizontalRule'])
+const SHOWS = new Set(['liveBlock', 'image', 'video', 'embed', 'codeBlock', 'erd', 'horizontalRule'])
 
 /**
  * A section with nothing written in it yet starts with an empty line under its heading, to write in and to show what
@@ -93,6 +94,7 @@ function block(t: Token): Node[] {
     case 'hr': return [{ type: 'horizontalRule' }]
     case 'code': {
       const c = t as Tokens.Code, info = (c.lang ?? '').trim(), language = info.split(/\s+/)[0] ?? ''
+      if (language === 'erd' && !plain) { const i = attrsOf(info); return [{ type: 'erd', attrs: { text: c.text, places: placesFrom(i.places), title: i.title || null } }] }
       const title = attrsOf(info.slice(language.length)).title ?? ''
       return [{ type: 'codeBlock', attrs: { language: language || null, title: title || null }, ...(c.text ? { content: [text(c.text)] } : {}) }]
     }
@@ -238,6 +240,7 @@ function serializeBlock(n: Node): string | null {
       const ticks = '`'.repeat(Math.max(3, ...[...body.matchAll(/`{3,}/g)].map(m => m[0].length + 1)))
       return `${ticks}${a.language ?? ''}${a.title ? attr('title', a.title) : ''}\n${body}\n${ticks}`
     }
+    case 'erd': return erdFence({ text: String(a.text ?? ''), places: (a.places ?? {}) as Places, title: a.title ? String(a.title) : undefined })
     case 'blockquote': return quote(joinBlocks(n.content ?? []))
     case 'callout': return quote(`[!${a.kind ?? 'NOTE'}]\n${joinBlocks(n.content ?? [])}`)
     case 'bulletList': case 'orderedList': case 'taskList': return listOf(n)
