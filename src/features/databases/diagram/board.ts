@@ -1,0 +1,643 @@
+import { HEAD, ROW, type Model, type Places } from './model'
+import { BLOCK, curve, DOTS, PLAIN, trace, type Colors, type Scene } from './paint'
+import type { Ask } from './paint.worker'
+
+/**
+ * The diagram on one canvas, the way a map works, so it keeps 60 frames a second however big the schema is. Nothing is
+ * painted on the page's thread: a worker paints square tiles of the diagram, each frame only puts the ones in view in
+ * place, and once it is still the worker paints exactly what is on screen, sharp.
+ *
+ * Nothing may flicker: what is on screen stays until all of what replaces it is there. The tiles of another zoom, which
+ * may show more or less of each table, come in together and fade in; a change is seen when its sharp picture is painted.
+ */
+export interface View { x: number; y: number; k: number }
+export interface Hooks { select(id: string | null): void; open(id: string): void; moved(places: Places): void; zoom(k: number): void; /** What is asked for is on screen. */ ready(): void; edit?: EditHooks }
+/** For a diagram that is drawn here (features/erd): a line pulled from a row to another table, and a table where there is none. */
+export interface EditHooks { relate(from: { id: string; column: string }, to: { id: string; column: string | null }): void; add(x: number, y: number): void }
+interface Row { card: number; row: number }
+interface Tile { image: ImageBitmap; level: number; tx: number; ty: number; version: number }
+/** The tiles of one zoom that are in view, there or not, and how large each is on screen. */
+interface Laid { size: number; list: { tx: number; ty: number; key: string; tile?: Tile }[] }
+
+const MIN = 0.02, MAX = 2.5, TILE = 512
+/** Tiles kept, 1 MB each, and asked for at once: few, so what is asked is what is on screen now. */
+/** Under this zoom rows are too small to pull a line from. */
+const PULL = 0.45
+const KEEP = 110, ASKED = 3, FADE = 220
+/** Tiles come in zooms a factor √2 apart: never enlarged, and never much too big. */
+const scaleOf = (level: number) => 2 ** (level / 2)
+/** The zoom whose tiles are shown at `s` pixels to one of the diagram's. */
+const levelOf = (s: number) => Math.ceil(Math.log2(s) * 2 - 0.01)
+/** Zooms at which a table is drawn alike need no fade between them; in between, each shows a little more or less than the next. */
+const lookOf = (level: number) => { const s = scaleOf(level); return s < BLOCK ? -99 : s > 1 ? 99 : level }
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
+
+/** Eraser's names for colours, in the theme's own. */
+export const TONES: Record<string, 'red' | 'amber' | 'green' | 'blue' | 'violet'> = { red: 'red', pink: 'red', orange: 'amber', yellow: 'amber', amber: 'amber', green: 'green', teal: 'green', blue: 'blue', cyan: 'blue', purple: 'violet', violet: 'violet', indigo: 'violet' }
+const tonesOf = (read: (name: string) => string) => Object.fromEntries(Object.entries(TONES).map(([name, tone]) => [name, read(`--${tone}`)]))
+
+export class Board {
+  view: View = { x: 0, y: 0, k: 1 }
+  private ctx: CanvasRenderingContext2D
+  private worker = new Worker(new URL('./paint.worker.ts', import.meta.url), { type: 'module' })
+  private model: Model = { cards: [], ties: [], index: new Map(), near: [] }
+  private xs = new Float64Array(0)
+  private ys = new Float64Array(0)
+  private hidden = new Set<string>()
+  private active = -1
+  private hover = -1
+  /** The table the writer is at, in the text beside the canvas: outlined while the pointer is on none. */
+  private pointed: string | null = null
+  /** The table being dragged. It is drawn over the tiles, which are painted without it. */
+  private held = -1
+  private heldImage: ImageBitmap | null = null
+  /** The one just let go of, until the tiles have it. */
+  private landing: { card: number; version: number } | null = null
+  private colors!: Colors
+  private w = 0
+  private h = 0
+  private dpr = 1
+  private raf = 0
+  private resting = 0
+  /** Goes up when what the tiles show changes. An older tile is still shown until its new one is there. */
+  private version = 0
+  /** The version the worker has. */
+  private told = 0
+  private tiles = new Map<string, Tile>()
+  private asked = new Set<string>()
+  private whole: { image: ImageBitmap; s: number; x: number; y: number } | null = null
+  private still: { image: ImageBitmap; view: View; version: number } | null = null
+  /** The picture last asked for, so the same isn't painted twice. */
+  private stillAsked = ''
+  /** Tiles from before this version show another diagram. */
+  private since = 0
+  /** Another diagram was given: the last picture stays on the canvas until this one's is painted. */
+  private waiting = false
+  /** The zoom whose tiles are shown, and the one they fade in over. */
+  private shown: number | null = null
+  private fading: { from: number; start: number } | null = null
+  private calls = new Map<number, (answer: any) => void>()
+  private count = 0
+  private flight: { from: View; to: View; start: number; ms: number } | null = null
+  private box = { x: 0, y: 0, w: 1, h: 1 }
+  private mapImage: HTMLCanvasElement | null = null
+  private off: (() => void)[] = []
+  /** The row under the pointer, whether the pointer is on one of its two ends, and the line being pulled from it. */
+  private row: Row | null = null
+  private onEnd = false
+  private pull: (Row & { x: number; y: number }) | null = null
+  /** A change that came while something was dragged. */
+  private late: { model: Model; places: Places } | null = null
+  private over = false
+
+  constructor(private canvas: HTMLCanvasElement, private map: HTMLCanvasElement, private hooks: Hooks) {
+    this.ctx = canvas.getContext('2d', { alpha: false })!
+    this.worker.onmessage = ({ data }) => { const done = this.calls.get(data.id); this.calls.delete(data.id); if (this.over) data.image?.close(); else done?.(data) }
+    this.theme()
+    const size = new ResizeObserver(() => this.resize())
+    size.observe(canvas)
+    // The theme is an attribute on <html>.
+    const theme = new MutationObserver(() => this.theme())
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] })
+    this.off.push(() => size.disconnect(), () => theme.disconnect())
+    this.listen()
+    this.resize()
+  }
+  destroy() {
+    this.over = true
+    cancelAnimationFrame(this.raf)
+    clearTimeout(this.resting)
+    this.off.forEach(f => f())
+    this.worker.terminate()
+    for (const t of this.tiles.values()) t.image.close()
+    this.whole?.image.close()
+    this.still?.image.close()
+    this.heldImage?.close()
+  }
+  private ask<T>(ask: Record<string, unknown> & { type: Ask['type'] }) {
+    return new Promise<T>((done, fail) => { const id = ++this.count; this.calls.set(id, a => (a.error ? fail(new Error(a.error)) : done(a))); this.worker.postMessage({ ...ask, id }) })
+  }
+  arrange(model: Model) { return this.ask<{ places: Places }>({ type: 'arrange', model }).then(a => a.places) }
+
+  /* ── What it shows ── */
+
+  show(model: Model, places: Places) {
+    const active = this.model.cards[this.active]?.id
+    this.model = model
+    this.xs = Float64Array.from(model.cards, c => places[c.id]?.[0] ?? 0)
+    this.ys = Float64Array.from(model.cards, c => places[c.id]?.[1] ?? 0)
+    this.active = active === undefined ? -1 : model.index.get(active) ?? -1
+    this.hover = this.held = -1
+    this.landing = null
+    this.waiting = true
+    this.shown = this.fading = null
+    for (const t of this.tiles.values()) t.image.close()
+    this.tiles.clear()
+    this.whole?.image.close()
+    this.whole = null
+    this.since = this.version + 1
+    this.bounds()
+    this.changed()
+  }
+  /** The same diagram, changed: the view and everything in it stay where they are. */
+  update(model: Model, places: Places) {
+    if (this.held >= 0 || this.pull) { this.late = { model, places }; return }
+    const old = this.model, again = (i: number) => (old.cards[i] ? model.index.get(old.cards[i].id) ?? -1 : -1)
+    if (model === old && model.cards.every((c, i) => places[c.id]?.[0] === Math.round(this.xs[i]) && places[c.id]?.[1] === Math.round(this.ys[i]))) return
+    this.active = again(this.active)
+    this.hover = again(this.hover)
+    this.row = this.landing = null
+    this.model = model
+    this.xs = Float64Array.from(model.cards, c => places[c.id]?.[0] ?? 0)
+    this.ys = Float64Array.from(model.cards, c => places[c.id]?.[1] ?? 0)
+    this.bounds()
+    this.changed()
+  }
+  point(id: string | null) { if (id !== this.pointed) { this.pointed = id; this.next() } }
+  /** The point of the diagram in the middle of the view. */
+  middle(): [number, number] { return [(this.w / 2 - this.view.x) / this.view.k, (this.h / 2 - this.view.y) / this.view.k] }
+  hide(ids: Set<string>) { this.hidden = ids; this.bounds(); this.changed() }
+  activate(id: string | null) { const i = id === null ? -1 : this.model.index.get(id) ?? -1; if (i !== this.active) { this.active = i; this.changed() } }
+  places(): Places { return Object.fromEntries(this.model.cards.map((c, i) => [c.id, [Math.round(this.xs[i]), Math.round(this.ys[i])]])) }
+
+  /** What is drawn is no longer right. The worker hears of it once, however much changes together. */
+  private changed() {
+    if (this.version++ === this.told) queueMicrotask(() => { if (!this.over) this.tell() })
+  }
+  private tell() {
+    this.told = this.version
+    this.worker.postMessage({ type: 'scene', scene: { model: this.model, xs: this.xs, ys: this.ys, colors: this.colors, hidden: this.hidden, active: this.active, held: this.held } satisfies Scene })
+    if (!this.model.cards.length) {
+      // Nothing to paint, and nothing of what was there may stay.
+      this.waiting = false
+      this.still?.image.close()
+      this.whole?.image.close()
+      this.still = this.whole = null
+      this.since = this.version
+      this.stillAsked = ''
+      this.hooks.ready()
+    }
+    // Another diagram is not flown to. What is on screen is painted first, then the small picture of all of it.
+    if (this.waiting && this.flight) { this.view = this.flight.to; this.flight = null }
+    void this.sharpen()
+    const { box: b, version } = this, s = Math.min(1, 1600 / Math.max(b.w, b.h))
+    if (this.model.cards.length) void this.ask<{ image?: ImageBitmap }>({ type: 'piece', x: b.x - 20 / s, y: b.y - 20 / s, s, w: Math.ceil(b.w * s) + 40, h: Math.ceil(b.h * s) + 40 }).then(({ image }) => {
+      if (!image) return
+      if (version !== this.version) return image.close()
+      this.whole?.image.close()
+      this.whole = { image, s, x: b.x - 20 / s, y: b.y - 20 / s }
+      this.next()
+    }, () => {})
+    this.stir()
+  }
+
+  private bounds() {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    this.model.cards.forEach((c, i) => {
+      if (this.hidden.has(c.id)) return
+      x0 = Math.min(x0, this.xs[i]); y0 = Math.min(y0, this.ys[i]); x1 = Math.max(x1, this.xs[i] + c.w); y1 = Math.max(y1, this.ys[i] + c.h)
+    })
+    this.box = x0 === Infinity ? { x: 0, y: 0, w: 1, h: 1 } : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+    this.mapImage = null
+  }
+
+  /* ── Moving about ── */
+
+  fit(still = false) { this.go(this.toFit(this.box, 1.1), still); this.fitted = true }
+  /** Everything is shown because that was asked for, and nobody moved the view since. */
+  private fitted = false
+  private showsAll(v: View) { const b = this.box; return b.x * v.k + v.x >= 0 && b.y * v.k + v.y >= 0 && (b.x + b.w) * v.k + v.x <= this.w && (b.y + b.h) * v.k + v.y <= this.h }
+  /** A table in the middle, large enough to read, with the ones it is tied to around it. */
+  focus(id: string) {
+    const i = this.model.index.get(id)
+    if (i === undefined) return
+    const c = this.model.cards[i], k = clamp(Math.max(this.view.k, 0.75), 0.75, 1.25)
+    // The details open over the right side.
+    const aside = this.w > 640 ? 140 : 0
+    this.go({ k, x: this.w / 2 - aside - (this.xs[i] + c.w / 2) * k, y: Math.max(64, this.h / 2 - (c.h / 2) * k) - this.ys[i] * k })
+  }
+  zoomBy(by: number, x = this.w / 2, y = this.h / 2, still = false) {
+    const from = this.flight?.to ?? this.view, k = clamp(from.k * by, MIN, MAX), r = k / from.k
+    this.go({ k, x: x - (x - from.x) * r, y: y - (y - from.y) * r }, still)
+  }
+  pan(dx: number, dy: number) { this.go({ ...this.view, x: this.view.x + dx, y: this.view.y + dy }, true) }
+  private toFit(b: { x: number; y: number; w: number; h: number }, most: number): View {
+    const pad = Math.min(56, this.w * 0.06), k = clamp(Math.min((this.w - pad * 2) / b.w, (this.h - pad * 2) / b.h), MIN, most)
+    return { k, x: this.w / 2 - (b.x + b.w / 2) * k, y: this.h / 2 - (b.y + b.h / 2) * k }
+  }
+  go(to: View, still = false) {
+    this.fitted = false
+    if (still || matchMedia('(prefers-reduced-motion: reduce)').matches) { this.flight = null; this.view = to } else this.flight = { from: { ...this.view }, to, start: performance.now(), ms: 280 }
+    this.stir()
+    this.hooks.zoom(to.k)
+  }
+
+  /* ── Frames ── */
+
+  /** Something moved or changed: draw, and once it has been still for a moment have it painted sharp. */
+  private stir() {
+    clearTimeout(this.resting)
+    this.resting = window.setTimeout(() => { void this.sharpen() }, 120)
+    this.next()
+  }
+  private next() { if (!this.raf && !this.over) this.raf = requestAnimationFrame(now => { this.raf = 0; this.frame(now) }) }
+
+  private frame(now: number) {
+    if (this.flight) {
+      const { from, to, start, ms } = this.flight, t = clamp((now - start) / ms, 0, 1), e = 1 - (1 - t) ** 3
+      // Zoom goes by ratio, and the point that stays put between the two views stays put on the way.
+      const k = from.k * (to.k / from.k) ** e, p = Math.abs(to.k - from.k) < 1e-6 ? e : (k - from.k) / (to.k - from.k)
+      this.view = { k, x: from.x + (to.x - from.x) * p, y: from.y + (to.y - from.y) * p }
+      if (t >= 1) { this.view = to; this.flight = null }
+      this.stir()
+    }
+    if (this.w && this.h) { this.draw(); this.drawMap() }
+  }
+
+  private draw() {
+    if (this.waiting) return
+    const { ctx, dpr, still } = this, { x, y, k } = this.view, s = k * dpr
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.globalAlpha = 1
+    // One from before a change does until the new one is there.
+    if (still && still.view.x === x && still.view.y === y && still.view.k === k && still.image.width === this.canvas.width && still.image.height === this.canvas.height) {
+      ctx.drawImage(still.image, 0, 0)
+      if (this.landing && still.version >= this.landing.version) this.landing = null
+      // The tiles meanwhile, so they are there when it moves.
+      if (still.version === this.version) { const level = levelOf(s), now = this.inView(level, s); this.want(now, level); if (now.list.every(t => t.tile)) { this.shown = level; this.fading = null } }
+    } else this.lay(s)
+    ctx.setTransform(s, 0, 0, s, x * dpr, y * dpr)
+    const shown = this.hover >= 0 ? this.hover : this.pointed === null ? -1 : this.model.index.get(this.pointed) ?? -1
+    if (this.landing) this.light(this.landing.card)
+    else if (this.held >= 0 || (this.active < 0 && shown >= 0)) this.light(this.held >= 0 ? this.held : shown)
+    if (this.hooks.edit) { ctx.setTransform(s, 0, 0, s, x * dpr, y * dpr); this.drawPull() }
+  }
+
+  private inView(level: number, s: number): Laid {
+    const { box: b, dpr } = this, ox = this.view.x * dpr, oy = this.view.y * dpr, W = this.canvas.width, H = this.canvas.height
+    const scale = scaleOf(level), span = TILE / scale, size = span * s, pad = 260, list: Laid['list'] = []
+    for (let ty = Math.floor(-oy / size); ty * size + oy < H; ty++) for (let tx = Math.floor(-ox / size); tx * size + ox < W; tx++) {
+      // Nothing is drawn out there but the dots.
+      if (scale <= DOTS && ((tx + 1) * span < b.x - pad || tx * span > b.x + b.w + pad || (ty + 1) * span < b.y - pad || ty * span > b.y + b.h + pad)) continue
+      const key = `${level}/${tx}/${ty}`
+      list.push({ tx, ty, key, tile: this.tiles.get(key) })
+    }
+    return { size, list }
+  }
+
+  /** Puts the tiles in place, and asks for the ones that are missing or old. */
+  private lay(s: number) {
+    const { ctx, dpr, whole } = this, ox = this.view.x * dpr, oy = this.view.y * dpr, W = this.canvas.width, H = this.canvas.height
+    ctx.fillStyle = this.colors.page
+    ctx.fillRect(0, 0, W, H)
+    const level = levelOf(s), now = this.inView(level, s), complete = now.list.every(t => t.tile)
+    // All of this zoom's tiles are there: they fade in over the ones shown until now.
+    if (complete && this.shown !== level) { this.fading = this.shown === null || lookOf(this.shown) === lookOf(level) ? null : { from: this.shown, start: performance.now() }; this.shown = level }
+    const fade = this.fading ? clamp((performance.now() - this.fading.start) / FADE, 0, 1) : 1
+    if (fade >= 1) this.fading = null
+    const base = this.fading?.from ?? this.shown
+    const under = base === null || base === level ? now : this.inView(base, s)
+    if (under.list.some(t => !t.tile)) {
+      if (whole) {
+        // Only the part in view: all of it at this size can be many screens wide.
+        const z = s / whole.s, x = whole.x * s + ox, y = whole.y * s + oy
+        const l = Math.max(0, Math.floor(-x / z)), t = Math.max(0, Math.floor(-y / z)), r = Math.min(whole.image.width, Math.ceil((W - x) / z)), b = Math.min(whole.image.height, Math.ceil((H - y) / z))
+        if (r > l && b > t) ctx.drawImage(whole.image, l, t, r - l, b - t, x + l * z, y + t * z, (r - l) * z, (b - t) * z)
+      }
+      // Where the shown ones end, whatever zoom there is.
+      if (level !== base) this.put(now, ox, oy)
+    }
+    // Far from the zoom they are for they are a blur: then the right ones show as they come.
+    if (base !== null && Math.abs(base - level) > 4) { this.put(under, ox, oy); this.put(now, ox, oy) } else {
+      this.put(under, ox, oy)
+      if (this.fading && this.shown !== null) { ctx.globalAlpha = fade; this.put(this.shown === level ? now : this.inView(this.shown, s), ox, oy); ctx.globalAlpha = 1; this.next() }
+    }
+    if (this.landing && complete && now.list.every(t => t.tile!.version >= this.landing!.version)) this.landing = null
+    this.want(now, level)
+  }
+  private want({ size, list }: Laid, level: number) {
+    const { dpr } = this
+    // The middle of the view first.
+    const cx = (this.canvas.width / 2 - this.view.x * dpr) / size - 0.5, cy = (this.canvas.height / 2 - this.view.y * dpr) / size - 0.5
+    const wanted = list.filter(t => t.tile?.version !== this.version && !this.asked.has(t.key)).sort((a, b) => Math.hypot(a.tx - cx, a.ty - cy) - Math.hypot(b.tx - cx, b.ty - cy))
+    for (const t of wanted.slice(0, Math.max(0, ASKED - this.asked.size))) this.fetch(level, t.tx, t.ty, t.key)
+  }
+  private put({ size, list }: Laid, ox: number, oy: number) {
+    for (const { tx, ty, key, tile } of list) {
+      if (!tile) continue
+      this.tiles.delete(key)
+      this.tiles.set(key, tile) // the newest used are last
+      // Edges on whole pixels, or a seam shows between two.
+      const x = Math.round(tx * size + ox), y = Math.round(ty * size + oy)
+      this.ctx.drawImage(tile.image, x, y, Math.round((tx + 1) * size + ox) - x, Math.round((ty + 1) * size + oy) - y)
+    }
+  }
+  private fetch(level: number, tx: number, ty: number, key: string) {
+    const { version } = this, s = scaleOf(level)
+    this.asked.add(key)
+    this.ask<{ image?: ImageBitmap }>({ type: 'piece', x: (tx * TILE) / s, y: (ty * TILE) / s, s, w: TILE, h: TILE }).then(({ image }) => {
+      this.asked.delete(key)
+      if (image && version < this.since) image.close()
+      else if (image) {
+        this.tiles.get(key)?.image.close()
+        this.tiles.delete(key)
+        this.tiles.set(key, { image, level, tx, ty, version })
+        for (const [old, t] of this.tiles) { if (this.tiles.size <= KEEP) break; t.image.close(); this.tiles.delete(old) }
+      }
+      this.next()
+    }, () => this.asked.delete(key))
+  }
+  /** Exactly what is on screen, for as long as it stays so. */
+  private async sharpen() {
+    const { view, version, dpr } = this, s = view.k * dpr, w = this.canvas.width, h = this.canvas.height
+    if (!this.w || !this.model.cards.length || this.flight) return
+    const id = [version, view.x, view.y, view.k, w, h].join()
+    if (id === this.stillAsked) return
+    this.stillAsked = id
+    const { image } = await this.ask<{ image?: ImageBitmap }>({ type: 'piece', x: -view.x / view.k, y: -view.y / view.k, s, w, h, detail: scaleOf(levelOf(s)) }).catch(() => ({ image: undefined }))
+    if (version < this.since) return image?.close()
+    if (image) {
+      this.still?.image.close()
+      this.still = { image, view, version }
+    } else if (this.stillAsked === id) this.stillAsked = ''
+    if (this.waiting) { this.waiting = false; this.hooks.ready() }
+    this.next()
+  }
+
+  /** The table under the pointer or being dragged, with its lines, over the rest. */
+  private light(i: number) {
+    const { ctx, colors: c, xs, ys, model: { cards, ties, near } } = this, thin = Math.max(1.25, 1 / this.view.k)
+    if (!cards[i] || this.hidden.has(cards[i].id)) return
+    ctx.beginPath()
+    for (const t of ties) if ((t.from === i || t.to === i) && !this.hidden.has(cards[t.from].id) && !this.hidden.has(cards[t.to].id)) trace(ctx, curve(cards, xs, ys, t), t.many, scaleOf(levelOf(this.view.k * this.dpr)) < PLAIN, t.manyFrom)
+    for (const n of near[i]) if (!this.hidden.has(cards[n].id)) ctx.roundRect(xs[n], ys[n], cards[n].w, cards[n].h, 12)
+    ctx.lineWidth = thin * 1.4
+    ctx.strokeStyle = c.accent
+    ctx.stroke()
+    if ((this.held === i || this.landing?.card === i) && this.heldImage) ctx.drawImage(this.heldImage, xs[i], ys[i], cards[i].w, cards[i].h)
+    ctx.beginPath()
+    ctx.roundRect(xs[i], ys[i], cards[i].w, cards[i].h, 12)
+    ctx.lineWidth = Math.max(2, 2 / this.view.k)
+    ctx.stroke()
+    if (this.view.k < 0.3) this.name(i)
+  }
+
+  /** The two ends of the row under the pointer, to pull a line from, and that line. */
+  private drawPull() {
+    const { ctx, colors: c, xs, ys, model: { cards }, view: { k }, pull } = this, from = pull ?? (this.held < 0 ? this.row : null)
+    if (!from || !cards[from.card] || k < PULL) return
+    const y = ys[from.card] + HEAD + from.row * ROW + ROW / 2 + 1, left = xs[from.card], right = left + cards[from.card].w
+    ctx.lineWidth = Math.max(1.5, 1.5 / k)
+    ctx.strokeStyle = c.accent
+    if (pull) {
+      const to = this.at(pull.x * k + this.view.x, pull.y * k + this.view.y), side = pull.x > (left + right) / 2 ? right : left
+      if (to >= 0 && to !== pull.card) {
+        const row = this.rowOf(to, pull.y)
+        ctx.fillStyle = c.soft
+        ctx.fillRect(xs[to], row === null ? ys[to] : ys[to] + HEAD + row * ROW + 1, cards[to].w, row === null ? Math.min(HEAD, cards[to].h) : ROW)
+        ctx.beginPath()
+        ctx.roundRect(xs[to], ys[to], cards[to].w, cards[to].h, 12)
+        ctx.stroke()
+      }
+      const bend = clamp(Math.abs(pull.x - side) * 0.5, 24, 220) * (side === right ? 1 : -1)
+      ctx.beginPath()
+      ctx.moveTo(side, y)
+      ctx.bezierCurveTo(side + bend, y, pull.x - bend, pull.y, pull.x, pull.y)
+      ctx.stroke()
+    }
+    ctx.fillStyle = c.card
+    for (const x of [left, right]) {
+      ctx.beginPath()
+      ctx.arc(x, y, (this.onEnd || pull ? 5.5 : 4) / Math.min(1, k), 0, Math.PI * 2)
+      ctx.fill()
+      ctx.stroke()
+    }
+  }
+  /** Which of a table's rows is at this height, if one is. */
+  private rowOf(card: number, y: number) { const c = this.model.cards[card], n = Math.floor((y - this.ys[card] - HEAD) / ROW); return n >= 0 && n < c.shown.length ? n : null }
+  /** The row at a point of the canvas, also a little beside its table, where the ends of the row are. */
+  private rowNear(px: number, py: number, reach: number): (Row & { end: boolean }) | null {
+    const { x: vx, y: vy, k } = this.view, x = (px - vx) / k, y = (py - vy) / k, r = reach / k, { cards } = this.model
+    if (k < PULL) return null
+    for (let i = cards.length - 1; i >= 0; i--) {
+      if (this.hidden.has(cards[i].id) || x < this.xs[i] - r || x > this.xs[i] + cards[i].w + r || y < this.ys[i] || y > this.ys[i] + cards[i].h) continue
+      const row = this.rowOf(i, y)
+      return row === null ? null : { card: i, row, end: Math.min(Math.abs(x - this.xs[i]), Math.abs(x - this.xs[i] - cards[i].w)) <= r }
+    }
+    return null
+  }
+
+  /** The name of a table too small to read, over it, as large as the page's own text. */
+  private name(i: number) {
+    const { ctx, dpr, colors: c, view: { x, y, k } } = this, card = this.model.cards[i]
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.font = `600 13px ${c.sans}`
+    ctx.textBaseline = 'middle'
+    ctx.textAlign = 'left'
+    const w = Math.min(ctx.measureText(card.title).width + 20, this.w - 16), top = this.ys[i] * k + y
+    const left = clamp((this.xs[i] + card.w / 2) * k + x - w / 2, 8, Math.max(8, this.w - w - 8)), over = top > 40 ? top - 34 : top + card.h * k + 8
+    ctx.beginPath()
+    ctx.roundRect(left, over, w, 26, 8)
+    ctx.fillStyle = c.card
+    ctx.fill()
+    ctx.lineWidth = 1
+    ctx.strokeStyle = c.line
+    ctx.stroke()
+    ctx.fillStyle = c.text
+    ctx.fillText(card.title, left + 10, over + 14, w - 20)
+  }
+
+  private async hold(i: number) {
+    // Its picture first, while the worker still draws it; then the tiles without it.
+    const c = this.model.cards[i], s = clamp(this.view.k * this.dpr, 0.12, 2)
+    this.held = i
+    this.landing = null
+    this.heldImage?.close()
+    this.heldImage = null
+    const picture = this.ask<{ image?: ImageBitmap }>({ type: 'piece', x: this.xs[i], y: this.ys[i], s, w: Math.max(1, Math.round(c.w * s)), h: Math.max(1, Math.round(c.h * s)) }).catch(() => ({ image: undefined }))
+    this.changed()
+    const { image } = await picture
+    this.heldImage = image ?? null
+    this.next()
+  }
+
+  /* ── The small map ── */
+
+  private mapView() { const pad = 6, w = this.map.clientWidth, h = this.map.clientHeight, b = this.box, k = Math.min((w - pad * 2) / b.w, (h - pad * 2) / b.h); return { w, h, k, x: (w - b.w * k) / 2 - b.x * k, y: (h - b.h * k) / 2 - b.y * k } }
+  private drawMap() {
+    const { map, dpr, colors: c, model: { cards } } = this, m = this.mapView()
+    if (!m.w) return
+    if (map.width !== Math.round(m.w * dpr)) { map.width = Math.round(m.w * dpr); map.height = Math.round(m.h * dpr); this.mapImage = null }
+    const ctx = map.getContext('2d')!
+    if (!this.mapImage) {
+      this.mapImage = document.createElement('canvas')
+      this.mapImage.width = map.width
+      this.mapImage.height = map.height
+      const to = this.mapImage.getContext('2d')!
+      to.setTransform(dpr, 0, 0, dpr, 0, 0)
+      to.fillStyle = c.faint
+      cards.forEach((card, i) => { if (!this.hidden.has(card.id)) to.fillRect(m.x + this.xs[i] * m.k, m.y + this.ys[i] * m.k, Math.max(1.5, card.w * m.k), Math.max(1, card.h * m.k)) })
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, map.width, map.height)
+    ctx.globalAlpha = 0.6
+    ctx.drawImage(this.mapImage, 0, 0)
+    ctx.globalAlpha = 1
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    const { x, y, k } = this.view, left = clamp(m.x + (-x / k) * m.k, 1, m.w - 1), top = clamp(m.y + (-y / k) * m.k, 1, m.h - 1)
+    const right = clamp(m.x + ((this.w - x) / k) * m.k, 1, m.w - 1), bottom = clamp(m.y + ((this.h - y) / k) * m.k, 1, m.h - 1)
+    ctx.fillStyle = c.soft
+    ctx.strokeStyle = c.accent
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.roundRect(left, top, Math.max(4, right - left), Math.max(4, bottom - top), 4)
+    ctx.fill()
+    ctx.stroke()
+  }
+
+  /* ── Hands ── */
+
+  private at(px: number, py: number) {
+    const x = (px - this.view.x) / this.view.k, y = (py - this.view.y) / this.view.k, { cards } = this.model
+    for (let i = cards.length - 1; i >= 0; i--) if (x >= this.xs[i] && x <= this.xs[i] + cards[i].w && y >= this.ys[i] && y <= this.ys[i] + cards[i].h && !this.hidden.has(cards[i].id)) return i
+    return -1
+  }
+
+  private catchUp() { const { late } = this; this.late = null; if (late) this.update(late.model, late.places) }
+
+  private listen() {
+    const { canvas, map } = this
+    const on = <K extends keyof HTMLElementEventMap>(el: HTMLElement, type: K, f: (e: HTMLElementEventMap[K]) => void) => { el.addEventListener(type, f, { passive: false }); this.off.push(() => el.removeEventListener(type, f)) }
+    const spot = (e: MouseEvent, el: HTMLElement = canvas) => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] as const }
+    const fingers = new Map<number, readonly [number, number]>()
+    let grip: { card: number; x: number; y: number; ox: number; oy: number; moved: boolean } | null = null, apart = 0
+
+    on(canvas, 'pointerdown', e => {
+      if (e.button > 1) return
+      const p = spot(e)
+      canvas.setPointerCapture(e.pointerId)
+      fingers.set(e.pointerId, p)
+      this.flight = null
+      if (fingers.size === 2) { const [a, b] = [...fingers.values()]; apart = Math.hypot(a[0] - b[0], a[1] - b[1]); grip = null; return }
+      const end = this.hooks.edit && e.button === 0 ? this.rowNear(...p, e.pointerType === 'touch' ? 16 : 9) : null
+      if (end?.end) { this.pull = { card: end.card, row: end.row, x: (p[0] - this.view.x) / this.view.k, y: (p[1] - this.view.y) / this.view.k }; this.next(); return }
+      const card = e.button === 1 ? -1 : this.at(...p)
+      grip = { card, x: p[0], y: p[1], ox: card < 0 ? this.view.x : this.xs[card], oy: card < 0 ? this.view.y : this.ys[card], moved: false }
+    })
+    on(canvas, 'pointermove', e => {
+      const p = spot(e)
+      if (fingers.size === 2 && fingers.has(e.pointerId)) {
+        const before = [...fingers.values()]
+        fingers.set(e.pointerId, p)
+        const [a, b] = [...fingers.values()], now = Math.hypot(a[0] - b[0], a[1] - b[1])
+        this.pan((a[0] + b[0] - before[0][0] - before[1][0]) / 2, (a[1] + b[1] - before[0][1] - before[1][1]) / 2)
+        if (apart) this.zoomBy(now / apart, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, true)
+        apart = now
+        return
+      }
+      if (this.pull) { this.pull.x = (p[0] - this.view.x) / this.view.k; this.pull.y = (p[1] - this.view.y) / this.view.k; this.next(); return }
+      if (!grip && this.hooks.edit) {
+        const near = this.rowNear(...p, 9), was = this.row
+        if (near?.card !== was?.card || near?.row !== was?.row || !!near?.end !== this.onEnd) { this.row = near; this.onEnd = !!near?.end; canvas.style.cursor = this.onEnd ? 'crosshair' : this.at(...p) < 0 ? '' : 'pointer'; this.next() }
+      }
+      if (!grip) {
+        const over = this.at(...p)
+        if (over !== this.hover) { this.hover = over; canvas.style.cursor = this.onEnd ? 'crosshair' : over < 0 ? '' : 'pointer'; this.next() }
+        return
+      }
+      const dx = p[0] - grip.x, dy = p[1] - grip.y
+      if (!grip.moved && Math.hypot(dx, dy) < 4) return
+      if (!grip.moved && grip.card >= 0) void this.hold(grip.card)
+      grip.moved = true
+      canvas.style.cursor = 'grabbing'
+      if (grip.card < 0) this.fitted = false
+      if (grip.card < 0) this.view = { ...this.view, x: grip.ox + dx, y: grip.oy + dy }
+      else { this.xs[grip.card] = grip.ox + dx / this.view.k; this.ys[grip.card] = grip.oy + dy / this.view.k }
+      this.stir()
+    })
+    const release = (e: PointerEvent) => {
+      fingers.delete(e.pointerId)
+      apart = 0
+      if (this.pull) {
+        const { card, row, x, y } = this.pull, to = this.at(x * this.view.k + this.view.x, y * this.view.k + this.view.y), { cards } = this.model
+        this.pull = this.row = null
+        this.onEnd = false
+        const target = to < 0 ? null : this.rowOf(to, y)
+        if (e.type === 'pointerup' && to >= 0 && to !== card) this.hooks.edit?.relate({ id: cards[card].id, column: cards[card].shown[row].name }, { id: cards[to].id, column: target === null ? null : cards[to].shown[target].name })
+        this.next()
+        this.catchUp()
+        return
+      }
+      if (!grip) return
+      if (grip.moved && grip.card >= 0) { this.held = -1; this.bounds(); this.landing = { card: grip.card, version: this.version + 1 }; this.changed(); this.hooks.moved(this.places()) }
+      else if (!grip.moved && e.type === 'pointerup') this.hooks.select(grip.card < 0 ? null : this.model.cards[grip.card].id)
+      grip = null
+      canvas.style.cursor = this.hover < 0 ? '' : 'pointer'
+      this.catchUp()
+    }
+    on(canvas, 'pointerup', release)
+    on(canvas, 'pointercancel', release)
+    on(canvas, 'pointerleave', () => { if (!grip && !this.pull && (this.hover >= 0 || this.row)) { this.hover = -1; this.row = null; this.onEnd = false; this.next() } })
+    on(canvas, 'dblclick', e => { const i = this.at(...spot(e)); if (i >= 0) this.hooks.open(this.model.cards[i].id); else { const p = spot(e); this.hooks.edit?.add((p[0] - this.view.x) / this.view.k, (p[1] - this.view.y) / this.view.k) } })
+    on(canvas, 'wheel', e => {
+      e.preventDefault()
+      const unit = e.deltaMode === 1 ? 16 : 1
+      // A pinch on a touchpad comes as a wheel with Ctrl.
+      if (e.ctrlKey || e.metaKey) this.zoomBy(Math.exp(-clamp(e.deltaY * unit, -120, 120) * (Math.abs(e.deltaY) < 40 ? 0.01 : 0.0025)), ...spot(e), true)
+      else this.pan(-(e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * unit, e.shiftKey && !e.deltaX ? 0 : -e.deltaY * unit)
+    })
+    on(canvas, 'keydown', e => {
+      const step = ({ ArrowLeft: [80, 0], ArrowRight: [-80, 0], ArrowUp: [0, 80], ArrowDown: [0, -80] } as Record<string, [number, number]>)[e.key]
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (step) this.pan(...step)
+      else if (e.key === '+' || e.key === '=') this.zoomBy(1.3)
+      else if (e.key === '-') this.zoomBy(1 / 1.3)
+      else if (e.key === '0') this.fit()
+      else if (e.key === 'Escape' && this.active >= 0) this.hooks.select(null)
+      else return
+      e.preventDefault()
+    })
+    const jump = (e: PointerEvent) => { if (!(e.buttons & 1)) return; const [mx, my] = spot(e, map), m = this.mapView(), { k } = this.view; this.go({ k, x: this.w / 2 - ((mx - m.x) / m.k) * k, y: this.h / 2 - ((my - m.y) / m.k) * k }, true) }
+    on(map, 'pointerdown', e => { map.setPointerCapture(e.pointerId); jump(e) })
+    on(map, 'pointermove', jump)
+  }
+
+  private resize() {
+    const { canvas } = this, w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(3, window.devicePixelRatio || 1)
+    if (!w || !h || (w === this.w && h === this.h && dpr === this.dpr)) return
+    const all = this.w > 0 && this.model.cards.length > 0 && (this.fitted || this.showsAll(this.flight?.to ?? this.view))
+    // What was in the middle stays there.
+    if (this.w) this.view = { ...this.view, x: this.view.x + (w - this.w) / 2, y: this.view.y + (h - this.h) / 2 }
+    this.w = w
+    this.h = h
+    this.dpr = dpr
+    // All that was in view stays in view.
+    if (all && (this.fitted || !this.showsAll(this.view))) this.fit(true)
+    canvas.width = Math.round(w * dpr)
+    canvas.height = Math.round(h * dpr)
+    // Setting its size emptied the canvas.
+    this.ctx.fillStyle = this.colors.page
+    this.ctx.fillRect(0, 0, canvas.width, canvas.height)
+    this.draw()
+    this.stir()
+    if (this.waiting) void this.sharpen()
+  }
+
+  private theme() {
+    const style = getComputedStyle(this.canvas), read = (name: string) => style.getPropertyValue(name).trim()
+    const colors: Colors = {
+      page: read('--bg'), card: read('--bg-raised'), head: read('--bg-sunk'), border: read('--border'), line: read('--border-strong'), text: read('--text'), muted: read('--text-muted'), faint: read('--text-faint'),
+      accent: read('--accent'), soft: read('--accent-soft'), key: read('--amber'), dot: read('--border'), tones: tonesOf(read), sans: read('--ff'), mono: read('--ff-mono'),
+    }
+    if (JSON.stringify(colors) === JSON.stringify(this.colors)) return
+    this.colors = colors
+    this.mapImage = null
+    this.changed()
+  }
+
+  /** All of it as a picture, as large as a canvas may be without the browser refusing. */
+  png() {
+    const b = this.box, pad = 40, w = b.w + pad * 2, h = b.h + pad * 2, s = Math.min(2, 16_000 / w, 16_000 / h, Math.sqrt(120_000_000 / (w * h)))
+    return this.ask<{ blob: Blob }>({ type: 'png', x: b.x - pad, y: b.y - pad, s, w: Math.round(w * s), h: Math.round(h * s) }).then(a => a.blob)
+  }
+}
