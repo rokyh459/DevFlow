@@ -7,6 +7,9 @@
 
 /* ── Overview ── */
 .db-section { display: grid; gap: var(--s-3); }
+.db-file-picker { display: flex; align-items: center; gap: var(--s-3); min-width: 0; grid-column: 1 / -1; }
+.db-file-picker > button { flex: none; }
+.db-file-picker > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .db-section-head { display: flex; align-items: center; gap: var(--s-2); }
 .db-section-head .label { margin-right: auto; }
 .db-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr)); gap: var(--s-3); }

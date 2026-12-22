@@ -1,4 +1,5 @@
 import { sqlite, structure as sqliteStructure } from './sqlite.js'
+import { pickSqliteFile } from './picker.js'
 import * as mongodb from './mongo.js'
 import crypto from 'node:crypto'
 import { discover, docker } from './discover.js'
@@ -87,6 +88,7 @@ const tableRef = (server, database, schema, table) => {
 /* ── What the page asks for ── */
 
 const ops = {
+  pickSqliteFile: () => pickSqliteFile(),
   ping: async () => ({ version: VERSION, engines: Object.keys(DIALECTS) }),
   discover: async () => ({ servers: await discover() }),
   docker: async m => docker(m.action, m.container),

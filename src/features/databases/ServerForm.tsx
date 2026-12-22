@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { CheckCircle2, Database, PlugZap, TriangleAlert } from 'lucide-react'
+import { CheckCircle2, Database, FolderOpen, PlugZap, TriangleAlert } from 'lucide-react'
 import { ENGINES, db, saveServer, type DbEngine, type DbServer, type FoundServer } from '../../core/databases/client'
 import { navigate } from '../../app/router'
 import { useUi } from '../../app/state'
@@ -29,12 +29,24 @@ function ServerForm({ start, onClose }: { start: Start; onClose: () => void }) {
   const [v, setV] = useState<Draft>(() => start.server ?? (start.found ? fromFound(start.found) : blank(start.engine)))
   const [test, setTest] = useState<{ ok: boolean; text: string } | 'testing' | null>(null)
   const [busy, setBusy] = useState(false)
+  const [choosing, setChoosing] = useState(false)
   const set = (p: Partial<Draft>) => { setV(x => ({ ...x, ...p })); setTest(null) }
   const pick = (engine: DbEngine) => {
     if (v.engine !== engine) set({ ...blank(engine), name: v.name })
   }
   const sqlite = v.engine === 'sqlite'
-  const valid = sqlite ? !!v.host.trim() : !!v.port
+  const valid = !choosing && (sqlite ? !!v.host.trim() : !!v.port)
+  const filename = v.host.split(/[\\/]/).pop()
+  const chooseFile = async () => {
+    setChoosing(true)
+    try {
+      const path = await db.pickSqliteFile()
+      if (path) set({ host: path, name: v.name === filename ? '' : v.name })
+    } catch (e) {
+      const message = (e as Error).message
+      setTest({ ok: false, text: message.includes('Unknown database request') ? 'Update the DevFlow helper and reload the extension to select a file.' : message })
+    } finally { setChoosing(false) }
+  }
   const name = v.name.trim() || (sqlite ? v.host.trim().split(/[\\/]/).pop() || 'SQLite' : `${ENGINES[v.engine].label} on ${v.host}:${v.port}`)
 
   const run = async () => {
@@ -43,6 +55,7 @@ function ServerForm({ start, onClose }: { start: Start; onClose: () => void }) {
   }
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!valid || busy) return
     setBusy(true)
     const saved = await saveServer({ ...v, name, host: v.host.trim() || '127.0.0.1', user: v.user.trim(), database: v.database.trim() })
     setBusy(false)
@@ -62,13 +75,16 @@ function ServerForm({ start, onClose }: { start: Start; onClose: () => void }) {
       </>}>
       <div className="form-grid">
         <Field label="Database engine">
-          <Select label="Database engine" value={v.engine} searchable={false} onChange={e => e && pick(e as DbEngine)}
+          <Select label="Database engine" value={v.engine} disabled={choosing} searchable={false} onChange={e => e && pick(e as DbEngine)}
             options={(Object.keys(ENGINES) as DbEngine[]).map(e => ({ value: e, label: ENGINES[e].label }))} />
         </Field>
         <Field label="Name" optional><Input autoFocus={!sqlite} value={v.name} placeholder={name} onChange={e => set({ name: e.target.value })} /></Field>
-        {sqlite ? <Field label="SQLite file" required hint="Full path to an existing file on this computer. Requires Node.js 22.13 or later.">
-          <Input autoFocus value={v.host} spellCheck={false} placeholder="C:\data\app.sqlite" onChange={e => set({ host: e.target.value })} />
-        </Field> : <>
+        {sqlite ? <div className="db-file-picker">
+          <Button type="button" icon={<FolderOpen size={15} />} loading={choosing} disabled={busy || test === 'testing'} onClick={chooseFile}>
+            {v.host ? 'Change file' : 'Select file'}
+          </Button>
+          <span className="muted" aria-live="polite" title={v.host}>{filename || 'No file selected'}</span>
+        </div> : <>
         <Field label="Host" className="half"><Input value={v.host} spellCheck={false} onChange={e => set({ host: e.target.value })} /></Field>
         <Field label="Port" className="half" required><NumberField value={v.port || null} min={1} max={65535} onChange={port => set({ port: port ?? 0 })} /></Field>
         <Field label="User" className="half"><Input value={v.user} spellCheck={false} autoComplete="off" onChange={e => set({ user: e.target.value })} /></Field>

@@ -222,7 +222,7 @@ Open **Database** below Google in the Chrome extension. Choose **MySQL**, **Post
 **All connections** also supports MariaDB. For a local build, run `npm ci --prefix packages/devflow-chrome-mcp` then
 `node packages/devflow-chrome-mcp/bin/devflow-mcp.js install --no-claude` from the repository root and reload the extension.
 
-For **SQLite**, use Node.js 22.13 or newer. Enter the full path to an existing local file and choose **Test**.
+For **SQLite**, use Node.js 22.13 or newer. Click **Select file**, choose an existing local database and click **Test**.
 Open the file to browse tables, edit rows with primary keys or run one SQL statement at a time.
 
 For **MongoDB**, enter a host and port (default 27017), plus credentials if needed. The authentication database
