@@ -77,6 +77,7 @@ async function send<T>(request: Record<string, unknown> & { op: string }, fresh 
 }
 
 export const db = {
+  pickSqliteFile: () => send<{ path: string | null }>({ op: 'pickSqliteFile' }).then(r => r.path),
   /** Whether the helper is there and new enough. `fresh` connects to it again first (after it was installed or updated). */
   ping: (fresh = false) => send<{ version: string; engines: DbEngine[] }>({ op: 'ping' }, fresh),
   discover: () => send<{ servers: FoundServer[] }>({ op: 'discover' }).then(r => r.servers),
