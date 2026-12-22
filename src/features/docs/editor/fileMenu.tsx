@@ -51,7 +51,7 @@ async function saveFile(doc: Doc) {
 async function toFolder(doc: Doc) {
   if (!doc.projectId) return
   const [project, folders] = await Promise.all([db.projects.get(doc.projectId), db.folders.where('projectId').equals(doc.projectId).toArray()])
-  if (project) moveToFolder({ type: 'doc', id: doc.id, title: doc.title, folderId: doc.folderId ?? null }, project, folders.filter(f => !f.deletedAt))
+  if (project) moveToFolder({ type: 'doc', id: doc.id, title: doc.title, folderId: doc.folderId ?? null, always: !doc.file?.listed }, project, folders.filter(f => !f.deletedAt))
 }
 
 /** Where a file is kept, said the same way everywhere. */

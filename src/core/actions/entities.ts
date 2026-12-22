@@ -190,6 +190,11 @@ async function beforeUpdate(type: EntityType, ctx: ActionContext, before: any, p
   }
   if ((type === 'note' || type === 'doc') && patch.projectId !== undefined && patch.projectId !== before.projectId && patch.folderId === undefined) patch = { ...patch, folderId: null }
   if ((type === 'note' || type === 'doc') && patch.folderId) await checkFolder(ctx, patch.folderId, patch.projectId !== undefined ? patch.projectId : before.projectId)
+  // A file moved into a folder by hand belongs there: listed in it, and no longer one that goes when its text lets it go.
+  if (type === 'doc' && before.file && patch.folderId !== undefined && (patch.folderId !== (before.folderId ?? null) || !before.file.listed)) {
+    const { embed: _e, ...file } = before.file
+    patch = { ...patch, file: { ...file, listed: true } }
+  }
   if (type !== 'snippet' && type !== 'project' && patch.projectId !== undefined && patch.projectId !== before.projectId) {
     const { label } = ENTITY_META[type]
     // Notes and docs outside a project can be put in one. A note on a task goes where the task goes.

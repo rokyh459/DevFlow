@@ -64,15 +64,18 @@ const renameFolder = (folder: Folder) => openForm({
   onSubmit: async ({ name }) => { if (name !== folder.name) await act('folder.update', { id: folder.id, name }, { quiet: true }) },
 })
 
-/** Put a note, a doc or a folder in another folder of the same project, or at its top. */
-export function moveToFolder(what: { type: 'note' | 'doc' | 'folder'; id: string; title: string; folderId: string | null }, project: Project, all: Folder[]) {
+/**
+ * Put a note, a doc or a folder in another folder of the same project, or at its top. `always`: move it even into the folder
+ * it is in already (a file shown in a text, which a move lists there).
+ */
+export function moveToFolder(what: { type: 'note' | 'doc' | 'folder'; id: string; title: string; folderId: string | null; always?: boolean }, project: Project, all: Folder[]) {
   const options = [{ value: TOP, label: `${project.name} (top)`, icon: <FolderIcon size={14} /> }, ...folderOptions(all, what.type === 'folder' ? what.id : undefined)]
   openForm({
     title: `Move “${what.title}”`, submitLabel: 'Move',
     fields: [{ key: 'to', label: 'Into', type: 'select', required: true, initial: what.folderId ?? TOP, options }],
     onSubmit: async ({ to }) => {
       const target = to === TOP ? null : to
-      if (target === what.folderId) return
+      if (target === what.folderId && !what.always) return
       await act(`${what.type}.update`, { id: what.id, [what.type === 'folder' ? 'parentId' : 'folderId']: target })
     },
   })

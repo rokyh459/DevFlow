@@ -161,6 +161,8 @@ export const docSchema = record({
     written: z.enum(['md', 'page']).optional(),
     /** Put in from inside a doc or a note, where it is shown: it isn't listed among the docs by itself. */
     embed: z.boolean().optional(),
+    /** Put in a folder (or a project's top) by hand: listed among the docs there, even while a text shows it. */
+    listed: z.boolean().optional(),
   }).nullable().default(null)
     .describe('For format "file": the attachment. Managed by DevFlow'),
   from: z.enum(['photos', 'docs']).optional().describe('Where a copy came from: "photos" (Google Photos) or "docs" (copied from Google Docs). Left out: written or uploaded in DevFlow'),
