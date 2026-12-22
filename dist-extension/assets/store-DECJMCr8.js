@@ -1,0 +1,1 @@
+const s={github:"GitHub backup",drive:"Google Drive",photos:"Google Photos"},o=e=>{var i,t;return(i=e.file)!=null&&i.linked?"drive":((t=e.file)==null?void 0:t.store)??"github"},l=e=>{var i,t;return`${(i=e.file)!=null&&i.linked?"Linked from":"Kept in"} ${(t=e.file)!=null&&t.linked||o(e)!=="github"?"":"the "}${s[o(e)]}`};export{s as S,l as k,o as s};
