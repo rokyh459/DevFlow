@@ -42,7 +42,7 @@ test('screens', async ({ blank: page, github, extensionId, context }) => {
     ['github', `${p}/github`], ['github-pr', `${p}/github?pr=3`], ['github-issues', `${p}/github?show=issues&issue=1`], ['github-commits', `${p}/github?show=commits`], ['github-branches', `${p}/github?show=branches`], ['github-releases', `${p}/github?show=releases`], ['github-pulls', `${p}/github?show=pulls`], ['github-readme', `${p}/github?show=readme`], ['github-code', `${p}/github?show=code`], ['github-file', `${p}/github?show=code&path=README.md`], ['github-actions', `${p}/github?show=actions`], ['github-insights', `${p}/github?show=insights`], ['activity', `${p}/activity`],
     ...['', 'repositories', 'stars', 'gists', 'projects', 'organizations', 'people', 'settings'].map((t): [string, string] => [`account${t && `-${t}`}`, `github${t && `/${t}`}`]),
     ['snippets', 'snippets'], ['settings', 'settings'],
-    ...['workspace', 'account', 'connections', 'notifications', 'backup', 'storage', 'agents', 'statuses', 'appearance', 'data'].map((s): [string, string] => [`settings-${s}`, `settings/${s}`]), ['trash', 'trash'], ['add', 'add?url=https://github.com/octo/relay/issues/2'],
+    ...['workspace', 'account', 'connections', 'notifications', 'routine', 'backup', 'storage', 'agents', 'statuses', 'appearance', 'data'].map((s): [string, string] => [`settings-${s}`, `settings/${s}`]), ['trash', 'trash'], ['add', 'add?url=https://github.com/octo/relay/issues/2'],
   ]
   const only = process.env.ONLY?.split(',')
   const go = async (path: string) => { await page.evaluate(h => { location.hash = `#/${h}` }, path); await page.waitForTimeout(700) }

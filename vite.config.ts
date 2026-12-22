@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import { resolve, join, relative } from 'node:path'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import type { Plugin } from 'vite'
+import { withStyles } from './scripts/dev-styles.mjs'
 
 /** The PDF viewer's data (built-in fonts, character maps, image decoders), served from pdfjs/ next to the app. */
 function pdfjsData(): Plugin {
@@ -30,8 +31,13 @@ function snapshotLast(): Plugin {
   return { name: 'snapshot-last', apply: 'build', transformIndexHtml: { order: 'post', handler: html => { const found = tag.exec(html)?.[0]; return found ? html.replace(found, '').replace('</head>', () => `${found.trimEnd()}\n  </head>`) : html } } }
 }
 
+/** npm run dev:web: the styles before the first paint there too. */
+function stylesFirst(): Plugin {
+  return { name: 'styles-first', apply: 'serve', transformIndexHtml: { order: 'pre', handler: (html, { server }) => withStyles(html, server?.config.root === __dirname ? '' : `/@fs${__dirname}`) } }
+}
+
 export default defineConfig({
-  plugins: [react(), pdfjsData(), snapshotLast()],
+  plugins: [react(), pdfjsData(), snapshotLast(), stylesFirst()],
   base: './',
   // The diagram's painter loads its layout engine only when it is needed, which a classic worker can't.
   worker: { format: 'es' },

@@ -1,6 +1,6 @@
 import React, { type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { CalendarDays, CheckSquare, CircleDot, Code2, FileText, Flag, FolderKanban, Github, GitPullRequest, History, Mail, StickyNote, Video, type LucideIcon } from 'lucide-react'
+import { CalendarDays, CheckSquare, CircleDot, Code2, FileText, Flag, FolderKanban, Github, GitPullRequest, History, Mail, StickyNote, Video, Repeat, type LucideIcon } from 'lucide-react'
 import { db } from '../../database/db'
 import { startOf } from '../../core/google/links'
 import { isClosed, progressOf } from '../../core/model/plan'
@@ -87,7 +87,7 @@ export function ProjectsCard({ projects, tasks, repos }: { projects: Project[]; 
   )
 }
 
-const SIGN: Record<string, LucideIcon> = { task: CheckSquare, milestone: Flag, phase: Flag, note: StickyNote, doc: FileText, snippet: Code2, project: FolderKanban }
+const SIGN: Record<string, LucideIcon> = { task: CheckSquare, milestone: Flag, phase: Flag, note: StickyNote, doc: FileText, snippet: Code2, project: FolderKanban, routine: Repeat, habit: Repeat }
 const signOf = (a: Activity) => (a.via === 'github' || a.action.startsWith('repo:') ? Github : SIGN[a.action.split('.')[0]] ?? SIGN[a.targets[0]?.type] ?? History)
 
 /** What changed last. Reads more than it shows, because the same change many times over is one line. */

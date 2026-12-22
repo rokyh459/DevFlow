@@ -12,7 +12,7 @@ import { Board, TaskCard } from './Board'
 import { TaskActions } from './TaskActions'
 import { TaskOptions } from './TaskOptions'
 import { taskBulkActions } from './bulk'
-import { useReorder } from './useReorder'
+import { placeTask, useReorder } from './useReorder'
 import { AddTask, TaskRow, toggleDone } from './TaskRow'
 import { addDays, todayIso } from '../../app/format'
 import { priorityOptions } from '../../app/options'
@@ -82,7 +82,7 @@ export function TaskTable({ project, scope = 'all', tasks, milestones = [], empt
   const listOf = (t: Task) => (t.parentId && listed.has(t.parentId) ? whole.filter(x => x.parentId === t.parentId && x.status !== 'Cancelled')
     : whole.filter(x => !(x.parentId && listed.has(x.parentId)) && !isClosed(x) && statusValue(x, mine) === statusValue(t, mine))).sort((a, b) => a.order - b.order)
   const [ordered, setOrdered] = useState(true)
-  const reorder = useReorder(!!project && ordered, whole, listOf)
+  const reorder = useReorder(!!project && ordered, whole, listOf, placeTask)
   if (!all || !projects) return <Ghost><TaskTable project={project} scope={scope} tasks={TASKS} empty={empty} placeholder={placeholder} /></Ghost>
 
   const add = <div className="rows"><AddTask placeholder={placeholder} autoFocus={!project && !tasks.length} defaults={project ? { projectId: project.id } : {}} projects={project ? undefined : projects} milestones={project ? milestones : everyMilestone} listed={project ? undefined : id => inScope(scope, id)} /></div>

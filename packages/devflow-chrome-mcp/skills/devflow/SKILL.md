@@ -30,6 +30,13 @@ DevFlow. If the project you look for isn't there, ask them to switch to its work
   with `folderId`; `folder_create` makes one (with `parentId` for a folder inside another).
 - Finished: `task_finish` with what you did. Stopping early: `task_handoff`. See `references/handoff.md`.
 
+## The person's day
+
+They may keep a daily routine: habits, routines and a plan for each day. `routine_get` reads it (`what: "day" | "dates" |
+"all" | "templates" | "history"`) and `routine_write` changes it: routines, habits, what was done and blocks of time. `what: "actions"` says what it
+takes; read that once before the first change. Change it when they ask, and record a habit only when they said they did it. Their journal is private: no tool gives it, so don't look for
+it in their backup repo either.
+
 ## What needs a person
 
 Changing DevFlow itself never asks, and `undo` takes back any change. Changing the project's **GitHub repo** goes

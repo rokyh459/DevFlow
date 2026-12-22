@@ -41,7 +41,7 @@ const BulletToCheck = Extension.create({
 /** Text that was written as Markdown somewhere else. */
 const MARKDOWN = /^ {0,3}(#{1,6} |[-*+] |\d+[.)] |> |```|\|.+\|)/m
 
-export function NoteEditor({ label, value, onChange, placeholder, autoFocus, className = '', place, noteId }: NoteTextProps) {
+export function NoteEditor({ label, value, onChange, placeholder, autoFocus, className = '', place, noteId, noFiles }: NoteTextProps) {
   const projectId = place?.projectId ?? null, folderId = place?.folderId ?? null
   // Pictures in it are shown from the project's files, as in a doc.
   const live = useLiveQuery(() => liveData(projectId), [projectId])
@@ -55,7 +55,7 @@ export function NoteEditor({ label, value, onChange, placeholder, autoFocus, cla
   const call = useRef(onChange); call.current = onChange
   // Someone was already typing in the plain field: they go on here.
   const [typing] = useState(() => !!(document.activeElement as HTMLElement | null)?.matches('.note-stand-in'))
-  const items = useMemo(noteBlocks, [])
+  const items = useMemo(() => noteBlocks().filter(i => !noFiles || (i.id !== 'image' && i.id !== 'file')), [noFiles])
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ heading: { levels: [1, 2, 3, 4] }, underline: false,
@@ -76,9 +76,9 @@ export function NoteEditor({ label, value, onChange, placeholder, autoFocus, cla
       attributes: { class: 'markdown', role: 'textbox', 'aria-multiline': 'true', 'aria-label': label ?? 'Note', ...(autoFocus ? { 'data-autofocus': '' } : {}) },
       // ⌘↵ is the form's: it saves.
       handleKeyDown: (_, e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey),
-      handleDrop: files.handleDrop,
+      handleDrop: (...drop) => (noFiles ? !!drop[1].dataTransfer?.files.length : files.handleDrop(...drop)),
       handlePaste: (view, e) => {
-        if (files.handlePaste(view, e)) return true
+        if (noFiles ? !!e.clipboardData?.files.length && !e.clipboardData.getData('text/plain') : files.handlePaste(view, e)) return true
         const text = e.clipboardData?.getData('text/plain') ?? ''
         if (e.clipboardData?.getData('text/html') || !MARKDOWN.test(text) || view.state.selection.$from.parent.type.name === 'codeBlock') return false
         editorRef.current?.commands.insertContent(noteToDoc(text).content ?? [])

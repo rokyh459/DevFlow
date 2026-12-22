@@ -23,6 +23,8 @@ src/core/github      auth.ts (device flow), client.ts (REST), repo.ts (one Graph
                      year), history.ts (a repo's commits by day) and feed.ts (what happened in the connected repos) feed the charts
 src/core/docs        the doc format: parser, checker, templates and their examples, flowcharts, renderer and stylesheet
 src/core/agent       the MCP tools, built from the actions, and the guides they serve
+src/core/routine     the daily routine, worked out and never stored: day.ts (which day it is), schedule.ts (what is due),
+                     streak.ts, today.ts (a day as it is shown), timer.ts (the focus timer), plan.ts (the plan of a day), insights.ts (sums over time and what a review shows), auto.ts (habits that check themselves), templates.ts; history.ts keeps what a habit asked for before it was changed
 src/core/notify      notifications: the kinds, the settings, the gate, and a source per thing that can notify
 src/background       service worker: backup triggers, repo checks, approvals, notifications, context menu, MCP bridge
 src/app              shell, hash router, hooks, toasts
@@ -202,6 +204,62 @@ The Calendar page always shows DevFlow's dates as a layer of its own read from t
 dragged onto the week to plan time. ⌘K searches the connected services after DevFlow's own records (`src/features/search`: `local.tsx` is what this device has, matched by `scoreOf` in `src/core/query.ts` as for agents; `github.tsx` and `features/google/search.tsx` are sources asked online, whose answers are added as they come), and Home shows
 the rest of the day.
 
+## Daily routine
+
+`routine`, `habit`, `template`, `day` and `journal` are record types like any other, so the backup, the desktop link and Trash have them.
+What is worked out from them (due days, streaks, strength) is pure code in `src/core/routine/`; the actions are in
+`actions/routine.ts`.
+
+- **A day is one record**, with what was done by habit (`log`), the plan (`blocks`) and timed work (`focus`). Its id is made
+  from its date (`dayId`), so two computers write the same record. These fields are `KEYED`: `merge.ts` and `undoRun` treat
+  each entry on its own, the one with the later `at` wins, and nothing is ever asked.
+- **`day.log` is a quiet action**: it can be undone, but writes no activity and has its own limit of kept runs, so checking
+  things off all day doesn't push out the undo of real work.
+- **History:** changing a schedule, a measure or a target puts the old one in `past` with its last day. `ruleOn` reads what
+  held on a day.
+- **Days** are dates in local time that end at `dayEnds`; counting with them is done in UTC, so a change of clocks can't
+  lose one.
+- **The page** (`features/routine/Today.tsx`), Home's card and the habit window all draw `HabitRow` from an `Item` of
+  `today.ts`. What a habit asks for comes from `Item.rule`, never from the habit, which may have changed since that day.
+- **Settings** (`routine:prefs`) go in the backup as `routines.json`, merged one by one (`storage/settingsFile.ts`, shared
+  with `notifications.json`).
+- **The focus timer** (`routine:timer` in `kv`, on this computer only) is when it was started, never a count (`timer.ts`). Its
+  actions are in `actions/timer.ts`; the time worked goes in the day's `focus` when a phase ends or is stopped.
+  `finishTimer` ends it: called by the page on the second, by an alarm of its own (`armTimer`, one per workspace) and by the
+  worker's tick. `timer.finish` runs in a transaction, so only the first of them finds something to end.
+- **The guided run** (`features/routine/Run.tsx`) keeps only which step it is at (`routine:run`). A step's time is the focus timer
+  without breaks.
+- **Times** (`routine/times.ts`): `weekend` on a routine or habit holds its other time and length; which days are the weekend is a
+  setting. `timed` gives a record its times for a kind of day and `stepsOf` lays a routine's habits one after another. `dayView` puts
+  the result on each item as `at`, and leaves the habit as entered. Google gets two repeating events, the weekend one with key `:w`.
+- **Schedules** (`routine/schedule.ts`): seven kinds, and on each of them `starts`, `ends`, `skip` and `also`. A routine's limits hold for
+  habits in it with days of their own too. “After 10 times” is only in the form; the date is what is stored. Leaving out or
+  adding a day to come writes nothing to `past`. `routine.onDay` leaves a routine out of a day or gives the day a copy (kind
+  `once`), which takes the day's log and block along.
+- **Templates** are the record type `template`: `blocks`, each a routine with its habits. The built-in ones (`routine/templates.ts`) have
+  the same form. `routine.fromTemplate` makes all of them in one run, and narrows those `clashesWith` found when asked to.
+- **Week and Month** (`features/routine/Dates.tsx`) are the calendar's own grids (`features/google/CalendarGrid.tsx`), given entries made
+  from `planOf` and `dayView`, a day at a time. An entry's id is the day it belongs to, also after midnight; every click opens the day.
+- **The plan** (`routine/plan.ts`, `features/routine/Plan.tsx`) puts blocks, timed routines and habits, and Google's events on
+  one line, in minutes since the day began (`placeOf`), so what is after midnight comes last. A routine moved for one day is a
+  block with the routine's id; `dayView` applies it, so Today and the reminders follow. `day.carry` moves unfinished blocks
+  and keeps their ids, so two computers that move the same one make one.
+- **The journal** is written by `journal.write` only, a quiet, internal action whose summary never says what was written. Its
+  editor takes no files (`noFiles`): they would be kept with the workspace's files, where agents can find them.
+- **Insights** (`routine/insights.ts`) counts what a habit was asked for (`askedIn`): days, or whole weeks and months for so many times
+  in them, which are left out wherever single days are compared. Each chart has one series.
+- **Reminders** are the source `notify/sources/routine.ts`, one notification a routine. The popup's buttons are answered in
+  `background/notifications.ts`; **Later** is kept in `routine:later` with the time to tell again.
+- **Habits that check themselves** (`routine/auto.ts`, `actions/autoHabits.ts`) are filled in by the worker, as entries marked `auto`:
+  today's follow their source, days that are over only gain, and one set by hand is never touched, also when two computers'
+  days are merged. `checkedFrom` keeps days from before out of it.
+- **Google Calendar** (`google/routines.ts`): one repeating event a routine in the deadlines' calendar, one way. The event carries a
+  hash of what it was made from, so only what differs is written. `eventsMarked` with `null` must not expand repeating events.
+- **Agents** have two tools (`agent/routine.ts`): `routine_get` and `routine_write`. What each change takes is read with
+  `what: "actions"`; lists come packed (`compact.ts`) and may be sent back that way (`unpacked`). It isn’t in the tool list, because the tool list goes with every request and has a tested limit. The actions stay `internal` and
+  `AGENT_TYPES` still leaves these types out of the tools for records. `inCalendar` isn't theirs to set, as it writes to
+  Google. The journal stays out for good.
+
 ## Notifications
 
 `src/core/notify/`. Everything that tells the person something calls `notify()` (`notify.ts`) with a kind from
@@ -379,6 +437,10 @@ hash or change date makes a new one when the picture changes. Drive's own thumbn
 
 **Showing a file.** Docs, Drive and storage share `FileContents` (`features/docs/DocView.tsx`). `core/docs/fileKinds.ts` decides what a file is
 from its type, name and first bytes; what has no viewer shows as text or bytes, and one that is empty or looks encrypted says so.
+
+**Fonts and styles come before the first paint.** The fonts are in `public/fonts/fonts.css`, linked by each page and not part of `ui.css`.
+While developing, Vite adds styles from JavaScript, after the first paint; `scripts/dev-styles.mjs` links them in `<head>` too, or
+the reload picture would show in the browser's own font.
 
 **The reload picture** needs the page's own stylesheet with the first paint: `public/snapshot.js` adds it as a render-blocking link, after
 the app's (`snapshotLast` in vite.config.ts), and styles made by scripts go with the picture. `e2e/database-reload.spec.ts` (DB_LIVE=1)

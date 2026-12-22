@@ -1,7 +1,7 @@
 import { fromErdDoc } from '../core/erd/block'
 import Dexie, { type Table } from 'dexie'
 import type {
-  Activity, Doc, EntityRecord, EntityType, Folder, Milestone, Note, Phase, Project, Snippet, Status, Task, Via,
+  Activity, Day, Doc, EntityRecord, EntityType, Folder, Habit, Journal, Template, Milestone, Note, Phase, Project, Routine, Snippet, Status, Task, Via,
 } from '../core/model/schemas'
 import { ENTITY_META } from '../core/model/schemas'
 import type { RepoSnapshot } from '../core/github/repo'
@@ -24,6 +24,8 @@ export interface Run {
   status: 'done' | 'undone'
   projectId: string | null
   changes: Change[]
+  /** 1: a small thing done all day long (a habit checked off). Can be undone, but isn't in Activity. */
+  quiet?: 1
 }
 
 export interface Conflict {
@@ -152,6 +154,11 @@ export class DevFlowDB extends Dexie {
   docs!: Table<Doc, string>
   snippets!: Table<Snippet, string>
   statuses!: Table<Status, string>
+  routines!: Table<Routine, string>
+  habits!: Table<Habit, string>
+  days!: Table<Day, string>
+  journals!: Table<Journal, string>
+  routineTemplates!: Table<Template, string>
   files!: Table<FileRow, string>
   activity!: Table<Activity, string>
   runs!: Table<Run, string>
@@ -203,6 +210,8 @@ export class DevFlowDB extends Dexie {
     this.version(7).stores({ linkBase: 'key' })
     // A diagram that was a doc of its own kind becomes a doc with the diagram in it.
     this.version(8).stores({}).upgrade(tx => tx.table('docs').filter((d: { format?: string }) => d.format === 'erd').modify((d, ref) => { ref.value = fromErdDoc(d) }))
+    this.version(9).stores({ routines: 'id', habits: 'id, routineId', days: 'id, date', journals: 'id, date', runs: 'id, at, via, quiet' })
+    this.version(10).stores({ routineTemplates: 'id' })
   }
 
   entityTable(type: EntityType): Table<EntityRecord, string> {

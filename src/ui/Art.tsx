@@ -89,6 +89,11 @@ const SCENES = {
     <rect className="back" x="28" y="42" width="54" height="46" rx="10" /><Line x={40} y={57} w={22} /><Line x={40} y={69} w={14} /><rect className="back" x="118" y="42" width="54" height="46" rx="10" /><Line x={140} y={57} w={20} /><Line x={146} y={69} w={14} />
     <g className="front"><path className="paper" d="M100 14c10 8 22 12 36 12v34c0 26-16 42-36 53-20-11-36-27-36-53V26c14 0 26-4 36-12z" /><path className="as" d="M100 25c8 6 17 9 27 9.500V60c0 20-12 32-27 41-15-9-27-21-27-41V34.500c10-.5 19-3.5 27-9.500z" /><path className="a tick" d="M87 62l9 9.5 17-19" /></g>
   </>,
+  routine: <>
+    <circle className="as" cx="136" cy="40" r="17" /><path className="a" d="M136 12v-5M136 73v-5M108 40h-5M169 40h-5M116 20l-3.500-3.500M159.500 16.500L156 20M159.500 63.500L156 60" />
+    <rect className="back" x="58" y="30" width="78" height="70" rx="11" />
+    <g className="front"><rect className="paper" x="38" y="42" width="112" height="72" rx="12" /><Tick x={56} y={60} r={7} /><Line x={72} y={60} w={54} className="l strong" /><Tick x={56} y={79} r={7} /><Line x={72} y={79} w={38} /><circle className="e" cx="56" cy="98" r="6.500" /><Line x={72} y={98} w={46} /></g>
+  </>,
   missing: <>
     <g transform="rotate(-8 80 66)"><rect className="back" x="46" y="24" width="68" height="82" rx="9" /><Line x={56} y={40} w={14} /></g>
     <g className="front"><path className="ghost" d="M72 25a9 9 0 0 1 9-9h43l22 22v65a9 9 0 0 1-9 9H81a9 9 0 0 1-9-9z" /><path className="e" d="M124 16v13a9 9 0 0 0 9 9h13" /><path className="a tick" d="M100 58a9.5 9.5 0 1 1 13.5 8.600c-3 1.5-4 3.4-4 6.4" /><circle className="af" cx="109.5" cy="83" r="2.8" /></g>

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { GITHUB, GOOGLE, NAV, SERVICES as DATA, UNSORTED } from './nav'
+import { GITHUB, GOOGLE, NAV, ROUTINE, SERVICES as DATA, UNSORTED } from './nav'
 
 /**
  * The sidebar's width and collapsed state, kept in localStorage so it looks the same after a reload.
@@ -81,10 +81,14 @@ const googleGroup = (): NavSection => ({ id: GOOGLE_GROUP, name: 'Google', items
 export const TOOLS_GROUP = 'tools'
 const TOOLS = DATA.map(i => i.path)
 const toolsGroup = (): NavSection => ({ id: TOOLS_GROUP, name: 'Data', items: [...TOOLS] })
+/** The daily routine. */
+export const ROUTINE_GROUP = 'routine'
+const DAILY = ROUTINE.map(i => i.path)
+const routineGroup = (): NavSection => ({ id: ROUTINE_GROUP, name: 'Routine', items: [...DAILY] })
 const unsortedGroup = (name = 'Everything'): NavSection => ({ id: UNSORTED_GROUP, name, items: [...LOOSE] })
 
 export const defaultLayout = (): NavLayout => ({
-  sections: [{ id: 'top', name: '', items: PAGES.filter(p => ![...LOOSE, ...ACCOUNT, ...SERVICES, ...TOOLS].includes(p)) }, unsortedGroup(), { id: PROJECTS_GROUP, name: 'Your projects', items: [] }, githubGroup(), googleGroup(), toolsGroup()],
+  sections: [{ id: 'top', name: '', items: PAGES.filter(p => ![...LOOSE, ...ACCOUNT, ...SERVICES, ...TOOLS, ...DAILY].includes(p)) }, routineGroup(), unsortedGroup(), { id: PROJECTS_GROUP, name: 'Your projects', items: [] }, githubGroup(), googleGroup(), toolsGroup()],
   labels: {}, hidden: [], folded: [],
 })
 
@@ -94,6 +98,7 @@ const homeOf = (path: string, sections: NavSection[]) => {
   if (ACCOUNT.includes(path)) return Math.max(0, sections.findIndex(s => s.id === GITHUB_GROUP))
   if (SERVICES.includes(path)) return Math.max(0, sections.findIndex(s => s.id === GOOGLE_GROUP))
   if (TOOLS.includes(path)) return Math.max(0, sections.findIndex(s => s.id === TOOLS_GROUP))
+  if (DAILY.includes(path)) return Math.max(0, sections.findIndex(s => s.id === ROUTINE_GROUP))
   if (!isProject(path)) return 0
   const i = sections.findIndex(s => s.id === PROJECTS_GROUP)
   return i < 0 ? sections.length - 1 : i
@@ -181,12 +186,30 @@ function withServices(old: NavLayout): NavLayout {
   return { ...old, sections: old.sections.map(g => (g.id === TOOLS_GROUP && g.name === 'Database' ? { ...g, name: 'Data' } : g)) }
 }
 
+/** Version 12 added the routine: a group right under the first one. */
+function withRoutine(old: NavLayout): NavLayout {
+  if (old.sections.some(g => g.id === ROUTINE_GROUP)) return old
+  return { ...old, sections: [...old.sections.slice(0, 1), routineGroup(), ...old.sections.slice(1)] }
+}
+
+/** Version 13 added Today, above Routines wherever that is. */
+function withToday(old: NavLayout): NavLayout {
+  if (old.sections.some(g => g.items.includes('routine'))) return old
+  return { ...old, sections: old.sections.map(g => ({ ...g, items: g.items.flatMap(p => (p === 'routine/routines' ? ['routine', p] : [p])) })) }
+}
+
+/** Version 14 added Insights and Journal, under Routines wherever that is. */
+function withJournal(old: NavLayout): NavLayout {
+  const fresh = ['routine/insights', 'routine/journal'].filter(p => !old.sections.some(g => g.items.includes(p)))
+  return { ...old, sections: old.sections.map(g => ({ ...g, items: g.items.flatMap(p => (p === 'routine/routines' ? [p, ...fresh] : [p])) })) }
+}
+
 function saved(): NavLayout {
   try {
     const s = JSON.parse(localStorage.getItem(NAV_KEY) ?? 'null')
     if (s?.version >= 3 && Array.isArray(s.sections) && Array.isArray(s.hidden)) {
       // Each step takes it one version further.
-      const steps = [withUnsorted, withGoogle, withEverything, withGitHub, withWaiting, withTools, withEngines, withServices]
+      const steps = [withUnsorted, withGoogle, withEverything, withGitHub, withWaiting, withTools, withEngines, withServices, withRoutine, withToday, withJournal]
       return steps.slice(s.version - 3).reduce((layout, step) => step(layout), s as NavLayout)
     }
     // Version 2 arranged pages that are gone. Names given to the ones that stayed carry over.
@@ -230,7 +253,7 @@ export const useNavLayout = create<NavLayoutState>((set, get) => {
     const { sections, labels, hidden, folded } = { ...get(), ...next }
     const layout = normalize({ sections, labels, hidden, folded }, get().projects)
     set(layout)
-    localStorage.setItem(NAV_KEY, JSON.stringify({ ...layout, version: 11 }))
+    localStorage.setItem(NAV_KEY, JSON.stringify({ ...layout, version: 14 }))
   }
   const without = (path: string) => get().sections.map(sec => ({ ...sec, items: sec.items.filter(p => p !== path) }))
   return {

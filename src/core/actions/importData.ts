@@ -75,9 +75,10 @@ defineAction({
     for (const type of ENTITY_TYPES) {
       for (const r of missing[type] ?? []) {
         const project = r.projectId ? projects.get(r.projectId) : undefined
-        if (r.projectId && !project) continue // its project is in neither place
+        if ((type === 'routine' || type === 'habit') && (!project || project.deletedAt)) r.projectId = null // its project was only a label
+        else if (r.projectId && !project) continue // its project is in neither place
         // Its project was put in Trash since: it goes there with it, and comes back with it.
-        if (project?.deletedAt) r.deletedAt = project.deletedAt
+        if (r.projectId && project?.deletedAt) r.deletedAt = project.deletedAt
         // A task made since may have its number: the next free one then, and its old key still finds it.
         if (type === 'task' && r.number) {
           const at = (n: number) => `${r.projectId}/${n}`

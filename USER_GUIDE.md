@@ -175,6 +175,108 @@ What is ticked in the note is made as done. One Undo takes them all away; the no
 
 **Earlier versions** in a note's menu lists the ones in your backup, to read or bring back, as for docs.
 
+## Your routine
+
+**Routine → Today** in the sidebar is where you check things off, by part of the day. Click the circle when something is
+done. For an amount or a time, use − and + or click the number to type one; **Slipped** is for something you wanted to
+avoid; a number is saved when you leave its field. The menu of a habit skips it for the day, with a reason if you like,
+or adds a note. The arrows beside the title go to days gone by, to look or to correct them. **Home** and the toolbar
+popup show what is left too.
+
+**Day**, **Week** and **Month** beside the title show more at once. The arrows, or ← → on the keyboard, go a day, week or
+month further; click the date to jump anywhere. Both look like
+the calendar: Week has the hours, Month a day in each square, with your routines, planned tasks and Google events. A check means done.
+Click anywhere in a day to open it.
+
+**One day that is different.** Open the day, then the **⋯** menu of a routine:
+
+- **Change only this day** gives the day its own copy to edit. **Leave out this day** skips it, and **Put back** undoes that.
+- **+** on a day, or **Add a routine for this day only**, makes one for that day alone.
+
+The flame is how many times in a row you did it. Click a habit for its history: streaks, how often you kept it up, a
+month where you can open and correct any day, and the year. **Strength** grows each time and drops only a little for a
+miss, so one bad day doesn't undo months.
+
+**Routine → Routines** holds what you do every day. A routine is a few habits you do together, in order,
+like your morning; without habits it is time you keep free, like lunch. A habit can also be on its own.
+
+- **Templates** has routines to start from, for weekdays, for the weekend or for both, and for the morning, afternoon, evening or a
+  **full day**. A full day has several blocks, and each becomes a routine of its own. Untick what you don't want; one Undo
+  takes all of it back. If something is there at the same time, you can keep it only on the other days.
+- **New template** makes your own, empty or from the weekdays or weekend you have now. **Save as template** in a routine's menu does
+  it for one routine.
+- A habit is **checked off**, or measured by an **amount** (8 glasses), by **time** (15 minutes), as something to **avoid**
+  (at most 2 cups), or as a **number** you write down (your weight).
+- **Repeats** says when: **Once, on a date** for something on the 13th of next month, every day, weekdays, the weekend, chosen days of
+  the week, every few days, every month on a date or on a weekday, or a few times a week or month on any day. A habit in a
+  routine has the routine's days unless you give it its own, so one step can be for a single date.
+- **More options** has the rest: every how many weeks or months, when it starts and ends, days to leave out, and extra days. For a habit
+  also its routine and what checks it.
+- **Weekdays** and **Weekend** at the top of the page show the routines as they are on those days, and new ones are for the days you
+  look at. The button **Weekend: Sat, Sun** changes which days are your weekend, and can move what you have along.
+- A routine for every day can have **Other times at the weekend**. For different habits, make one for weekdays and one for the weekend.
+- Everything has a **from** and a **to**. In a routine each habit starts when the one before it ends, so they all move along
+  with the routine. Choose **Set time** for a habit that has to start at its own time.
+- Changing a habit never changes the days gone by: they keep what was asked of them.
+- **Checked by** lets a habit check itself: by **finished tasks**, by **focus time** or by **GitHub**. Give the habit a project
+  to count only that project's tasks or focus time. What you set yourself always stays; the menu in Today hands
+  it back. GitHub counts everything your profile shows, and decides which day a contribution belongs to.
+- **Show in Google Calendar** in a routine's form keeps it as a repeating event in DevFlow's own calendar, so your phone has it too.
+  It needs a time and fixed days. Changes go from DevFlow to Google only; a routine you move for one day stays put there.
+  Settings → Routine shows how it went.
+- The menu of a routine or a habit pauses it, until a day or until you resume it, moves it up or down, archives it or puts
+  it in Trash. You can also drag it. Archived ones wait at the bottom, and time in the archive counts as a pause.
+
+**The plan** is beside your habits in Today, or under **Plan** where there is no room for both. It shows the day's hours with your
+routines, the blocks you plan, and your Google Calendar events when that is connected.
+
+- Drag a task from **Worth doing** to a time, or press its + for the next free time. **Plan time** makes a block for anything;
+  clicking an empty hour does too. Any task's menu has **Plan time for it**, also for another day.
+- Drag a block to move it, or its bottom edge to make it longer. With the keyboard: ↑ ↓ move it, with Shift they change its
+  length, Delete takes it off the plan. Click it to type a time, move it to another day or start the focus timer.
+- Moving a routine changes that day only, and its reminder moves along.
+- The line on top holds what you planned against the hours you have. An amber edge marks things at the same time.
+- What you didn't finish is asked about the next day: today, another day, or drop it. Tasks stay in their project either way.
+- Time you held in Google for a task shows once, as its block. Planning here doesn't write to Google.
+
+The arrow beside the title goes to days to come, to plan them.
+
+**Start** on a routine in Today takes you through it one habit at a time: do it, then **Done**, **Skip** (not today) or
+**Not now** (leave it open and go on). A habit that takes time has a timer you can pause. The bars at the top go to any step. Leave whenever you
+like: **Resume** goes on where you were.
+
+**Reminders.** A routine or a habit with a time can remind you when it starts, or up to an hour before; choose it in its
+form. A routine reminds you once, not for each habit in it. The popup has **Start** or **Done**, and **Later** to hear about it again in a
+while (the desktop app's popups have no buttons). In the evening DevFlow also tells you about a streak of three days or more that still ends with today. Chrome or the
+desktop app has to be running.
+
+**The focus timer** counts down a round of work, then a break. Start it with **Focus** in Today, from the menu of a task,
+or from the search. It stays in the corner of every page and in the popup, and goes on when you close DevFlow or Chrome. Work of a minute or more is written down for
+its day, and for a habit measured by time it counts towards it. The timer belongs to the computer, and to the app or the
+extension, that you started it in.
+
+**Routine → Journal** has a page for each day and each week. Note your mood and energy, answer a few questions and write freely; it
+saves as you write. On top is what you answered last time to the last question, like what was to matter today. Beside it are a month
+that colours each day by its mood (click a day to go to it) and what happened: habits, finished tasks and focus time, and for a week
+what slipped. On today's page you can also move what is still open to another day. Your other entries are below, with a search.
+Reminders to look back are off until you turn them on in Settings → Routine, where you also change the questions.
+
+Your journal is in your backup repo with the rest, so whoever can read that repo can read it. DevFlow never gives it to agents, but an
+agent with its own access to the repo could open it there. That is also why the journal takes no pictures or files.
+
+**Routine → Insights** shows how it goes over 4 weeks, 3 months or a year: how much you kept up, by habit and by weekday, focus
+time by project, your numbers over time, and your mood beside what you did. **Export CSV** gives every habit on every day, for a
+spreadsheet.
+
+**Agents** can read your habits, routines, templates and plan for any day, record what you tell them you did, and add, change,
+reorder, pause, archive, delete and restore any routine or habit. Each change can be undone. Showing a routine in Google Calendar is
+yours to turn on.
+They can't read your journal, and they can't put a routine in Google Calendar.
+
+**Settings → Routine** says when your day ends (03:00 unless you change it), when the week and each part of the day start, which days are your weekend,
+what a streak forgives, how long **Later** is, the lengths of the focus timer, the hours you plan, what happens with
+unfinished work, and what the journal asks. Each workspace has its own routine and settings, and both are in its backup.
+
 ## Folders
 
 A project's notes and docs can be kept in folders, and folders in folders. **New folder** is beside the line that adds a
@@ -199,7 +301,7 @@ gists, change a repo's settings from its ⋯ menu, or turn a repo into a DevFlow
 A project board opens in DevFlow: drag a card to another column, or add an issue, a pull request or a draft to it.
 
 In a project's **GitHub** tab, **Security** lists vulnerable dependencies, code scanning and leaked secrets, **Discussions**
-opens them with their answers, and **Settings** has who may work in the repo, the rules of a branch, and Actions variables. A
+opens them with their answers, and **Settings** has the repo's description, features and visibility, who may work in it, the rules of a branch, and Actions variables. A
 secret's value can only be set on GitHub. A pull request that still waits for checks can be set to merge when they pass.
 
 Pins, keys, password, billing and github.com's own preferences can only be changed on GitHub; **Account** links
@@ -338,6 +440,7 @@ This covers DevFlow's tools. An agent that can run `git` or `gh` itself doesn't 
 | ⌘K / Ctrl+K | Search, go anywhere, run a command |
 | `/` | Search |
 | N | New task |
+| T | Today's routine: ↑ ↓ for the habit, Space to check it off, ← → for the day |
 | ⌘Z / Ctrl+Z | Undo your last change (in a text, the text's own undo) |
 | ? | Show the keys |
 | `[` | Collapse or expand the sidebar |

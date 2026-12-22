@@ -29,9 +29,10 @@ import { RecentBackups, WaitingList } from './BackupLists'
 import { changeBackupRepo } from './changeBackupRepo'
 import { SetGroup, SetNote, SetRow, SetSection } from './parts'
 import { WorkspacePanel } from './Workspace'
+import { RoutinePanel } from './Routine'
 
 const PANELS: Record<typeof SETTINGS_SECTIONS[number]['id'], () => React.ReactNode> = {
-  workspace: WorkspacePanel, account: AccountPanel, connections: ConnectionsPanel, notifications: NotificationsPanel, backup: BackupPanel, storage: StoragePanel,
+  workspace: WorkspacePanel, account: AccountPanel, connections: ConnectionsPanel, notifications: NotificationsPanel, routine: RoutinePanel, backup: BackupPanel, storage: StoragePanel,
   agents: AgentsPanel, statuses: StatusesPanel, appearance: AppearancePanel, data: DataPanel,
 }
 

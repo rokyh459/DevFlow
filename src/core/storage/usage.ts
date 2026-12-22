@@ -57,7 +57,7 @@ export function repoParts(tree: { path: string; size: number }[], total = 0): Pa
   const kinds = [
     { label: 'Attached files', of: 'file', match: /^files\// },
     { label: 'Notification sounds', of: 'sound', match: /^sounds\//, page: 'settings/notifications' },
-    { label: 'Notes, docs and snippets', of: 'file', match: /^(notes|docs|snippets)\// },
+    { label: 'Notes, docs and snippets', of: 'file', match: /^(notes|docs|snippets|journals)\// },
     { label: 'Projects, tasks and the rest', of: 'file', match: /./ },
   ].map(k => ({ ...k, size: 0, n: 0 }))
   for (const { path, size } of tree) {

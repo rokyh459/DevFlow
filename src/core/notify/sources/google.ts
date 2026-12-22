@@ -1,6 +1,7 @@
 import { db } from '../../../database/db'
 import { shortHash } from '../../google/ids'
 import { labelName } from '../../google/links'
+import { EVENT_ROUTINE } from '../../google/routines'
 import { googleSpace } from '../../google/space'
 import { readAccountState, writeAccountState } from './account'
 import { getGoogle, type GoogleAccount } from '../../google/auth'
@@ -41,7 +42,7 @@ async function calendarSource(prefs: NotifyPrefs, now: number, acct: string) {
     const upcoming: Upcoming[] = []
     for (const c of cals) {
       for (const e of await allEvents(c.id, from, to).catch(() => [] as CalEvent[])) {
-        if (!e.start.dateTime || e.status === 'cancelled' || declined(e)) continue
+        if (!e.start.dateTime || e.status === 'cancelled' || declined(e) || e.extendedProperties?.private?.[EVENT_ROUTINE]) continue // a routine has a reminder of its own
         upcoming.push({ id: e.id, cal: c.id, title: e.summary || '(No title)', start: Date.parse(e.start.dateTime), place: e.location ?? '', url: e.hangoutLink ?? e.htmlLink ?? null })
       }
     }

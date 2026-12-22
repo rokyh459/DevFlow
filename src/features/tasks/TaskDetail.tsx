@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { TaskGoogle } from '../google/TaskGoogle'
 import {
-  ArrowUpRight, Ban, Bot, CircleDot, Copy, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Link2, Milestone as MilestoneIcon, MoreHorizontal, Plus, ClipboardPaste, RotateCcw, Tag, Trash2, X, MapPin, Repeat as RepeatIcon } from 'lucide-react'
+  ArrowUpRight, Ban, Bot, CalendarClock, CircleDot, Copy, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Link2, Milestone as MilestoneIcon, MoreHorizontal, Plus, ClipboardPaste, RotateCcw, Tag, Timer, Trash2, X, MapPin, Repeat as RepeatIcon } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../database/db'
 import { activeClaim, isClosed, openBlockers, taskKey } from '../../core/model/plan'
@@ -21,6 +21,8 @@ import { useUi } from '../../app/state'
 import { NoteItem, NoteComposer } from '../notes/NoteItem'
 import { NoteText } from '../notes/NoteText'
 import { HistoryList } from '../activity/HistoryList'
+import { openBlock } from '../routine/BlockForm'
+import { openFocus } from '../routine/Focus'
 import { newProject } from '../projects/NewProject'
 import { DayPicker } from './TaskOptions'
 import { RepeatSelect } from './Repeat'
@@ -65,6 +67,8 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
   const more = (v: string) => {
     if (v === 'copy-key') copy(key)
     else if (v === 'copy-branch') copy(branch)
+    else if (v === 'plan') openBlock({ taskId: task.id, title: task.title })
+    else if (v === 'focus') void openFocus({ taskId: task.id, title: task.title })
     else if (v === 'locate') copyLocation('task', task.id)
     else if (v === 'branch') run(() => repoAct('branch.create', { projectId: project!.id, taskId: task.id }))
     else if (v === 'publish') openWindow(close => <PublishForm id={task.id} onClose={close} />, { id: `publish-${task.id}`, icon: <CircleDot size={16} /> })
@@ -85,6 +89,7 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
       </span>
       <Menu label="Task actions" placement="bottom-end" onPick={more} items={[
         ...(project ? [{ value: 'copy-key', label: 'Copy key', icon: <Copy size={14} />, hint: key }, { value: 'copy-branch', label: 'Copy branch name', icon: <GitBranch size={14} /> }] : []),
+        ...(isClosed(task) ? [] : [{ value: 'plan', label: 'Plan time for it…', icon: <CalendarClock size={14} /> }, { value: 'focus', label: 'Focus on it…', icon: <Timer size={14} /> }]),
         { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> },
         ...(project?.repo ? ['divider' as const, { value: 'branch', label: 'Create the branch on GitHub', icon: <GitBranch size={14} />, disabled: busy || task.links.some(l => l.kind === 'branch') },
           { value: 'publish', label: hasIssue ? 'Has an issue' : 'Open an issue from this…', icon: <CircleDot size={14} />, disabled: hasIssue }] : []),

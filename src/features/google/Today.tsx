@@ -2,8 +2,15 @@ import { allEvents, calendars, mailLabels, mailThreads, type CalEvent, type Mail
 import { startOf } from '../../core/google/links'
 import { useGoogle, useGoogleData } from '../../app/google'
 
-type Meeting = CalEvent & { calendarId: string; color?: string }
+export type Meeting = CalEvent & { calendarId: string; color?: string }
 export interface Today { events: Meeting[]; tomorrow: boolean; unread: number; mail: MailThread[] }
+
+/** The events between two moments in the calendars the person shows in Google, without DevFlow's own calendar and what they declined. */
+export async function eventsBetween(from: Date, to: Date, deadlineCalendar: string | null): Promise<Meeting[]> {
+  const shown = (await calendars()).filter(c => (c.selected || c.primary) && c.id !== deadlineCalendar)
+  return (await Promise.all(shown.map(c => allEvents(c.id, from.toISOString(), to.toISOString()).then(es => es.map(e => ({ ...e, calendarId: c.id, color: c.backgroundColor })), () => []))))
+    .flat().filter(e => e.status !== 'cancelled' && !e.attendees?.some(a => a.self && a.responseStatus === 'declined')).sort((a, b) => startOf(a) - startOf(b))
+}
 
 /** The rest of the person's day as Google has it: what is left of today's events (or tomorrow's first, once today is over), and unread mail. */
 export function useToday(deadlineCalendar: string | null | undefined): Today | null {
@@ -12,9 +19,7 @@ export function useToday(deadlineCalendar: string | null | undefined): Today | n
   const start = new Date(); start.setHours(0, 0, 0, 0)
   const day = start.toDateString()
   const events = useGoogleData<{ list: Meeting[]; tomorrow: boolean }>('calendar', calendar && deadlineCalendar !== undefined ? `today:${day}:${deadlineCalendar ?? ''}` : null, async () => {
-    const shown = (await calendars()).filter(c => (c.selected || c.primary) && c.id !== deadlineCalendar)
-    const read = async (from: Date, to: Date) => (await Promise.all(shown.map(c => allEvents(c.id, from.toISOString(), to.toISOString()).then(es => es.map(e => ({ ...e, calendarId: c.id, color: c.backgroundColor })), () => []))))
-      .flat().filter(e => e.status !== 'cancelled' && !e.attendees?.some(a => a.self && a.responseStatus === 'declined')).sort((a, b) => startOf(a) - startOf(b))
+    const read = (from: Date, to: Date) => eventsBetween(from, to, deadlineCalendar ?? null)
     const end = new Date(start.getTime() + 86_400_000)
     const left = (await read(start, end)).filter(e => Date.parse(e.end.dateTime ?? `${e.end.date}T00:00:00`) > Date.now())
     if (left.length) return { list: left, tomorrow: false }

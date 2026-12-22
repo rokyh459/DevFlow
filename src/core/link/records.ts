@@ -63,7 +63,7 @@ const typeOf = Object.fromEntries(ENTITY_TYPES.map(t => [ENTITY_META[t].table, t
 /** In the order they are written: a file before the doc that shows it. */
 const TABLES = ['files', ...ENTITY_TYPES.map(t => ENTITY_META[t].table), 'conflicts', 'activity', 'kv', 'backup']
 /** Rows of kv that belong to the person, not to this copy of DevFlow. */
-const KV = ['notify:prefs', 'google:ids', 'google:deadlinesStatus'], KV_STARTS = ['notify:sound:', 'notify:sounddata:']
+const KV = ['notify:prefs', 'routine:prefs', 'google:ids', 'google:deadlinesStatus'], KV_STARTS = ['notify:sound:', 'notify:sounddata:']
 /** Per-workspace settings in chrome.storage.local. */
 const SETTINGS = ['devflow_sync_minutes', 'devflow_deadline_calendar', 'devflow_file_store']
 /** The workspaces themselves and their settings go as one more, with no name. */
@@ -254,6 +254,8 @@ function firstMeeting(key: string, mine: Row, theirs: Row, mineSaved: boolean, t
   // A workspace nobody has named yet is no choice.
   if (tableOf(key) === 'workspaces') return { row: (mine as Workspace).createdAt === '2024-01-01T00:00:00.000Z' && (mine as Workspace).name === 'Personal' ? theirs : mine, conflicts: [] }
   if (!type) return { row: at(theirs) > at(mine) ? theirs : mine, conflicts: [] }
+  // Both kept the same day: what was checked off on either counts.
+  if (type === 'day') return { row: mergeRecord(null, mine as Obj, theirs as Obj).merged, conflicts: [] }
   const [row, other, saved] = (at(theirs) > at(mine) ? [theirs, mine, mineSaved] : [mine, theirs, theirsSaved]) as [EntityRecord & Obj, Obj, boolean]
   const fields = saved ? [] : Object.keys(other).filter(f => asksAbout(f) && canon(other[f]) !== canon(row[f]))
   return { row, conflicts: fields.map(f => conflict(type, row, f, row[f], other[f])) }

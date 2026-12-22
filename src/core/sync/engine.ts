@@ -11,6 +11,7 @@ import { base64Sha, deserializeRecord, filePath, gitBlobSha, parsePath, pathFor,
 import { generatedFiles } from './generated'
 import { IDS_PATH, adoptOldIds, idsFile, takeIds } from '../google/ids'
 import { PREFS_PATH, prefsFile, takePrefs } from '../notify/prefs'
+import { ROUTINE_PREFS_PATH, routinePrefsFile, takeRoutinePrefs } from '../routine/prefs'
 import { dropSound, SOUND_FILE, SOUND_META, soundFiles, takeSoundData, takeSoundMeta } from '../notify/sounds'
 import { mergeRecord } from './merge'
 import { commitMessage } from './message'
@@ -24,11 +25,17 @@ export interface SyncResult { pulled: number; pushed: number; conflicts: number;
 type Kind = 'record' | 'file' | 'activity' | 'ids' | 'prefs' | 'sound' | 'soundfile' | 'generated'
 interface LocalFile { kind: Kind; content: string; binary?: boolean }
 
+/** The files of settings that go with the person, each taken in one setting at a time. */
+const SETTINGS: Record<string, { file(): Promise<string | null>; take(text: string, base: string | undefined): Promise<void> }> = {
+  [PREFS_PATH]: { file: prefsFile, take: takePrefs },
+  [ROUTINE_PREFS_PATH]: { file: routinePrefsFile, take: takeRoutinePrefs },
+}
+
 const ACTIVITY = /^activity\/(\d{4}-\d{2})\.jsonl$/
 const kindOf = (path: string): Kind | null => {
   if (ACTIVITY.test(path)) return 'activity'
   if (path === IDS_PATH) return 'ids'
-  if (path === PREFS_PATH) return 'prefs'
+  if (path in SETTINGS) return 'prefs'
   if (SOUND_META.test(path)) return 'sound'
   if (SOUND_FILE.test(path)) return 'soundfile'
   if (['devflow.json', 'AGENTS.md', 'README.md'].includes(path) || path.startsWith('schema/')) return 'generated'
@@ -58,8 +65,10 @@ async function localFiles(): Promise<Map<string, LocalFile>> {
   }
   const ids = await idsFile()
   if (ids) files.set(IDS_PATH, { kind: 'ids', content: ids })
-  const prefs = await prefsFile()
-  if (prefs) files.set(PREFS_PATH, { kind: 'prefs', content: prefs })
+  for (const [path, settings] of Object.entries(SETTINGS)) {
+    const content = await settings.file()
+    if (content) files.set(path, { kind: 'prefs', content })
+  }
   for (const f of await soundFiles()) files.set(f.path, { kind: f.binary ? 'soundfile' : 'sound', content: f.content, binary: f.binary })
   for (const [path, content] of Object.entries(await generatedFiles())) files.set(path, { kind: 'generated', content })
   return files
@@ -179,7 +188,7 @@ async function syncOnce(config: BackupConfig, client: GitHub, head: Head | null)
         continue // deleted there: written again from what is known here
       }
       if (kind === 'prefs') {
-        if (sha) { await takePrefs(text, base?.content); result.pulled++ }
+        if (sha) { await SETTINGS[path].take(text, base?.content); result.pulled++ }
         continue
       }
       // A sound of one's own: its description and its file. Gone from the backup, it goes here too unless it changed here.

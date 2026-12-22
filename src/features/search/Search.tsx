@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Archive, ArrowRight, Code2, CornerDownLeft, FileText, FolderKanban, Github, ListTodo, Moon, PanelLeft, Plus, Search as Glass, Settings as Gear, StickyNote, Keyboard } from 'lucide-react'
+import { Archive, ArrowRight, Code2, CornerDownLeft, FileText, FolderKanban, Github, ListTodo, Moon, PanelLeft, Plus, Search as Glass, Settings as Gear, StickyNote, Keyboard, Repeat, Timer } from 'lucide-react'
 import { excerpt, scoreOf, wordsOf } from '../../core/query'
 import { useAuth } from '../../app/format'
 import { useGoogle } from '../../app/google'
@@ -14,6 +14,9 @@ import { googleSources } from '../google/search'
 import { newDoc, newNote, newTask } from '../home/create'
 import { newProject } from '../projects/NewProject'
 import { openSnippet } from '../snippets/Snippets'
+import { openBlock } from '../routine/BlockForm'
+import { openFocus } from '../routine/Focus'
+import { openHabit, openRoutine } from '../routine/forms'
 import { openShortcuts } from '../../app/shortcuts'
 import { parseQuickAdd } from '../tasks/quickAdd'
 import { githubSources } from './github'
@@ -24,7 +27,7 @@ import './search.css'
 /** Of one kind, while every kind is shown. */
 const FEW = 5, MANY = 60
 const LAST = 'Create'
-const ORDER = ['Projects', 'Tasks', 'Docs', 'Notes', 'Milestones', 'Snippets', 'Issues', 'Pull requests', 'Folders', 'Phases', 'Commands', 'Go to', 'Notifications', 'Approvals', 'Workspaces', 'Releases', 'Branches', 'Commits']
+const ORDER = ['Projects', 'Tasks', 'Docs', 'Notes', 'Milestones', 'Snippets', 'Habits', 'Routines', 'Journal', 'Issues', 'Pull requests', 'Folders', 'Phases', 'Commands', 'Go to', 'Notifications', 'Approvals', 'Workspaces', 'Releases', 'Branches', 'Commits']
 
 /** Finds anything: what is in this workspace by its name and its text, then GitHub and Google. Also runs commands. */
 export function Search({ close }: { close: () => void }) {
@@ -48,6 +51,9 @@ export function Search({ close }: { close: () => void }) {
     return [
       c('new-task', 'New task…', <ListTodo size={15} />, () => newTask(projects), 'create add'), c('new-note', 'New note…', <StickyNote size={15} />, () => newNote(projects), 'create add write'),
       c('new-doc', 'New doc…', <FileText size={15} />, () => newDoc(projects), 'create add write document'), c('new-snippet', 'New snippet…', <Code2 size={15} />, () => openSnippet(), 'create add code'),
+      c('new-habit', 'New habit…', <Repeat size={15} />, () => openHabit(), 'create add routine daily'), c('new-routine', 'New routine…', <Repeat size={15} />, () => openRoutine(), 'create add habits daily'),
+      c('plan-time', 'Plan time…', <Timer size={15} />, () => openBlock(), 'block day schedule timeline today'),
+      c('focus', 'Start the focus timer…', <Timer size={15} />, () => void openFocus(), 'pomodoro countdown concentrate'),
       c('new-project', 'New project…', <FolderKanban size={15} />, newProject, 'create add'), c('backup', 'Sync now', <Archive size={15} />, () => void syncNow(), 'backup back up save github'),
       c('theme', 'Switch light and dark', <Moon size={15} />, () => useUi.getState().setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'), 'theme mode appearance'),
       c('shortcuts', 'Keyboard shortcuts', <Keyboard size={15} />, openShortcuts, 'keys help hotkeys'),

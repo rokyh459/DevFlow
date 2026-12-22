@@ -80,8 +80,7 @@ export async function projectMail(projectId: string, limit = 50): Promise<MailTh
 export const taskBlocks = (taskId: string) => eventsMarked('primary', EVENT_TASK, taskId, { from: new Date(Date.now() - 86_400_000).toISOString(), limit: 20 })
 export const startOf = (e: Pick<CalEvent, 'start'>) => Date.parse(e.start.dateTime ?? `${e.start.date}T00:00:00`)
 
-/** How long to plan for a task of a size, in minutes. */
-export const BLOCK_MINUTES: Record<string, number> = { XS: 30, S: 60, M: 120, L: 180, XL: 240 }
+export { BLOCK_MINUTES } from '../model/plan'
 
 /* ── Sheets: a project's plan as rows ── */
 

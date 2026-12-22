@@ -6,11 +6,14 @@ import { backupSource } from '../core/notify/sources/backup'
 import { dueSource } from '../core/notify/sources/due'
 import { githubInboxSource } from '../core/notify/sources/github'
 import { googleSource } from '../core/notify/sources/google'
+import { remindLater, routineSource } from '../core/notify/sources/routine'
 import { runsSource } from '../core/notify/sources/runs'
 import { getGoogle } from '../core/google/auth'
 import { getAuth, setLocal } from '../core/session'
 import { shared } from '../database/shared'
 import { db, type NotificationRow } from '../database/db'
+import { execute } from '../core/actions/registry'
+import { ruleOn } from '../core/routine/schedule'
 import { decideApproval } from '../core/actions/repoActions'
 import { wholeChange } from './approvals'
 import { openPage } from './pages'
@@ -40,6 +43,7 @@ export async function checkNotifications() {
         await step('activity', runsSource)
         if (sourceOn(prefs, 'app')) {
           await step('due dates', () => dueSource(prefs))
+          await step('routine', routineSource)
           await step('backup', backupSource)
         }
       }).catch(e => console.warn(`[DevFlow] ${w.name} notifications:`, (e as Error).message))
@@ -109,6 +113,7 @@ export function handleNotificationClicks(ready: Promise<unknown>) {
   chrome.notifications.onButtonClicked.addListener(async (id, button) => {
     await ready
     const row = await rowOf(id)
+    if (row?.kind === 'app.routine' || row?.kind === 'app.habit') return routineButton(id, row, button)
     const approval = row?.kind === 'app.approval' ? new URLSearchParams(row.route?.split('?')[1]).get('id') : null
     if (!row || !approval) return
     // The first button says Allow only when the popup showed all of the change; otherwise it is Review.
@@ -125,6 +130,21 @@ export function handleNotificationClicks(ready: Promise<unknown>) {
     if (row) await open(id, row)
     else if (id.startsWith(POPUP_PREFIX)) chrome.notifications.clear(id)
   })
+  /** Start, Done or Later on the routine's, in the workspace it is from. Which buttons there are: sources/routine.ts. */
+  async function routineButton(id: string, row: NotificationRow, button: number) {
+    const [path, query] = (row.route ?? '').split('?'), params = new URLSearchParams(query), date = params.get('day')!
+    const run = path.startsWith('routine/run/') ? path.slice('routine/run/'.length) : null, habitId = params.get('habit')
+    if (run && button === 0) return open(id, row)
+    chrome.notifications.clear(id)
+    await withWorkspace(row.workspaceIds[0], async () => {
+      const habit = habitId ? await db.habits.get(habitId) : undefined
+      if (!habit) return remindLater('routine', run ?? params.get('free')!, date)
+      const { measure, target } = ruleOn(habit, null, date)
+      if (button === 1 || measure === 'number') return remindLater('habit', habit.id, date)
+      await execute('day.log', { habitId: habit.id, date, value: measure === 'check' ? 1 : target ?? 1 })
+    }).catch(e => console.warn('[DevFlow] routine button:', (e as Error).message))
+    await markRead([row.id])
+  }
   async function open(id: string, row: NotificationRow) {
     chrome.notifications.clear(id)
     await markRead([row.id])

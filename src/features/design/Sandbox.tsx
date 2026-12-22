@@ -6,7 +6,7 @@ import { useUi } from '../../app/state'
 import { Markdown } from '../../ui/Markdown'
 import { PageHeaderVariants } from './PageHeaders'
 import { TableDemo } from './TableDemo'
-import { Button, ButtonLink, Card, CardBody, CardFooter, CardHeader, Checkbox, CheckboxGroup, ColorField, DateField, Dropdown, Field, FileField, Ghost, IconButton, Input, Kbd, Menu, NumberField, PasswordField, Pill, RadioGroup, ScrollArea, SearchField, Segmented, Slider, StatCard, Switch, TagInput, TextArea, Tooltip, Avatar, AiBadge, TaskCheck, EmptyState } from '../../ui'
+import { Button, ButtonLink, Card, CardBody, CardFooter, CardHeader, Checkbox, CheckboxGroup, ColorField, DateField, Dropdown, Field, FileField, Ghost, IconButton, Input, Kbd, Menu, NumberField, PasswordField, Pill, RadioGroup, ScrollArea, SearchField, Segmented, Slider, StatCard, Switch, TagInput, TextArea, TimeField, Tooltip, Avatar, AiBadge, TaskCheck, EmptyState } from '../../ui'
 import { Art, ART_NAMES } from '../../ui/Art'
 
 /** A smooth line through points, for the sparklines (one series: the accent; no legend needed). */
@@ -100,6 +100,7 @@ export function Sandbox() {
   const [tags, setTags] = useState(['design', 'sync'])
   const [color, setColor] = useState('#8b5cf6')
   const [date, setDate] = useState<string | null>(null)
+  const [time, setTime] = useState<string | null>('14:30')
   const [desc, setDesc] = useState('')
   const [tab, setTab] = useState('tasks')
   const [checks, setChecks] = useState<Record<string, string>>({ a: 'Todo', b: 'In Progress', c: 'In Review', d: 'Done', e: 'Cancelled' })
@@ -294,6 +295,7 @@ export function Sandbox() {
           <Field label="Repository URL" optional><Input type="url" leading={<Github size={15} />} placeholder="https://github.com/you/repo" /></Field>
           <Field label="Estimate" hint="↑ ↓ to step, hold the buttons to repeat."><NumberField value={estimate} onChange={setEstimate} min={0} max={40} step={0.5} unit="h" /></Field>
           <Field label="Due date"><DateField value={date} onChange={setDate} /></Field>
+          <Field label="Time"><TimeField size="m" value={time} onChange={setTime} /></Field>
           <Field label="Email" error="That doesn't look like an email address."><Input type="email" defaultValue="sami@" leading={<Globe size={15} />} /></Field>
           <Field label="Disabled"><Input value="Read-only value" disabled onChange={() => {}} /></Field>
           <Field label="Tags" hint="Enter or comma adds; Backspace removes the last."><TagInput value={tags} onChange={setTags} suggestions={['design', 'sync', 'agents', 'bug', 'ui']} /></Field>

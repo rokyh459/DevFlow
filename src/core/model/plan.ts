@@ -108,6 +108,9 @@ export function rankReady(tasks: Task[], milestones: Milestone[], phases: Phase[
     || byOrder(a, b))
 }
 
+/** How long to plan for a task of a size, in minutes. */
+export const BLOCK_MINUTES: Record<string, number> = { XS: 30, S: 60, M: 120, L: 180, XL: 240 }
+
 export const CLAIM_MS = 2 * 3_600_000
 export const activeClaim = (t: Pick<Task, 'claim'>, now = Date.now()) => (t.claim && now - Date.parse(t.claim.at) < CLAIM_MS ? t.claim : null)
 

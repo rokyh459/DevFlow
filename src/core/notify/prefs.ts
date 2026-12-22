@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { db, getKV } from '../../database/db'
+import { getKV } from '../../database/db'
+import { settingsFile } from '../storage/settingsFile'
 import { currentWorkspace, databaseOf } from '../workspace/scope'
 import type { NotifySource } from './catalog'
 import { CUSTOM_SOUND, SOUND_NAMES, type SoundId } from './sounds'
@@ -60,41 +61,4 @@ export const kindSound = (p: NotifyPrefs, kind: string): SoundId | null => {
 
 /* ── In the backup ── */
 
-type Flat = Record<string, string>
-const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
-/** One entry per setting, its value as JSON: what the merge compares. An empty object has none; the defaults fill it in. */
-export function flatten(v: unknown, at = '', out: Flat = {}): Flat {
-  if (isObject(v)) for (const key of Object.keys(v).sort()) flatten(v[key], at ? `${at}\u0000${key}` : key, out)
-  else if (at) out[at] = JSON.stringify(v)
-  return out
-}
-function unflatten(flat: Flat): Record<string, unknown> {
-  const out: Record<string, any> = {}
-  for (const [path, value] of Object.entries(flat)) {
-    const keys = path.split('\u0000')
-    let at = out
-    for (const key of keys.slice(0, -1)) at = isObject(at[key]) ? at[key] : (at[key] = {})
-    at[keys.at(-1)!] = JSON.parse(value)
-  }
-  return out
-}
-const parse = (text: string | undefined): unknown => { try { return JSON.parse(text || '{}') } catch { return {} } }
-
-/** The file for the backup, or null while nothing was changed from the defaults. Sorted, so the same settings are the same text. */
-export async function prefsFile(): Promise<string | null> {
-  const raw = await getKV<unknown>(PREFS_KEY, null)
-  if (!raw) return null
-  return `${JSON.stringify(unflatten(flatten(readPrefs(raw))), null, 2)}\n`
-}
-
-/** Take in the backup's settings: one changed there wins over the same one here only if this computer left it alone. */
-export async function takePrefs(text: string, baseText: string | undefined) {
-  const here = flatten(readPrefs(await getKV<unknown>(PREFS_KEY, {}))), there = flatten(readPrefs(parse(text))), base = flatten(readPrefs(parse(baseText)))
-  const out: Flat = {}
-  for (const key of new Set([...Object.keys(here), ...Object.keys(there)])) {
-    const m = here[key], t = there[key], b = base[key]
-    const v = t === undefined || (m !== undefined && t === b) ? m : t
-    if (v !== undefined) out[key] = v
-  }
-  await db.kv.put({ key: PREFS_KEY, value: readPrefs(unflatten(out)) })
-}
+export const { file: prefsFile, take: takePrefs } = settingsFile(PREFS_KEY, readPrefs)

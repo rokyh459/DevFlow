@@ -23,6 +23,7 @@ import { placeHref } from '../../app/hooks'
 import { taskKey } from '../../core/model/plan'
 import { todayIso } from '../../app/format'
 import { SNAP } from '../../app/samples'
+import { RoutineCard } from '../routine/HomeCard'
 
 const SOMEONE = { login: 'someone' } as NonNullable<ReturnType<typeof useAuth>>, REPOS = [SNAP]
 /** The dashboard over every active project: four numbers, then what needs you (today, continue, start next, GitHub), then how the work is going. */
@@ -40,6 +41,7 @@ export function Home() {
   if (!projects.length) {
     return (
       <Page title="Home" icon={HomeIcon}>
+        <RoutineCard />
         <EmptyState art="projects" title="Start with a project" actions={<><Button variant="primary" icon={<Plus size={14} />} onClick={newProject}>New project</Button><ButtonLink href={href('settings/agents')}>Connect an agent</ButtonLink></>}>
           Pick one of your GitHub repos, or begin without one. Then plan it as a roadmap and work through the tasks.
         </EmptyState>
@@ -90,6 +92,7 @@ export function Home() {
       <div className="home-grid">
         <div className="stack">
           <TodayCard today={today} due={due} />
+          {!ghosted && <RoutineCard />}
           {doing.length > 0 && <ListCard title="In progress" count={doing.length}>{doing.slice(0, 10).map(t => <TaskRow key={t.id} task={t} project={active.get(t.projectId!)} byId={tasks.byId} />)}</ListCard>}
           {next.length > 0 && <ListCard title="Ready to start" count={ready.length}>{next.map(t => <TaskRow key={t.id} task={t} project={active.get(t.projectId!)} byId={tasks.byId} showStatus={false} />)}</ListCard>}
           {mine.length > 0 && !doing.length && !next.length && <EmptyState compact art="clear" title="Nothing is waiting for you">Every task is finished or waits for something else.</EmptyState>}

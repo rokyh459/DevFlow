@@ -4,11 +4,12 @@ import { Button, IconButton } from '../ui'
 import { fileSize, plural } from './format'
 import { undo } from './hooks'
 import { useUi } from './state'
+import { TimerPill } from '../features/routine/Focus'
 import { useUploads, type Upload, type UploadStep } from './uploads'
 
-/** The bottom right corner, over every page: what just happened, and under it the files on their way. */
+/** The bottom right corner, over every page: what just happened, under it the files on their way, then the focus timer. */
 export function Corner() {
-  return <div className="corner"><Toasts /><Uploads /></div>
+  return <div className="corner"><Toasts /><Uploads /><TimerPill /></div>
 }
 
 function Toasts() {

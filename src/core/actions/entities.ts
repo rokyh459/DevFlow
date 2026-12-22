@@ -4,7 +4,7 @@ import { db } from '../../database/db'
 import { keyFromName, uniqueKey } from '../model/ids'
 import { findCycle, isClosed, isLive } from '../model/plan'
 import {
-  BASE_KEYS, ENTITY_META, ENTITY_SCHEMAS, ENTITY_TYPES, MANAGED, PRIORITY, SIZE, googleRefSchema, linkSchema, writtenFile, type GoogleRef, type EntityType, type Project, type Status, type Task, type TypeMap,
+  BASE_KEYS, DAY_TYPES, ENTITY_META, ENTITY_SCHEMAS, ENTITY_TYPES, forAgents, MANAGED, PRIORITY, SIZE, googleRefSchema, linkSchema, writtenFile, type GoogleRef, type EntityType, type Project, type Status, type Task, type TypeMap,
 } from '../model/schemas'
 import { bytesToBase64 } from '../github/client'
 import { checkDoc } from '../docs/validate'
@@ -12,6 +12,7 @@ import { ActionError, defineAction, onUpdate, type ActionContext } from './regis
 import { captureParts } from '../model/capture'
 import { carry, nextDue, shifted } from '../model/repeat'
 import { base64Size, fileFields, fileOf } from './localFile'
+import { changedRoutine, newRoutine } from '../routine/history'
 
 const unwrapDefault = (t: z.ZodType): z.ZodType => (t instanceof z.ZodDefault ? unwrapDefault(t.unwrap() as z.ZodType) : t)
 
@@ -182,6 +183,7 @@ async function beforeCreate(type: EntityType, ctx: ActionContext, input: Record<
   }
   if (type === 'status') { await checkStatus(input); return { ...input, order: input.order || await nextOrder('status', s => s.for === (input.for ?? 'task')) } }
   if (input.projectId) await ctx.need('project', input.projectId)
+  if (type === 'routine' || type === 'habit') return { ...await newRoutine(type, ctx, input), order: input.order || await nextOrder(type, r => type === 'routine' || r.routineId === (input.routineId ?? null)) }
   if (type === 'phase') return { ...input, order: input.order || await nextOrder('phase', p => p.projectId === input.projectId) }
   if (type === 'milestone') {
     if (input.phaseId) await checkPhase(ctx, input.phaseId, input.projectId)
@@ -206,6 +208,11 @@ async function beforeUpdate(type: EntityType, ctx: ActionContext, before: any, p
   if (type === 'task') return placeTask(ctx, patch, before)
   if (type === 'status') { await checkStatus(patch, before); return patch }
   if (type === 'project') patch = await placeStatus(ctx, 'project', patch)
+  if (type === 'routine' || type === 'habit') {
+    if (patch.projectId && patch.projectId !== before.projectId) await ctx.need('project', patch.projectId)
+    if (type === 'habit' && patch.routineId !== undefined && patch.routineId !== before.routineId && patch.order === undefined) patch = { ...patch, order: await nextOrder('habit', h => h.routineId === patch.routineId) }
+    return changedRoutine(type, ctx, before, patch)
+  }
   if (type === 'folder') {
     if (patch.projectId !== undefined && patch.projectId !== before.projectId) throw new ActionError('A folder can’t move to another project.')
     if (patch.parentId) {
@@ -294,6 +301,7 @@ async function dependants(type: EntityType, id: string): Promise<[EntityType, st
     for (const t of ['note', 'doc'] as const) for (const r of await db.entityTable(t).where('folderId').anyOf(tree).toArray()) out.push([t, r.id])
     return out
   }
+  if (type === 'routine') return (await db.habits.where('routineId').equals(id).toArray()).map(h => ['habit', h.id] as [EntityType, string])
   if (type === 'task') {
     const tasks = await descendants(id)
     const notes = await db.notes.where('taskId').anyOf([id, ...tasks.map(t => t.id)]).toArray()
@@ -303,11 +311,13 @@ async function dependants(type: EntityType, id: string): Promise<[EntityType, st
 }
 
 for (const type of ENTITY_TYPES) {
+  if (DAY_TYPES.includes(type)) continue // only through the routine's own actions
   const { label } = ENTITY_META[type]
   const lower = label.toLowerCase()
+  const internal = !forAgents(type)
 
   defineAction({
-    name: `${type}.create`,
+    name: `${type}.create`, internal,
     title: `Create ${lower}`,
     description: `Create a ${lower}. Returns the new record.`,
     input: createInput(type),
@@ -318,7 +328,7 @@ for (const type of ENTITY_TYPES) {
   })
 
   defineAction({
-    name: `${type}.update`,
+    name: `${type}.update`, internal,
     title: `Update ${lower}`,
     description: `Change fields of a ${lower}. Only the fields you pass change.`,
     input: updateInput(type),
@@ -336,9 +346,9 @@ for (const type of ENTITY_TYPES) {
   })
 
   defineAction({
-    name: `${type}.delete`,
+    name: `${type}.delete`, internal,
     title: `Move ${lower} to Trash`,
-    description: `Move a ${lower} to Trash${type === 'project' ? ', with everything in it' : type === 'task' ? ', with its subtasks and notes' : type === 'status' ? '. What has it goes back to the built-in one it works like' : ''}. It can be restored.`,
+    description: `Move a ${lower} to Trash${type === 'project' ? ', with everything in it' : type === 'routine' ? ', with its habits' : type === 'task' ? ', with its subtasks and notes' : type === 'status' ? '. What has it goes back to the built-in one it works like' : ''}. It can be restored.`,
     input: z.object({ id: z.string() }).strict(),
     destructive: true,
     async run(ctx, { id }) {
@@ -359,7 +369,7 @@ for (const type of ENTITY_TYPES) {
   })
 
   defineAction({
-    name: `${type}.restore`,
+    name: `${type}.restore`, internal,
     title: `Restore ${lower}`,
     description: `Bring a ${lower} back from Trash, with what was trashed along with it.`,
     input: z.object({ id: z.string() }).strict(),
@@ -367,12 +377,14 @@ for (const type of ENTITY_TYPES) {
       const record: any = await ctx.get(type, id)
       if (!record) throw new ActionError(`There is no ${lower} with id ${id}.`, 'not_found')
       if (!record.deletedAt) throw new ActionError(`That ${lower} isn’t in Trash.`, 'conflict')
-      if (type !== 'project' && record.projectId) await ctx.need('project', record.projectId)
+      if (type !== 'project' && type !== 'routine' && type !== 'habit' && record.projectId) await ctx.need('project', record.projectId)
       if (type === 'project' && record.repo) await checkRepoFree(record.repo, id)
       for (const [t, child] of await dependants(type, id)) {
         if ((await ctx.get(t, child))?.deletedAt === record.deletedAt) await ctx.trash(t, child, null)
       }
       await ctx.trash(type, id, null)
+      // Its routine is gone: it comes back on its own.
+      if (type === 'habit' && record.routineId && !isLive((await ctx.get('routine', record.routineId)) ?? { deletedAt: 'gone' })) await ctx.update('habit', id, await changedRoutine('habit', ctx, record, { routineId: null }))
       // Its folder is gone: it comes back at the top of the project.
       if ((type === 'note' || type === 'doc') && record.folderId && !isLive((await ctx.get('folder', record.folderId)) ?? { deletedAt: 'gone' })) await ctx.update(type, id, { folderId: null })
       if (type === 'folder' && record.parentId && !isLive((await ctx.get('folder', record.parentId)) ?? { deletedAt: 'gone' })) await ctx.update('folder', id, { parentId: null })
@@ -382,6 +394,7 @@ for (const type of ENTITY_TYPES) {
 }
 
 const FIELD_NAMES: Record<string, string> = {
+  routineId: 'routine', part: 'part of the day', minutes: 'length', remind: 'reminder', checkedBy: 'how it is checked off', endDate: 'last day',
   customStatus: 'status',
   projectId: 'project', folderId: 'folder', milestoneId: 'milestone', parentId: 'parent', phaseId: 'phase', taskId: 'task', blockedBy: 'dependencies',
   dueDate: 'due date', dueTime: 'due time', startDate: 'start date', targetDate: 'target date', finishLine: 'finish line', acceptance: 'acceptance list', body: 'text',
@@ -407,9 +420,9 @@ async function moveSubtasks(ctx: ActionContext, before: Task, after: Task) {
 }
 
 const reorderInput = z.object({ ids: z.array(z.string()).min(1).describe('Records of one list, in their new order') }).strict()
-for (const type of ['project', 'phase', 'milestone', 'task', 'folder', 'doc'] as const) {
+for (const type of ['project', 'phase', 'milestone', 'task', 'folder', 'doc', 'routine', 'habit'] as const) {
   defineAction({
-    name: `${type}.reorder`,
+    name: `${type}.reorder`, internal: !forAgents(type),
     title: `Reorder ${ENTITY_META[type].label.toLowerCase()}s`,
     description: `Put ${ENTITY_META[type].label.toLowerCase()}s of one list in a new order.`,
     input: reorderInput,
@@ -679,7 +692,7 @@ async function withTrashed(ids: string[]) {
   const out = new Set(ids)
   for (let size = -1; size !== out.size;) {
     size = out.size
-    for (const r of rows) if ([r.projectId, r.parentId, r.taskId, r.folderId].some(id => id && out.has(id) && at.get(id) === r.deletedAt)) out.add(r.id)
+    for (const r of rows) if ([r.projectId, r.parentId, r.taskId, r.folderId, r.routineId].some(id => id && out.has(id) && at.get(id) === r.deletedAt)) out.add(r.id)
   }
   return [...out]
 }
