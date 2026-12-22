@@ -8,7 +8,9 @@ import {
 } from '../model/schemas'
 import { bytesToBase64 } from '../github/client'
 import { checkDoc } from '../docs/validate'
-import { ActionError, defineAction, type ActionContext } from './registry'
+import { ActionError, defineAction, onUpdate, type ActionContext } from './registry'
+import { captureParts } from '../model/capture'
+import { carry, nextDue, shifted } from '../model/repeat'
 import { base64Size, fileFields, fileOf } from './localFile'
 
 const unwrapDefault = (t: z.ZodType): z.ZodType => (t instanceof z.ZodDefault ? unwrapDefault(t.unwrap() as z.ZodType) : t)
@@ -142,6 +144,30 @@ async function placeTask(ctx: ActionContext, given: Record<string, any>, before?
   return patch
 }
 
+/** A finished task that repeats makes the next one, and hands it the rule: only the newest one goes on. */
+onUpdate(async (ctx, type, before: Task, after: Task) => {
+  if (type !== 'task' || before.status === 'Done' || after.status !== 'Done' || !after.repeat || after.deletedAt) return
+  const live = async (t: EntityType, id: string | null) => (id && isLive((await ctx.get(t, id)) ?? { deletedAt: 'gone' }) ? id : null)
+  const due = nextDue(after.dueDate, after.repeat)
+  const parentId = await live('task', after.parentId)
+  const next = await ctx.create('task', await beforeCreate('task', ctx, {
+    title: after.title, description: after.description, priority: after.priority, size: after.size, labels: after.labels,
+    projectId: after.projectId, parentId, ...(parentId ? {} : { milestoneId: await live('milestone', after.milestoneId) }),
+    acceptance: after.acceptance.map(a => ({ ...a, done: false })), dueDate: due, dueTime: after.dueDate ? after.dueTime : null,
+    startDate: after.startDate && after.dueDate ? shifted(after.startDate, after.dueDate, due) : null,
+    sourceUrl: after.sourceUrl, order: after.order, repeat: carry(after.repeat, after.dueDate),
+  }))
+  return ctx.update('task', after.id, { repeat: null, doneFrom: { ...after.doneFrom!, repeat: after.repeat, next: next.id } })
+})
+
+const dayText = (day: string) => new Date(`${day}T00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+/** For the message after finishing a task that repeats. */
+async function nextOf(ctx: ActionContext, before: Task, after: Task) {
+  const id = before.status !== 'Done' && after.status === 'Done' ? after.doneFrom?.next : undefined
+  const next = id ? await ctx.get('task', id) : undefined
+  return next?.dueDate ? `. The next one is due ${dayText(next.dueDate)}` : ''
+}
+
 async function beforeCreate(type: EntityType, ctx: ActionContext, input: Record<string, any>): Promise<Record<string, any>> {
   if (type === 'project') {
     const taken = (await db.projects.toArray()).map(p => p.key)
@@ -163,6 +189,7 @@ async function beforeCreate(type: EntityType, ctx: ActionContext, input: Record<
   }
   if (type === 'folder') {
     if (input.parentId) await checkFolder(ctx, input.parentId, input.projectId)
+    await checkFolderName(input.name, input.projectId, input.parentId ?? null)
     return { ...input, order: input.order || await nextOrder('folder', f => f.projectId === input.projectId && f.parentId === (input.parentId ?? null)) }
   }
   if ((type === 'note' || type === 'doc') && input.folderId) await checkFolder(ctx, input.folderId, input.projectId ?? null)
@@ -185,6 +212,9 @@ async function beforeUpdate(type: EntityType, ctx: ActionContext, before: any, p
       await checkFolder(ctx, patch.parentId, before.projectId)
       if ((await folderTree(before.id)).includes(patch.parentId)) throw new ActionError('A folder can’t go inside itself.')
     }
+    // Only when it gets another name or place: two that already share a name can still be changed otherwise.
+    const name = patch.name ?? before.name, parentId = patch.parentId !== undefined ? patch.parentId : before.parentId
+    if (name !== before.name || parentId !== before.parentId) await checkFolderName(name, before.projectId, parentId, before.id)
     if (patch.parentId !== undefined && patch.parentId !== before.parentId) patch = { ...patch, order: await nextOrder('folder', f => f.projectId === before.projectId && f.parentId === patch.parentId) }
     return patch
   }
@@ -232,6 +262,12 @@ async function checkPhase(ctx: ActionContext, phaseId: string, projectId: string
 async function checkFolder(ctx: ActionContext, folderId: string, projectId: string | null) {
   if (!projectId) throw new ActionError('Only what is in a project can be in a folder. Put it in the project first.')
   if ((await ctx.need('folder', folderId)).projectId !== projectId) throw new ActionError('That folder belongs to another project.')
+}
+/** Folders side by side have different names, whatever their capitals. */
+async function checkFolderName(name: string, projectId: string, parentId: string | null, self?: string) {
+  const same = (a: string) => a.trim().toLowerCase() === name.trim().toLowerCase()
+  const taken = (await db.folders.where('projectId').equals(projectId).toArray()).find(f => f.id !== self && isLive(f) && (f.parentId ?? null) === parentId && same(f.name))
+  if (taken) throw new ActionError(`There is already a folder called “${taken.name}” here.`, 'conflict')
 }
 /** A folder and every folder below it, by id. */
 async function folderTree(id: string): Promise<string[]> {
@@ -295,7 +331,7 @@ for (const type of ENTITY_TYPES) {
       const summary = (type === 'task' || type === 'project') && names.length === 1 && (fields.status || fields.customStatus)
         ? `Moved${titleOf(type, record)} to ${fields.status ?? (await ctx.get('status', (record as Task).customStatus!))?.title}`
         : `Changed ${names.map(n => FIELD_NAMES[n] ?? n).join(', ') || 'nothing'} of ${lower}${titleOf(type, record)}`
-      return { result: record, summary }
+      return { result: record, summary: type === 'task' ? summary + await nextOf(ctx, before as Task, record as Task) : summary }
     },
   })
 
@@ -393,8 +429,32 @@ defineAction({
   description: 'Quickly keep a thought or a web page in Unsorted, to sort into a project later.',
   input: z.object({ title: z.string().trim().min(1), sourceUrl: z.string().nullable().optional(), description: z.string().optional() }).strict(),
   async run(ctx, input) {
-    const record = await ctx.create('task', { ...input, title: input.title.slice(0, 300) })
+    // Too long for a title: the whole text is kept as the description.
+    const { title, description } = input.title.length > 300 || input.title.includes('\n') ? captureParts(input.title) : { title: input.title, description: undefined }
+    const record = await ctx.create('task', { ...input, title, description: [description, input.description].filter(Boolean).join('\n\n') })
     return { result: record, summary: `Added${quoted(record.title)} to Unsorted` }
+  },
+})
+
+defineAction({
+  name: 'task.reopen',
+  title: 'Reopen a task',
+  description: 'Put a finished task back to the status it had before it was finished.',
+  input: z.object({ id: z.string() }).strict(),
+  internal: true, // agents set the status they mean
+  async run(ctx, { id }) {
+    const task = await ctx.need('task', id)
+    if (!isClosed(task)) return { result: task, summary: 'Already open' }
+    const was = task.doneFrom
+    const status = was && !isClosed(was) ? was.status : 'Todo'
+    const own = was?.customStatus ? await ctx.get('status', was.customStatus) : undefined
+    const customStatus = own && isLive(own) && own.base === status ? own.id : null
+    // The one that came after it goes again, as long as nobody has touched it; the rule comes back with it.
+    const next = was?.next ? await ctx.get('task', was.next) : undefined
+    const untouched = !!next && isLive(next) && next.updatedAt === next.createdAt && !(await dependants('task', next.id)).length
+    if (untouched) await ctx.trash('task', next.id, ctx.now)
+    const record = await ctx.update('task', id, { status, customStatus, completedAt: null, ...(untouched && was?.repeat ? { repeat: was.repeat } : {}) })
+    return { result: record, summary: `Reopened${quoted(record.title)}` }
   },
 })
 
@@ -478,13 +538,14 @@ defineAction({
   },
 })
 
+/** What goes to the GitHub backup. A file kept in Google Drive may be as big as media: only a copy stays on this computer. */
 export const MAX_FILE_BYTES = 5 * 1024 * 1024
 /** Audio and video, already compressed on this device (core/media/compress.ts), may be bigger. */
 export const MAX_MEDIA_BYTES = 20 * 1024 * 1024
 defineAction({
   name: 'doc.attach',
   title: 'Attach a file',
-  description: 'Add a file (image, PDF, CSV, JSON, text, audio, video) to a project’s docs, up to 5 MB (audio and video up to 20 MB; compress them first). Give localPath for a file on this computer, or data (base64) with name and mime. Leave projectId out to keep it in Unsorted.',
+  description: 'Add a file (image, PDF, CSV, JSON, text, audio, video) to a project’s docs, up to 5 MB (audio, video and with store "drive" up to 20 MB; compress media first). Give localPath for a file on this computer, or data (base64) with name and mime. Leave projectId out to keep it in Unsorted.',
   input: z.object({
     projectId: z.string().nullable().default(null), folderId: z.string().nullable().default(null).describe('A folder of the project to put it in'), ...fileFields, mime: z.string().default('application/octet-stream'),
     store: z.enum(['github', 'drive', 'photos']).optional().describe('Left out: kept in the GitHub backup'),
@@ -500,8 +561,8 @@ defineAction({
     if (store === 'drive' && !driveId) throw new ActionError('A file kept in Google Drive needs its driveId.')
     if (projectId) await ctx.need('project', projectId)
     const size = base64Size(data)
-    const media = /^(audio|video)\//.test(mime) || store === 'photos'
-    if (size > (media ? MAX_MEDIA_BYTES : MAX_FILE_BYTES)) throw new ActionError(media ? 'Audio, video and files in Google Photos can be up to 20 MB.' : 'Files can be up to 5 MB.')
+    const media = /^(audio|video)\//.test(mime) || !!store && store !== 'github'
+    if (size > (media ? MAX_MEDIA_BYTES : MAX_FILE_BYTES)) throw new ActionError(media ? 'Audio, video and files kept in Google can be up to 20 MB.' : 'Files can be up to 5 MB, or 20 MB in Google Drive.')
     const doc = await ctx.create('doc', {
       projectId, folderId, title: name, format: 'file', file: { name, mime, size, ...(store === 'drive' ? { store, driveId } : store === 'photos' ? { store, photosId } : {}), ...(embed ? { embed } : {}) }, ...(from ? { from } : {}), order: await nextOrder('doc', d => d.projectId === projectId),
     })
@@ -604,11 +665,24 @@ defineAction({
     if (doc.file.linked) throw new ActionError('That file lives in Google Drive; DevFlow only links to it.')
     if (store === 'drive' && !driveId) throw new ActionError('A file kept in Google Drive needs its driveId.')
     if (store === 'photos' && !photosId) throw new ActionError('A file kept in Google Photos needs its photosId.')
+    if (store === 'github' && doc.file.size > MAX_FILE_BYTES && !/^(audio|video)\//.test(doc.file.mime) && (doc.file.store ?? 'github') !== 'github') throw new ActionError('The GitHub backup takes files up to 5 MB. This one stays where it is.')
     const { store: _s, driveId: _d, photosId: _p, ...rest } = doc.file
     const next = await ctx.update('doc', id, { file: store === 'drive' ? { ...rest, store, driveId } : store === 'photos' ? { ...rest, store, photosId } : rest, ...(store === 'photos' ? { from: 'photos' } : {}) })
     return { result: next, summary: `Moved${quoted(doc.title)} to ${store === 'drive' ? 'Google Drive' : store === 'photos' ? 'Google Photos' : 'the GitHub backup'}` }
   },
 })
+
+/** Records in Trash, and what went there together with them. */
+async function withTrashed(ids: string[]) {
+  const rows = (await Promise.all(ENTITY_TYPES.map(t => db.entityTable(t).filter(r => !!r.deletedAt).toArray()))).flat() as Record<string, any>[]
+  const at = new Map(rows.map(r => [r.id, r.deletedAt]))
+  const out = new Set(ids)
+  for (let size = -1; size !== out.size;) {
+    size = out.size
+    for (const r of rows) if ([r.projectId, r.parentId, r.taskId, r.folderId].some(id => id && out.has(id) && at.get(id) === r.deletedAt)) out.add(r.id)
+  }
+  return [...out]
+}
 
 defineAction({
   name: 'trash.empty',
@@ -617,8 +691,9 @@ defineAction({
   input: z.object({ ids: z.array(z.string()).optional() }).strict(),
   destructive: true,
   internal: true,
-  async run(ctx, { ids }) {
+  async run(ctx, { ids: given }) {
     let n = 0
+    const ids = given && await withTrashed(given)
     for (const type of ENTITY_TYPES) {
       const { table } = ENTITY_META[type]
       for (const r of await db.entityTable(type).filter(r => !!r.deletedAt && (!ids || ids.includes(r.id))).toArray()) {

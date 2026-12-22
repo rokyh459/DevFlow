@@ -1,8 +1,12 @@
+import { placesFrom } from '../erd/block'
+import { erdHtml } from '../erd/svg'
 import { Marked, type Tokens } from 'marked'
 import createDOMPurify from 'dompurify'
 import { diagramHtml, roadmapHtml, taskTableHtml, type LiveData } from './render'
 import { escapeHtml as esc } from './format'
 import { embedOf, heightOf, widthOf } from './embed'
+import type { Doc } from '../model/schemas'
+import { keptIn, storeOf, type Store } from '../model/store'
 
 /**
  * Doc Markdown: GitHub's flavour plus the blocks the loadbearing reader has, written the same way:
@@ -108,6 +112,7 @@ function build() {
         const language = info.split(/\s+/)[0] ?? ''
         // Drawn after sanitising (DevFlow's own SVG), held by a placeholder until then.
         if (language === 'mermaid') return `<p>DFDIAGRAM${diagrams.push(diagramHtml(text, attrsOf(info).title)) - 1}X</p>`
+        if (language === 'erd') { const i = attrsOf(info); return `<p>DFDIAGRAM${diagrams.push(erdHtml({ text, places: placesFrom(i.places), title: i.title })) - 1}X</p>` }
         const title = attrsOf(info.slice(language.length)).title
         const cls = language ? ` class="language-${esc(language)}"` : ''
         return `<figure class="code-block">${title ? `<figcaption class="code-title">${esc(title)}</figcaption>` : ''}<pre><code${cls}>${esc(text)}</code></pre></figure>`
@@ -161,6 +166,9 @@ function fileUrl(file: { doc: { file: { mime: string } | null }; data: string },
 const blobs = new Map<string, string>()
 const sizeOf = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
 
+/** Where an attached file is kept, as a tiny marker. Left out of a page that stands alone: its files are in it. */
+const storeMark = (doc: Pick<Doc, 'file'>, inline: boolean) => (inline ? '' : `<span class="store-mark" role="img" aria-label="${esc(keptIn(doc))}" title="${esc(keptIn(doc))}">${svg(STORE_PATHS[storeOf(doc)])}</span>`)
+
 /** A drawing (an SVG saved from the drawing editor) is drawn dark on light: in the dark theme it is turned round. */
 const drawingClass = (file: { name: string; mime: string } | null) => (file && file.mime === 'image/svg+xml' && /\.excalidraw\.svg$/i.test(file.name) ? ' class="drawing"' : '')
 
@@ -180,14 +188,14 @@ function mediaHtml(name: string, a: Record<string, string>, live: LiveData | nul
     if (file && !found?.doc.file) return `<p class="missing">This video isn’t on this device yet. Open the doc in DevFlow to fetch it.</p>`
     const src = found ? fileUrl(found, inline) : /^https:\/\//.test(a.src ?? '') ? a.src : ''
     if (!src) return ''
-    return `<figure class="media"${sized(a.width)}><video src="${esc(src)}" controls preload="metadata"></video></figure>`
+    return `<figure class="media"${sized(a.width)}><video src="${esc(src)}" controls preload="metadata"></video>${found ? storeMark(found.doc, inline) : ''}</figure>`
   }
   // image
   if (file && !found?.doc.file) return `<span class="missing">The attached file ${esc(file)} isn’t here any more.</span>`
   const src = found ? (/^image\//.test(found.doc.file!.mime) ? fileUrl(found, true) : '') : /^(https:\/\/|data:image\/(png|jpeg|gif|webp|avif);)/i.test(a.src ?? '') ? a.src : ''
   if (!src) return ''
   const img = `<img src="${esc(src)}" alt="${esc(a.alt ?? '')}"${found ? drawingClass(found.doc.file) : ''}>`
-  return `<figure class="media"${sized(a.width)}>${img}${a.alt ? `<figcaption>${esc(a.alt)}</figcaption>` : ''}</figure>`
+  return `<figure class="media"${sized(a.width)}>${img}${found ? storeMark(found.doc, inline) : ''}${a.alt ? `<figcaption>${esc(a.alt)}</figcaption>` : ''}</figure>`
 }
 
 /** Fill the live blocks and attached images from the project, after sanitising: this HTML is DevFlow's own. */
@@ -205,13 +213,14 @@ function fillLive(html: string, live: LiveData | null, diagrams: string[], inlin
       const icon = `<span class="file-chip-icon" aria-hidden="true">${svg(FILE)}</span>`
       if (!file?.doc.file) return `<span class="file-chip missing">${icon}<span>${text}</span></span>`
       const size = file.doc.file.size ? `<span class="file-chip-size">${esc(sizeOf(file.doc.file.size))}</span>` : ''
-      return `<a class="file-chip" href="${esc(fileUrl(file, inline))}" download="${esc(file.doc.file.name)}" title="Download ${esc(file.doc.file.name)}">${icon}<span>${text}</span>${size}</a>`
+      return `<a class="file-chip" href="${esc(fileUrl(file, inline))}" download="${esc(file.doc.file.name)}" title="Download ${esc(file.doc.file.name)}">${icon}<span>${text}</span>${size}${storeMark(file.doc, inline)}</a>`
     })
     .replace(/<img data-file="([\w-]+)" alt="([^"]*)">/g, (_, id, alt) => {
       const file = live?.files.get(id)
       if (!file?.doc.file) return `<span class="missing">The attached file ${esc(id)} isn’t here any more.</span>`
       // SVG can carry scripts; as an <img> it never runs them.
-      return /^image\/(png|jpeg|gif|webp|avif|svg\+xml)$/.test(file.doc.file.mime) ? `<img src="data:${file.doc.file.mime};base64,${file.data}" alt="${alt}"${drawingClass(file.doc.file)}>` : `<span class="missing">${esc(file.doc.title)}</span>`
+      const img = `<img src="data:${file.doc.file.mime};base64,${file.data}" alt="${alt}"${drawingClass(file.doc.file)}>`, mark = storeMark(file.doc, inline)
+      return /^image\/(png|jpeg|gif|webp|avif|svg\+xml)$/.test(file.doc.file.mime) ? (mark ? `<span class="kept-media">${img}${mark}</span>` : img) : `<span class="missing">${esc(file.doc.title)}</span>`
     })
 }
 
@@ -225,6 +234,11 @@ export function renderDocMarkdown(source: string, live: LiveData | null = null, 
 const DOCS_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg>'
 const svg = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`
 const FILE = '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>'
+const STORE_PATHS: Record<Store, string> = {
+  github: '<path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/>',
+  drive: '<path d="M22 12H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11zM6 16h.01M10 16h.01"/>',
+  photos: '<path d="M18 22H4a2 2 0 0 1-2-2V6"/><path d="m22 13-1.296-1.296a2.41 2.41 0 0 0-3.408 0L11 18"/><circle cx="12" cy="8" r="2"/><rect width="16" height="16" x="6" y="2" rx="2"/>',
+}
 /** What kind of doc a list entry is, drawn as a small icon. */
 export type DocIcon = 'md' | 'page' | 'file' | 'pdf' | 'sheet' | 'image' | 'audio' | 'video'
 export const DOC_ICONS: Record<DocIcon, string> = {

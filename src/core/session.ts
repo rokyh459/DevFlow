@@ -1,5 +1,6 @@
 import { db, getKV, setKV } from '../database/db'
-import { wsKey } from './workspace/scope'
+import { handOverAuth } from './workspace/registry'
+import { currentWorkspace, wsKey } from './workspace/scope'
 
 /** Per-device state. The GitHub token never leaves this device and is never backed up. */
 
@@ -56,13 +57,18 @@ export async function getAuth(workspace?: string): Promise<GitHubAuth | null> {
   const shared = await getLocal<GitHubAuth | SameAs | null>(wsKey(AUTH_KEY, stored.sameAs), null)
   return isLink(shared) ? null : shared
 }
-/** Signing out of a shared sign-in signs out only this workspace; renewing it renews it for both. */
+/** Signing out of a shared sign-in signs out only this workspace, whichever of them signed in; renewing it renews it for both. */
 export async function setAuth(auth: GitHubAuth | null) {
-  if (auth === null) return setLocal(wsKey(AUTH_KEY), null)
+  if (auth === null) { await handOverAuth(currentWorkspace()); return setLocal(wsKey(AUTH_KEY), null) }
   return setLocal(await authKeyOf(), auth)
 }
-/** This workspace uses another one's GitHub sign-in. */
-export const shareAuth = (from: string) => setLocal(wsKey(AUTH_KEY), { sameAs: from } satisfies SameAs)
+/** This workspace uses another one's GitHub sign-in: the one really kept, when that one uses another's itself. */
+export const shareAuth = async (from: string) => setLocal(wsKey(AUTH_KEY), { sameAs: await authSharedWith(from) ?? from } satisfies SameAs)
+/** Give the sign-in of the workspace being worked in to another one, and sign this one out. */
+export async function moveAuth(to: string) {
+  await setLocal(wsKey(AUTH_KEY, to), { sameAs: await authSharedWith() ?? currentWorkspace() } satisfies SameAs)
+  await setAuth(null)
+}
 /** The workspace whose sign-in this one uses, if not its own. */
 export async function authSharedWith(workspace?: string) {
   const stored = await getLocal<unknown>(wsKey(AUTH_KEY, workspace), null)

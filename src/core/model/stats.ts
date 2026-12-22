@@ -63,11 +63,22 @@ export function openStats(tasks: Task[], byId: Map<string, Task>, now = new Date
   const today = shift(now, 0), week = shift(now, 6)
   const open = tasks.filter(t => !t.deletedAt && !isClosed(t))
   const doing = open.filter(t => t.status === 'In Progress' || t.status === 'In Review')
+  const late = open.filter(t => t.dueDate && t.dueDate < today), soon = open.filter(t => t.dueDate && t.dueDate >= today && t.dueDate <= week)
   return {
     open: open.length, doing: doing.length, review: doing.filter(t => t.status === 'In Review').length,
     waiting: open.filter(t => !doing.includes(t) && !isReady(t, byId)).length,
-    late: open.filter(t => t.dueDate && t.dueDate < today).length,
-    dueSoon: open.filter(t => t.dueDate && t.dueDate >= today && t.dueDate <= week).length,
+    late: late.length, dueSoon: soon.length,
+  }
+}
+
+/** The tasks behind the numbers: late, due within a week, and finished in the last seven days, newest first. */
+export function tasksBehind(tasks: Task[], now = new Date()) {
+  const today = shift(now, 0), week = shift(now, 6), from = shift(now, -6)
+  const open = tasks.filter(t => !t.deletedAt && !isClosed(t)), byDue = (a: Task, b: Task) => a.dueDate!.localeCompare(b.dueDate!)
+  return {
+    late: open.filter(t => t.dueDate && t.dueDate < today).sort(byDue),
+    soon: open.filter(t => t.dueDate && t.dueDate >= today && t.dueDate <= week).sort(byDue),
+    finished: tasks.filter(t => !t.deletedAt && t.status === 'Done' && t.completedAt && localDay(t.completedAt) >= from && localDay(t.completedAt) <= today).sort((a, b) => b.completedAt!.localeCompare(a.completedAt!)),
   }
 }
 

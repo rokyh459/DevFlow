@@ -10,6 +10,9 @@ import { runsSource } from '../core/notify/sources/runs'
 import { getGoogle } from '../core/google/auth'
 import { getAuth, setLocal } from '../core/session'
 import { shared } from '../database/shared'
+import { db, type NotificationRow } from '../database/db'
+import { decideApproval } from '../core/actions/repoActions'
+import { wholeChange } from './approvals'
 import { openPage } from './pages'
 
 /*
@@ -101,12 +104,29 @@ export function checkRunsSoon(ws: string) {
 /** Where the page that opens next goes, set before switching to another workspace (`app/workspace.ts`). */
 export const SWITCH_ROUTE_KEY = 'devflow_switch_route'
 
-export function handleNotificationClicks() {
-  chrome.notifications.onClicked.addListener(async id => {
-    if (!id.startsWith(POPUP_PREFIX)) return
-    const row = await shared.notifications.get(id.slice(POPUP_PREFIX.length))
+export function handleNotificationClicks(ready: Promise<unknown>) {
+  const rowOf = async (id: string) => (id.startsWith(POPUP_PREFIX) ? shared.notifications.get(id.slice(POPUP_PREFIX.length)) : undefined)
+  chrome.notifications.onButtonClicked.addListener(async (id, button) => {
+    await ready
+    const row = await rowOf(id)
+    const approval = row?.kind === 'app.approval' ? new URLSearchParams(row.route?.split('?')[1]).get('id') : null
+    if (!row || !approval) return
+    // The first button says Allow only when the popup showed all of the change; otherwise it is Review.
+    const allowed = button === 1 || await withWorkspace(row.workspaceIds[0], async () => { const a = await db.approvals.get(approval); return !!a && wholeChange(a) !== null })
+    if (!allowed) return open(id, row)
     chrome.notifications.clear(id)
-    if (!row) return
+    const done = await withWorkspace(row.workspaceIds[0], () => decideApproval(approval, button === 1 ? 'deny' : 'once')).catch(() => null)
+    // It failed, had run out or was answered elsewhere: the page says so.
+    if (button === 0 && done?.status !== 'done') await open(id, row)
+    else await markRead([row.id])
+  })
+  chrome.notifications.onClicked.addListener(async id => {
+    const row = await rowOf(id)
+    if (row) await open(id, row)
+    else if (id.startsWith(POPUP_PREFIX)) chrome.notifications.clear(id)
+  })
+  async function open(id: string, row: NotificationRow) {
+    chrome.notifications.clear(id)
     await markRead([row.id])
     if (row.route) {
       // About another workspace: DevFlow switches to it, and the page opens there.
@@ -117,6 +137,6 @@ export function handleNotificationClicks() {
       }
       await openPage(row.route)
     } else if (row.url) await chrome.tabs.create({ url: row.url })
-  })
+  }
   chrome.notifications.onClosed.addListener((_id, byUser) => { if (byUser) updateBadge() })
 }

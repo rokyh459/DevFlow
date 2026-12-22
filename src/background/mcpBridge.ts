@@ -24,16 +24,20 @@ export interface BridgeStatus {
   extensionId: string
 }
 
+/** Agents reach DevFlow through Chrome's helper. The desktop app starts one of its own, only for the Databases pages and when they ask. */
+const forAgents = typeof chrome.runtime.connectNative === 'function'
+const connectHelper = (chrome.runtime as unknown as { connectHelper?: () => chrome.runtime.Port }).connectHelper
+
 let port: chrome.runtime.Port | null = null
 let tools: AgentTool[] | null = null
 let status: BridgeStatus = { state: 'connecting', agents: 0, error: null, lastTool: null, lastCallAt: null, extensionId: chrome.runtime.id }
 
 const setStatus = (patch: Partial<BridgeStatus>) => {
   status = { ...status, ...patch }
-  chrome.storage.local.set({ [STATUS_KEY]: status })
+  if (forAgents) chrome.storage.local.set({ [STATUS_KEY]: status })
 }
 
-const getTools = () => (tools ??= agentTools({ openPage: page => { openPage(page) } }))
+const getTools = () => (tools ??= agentTools({ openPage: page => { openPage(page) }, db: dbRequest }))
 
 const MAX_REPLY = 900_000 // Chrome caps extension → helper messages at 1 MB
 
@@ -101,19 +105,21 @@ export class DbFailure extends Error {
 }
 const pendingDb = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>()
 let nextDb = 1
-const UPDATE = 'Run the helper’s installer again to add databases to it: npx devflow-chrome-mcp install'
+/** These take as long as there is data. */
+const LONG = new Set(['backup', 'restore', 'insertMany', 's3.copy', 's3.delete', 's3.deleteBucket', 's3.usage'])
+const UPDATE = 'Run its installer once more; from then on it updates itself with DevFlow.'
 
 /** Sends one request to the helper and waits for its answer. A helper from before databases never answers, so a ping waits only a few seconds. */
 export async function dbRequest(request: { op: string } & Record<string, unknown>): Promise<unknown> {
-  if (!port) await connectBridge()
+  if (!port) await connectBridge(true)
   // A helper that isn't installed disconnects right away.
   if (port && status.state === 'connecting') await new Promise(r => setTimeout(r, 350))
   const p = port
   if (!p) {
-    throw new DbFailure(typeof chrome.runtime.connectNative === 'function' ? 'DevFlow’s helper isn’t installed on this computer.' : 'Databases need DevFlow’s helper, which this app can’t start yet.', 'no-helper')
+    throw new DbFailure('DevFlow’s helper isn’t installed on this computer.', 'no-helper')
   }
   const id = `db${nextDb++}`
-  const ms = request.op === 'ping' ? 4000 : request.op === 'docker' ? 70_000 : 130_000
+  const ms = request.op === 'ping' ? 4000 : request.op === 'docker' ? 70_000 : LONG.has(request.op) ? 900_000 : 130_000
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pendingDb.delete(id)
@@ -140,13 +146,17 @@ export async function reconnectBridge() {
 }
 
 /** Connect to the helper if it's installed. Safe to call often: does nothing while connected. */
-export async function connectBridge() {
+export async function connectBridge(forDatabases = false) {
   if (port) return
-  if (!chrome.runtime.connectNative) return setStatus({ state: 'not-installed', error: 'This browser does not support native messaging.' })
+  if (!forAgents && !(connectHelper && forDatabases)) {
+    // Settings → AI agents says so; the Databases pages find out for themselves.
+    chrome.storage.local.set({ [STATUS_KEY]: { ...status, state: 'not-installed', error: 'This browser does not support native messaging.' } })
+    return
+  }
   setStatus({ state: 'connecting', error: null })
   let p: chrome.runtime.Port
   try {
-    p = chrome.runtime.connectNative(HOST_NAME)
+    p = forAgents ? chrome.runtime.connectNative(HOST_NAME) : connectHelper!()
   } catch (error) {
     return setStatus({ state: 'not-installed', error: (error as Error).message })
   }

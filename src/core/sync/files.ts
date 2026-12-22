@@ -1,3 +1,4 @@
+import { fromErdDoc } from '../erd/block'
 import YAML from 'yaml'
 import { isValid as isUlid } from 'ulid'
 import { base64ToBytes } from '../github/client'
@@ -75,5 +76,5 @@ export function deserializeRecord(text: string, ext: string): Record<string, unk
   if (!match) return { body: text.trim() ? text : '' }
   const front = ext === 'html' ? JSON.parse(match[1]) : YAML.parse(match[1]) ?? {}
   // One blank line before and one newline after the text are framing, so it comes back byte for byte.
-  return { ...object(front), body: match[2].replace(/^\r?\n/, '').replace(/\r?\n$/, '') }
+  return fromErdDoc({ ...object(front), body: match[2].replace(/^\r?\n/, '').replace(/\r?\n$/, '') })
 }
