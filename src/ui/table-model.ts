@@ -218,7 +218,21 @@ export function download(name: string, text: string, type: string) {
 
 /* ── Remembered per table: view, density, hidden columns ─────────────── */
 
-export interface TablePrefs { view: TableView; density: TableDensity; hidden: string[] }
+/** A search, filters and order kept under a name, to come back to with a click. */
+export interface SavedView { name: string; search: string; filters: Record<string, string[]>; sort: TableSort | null }
+export interface TablePrefs { view: TableView; density: TableDensity; hidden: string[]; saved?: SavedView[] }
+
+/** What was kept, without anything that isn't a saved view (written by hand, or by another version). */
+export function readSaved(raw: unknown): SavedView[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((v): SavedView[] => {
+    if (typeof v?.name !== 'string' || !v.name.trim()) return []
+    const filters = Object.fromEntries(Object.entries(v.filters && typeof v.filters === 'object' ? v.filters : {})
+      .filter((e): e is [string, string[]] => Array.isArray(e[1]) && e[1].every(x => typeof x === 'string')))
+    const sort = typeof v.sort?.id === 'string' && (v.sort.direction === 'asc' || v.sort.direction === 'desc') ? { id: v.sort.id, direction: v.sort.direction } : null
+    return [{ name: v.name, search: typeof v.search === 'string' ? v.search : '', filters, sort }]
+  })
+}
 const PREFIX = 'devflow-table:'
 
 /** The `persistKey` of a list that every project has: each project's page remembers its own view. */
@@ -231,6 +245,7 @@ export function readPrefs(key: string): Partial<TablePrefs> {
       ...(typeof raw.view === 'string' ? { view: raw.view } : {}),
       ...(raw.density === 'comfortable' || raw.density === 'compact' ? { density: raw.density } : {}),
       ...(Array.isArray(raw.hidden) ? { hidden: raw.hidden.filter(x => typeof x === 'string') } : {}),
+      ...(raw.saved ? { saved: readSaved(raw.saved) } : {}),
     }
   } catch { return {} }
 }

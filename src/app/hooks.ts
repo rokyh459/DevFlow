@@ -46,8 +46,14 @@ export function useRecords<T extends EntityType>(type: T, filter?: (r: TypeMap[T
 
 export function useRecord<T extends EntityType>(type: T, id: string | null | undefined): TypeMap[T] | null | undefined {
   const ghosted = useGhosted()
-  const row = useKeptQuery(ghosted || !id ? null : `record:${type}:${id}`, async () => (id && !ghosted ? ((await db.table(ENTITY_META[type].table).get(id)) as TypeMap[T]) ?? null : null), [type, id])
-  return ghosted ? (id ? STAND_IN[type][0] as TypeMap[T] : null) : row
+  const asked = ghosted || !id ? null : id, key = `record:${type}:${asked}`
+  const live = useLiveQuery(async () => ({ key, row: asked ? ((await db.table(ENTITY_META[type].table).get(asked)) as TypeMap[T]) ?? null : null }), [key])
+  useHoldSnapshot(asked !== null && live === undefined)
+  if (ghosted) return id ? STAND_IN[type][0] as TypeMap[T] : null
+  if (!asked) return live?.row
+  if (live?.key === key) { kept.set(key, live.row); return live.row }
+  // Just after the id changed, the answer is still the one before it. “None” would be wrong: it isn't known yet.
+  return (kept.get(key) as TypeMap[T] | undefined) ?? live?.row ?? undefined
 }
 
 export const useProjects = () => {
@@ -74,6 +80,13 @@ export function usePlan(projectId: string) {
   }, [projectId])
   const data = useMemo(() => (ghosted ? planOf(projectId) : read), [ghosted, read, projectId])
   return useMemo(() => data && { ...data, plan: buildPlan(data.phases, data.milestones, data.tasks, todayIso()) }, [data])
+}
+
+/** The milestones of every project, each project's in the order of its roadmap. Empty when not `wanted`. */
+export function useAllMilestones(wanted = true) {
+  const phases = useRecords('phase', () => wanted, [wanted])
+  const milestones = useRecords('milestone', () => wanted, [wanted])
+  return useMemo(() => (phases && milestones ? buildPlan(phases, milestones, [], todayIso()).flatMap(p => p.milestones.map(m => m.milestone)) : []), [phases, milestones])
 }
 
 export function useSnapshot(repo: string | null | undefined): RepoSnapshot | null | undefined {
@@ -119,12 +132,17 @@ async function run(name: string, input: unknown) {
   return execute(name, input, { via: 'ui', actor })
 }
 
-export async function act<R = any>(name: string, input: unknown, opts: { quiet?: boolean; undo?: boolean } = {}): Promise<R | null> {
+export async function act<R = any>(name: string, input: unknown, opts: { quiet?: boolean; undo?: boolean; /** For a form, which shows what went wrong itself and stays open. */ throws?: boolean } = {}): Promise<R | null> {
   try {
     const res = await run(name, input)
+    if (opts.undo !== false) remember(name, input, res.runId)
     if (!opts.quiet) useUi.getState().toast({ text: res.summary, undo: opts.undo === false || !res.runId ? undefined : [res.runId] })
     return (res.result ?? {}) as R
-  } catch (error) { fail(error); return null }
+  } catch (error) {
+    if (opts.throws) throw new Error(explain(error))
+    fail(error)
+    return null
+  }
 }
 
 /** Copies a prompt that tells an agent where this is and how to read it. */
@@ -157,8 +175,29 @@ export async function actMany(name: string, inputs: unknown[], summary: (n: numb
       if (runId) undo.push(runId)
     } catch (error) { fail(error); break }
   }
-  if (undo.length) useUi.getState().toast({ text: summary(undo.length), undo })
+  if (undo.length) { changes.push(undo); useUi.getState().toast({ text: summary(undo.length), undo }) }
   return undo.length
+}
+
+/** What was changed on this page, newest last, for ⌘Z. */
+const changes: string[][] = []
+function remember(name: string, input: unknown, runId: string | null) {
+  // Text that saves itself while it is written has the editor's own undo.
+  const text = (name === 'doc.update' || name === 'note.update') && !!input && typeof input === 'object' && 'body' in input
+  if (runId && !text) changes.push([runId])
+  if (changes.length > 50) changes.shift()
+}
+
+/** Takes back the last change made on this page that wasn't taken back yet, and says which. */
+export async function undoLast() {
+  const toast = useUi.getState().toast
+  for (let ids = changes.pop(); ids; ids = changes.pop()) {
+    const runs = (await db.runs.bulkGet(ids)).filter(r => r?.status === 'done')
+    if (!runs.length) continue
+    await undo(runs.map(r => r!.id))
+    return toast({ text: runs.length > 1 ? `Undid ${runs.length} changes` : `Undid: ${runs[0]!.summary}` })
+  }
+  toast({ text: 'Nothing to undo here. Older changes are in Activity.' })
 }
 
 export async function undo(runIds: string[]) {

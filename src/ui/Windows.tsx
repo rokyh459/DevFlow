@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, u
 import { createPortal, flushSync } from 'react-dom'
 import { create } from 'zustand'
 import { AppWindow, GripVertical, Minus, PanelRight, PictureInPicture2, TriangleAlert, X } from 'lucide-react'
-import { Portal, cx, reducedMotion } from './core'
+import { Portal, cx, reducedMotion, returnFocus, ringOn } from './core'
 import { Button, IconButton } from './Button'
 import { ScrollArea } from './ScrollArea'
 import './windows.css'
@@ -51,6 +51,8 @@ export interface Win {
   closing: boolean
   /** Had the focus when this was opened: it goes back there. */
   from: Element | null
+  /** It showed the focus ring then, so it does again. */
+  ring: boolean
   /** Order from back to front. */
   z: number
   /** Something was typed in its form. */
@@ -98,7 +100,7 @@ export function openWindow(content: Content, { id = `window-${++count}`, icon = 
   const step = (useWindows.getState().list.filter(x => x.place === 'float' && shown(x)).length % 6) * 32
   const width = Math.min(480, innerWidth - 2 * EDGE)
   useWindows.setState(s => ({ list: [...s.list.filter(w => w.id !== id), {
-    id, key: ++count, content, icon, place, address, restore, title: '', name: '', width, ...centred(width, step), height: null, minimized: false, closing: false, from: document.activeElement, z: topZ(), touched: false,
+    id, key: ++count, content, icon, place, address, restore, title: '', name: '', width, ...centred(width, step), height: null, minimized: false, closing: false, from: document.activeElement, ring: ringOn(document.activeElement), z: topZ(), touched: false,
   }] }))
   return id
 }
@@ -173,7 +175,7 @@ export function restoreWindows() {
     if (k.place === 'side' && !minimized) side = true
     list.push({
       id: k.id, key: ++count, content: built.content, icon: built.icon ?? <AppWindow size={16} />, place: k.place, address: built.address, restore: k.restore,
-      title: '', name: '', width, ...keepIn(k.x, k.y, width), height: k.height, minimized, closing: false, from: null, z: list.length + 1, touched: false,
+      title: '', name: '', width, ...keepIn(k.x, k.y, width), height: k.height, minimized, closing: false, from: null, ring: false, z: list.length + 1, touched: false,
     })
   }
   // An id like window-3 from last time stays taken.
@@ -340,7 +342,7 @@ function WindowFrame({ win: w, front, sideWidth }: { win: Win; front: boolean; s
     const el = ref.current!
     // Brought back from last time (no from): the page keeps the focus.
     if (w.from && !el.contains(document.activeElement)) (el.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? el.querySelector<HTMLElement>('.win-body :is(input:not([type="hidden"]), textarea, button:not(.field-info))') ?? el).focus({ preventScroll: true })
-    return () => { requestAnimationFrame(() => { if (document.activeElement === document.body && from?.isConnected) from.focus({ preventScroll: true }) }) }
+    return () => { requestAnimationFrame(() => { if (document.activeElement === document.body && from?.isConnected) returnFocus(from, w.ring) }) }
   }, [])
 
   // It shrinks into its place in the dock, and comes back out of it.

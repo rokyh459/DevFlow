@@ -29,6 +29,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 a { color: var(--accent-text); text-underline-offset: 3px; text-decoration-thickness: 1px; }
 a:hover { text-decoration-thickness: 2px; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+[data-quiet-focus]:focus-visible { outline: none !important; }  /* returnFocus in core.tsx */
 ::selection { background: var(--accent-soft); }
 mark { background: var(--accent-soft); color: inherit; border-radius: 3px; padding: 0 1px; }
 code, kbd, pre { font-family: var(--ff-mono); }
@@ -38,6 +39,7 @@ code, kbd, pre { font-family: var(--ff-mono); }
 .faint { color: var(--text-faint); }
 .label { font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
 .sr-only, .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+button.stretched { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: left; cursor: pointer; }
 .stretched::after { content: ''; position: absolute; inset: 0; border-radius: inherit; z-index: 1; }
 
 /* Native scrollbars that aren't glass overlays (textareas, small lists) follow the theme (glass-scroll scope="all"). */
@@ -378,20 +380,26 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
 .card-feature { background: var(--feature-bg); color: var(--feature-text); border-color: transparent; box-shadow: var(--shadow-m); --text-muted: var(--feature-muted); --text-faint: var(--feature-muted); --border-muted: oklch(1 0 0 / 0.1); }
 .card-sunk { background: var(--bg-sunk); border-color: transparent; box-shadow: var(--inset); }
 .card-outline { background: transparent; }
-.card-interactive, .card:has(> .card-head a.stretched), .card:has(.stat-label a.stretched) { cursor: pointer; }
-.card a.stretched { color: inherit; text-decoration: none; }
-.card a.stretched:focus-visible { outline: none; }
-.card:has(a.stretched:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.card-interactive, .card:has(> .card-head :is(a, button).stretched), .card:has(.stat-label :is(a, button).stretched) { cursor: pointer; }
+.card :is(a, button).stretched { color: inherit; text-decoration: none; }
+.card :is(a, button).stretched:focus-visible { outline: none; }
+.card:has(:is(a, button).stretched:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* Controls in a card sit above its stretched link; overlays (the card's own link, corner buttons) keep their position. */
-.card :is(button, a:not(.stretched), input, [role='combobox']):not(.row-open, .card-corner, .side-scroll-now) { position: relative; z-index: 2; }
+.card :is(button:not(.stretched), a:not(.stretched), input, [role='combobox']):not(.row-open, .card-corner, .side-scroll-now) { position: relative; z-index: 2; }
 @media (hover: hover) {
-  .card-interactive:hover, .card:has(a.stretched):hover { transform: translateY(-3px); box-shadow: var(--shadow-l); border-color: var(--border); }
+  .card-interactive:hover, .card:has(:is(a, button).stretched):hover { transform: translateY(-3px); box-shadow: var(--shadow-l); border-color: var(--border); }
 }
-.card-interactive:active, .card:has(a.stretched):active { transform: translateY(-1px) scale(0.995); transition-duration: var(--dur-1); }
+.card-interactive:active, .card:has(:is(a, button).stretched):active { transform: translateY(-1px) scale(0.995); transition-duration: var(--dur-1); }
 .card-head { display: flex; align-items: flex-start; gap: var(--s-3); }
 .card-head + *, .card-head + .load > :first-child { margin-top: var(--s-4); }
 .card-icon { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; flex: none; border-radius: 12px; background: var(--bg-sunk); color: var(--text-muted); }
 .card-feature .card-icon { background: oklch(1 0 0 / 0.1); color: inherit; }
+/* A file in a list: its picture, small, or its icon in the same room (app/Thumb.tsx). */
+.thumb { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; flex: none; width: 24px; height: 24px; border-radius: 5px; }
+.thumb.small { width: 18px; height: 18px; border-radius: 4px; }
+.thumb img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; background: color-mix(in oklab, var(--text) 6%, transparent); outline: 1px solid color-mix(in oklab, var(--text) 12%, transparent); outline-offset: -1px; }
+.cell-open:has(> .thumb) { vertical-align: middle; }
+.set-icon > .thumb:has(img) { width: 100%; height: 100%; border-radius: inherit; }
 .card-titles { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .card-title { font: var(--t-title); }
 .card-desc { font: var(--t-meta); color: var(--text-muted); }
@@ -903,7 +911,7 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 .row .row-open { position: absolute; inset: 0; border: 0; background: none; cursor: pointer; border-radius: inherit; }
 .row .row-open:focus-visible { outline-offset: -2px; }
 .row > :not(.row-open) { position: relative; z-index: 1; pointer-events: none; }
-.row > :not(.row-open) :is(button, a, input, select, label, [role='combobox']) { pointer-events: auto; }
+.row > :is(button, a, input):not(.row-open), .row > :not(.row-open) :is(button, a, input, select, label, [role='combobox']) { pointer-events: auto; }
 .row .row-actions { opacity: 0; transition: opacity var(--dur-2) var(--ease-out); }
 @media (hover: hover) {
   .row:hover { background: var(--bg-hover); }
@@ -962,10 +970,11 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 .empty.compact { grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; gap: var(--s-6); padding: var(--s-5) var(--s-6); text-align: left; border-style: solid; border-color: var(--border-muted); background: var(--bg); }
 .empty.compact .art { width: 9rem; margin: 0; }
 .empty.compact .empty-text { justify-items: start; }
+@media (min-width: 40.01rem) { .empty.compact .empty-actions { justify-content: start; } }
 @media (max-width: 40rem) { .empty.compact { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; } .empty.compact .empty-text { justify-items: center; } }
 .empty h3 { font: var(--t-title); }
 .empty p { color: var(--text-muted); }
-.empty .empty-actions { display: flex; gap: var(--s-2); margin-top: var(--s-2); }
+.empty .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); margin-top: var(--s-2); }
 /* Ghost: the real component with its content painted over. Only paint changes here, never a size or a gap. */
 .skel { --bone: color-mix(in oklch, var(--text) 9%, var(--bg-raised)); }
 .load { display: contents; }
@@ -1008,6 +1017,7 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 .skel progress { opacity: 0.4; filter: grayscale(1); }
 .skel :is(.check, .g-face, .avatar, .project-mark) { text-decoration: none !important; }
 .notice { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-3) var(--s-4); border-radius: 14px; background: color-mix(in oklch, var(--pill, var(--blue)) var(--tint), transparent); }
+.notice-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); }
 .notice.red { --pill: var(--red); } .notice.amber { --pill: var(--amber); } .notice.green { --pill: var(--green); }
 .notice svg { color: var(--pill, var(--blue)); flex: none; margin-top: 2px; }
 
@@ -1070,3 +1080,10 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 /* It floats over the timeline and takes no room of its own. */
 .side-scroll-now { position: absolute; z-index: 3; right: var(--s-2); top: 50%; translate: 0 -50%; display: inline-flex; align-items: center; gap: var(--s-1); padding: var(--s-1) var(--s-3); border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--bg-float); color: var(--text); font: var(--t-meta); box-shadow: var(--shadow-m); cursor: pointer; }
 @media (hover: hover) { .side-scroll-now:hover { border-color: var(--border-strong); } }
+/* Tabs that don't fit go under More; they stay in the row, unseen, so their widths are known. */
+.tab-nav[data-fold] { overflow: visible; }
+.tab-nav [data-away] { position: absolute; visibility: hidden; pointer-events: none; }
+.tab-more { display: inline-flex; margin-left: auto; }
+.tab-more button { gap: 4px; }
+.tab-more button::after { display: none; }
+.key-link { cursor: pointer; }

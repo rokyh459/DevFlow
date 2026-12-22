@@ -7,12 +7,25 @@
   // the reload on screen until then, so text never shows in another font or not at all. Same files as ui.css's
   // @font-face and the preloads, so each is fetched once.
   var html = document.documentElement
-  // Hidden until the fonts are in and the picture's stylesheets (paint below); each says when it's done.
-  var waiting = 1
   html.style.visibility = 'hidden'
-  var show = function () { if (--waiting <= 0) html.style.visibility = '' }
-  window.__devflowWait = function () { waiting++; return show }
-  setTimeout(function () { waiting = 0; html.style.visibility = '' }, 300)
+  var show = function () { html.style.visibility = '' }
+  setTimeout(show, 300)
+  // A page's own stylesheets come with its code, after the first paint: without them the picture is laid out unstyled
+  // and then jumps. Asked for here, in <head>, they hold the first paint, and Chrome keeps the page from before on screen.
+  try {
+    var popup = html.dataset.surface === 'popup'
+    var s = JSON.parse((popup ? localStorage.getItem('devflow-popup-snapshot') : sessionStorage.getItem('devflow-snapshot')) || 'null')
+    var have = {}
+    document.querySelectorAll('link[rel="stylesheet"]').forEach(function (l) { have[l.href] = true })
+    if (s && (popup || s.hash === location.hash)) (s.css || []).forEach(function (href) {
+      if (have[href]) return
+      var link = document.createElement('link')
+      link.rel = 'stylesheet'
+      link.setAttribute('blocking', 'render')
+      link.href = href
+      document.head.appendChild(link)
+    })
+  } catch (e) { /* no picture: nothing to load for it */ }
   if (document.fonts && window.FontFace) {
     var range = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'
     var faces = [['Outfit Variable', 'outfit-latin-wght-normal', '100 900'], ['IBM Plex Mono', 'ibm-plex-mono-latin-400-normal', '400'], ['IBM Plex Mono', 'ibm-plex-mono-latin-500-normal', '500']]
@@ -61,20 +74,13 @@ function paint() {
     // No duplicate ids next to the real app's.
     var withId = el.querySelectorAll('[id]')
     for (var j = 0; j < withId.length; j++) withId[j].removeAttribute('id')
-    // A page's own stylesheets come with its code, after the first paint: without them the picture is laid out
-    // unstyled and then jumps. Loaded now (local files, a few ms), and the page shows once they are in.
-    var have = {}
-    var links = document.querySelectorAll('link[rel="stylesheet"]')
-    for (var k = 0; k < links.length; k++) have[links[k].href] = true
-    ;(s.css || []).forEach(function (href) {
-      if (have[href]) return
-      var done = window.__devflowWait ? window.__devflowWait() : function () {}
-      var link = document.createElement('link')
-      link.rel = 'stylesheet'
-      link.href = href
-      link.onload = link.onerror = done
-      document.head.appendChild(link)
-    })
+    // Canvases come empty: what they showed is their background, which is there with the first paint.
+    var drawings = el.querySelectorAll('canvas[data-drawn]')
+    for (var d = 0; d < drawings.length; d++) {
+      var src = (s.drawn || [])[drawings[d].dataset.drawn]
+      if (!src) continue
+      drawings[d].style.background = 'url("' + src + '") 0 0 / 100% 100% no-repeat'
+    }
     document.body.appendChild(el)
     root.classList.add('restoring')
     var boxes = el.querySelectorAll('.scroll-area-inner')

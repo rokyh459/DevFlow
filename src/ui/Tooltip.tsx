@@ -1,7 +1,7 @@
 import React, { cloneElement, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { autoUpdate, flip, offset, shift, useFloating, type Placement } from '@floating-ui/react-dom'
-import { Portal, cx, useMergedRefs, usePlaceAgain, usePresence, useStableId } from './core'
+import { ringOn, Portal, cx, useMergedRefs, usePlaceAgain, usePresence, useStableId } from './core'
 
 export type TooltipSide = 'top' | 'bottom' | 'left' | 'right'
 
@@ -84,7 +84,7 @@ export function Tooltip({ content, side = 'top', children, labelOnly, shortcut, 
     onPointerEnter: (e: React.PointerEvent) => { p.onPointerEnter?.(e); if (e.pointerType !== 'touch') show() },
     onPointerLeave: (e: React.PointerEvent) => { p.onPointerLeave?.(e); if (!(openOnPress && e.pointerType === 'touch')) hide() },
     onPointerDown: (e: React.PointerEvent) => { p.onPointerDown?.(e); if (openOnPress) show(true); else hide(true) },
-    onFocus: (e: React.FocusEvent) => { p.onFocus?.(e); if ((e.target as HTMLElement).matches?.(':focus-visible')) show(true) },
+    onFocus: (e: React.FocusEvent) => { p.onFocus?.(e); if (ringOn(e.target as HTMLElement)) show(true) },
     onBlur: (e: React.FocusEvent) => { p.onBlur?.(e); hide(true) },
   })
 
@@ -249,7 +249,7 @@ export function AutoTooltips() {
     }
     const onFocus = (e: FocusEvent) => {
       const t = e.target as HTMLElement
-      if (!t.matches?.(':focus-visible')) return
+      if (!(t instanceof Element) || !ringOn(t)) return
       const inside = [...t.querySelectorAll<HTMLElement>('*')].slice(0, 40).find(n => !n.closest(OFF_LIMITS) && isClipped(n))
       const next = tipFrom(t) ?? (inside ? { el: inside, text: readText(inside), clipped: true } : null)
       if (next?.text) open(next, true)

@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useRef } from 'react'
+import React, { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { Marked } from 'marked'
 import DOMPurify from 'dompurify'
+import { linkKeys, projectKeys, readLink } from '../core/model/links'
 
 // Links from notes open in a new tab and never get the opener.
 DOMPurify.addHook('afterSanitizeAttributes', node => {
-  if (node.tagName === 'A' && node.getAttribute('href')) {
+  // Those to a task, doc or note open here (app/links.ts).
+  if (node.tagName === 'A' && node.getAttribute('href') && !readLink(node.getAttribute('href')!)) {
     node.setAttribute('target', '_blank')
     node.setAttribute('rel', 'noreferrer noopener')
   }
@@ -24,7 +26,8 @@ export const renderMarkdown = (source: string) =>
 
 export function Markdown({ source, className = '', onDoubleClick, onTick }: { source: string; className?: string; onDoubleClick?: () => void; /** Its checkboxes can be ticked: which of them, out of how many. */ onTick?: (index: number, on: boolean, total: number) => void }) {
   const box = useRef<HTMLDivElement>(null)
-  const html = useMemo(() => renderMarkdown(source), [source])
+  const keys = useSyncExternalStore(projectKeys.subscribe, projectKeys.get)
+  const html = useMemo(() => linkKeys(renderMarkdown(source), keys), [source, keys])
   const checks = () => [...box.current!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
   const ticks = !!onTick
   // Marked writes them disabled, and without a name.

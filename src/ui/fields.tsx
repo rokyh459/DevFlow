@@ -105,7 +105,7 @@ export const TextField = Input
 export const PasswordField = forwardRef<HTMLInputElement, Omit<InputProps, 'type'>>(function PasswordField(props, ref) {
   const [shown, setShown] = useState(false)
   return (
-    <Input ref={ref} type={shown ? 'text' : 'password'} autoComplete={props.autoComplete ?? 'current-password'} spellCheck={false} {...props}
+    <Input ref={ref} data-secret type={shown ? 'text' : 'password'} autoComplete={props.autoComplete ?? 'current-password'} spellCheck={false} {...props}
       trailing={<>
         {props.trailing}
         <button type="button" className="control-btn" aria-label={shown ? 'Hide password' : 'Show password'} aria-pressed={shown}

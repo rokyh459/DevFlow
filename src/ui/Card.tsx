@@ -59,7 +59,7 @@ export const CardFooter = ({ children, className }: { children: ReactNode; class
  * A number with its label and context: the change since last period, an optional sparkline or meter.
  * The number is the biggest thing on the card; the change says whether that's good.
  */
-export function StatCard({ label, value, unit, change, good = 'up', hint, children, variant, href }: {
+export function StatCard({ label, value, unit, change, good = 'up', hint, children, variant, href, onClick }: {
   label: ReactNode
   value: ReactNode
   unit?: ReactNode
@@ -71,12 +71,14 @@ export function StatCard({ label, value, unit, change, good = 'up', hint, childr
   children?: ReactNode
   variant?: CardVariant
   href?: string
+  /** Shows what is behind the number. */
+  onClick?: () => void
 }) {
   const direction = change === undefined || change === 0 ? null : change > 0 ? 'up' : 'down'
   const tone = !direction ? '' : direction === good ? 'good' : 'bad'
   return (
     <Card variant={variant} className="stat-card">
-      <span className="stat-label">{href ? <a className="stretched" href={href}>{label}</a> : label}</span>
+      <span className="stat-label">{href ? <a className="stretched" href={href}>{label}</a> : onClick ? <button type="button" className="stretched" onClick={onClick}>{label}</button> : label}</span>
       <span className="stat-value">{value}{unit && <span className="stat-unit">{unit}</span>}</span>
       {children && <div className="stat-visual">{children}</div>}
       {(direction || hint) && (

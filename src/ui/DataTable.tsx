@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Braces, CalendarRange, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsLeft,
+  AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Bookmark, Braces, CalendarRange, CheckSquare, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsLeft,
   ChevronsRight, ChevronsUpDown, Download, FileSpreadsheet, LayoutGrid, Rows2, Rows4, RotateCcw, RefreshCw, Rows3, SlidersHorizontal, X,
 } from 'lucide-react'
 import { RangeCalendar } from './Calendar'
@@ -18,7 +18,7 @@ import { Tooltip } from './Tooltip'
 import {
   applyFilters, applySearch, applySort, countOptions, download, EMPTY_STATE, isDateFilter, isDefaultState, isSortable, nextSort,
   PAGE_SIZES, pageCountOf, pageWindow, readPrefs, toCsv, toJson, writePrefs,
-  type TableColumn, type TableDensity, type TableFilter, type TableOptionFilter, type TablePrefs, type TableSort, type TableState, type TableView,
+  type SavedView, type TableColumn, type TableDensity, type TableFilter, type TableOptionFilter, type TablePrefs, type TableSort, type TableState, type TableView,
 } from './table-model'
 
 export * from './table-model'
@@ -43,7 +43,7 @@ export interface TableCustomView<T> {
   /** False when it has an order of its own (a timeline), so none is offered. */
   sortable?: boolean
   /** `narrowed`: a search or filter is on, so this isn't everything there is. */
-  render: (rows: T[], info: { narrowed: boolean; sorted: boolean }) => ReactNode
+  render: (rows: T[], info: { narrowed: boolean; sorted: boolean; /** The box that ticks a row, while several are being selected; null otherwise. */ tick: (row: T) => ReactNode }) => ReactNode
 }
 
 export type CardTone = 'accent' | 'blue' | 'green' | 'amber' | 'red' | 'violet'
@@ -76,8 +76,11 @@ export interface DataTableProps<T> {
   rowDrag?: (row: T) => { type: string; value: string } | undefined
   /** The row's own buttons or menu, at the row's end and a card's top. */
   rowActions?: (row: T) => ReactNode
-  /** Tick rows (the default); a dock then offers the bulk actions and a download of them. */
-  selectable?: boolean
+  /**
+   * Tick rows (the default); a dock then offers the bulk actions and a download of them. 'toggle': only after “Select
+   * several” is pressed, for lists that are mostly read; a click on a row then ticks it.
+   */
+  selectable?: boolean | 'toggle'
   bulkActions?: (rows: T[]) => BulkAction<T>[]
   /** The screen's own buttons, at the toolbar's end ("New issue"). */
   actions?: ReactNode
@@ -94,7 +97,7 @@ export interface DataTableProps<T> {
   /** The picture that leads a row's card: what kind of thing it is, in its colour. The title's own icon then steps aside. */
   cardIcon?: (row: T) => { icon: ReactNode; tone?: CardTone }
   /** The screen's own card, in place of the one made of the columns. */
-  renderCard?: (row: T) => ReactNode
+  renderCard?: (row: T, tick: ReactNode) => ReactNode
   /** Class of the list those cards are in: its grid. */
   cardsClassName?: string
   /** The screen's own views, before the table and the cards. */
@@ -107,6 +110,8 @@ export interface DataTableProps<T> {
   exportName?: string
   /** Remembers view, density and hidden columns in this browser under this key. */
   persistKey?: string
+  /** Offer to keep a search with its filters under a name. Needs a persistKey. */
+  savable?: boolean
   loading?: boolean
   error?: string | null
   onReload?: () => void
@@ -137,10 +142,12 @@ export function DataTable<T>(props: DataTableProps<T>) {
 function KeyedTable<T>(props: DataTableProps<T>) {
   const {
     data, columns, getRowId, label, noun = ['row', 'rows'], filters = [], searchable = true, searchPlaceholder = 'Search…',
-    renderDetail, onRowOpen, rowDrag, rowActions, selectable = true, bulkActions, actions, groupBy, pageSizes = PAGE_SIZES,
+    renderDetail, onRowOpen, rowDrag, rowActions, selectable: selecting = true, bulkActions, actions, groupBy, pageSizes = PAGE_SIZES,
     defaultState, onStateChange, defaultView = 'table', cards = true, table = true, exportName, persistKey, loading: firstLoad, error, onReload, reloading,
-    empty, maxHeight, className, renderCard, cardIcon, cardsClassName, views, top, lead: leadSlot, remoteSearch, more, pageKey,
+    empty, maxHeight, className, renderCard, cardIcon, cardsClassName, views, top, lead: leadSlot, remoteSearch, more, pageKey, savable,
   } = props
+  const [picking, setPicking] = useState(false)
+  const selectable = selecting === 'toggle' ? picking : selecting
   const uid = useStableId()
 
   /* ── Query state ── */
@@ -203,6 +210,7 @@ function KeyedTable<T>(props: DataTableProps<T>) {
 
   /* ── Selection ── */
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const sectionRef = useRef<HTMLElement>(null)
   const lastTicked = useRef<string | null>(null)
   const shiftHeld = useRef(false)
   const selectedRows = useMemo(() => data.filter(r => selected.has(getRowId(r))), [data, selected, getRowId])
@@ -215,9 +223,12 @@ function KeyedTable<T>(props: DataTableProps<T>) {
   const tick = (id: string, on: boolean) => {
     const next = new Set(selected)
     // Shift-click ticks (or unticks) every row between this one and the last one ticked on this page.
-    const from = lastTicked.current ? pageIds.indexOf(lastTicked.current) : -1
-    const to = pageIds.indexOf(id)
-    const range = shiftHeld.current && from >= 0 && to >= 0 ? pageIds.slice(Math.min(from, to), Math.max(from, to) + 1) : [id]
+    // In a view of the screen's own, they go in the order they are on the page.
+    const own = [...(sectionRef.current?.querySelectorAll<HTMLElement>('[data-tick]') ?? [])].map(el => el.dataset.tick!)
+    const order = own.length ? own : pageIds
+    const from = lastTicked.current ? order.indexOf(lastTicked.current) : -1
+    const to = order.indexOf(id)
+    const range = shiftHeld.current && from >= 0 && to >= 0 ? order.slice(Math.min(from, to), Math.max(from, to) + 1) : [id]
     for (const r of range) on ? next.add(r) : next.delete(r)
     lastTicked.current = id
     setSelected(next)
@@ -228,7 +239,7 @@ function KeyedTable<T>(props: DataTableProps<T>) {
     for (const id of pageIds) on ? next.add(id) : next.delete(id)
     setSelected(next)
   }
-  const clearSelection = () => setSelected(new Set())
+  const clearSelection = () => { setSelected(new Set()); lastTicked.current = null; setPicking(false) }
 
   /* ── Expanded rows ── */
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
@@ -240,6 +251,10 @@ function KeyedTable<T>(props: DataTableProps<T>) {
     csv: () => download(`${name}${suffix}.csv`, toCsv(which, visible), 'text/csv;charset=utf-8'),
     json: () => download(`${name}${suffix}.json`, toJson(which, visible), 'application/json'),
   })
+
+  /* ── Saved searches ── */
+  const saved = prefs.saved ?? []
+  const savedNow = saved.find(v => isDefaultState({ ...state, ...v }, { ...state }))
 
   /* ── Row interaction ── */
   const tbody = useRef<HTMLTableSectionElement>(null)
@@ -254,8 +269,9 @@ function KeyedTable<T>(props: DataTableProps<T>) {
       },
     } : {}),
     onClick: (e: React.MouseEvent<HTMLElement>) => {
-      if (!onRowOpen || (e.target as Element).closest(INTERACTIVE) || window.getSelection()?.toString()) return
-      onRowOpen(row)
+      if ((e.target as Element).closest(INTERACTIVE) || window.getSelection()?.toString()) return
+      if (selecting === 'toggle' && picking) { shiftHeld.current = e.shiftKey; return tick(id, !selected.has(id)) }
+      onRowOpen?.(row)
     },
     onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
       if (e.target !== e.currentTarget) return
@@ -273,12 +289,18 @@ function KeyedTable<T>(props: DataTableProps<T>) {
     onKeyDownCapture: (e: React.KeyboardEvent) => { shiftHeld.current = e.shiftKey },
   })
 
+  /** For the screen's own rows and cards: their box, which covers the row it is in, so a click anywhere ticks it. */
+  const tickOf = (row: T): ReactNode => {
+    if (!selectable) return null
+    const id = getRowId(row)
+    return <span className="dt-pick" data-tick={id} {...tickCell(id)}><Checkbox aria-label="Select" checked={selected.has(id)} onChange={on => tick(id, on)} /></span>
+  }
+
   const detailId = (id: string) => `${uid}-d-${id}`
   const colSpan = visible.length + (selectable ? 1 : 0) + (renderDetail ? 1 : 0) + (rowActions ? 1 : 0)
   const sort = (s: TableSort | null) => update({ sort: s, page: 1 })
 
   /* ── Body ── */
-  const sectionRef = useRef<HTMLElement>(null)
   let body: ReactNode
   if (error) {
     body = (
@@ -295,9 +317,9 @@ function KeyedTable<T>(props: DataTableProps<T>) {
           action={<Button size="s" onClick={() => update({ search: '', filters: {}, page: 1 })}>Show all {noun[1]}</Button>} />
       : <Empty art={empty?.art ?? 'tasks'} title={empty?.title ?? `No ${noun[1]} yet`} body={empty?.body} action={empty?.action} />
   } else if (own && !loading) {
-    body = <div className={cx('dt-own', reloading && 'dt-reloading')}>{own.render(own.paged ? pageRows : rows, { narrowed, sorted: !!state.sort })}</div>
+    body = <div className={cx('dt-own', reloading && 'dt-reloading')}>{own.render(own.paged ? pageRows : rows, { narrowed, sorted: !!state.sort, tick: tickOf })}</div>
   } else if (view === 'cards' && renderCard && !loading) {
-    body = <div className={cx(cardsClassName ?? 'dt-cards', reloading && 'dt-reloading')}>{pageRows.map(r => <React.Fragment key={getRowId(r)}>{renderCard(r)}</React.Fragment>)}</div>
+    body = <div className={cx(cardsClassName ?? 'dt-cards', reloading && 'dt-reloading')}>{pageRows.map(r => <React.Fragment key={getRowId(r)}>{renderCard(r, tickOf(r))}</React.Fragment>)}</div>
   } else if (view === 'cards') {
     body = (
       <div className={cx('dt-cards-wrap', reloading && 'dt-reloading')}>
@@ -432,6 +454,11 @@ function KeyedTable<T>(props: DataTableProps<T>) {
         onFilter={(id, values) => update({ filters: { ...state.filters, [id]: values }, page: 1 })}
         onClearFilters={() => update({ filters: {}, page: 1 })}
         canReset={canReset} onReset={reset} onReload={onReload} reloading={reloading}
+        picking={selecting === 'toggle' && data.length > 0 ? picking : undefined} onPicking={on => (on ? setPicking(true) : clearSelection())}
+        saved={savable && persistKey ? { list: saved, now: savedNow, canSave: canReset && !savedNow,
+          open: v => update({ search: v.search, filters: v.filters, sort: v.sort, page: 1 }),
+          save: name => setPref({ saved: [...saved.filter(v => v.name !== name), { name, search: state.search, filters: Object.fromEntries(Object.entries(state.filters).filter(([, v]) => v.some(Boolean))), sort: state.sort }] }),
+          remove: name => setPref({ saved: saved.filter(v => v.name !== name) }) } : undefined}
         view={view} onView={offered.length > 1 ? v => setPref({ view: v }) : undefined}
         views={[...(views ?? []), { id: 'table', label: 'Table', icon: <Rows3 size={14} /> }, ...(cards ? [{ id: 'cards', label: 'Cards', icon: <LayoutGrid size={14} /> }] : [])]}
         options={view === 'table' || (view === 'cards' && !renderCard)} canSort={own?.sortable !== false}
@@ -473,6 +500,9 @@ function Toolbar<T>(p: {
   exports?: { csv: () => void; json: () => void }
   total: number; noun: readonly [string, string]; actions?: ReactNode; lead?: ReactNode
   sortable: TableColumn<T>[]; sort: TableSort | null; onSort: (s: TableSort | null) => void
+  /** Selecting several is on or off; undefined when this table doesn't offer it. */
+  picking?: boolean; onPicking: (on: boolean) => void
+  saved?: SavedProps
 }) {
   // A typed search is applied a beat later, so a long list doesn't re-filter on every keystroke.
   const [text, setText] = useState(p.search)
@@ -524,6 +554,10 @@ function Toolbar<T>(p: {
             onChange={v => { if (!v) return p.onSort(null); const [id, direction] = v.split(':'); p.onSort({ id, direction: direction as 'asc' | 'desc' }) }}
             options={p.sortable.flatMap(c => [{ value: `${c.id}:asc`, label: `${c.header} ↑` }, { value: `${c.id}:desc`, label: `${c.header} ↓` }])} />
         )}
+        {p.saved && (p.saved.canSave || p.saved.list.length > 0) && <SavedViews {...p.saved} />}
+        {p.picking !== undefined && (
+          <IconButton small variant="ghost" className="dt-picking" label={p.picking ? 'Stop selecting' : `Select several ${p.noun[1]}`} aria-pressed={p.picking} onClick={() => p.onPicking(!p.picking)}><CheckSquare size={15} /></IconButton>
+        )}
         {p.onReload && (
           <IconButton small variant="ghost" label="Reload" onClick={p.onReload} aria-busy={p.reloading || undefined}>
             <RefreshCw size={15} className={cx(p.reloading && 'dt-spin')} />
@@ -549,6 +583,37 @@ function Toolbar<T>(p: {
         </ul>
       )}
     </div>
+  )
+}
+
+interface SavedProps { list: SavedView[]; now?: SavedView; canSave: boolean; open: (v: SavedView) => void; save: (name: string) => void; remove: (name: string) => void }
+/** Searches kept under a name: a click brings one back, and what is on now can be kept too. */
+function SavedViews({ list, now, canSave, open, save, remove }: SavedProps) {
+  const [name, setName] = useState('')
+  return (
+    <Popover label="Saved filters" placement="bottom-end" width="16.5rem" trigger={t => (
+      <Tooltip content="Saved filters" labelOnly>
+        <button type="button" {...t} className="btn ghost small icon dt-saved" aria-label="Saved filters" data-on={now ? '' : undefined}><Bookmark size={15} /></button>
+      </Tooltip>
+    )}>
+      {close => (
+        <div className="dt-pop">
+          <div className="dt-pop-head">Saved filters</div>
+          {list.length > 0 && <ul className="dt-saved-list">{list.map(v => (
+            <li key={v.name}>
+              <button type="button" className="dt-opt" aria-pressed={v === now} onClick={() => { open(v); close() }}><Bookmark size={14} /><span>{v.name}</span></button>
+              <IconButton small variant="ghost" label={`Remove “${v.name}”`} onClick={() => remove(v.name)}><X size={13} /></IconButton>
+            </li>
+          ))}</ul>}
+          {canSave ? (
+            <form className="dt-saved-new" data-clean onSubmit={e => { e.preventDefault(); if (!name.trim()) return; save(name.trim()); setName(''); close() }}>
+              <input className="input" value={name} onChange={e => setName(e.target.value)} placeholder="Name what is on now" aria-label="Name for these filters" maxLength={40} />
+              <Button size="s" type="submit" variant="primary" disabled={!name.trim()}>Save</Button>
+            </form>
+          ) : !now && <p className="muted">Search or filter first, then keep it here.</p>}
+        </div>
+      )}
+    </Popover>
   )
 }
 
