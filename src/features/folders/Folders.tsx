@@ -42,7 +42,7 @@ export function useFolders(projectId: string | null): FolderView | undefined {
 }
 
 /** Every folder of the project as “Parent / Child”, for choosing where something goes. `skip` leaves out a folder and what is below it. */
-function folderOptions(all: Folder[], skip?: string) {
+export function folderOptions(all: Folder[], skip?: string) {
   const byId = new Map(all.map(f => [f.id, f]))
   const pathOf = (f: Folder): Folder[] => { const out: Folder[] = []; for (let x: Folder | undefined = f; x && !out.includes(x); x = x.parentId ? byId.get(x.parentId) : undefined) out.unshift(x); return out }
   return all.map(f => ({ f, path: pathOf(f) }))
@@ -51,17 +51,17 @@ function folderOptions(all: Folder[], skip?: string) {
     .sort((a, b) => a.label.localeCompare(b.label))
 }
 
-const TOP = 'top'
+export const TOP = 'top'
 
 export const newFolder = (project: Project, parent: Folder | null) => openForm({
   title: parent ? `New folder in ${parent.name}` : 'New folder', submitLabel: 'Create folder',
   fields: [{ key: 'name', label: 'Name', required: true, placeholder: 'Design, Research, Meetings…' }],
-  onSubmit: async ({ name }) => { await act('folder.create', { projectId: project.id, parentId: parent?.id ?? null, name }, { quiet: true }) },
+  onSubmit: async ({ name }) => { await act('folder.create', { projectId: project.id, parentId: parent?.id ?? null, name }, { quiet: true, throws: true }) },
 })
 
 const renameFolder = (folder: Folder) => openForm({
   title: 'Rename folder', submitLabel: 'Rename', fields: [{ key: 'name', label: 'Name', required: true, initial: folder.name }],
-  onSubmit: async ({ name }) => { if (name !== folder.name) await act('folder.update', { id: folder.id, name }, { quiet: true }) },
+  onSubmit: async ({ name }) => { if (name !== folder.name) await act('folder.update', { id: folder.id, name }, { quiet: true, throws: true }) },
 })
 
 /**
@@ -76,7 +76,7 @@ export function moveToFolder(what: { type: 'note' | 'doc' | 'folder'; id: string
     onSubmit: async ({ to }) => {
       const target = to === TOP ? null : to
       if (target === what.folderId && !what.always) return
-      await act(`${what.type}.update`, { id: what.id, [what.type === 'folder' ? 'parentId' : 'folderId']: target })
+      await act(`${what.type}.update`, { id: what.id, [what.type === 'folder' ? 'parentId' : 'folderId']: target }, { throws: true })
     },
   })
 }

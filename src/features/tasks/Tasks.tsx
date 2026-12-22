@@ -5,13 +5,16 @@ import { PRIORITY, SIZE, type Milestone, type Project, type Task } from '../../c
 import { customStatusOf } from '../../core/model/status'
 import { Button, DataTable, EmptyState, Ghost, Paged, pageViewKey, TaskCheck, type TableColumn, type TableFilter } from '../../ui'
 import { Section } from '../../app/Shell'
-import { act, inScope, usePlan, useProjects, useTasks, type Scope } from '../../app/hooks'
+import { act, inScope, usePlan, useAllMilestones, useProjects, useTasks, type Scope } from '../../app/hooks'
 import { setParam } from '../../app/router'
 import { StatusSelect, statusValue, useStatusChoices, useStatuses } from '../statuses/status'
 import { Board, TaskCard } from './Board'
 import { TaskActions } from './TaskActions'
 import { TaskOptions } from './TaskOptions'
+import { taskBulkActions } from './bulk'
+import { useReorder } from './useReorder'
 import { AddTask, TaskRow, toggleDone } from './TaskRow'
+import { addDays, todayIso } from '../../app/format'
 import { priorityOptions } from '../../app/options'
 import { TASKS } from '../../app/samples'
 
@@ -30,6 +33,7 @@ export function ProjectTasks({ project }: { project: Project }) {
 export function TaskTable({ project, scope = 'all', tasks, milestones = [], empty, placeholder }: { project?: Project; scope?: Scope; tasks: Task[]; milestones?: Milestone[]; empty: string; placeholder?: string }) {
   const all = useTasks()
   const projects = useProjects()
+  const everyMilestone = useAllMilestones(!project)
   const mine = useStatuses()
   const choices = useStatusChoices('task')
   const projectOf = useMemo(() => { const byId = new Map(projects?.map(p => [p.id, p])); return (t: Task) => project ?? byId.get(t.projectId ?? '') }, [project, projects])
@@ -56,6 +60,7 @@ export function TaskTable({ project, scope = 'all', tasks, milestones = [], empt
   }, [project, projectOf, scope, milestones, choices, mine])
   const filters = useMemo<TableFilter<Task>[]>(() => {
     const labels = [...new Set(tasks.flatMap(t => t.labels))].sort()
+    const today = todayIso(), week = addDays(6)
     return [
       { id: 'show', label: 'Show', options: [{ value: 'open', label: 'Open' }, { value: 'ready', label: 'Ready to start' }, { value: 'blocked', label: 'Waiting for others' }, { value: 'finished', label: 'Finished' }],
         value: t => {
@@ -65,28 +70,39 @@ export function TaskTable({ project, scope = 'all', tasks, milestones = [], empt
         } },
       { id: 'status', label: 'Status', options: choices.map(c => ({ value: c.value, label: c.label })), value: t => statusValue(t, mine) },
       { id: 'priority', label: 'Priority', options: priorityOptions({ none: false, highestFirst: true }), value: t => t.priority },
+      { id: 'due', label: 'Due', options: [{ value: 'late', label: 'Late' }, { value: 'today', label: 'Today' }, { value: 'week', label: 'In the next 7 days' }, { value: 'later', label: 'Later' }, { value: 'none', label: 'No date' }],
+        value: t => (!t.dueDate ? ['none'] : t.dueDate < today ? (isClosed(t) ? [] : ['late']) : t.dueDate > week ? ['later'] : t.dueDate === today ? ['today', 'week'] : ['week']) },
       ...(milestones.length ? [{ id: 'milestone', label: 'Milestone', options: [...milestones.map(m => ({ value: m.id, label: m.title })), { value: 'none', label: 'No milestone' }], value: (t: Task) => t.milestoneId ?? 'none' }] : []),
       ...(labels.length ? [{ id: 'label', label: 'Label', options: labels.map(l => ({ value: l, label: l })), value: (t: Task) => t.labels }] : []),
     ]
   }, [tasks, milestones, choices, mine, all])
+  // A project's tasks have an order of their own: among those of one status, and among a task's subtasks.
+  const whole = useMemo(() => (project && all ? all.list.filter(t => t.projectId === project.id) : []), [project, all])
+  const listed = useMemo(() => new Set(tasks.map(t => t.id)), [tasks])
+  const listOf = (t: Task) => (t.parentId && listed.has(t.parentId) ? whole.filter(x => x.parentId === t.parentId && x.status !== 'Cancelled')
+    : whole.filter(x => !(x.parentId && listed.has(x.parentId)) && !isClosed(x) && statusValue(x, mine) === statusValue(t, mine))).sort((a, b) => a.order - b.order)
+  const [ordered, setOrdered] = useState(true)
+  const reorder = useReorder(!!project && ordered, whole, listOf)
   if (!all || !projects) return <Ghost><TaskTable project={project} scope={scope} tasks={TASKS} empty={empty} placeholder={placeholder} /></Ghost>
 
-  const add = <div className="rows"><AddTask placeholder={placeholder} autoFocus={!project && !tasks.length} defaults={project ? { projectId: project.id } : {}} projects={project ? undefined : projects} listed={project ? undefined : id => inScope(scope, id)} /></div>
+  const add = <div className="rows"><AddTask placeholder={placeholder} autoFocus={!project && !tasks.length} defaults={project ? { projectId: project.id } : {}} projects={project ? undefined : projects} milestones={project ? milestones : everyMilestone} listed={project ? undefined : id => inScope(scope, id)} /></div>
   if (!tasks.length) return <Ghost on={false}><div className="stack">{add}<EmptyState art="tasks" title="No tasks yet">{empty}</EmptyState></div></Ghost>
-  const actions = (t: Task, menuOnly = false) => <TaskActions task={t} project={projectOf(t)} projects={projects} milestones={milestones} menuOnly={menuOnly} />
+  const actions = (t: Task, menuOnly = false) => <TaskActions task={t} project={projectOf(t)} projects={projects} milestones={milestones} menuOnly={menuOnly} step={menuOnly || isClosed(t) ? undefined : reorder.step(t)} />
   return (
     <Ghost on={false}><DataTable label="Tasks" noun={NOUN} data={rows} columns={columns} filters={filters} getRowId={t => t.id} searchPlaceholder="Find a task…" persistKey={project ? pageViewKey('tasks', project.id) : 'loose-tasks'} pageKey={scope}
-      selectable={false} defaultView="list" defaultState={{ pageSize: 25 }} top={add} onRowOpen={t => setParam('task', t.id)} rowActions={t => actions(t, true)}
-      renderCard={t => <TaskCard task={t} project={projectOf(t)} byId={all.byId} showStatus />} cardsClassName="task-cards"
+      selectable="toggle" savable onStateChange={s => setOrdered(!s.sort)} bulkActions={some => taskBulkActions({ rows: some, projects, choices, byId: all.byId, labels: [...new Set(tasks.flatMap(t => t.labels))].sort() })}
+      defaultView="list" defaultState={{ pageSize: 25 }} top={add} onRowOpen={t => setParam('task', t.id)} rowActions={t => actions(t, true)}
+      renderCard={(t, tick) => <TaskCard task={t} project={projectOf(t)} byId={all.byId} showStatus tick={tick} />} cardsClassName="task-cards"
       views={[
-        { id: 'list', label: 'List', icon: <List size={14} />, render: (shown, { narrowed }) => {
+        { id: 'list', label: 'List', icon: <List size={14} />, render: (shown, { narrowed, tick }) => {
           // A subtask goes under its task, which folds open, when that task is in the list too; theirs under them, as deep as they go.
           const ids = new Set(shown.map(t => t.id))
-          const row = (t: Task, nested = false): React.ReactNode => <TaskRow key={t.id} task={t} project={projectOf(t)} showProject={!project && !nested} byId={all.byId} showStatus={isClosed(t)} facts={false} trailing={actions(t)}
+          const row = (t: Task, nested = false): React.ReactNode => <TaskRow key={t.id} task={t} project={projectOf(t)} showProject={!project && !nested} byId={all.byId} showStatus={isClosed(t)} facts={false} trailing={actions(t)} tick={tick(t)} drag={isClosed(t) && !nested ? undefined : reorder.drag(t)}
             milestone={nested ? undefined : milestones.find(m => m.id === t.milestoneId)} subtasks={k => row(k, true)} />
           return <TaskList tasks={shown.filter(t => !t.parentId || !ids.has(t.parentId))} narrowed={narrowed} row={t => row(t)} />
         }  },
-        { id: 'board', label: 'Board', icon: <Columns3 size={14} />, render: shown => <Board tasks={shown} projectOf={projectOf} byId={all.byId} /> },
+        { id: 'board', label: 'Board', icon: <Columns3 size={14} />, render: (shown, { tick, sorted }) => <Board tasks={shown} projectOf={projectOf} byId={all.byId} tick={tick}
+          whole={project && !sorted ? whole : undefined} add={project ? { projectId: project.id } : scope === 'project' ? undefined : {}} /> },
       ]} /></Ghost>
   )
 }

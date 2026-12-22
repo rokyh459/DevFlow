@@ -1,5 +1,5 @@
 import React from 'react'
-import { Copy, ExternalLink, FolderKanban, FolderPlus, MapPin, Milestone as MilestoneIcon, MoreHorizontal, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Copy, ExternalLink, FolderKanban, FolderPlus, MapPin, Milestone as MilestoneIcon, MoreHorizontal, Trash2 } from 'lucide-react'
 import type { Milestone, Project, Task } from '../../core/model/schemas'
 import { isClosed } from '../../core/model/plan'
 import { openForm } from '../../app/FormDialog'
@@ -15,7 +15,7 @@ import { projectOptions } from '../../app/options'
 const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, '') } catch { return url } }
 
 /** The end of a row in a list of tasks: its choices as controls, and a menu with the rest. In Unsorted and in a project alike. */
-export function TaskActions({ task, project, projects, milestones = [], menuOnly }: { /** Without the controls: the table has those in columns. */ menuOnly?: boolean; task: Task; project?: Project; projects: Project[]; milestones?: Milestone[] }) {
+export function TaskActions({ task, project, projects, milestones = [], menuOnly, step }: { /** Moves it one place up or down in its list. */ step?: { up?: () => unknown; down?: () => unknown }; /** Without the controls: the table has those in columns. */ menuOnly?: boolean; task: Task; project?: Project; projects: Project[]; milestones?: Milestone[] }) {
   const update = (patch: Partial<Task>, quiet = true) => act('task.update', { id: task.id, ...patch }, { quiet })
   const choices = useStatusChoices('task')
   const now = statusValue(task, useStatuses())
@@ -27,6 +27,8 @@ export function TaskActions({ task, project, projects, milestones = [], menuOnly
     else if (v === NEW_STATUS.value) statusForm('task', { base: task.status, then: s => update({ customStatus: s.id }) })
     else if (v === 'new-project') newProject()
     else if (v === 'source') window.open(task.sourceUrl!, '_blank', 'noopener')
+    else if (v === 'up') void step?.up?.()
+    else if (v === 'down') void step?.down?.()
     else if (v === 'title') navigator.clipboard.writeText(task.title).then(() => useUi.getState().toast({ text: 'Copied the title' }))
     else if (v === 'locate') copyLocation('task', task.id)
     else if (v === 'trash') act('task.delete', { id: task.id })
@@ -41,10 +43,12 @@ export function TaskActions({ task, project, projects, milestones = [], menuOnly
       onSubmit: async ({ projectId }) => { if (!await update({ projectId }, false)) return 'It wasn’t moved.' },
     })
   }
-  const where = task.parentId ? [] : [
+  const where = [
+    ...(step ? [{ value: 'up', label: 'Move up', icon: <ArrowUp size={14} />, disabled: !step.up }, { value: 'down', label: 'Move down', icon: <ArrowDown size={14} />, disabled: !step.down }] : []),
+  ...(task.parentId ? [] : [
     ...(project && milestones.length ? [{ value: 'milestone', label: 'Milestone…', icon: <MilestoneIcon size={14} /> }] : []),
     ...(project && others.length ? [{ value: 'move', label: 'Move to another project…', icon: <FolderKanban size={14} /> }] : []),
-  ]
+  ])]
   return <>
     {!menuOnly && (task.sourceUrl || !project) && <span className="row-from faint hide-narrow">{[task.sourceUrl && hostOf(task.sourceUrl), !project && ago(task.createdAt)].filter(Boolean).join(' · ')}</span>}
     {/* A project's tasks move through the menu: a choice that says the same on every row would only take room. */}

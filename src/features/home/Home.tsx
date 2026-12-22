@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Flag, Home as HomeIcon, Plus } from 'lucide-react'
 import { db } from '../../database/db'
 import { activeClaim, isClosed, isReady, rankReady } from '../../core/model/plan'
-import { openStats, taskFlow } from '../../core/model/stats'
+import { openStats, taskFlow, tasksBehind } from '../../core/model/stats'
 import { Page } from '../../app/Shell'
 import { ago, dueLabel, plural, useAuth } from '../../app/format'
 import { projectHref, useProjects, useRecords, useTasks } from '../../app/hooks'
@@ -15,6 +15,7 @@ import { FlowChart, StatusChart } from './charts'
 import { GitHubCard, HeatmapCard, useFreshRepos } from './github'
 import { CreateButtons, newTask } from './create'
 import { TaskRow } from '../tasks/TaskRow'
+import { openTasks } from './TaskList'
 import { PullIcon } from '../github/rows'
 import { useToday } from '../google/Today'
 import { useDeadlineCalendarId } from '../google/links-ui'
@@ -24,7 +25,7 @@ import { todayIso } from '../../app/format'
 import { SNAP } from '../../app/samples'
 
 const SOMEONE = { login: 'someone' } as NonNullable<ReturnType<typeof useAuth>>, REPOS = [SNAP]
-/** The dashboard over every active project: how the work is going, then what needs you (continue, start next, today, GitHub). */
+/** The dashboard over every active project: four numbers, then what needs you (today, continue, start next, GitHub), then how the work is going. */
 export function Home() {
   const signedIn = useAuth(), auth = useGhosted() ? signedIn ?? SOMEONE : signedIn
   const ghosted = useGhosted()
@@ -67,7 +68,8 @@ export function Home() {
   // Due today or late, open, in an active project: the dates people tend to miss.
   const due = mine.filter(t => !isClosed(t) && t.dueDate && t.dueDate <= todayIso()).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!)).slice(0, 5)
     .map(t => ({ task: t, late: t.dueDate! < todayIso(), label: `${taskKey(t, active.get(t.projectId!))} · ${active.get(t.projectId!)!.name}`, open: href(placeHref(t.projectId, 'tasks'), { task: t.id }) }))
-  const stats = openStats(mine, tasks.byId)
+  const stats = openStats(mine, tasks.byId), behind = tasksBehind(mine)
+  const show = (title: string, list: typeof mine) => (list.length ? () => openTasks(title, list) : undefined)
   const agents = mine.filter(t => !isClosed(t) && activeClaim(t)).length
   const [before, week] = taskFlow(mine, 2, 'week').map(b => b.finished)
   const trend = week === before ? 'Same as the week before' : `${Math.abs(week - before)} ${week > before ? 'more' : 'fewer'} than the week before`
@@ -76,36 +78,36 @@ export function Home() {
     <>
       {mine.length > 0 ? <>
         <div className="home-stats-box"><div className="home-stats">
-          <StatCard label="Finished in 7 days" value={week} hint={trend} />
-          <StatCard label="In progress" value={stats.doing} hint={[stats.review > 0 && `${stats.review} in review`, agents > 0 && `${agents} with an agent`].filter(Boolean).join(' · ') || (stats.doing ? 'None in review' : 'Nothing started')} />
-          <StatCard label="Ready to start" value={ready.length} hint={stats.waiting ? `${stats.waiting} more ${stats.waiting === 1 ? 'waits' : 'wait'} for other tasks` : 'Nothing is blocked'} />
-          <StatCard label="Due in 7 days" value={stats.dueSoon} hint={stats.late ? <span className="home-late">{plural(stats.late, 'task')} late</span> : 'Nothing is late'} />
+          <StatCard label="Finished in 7 days" value={week} onClick={show('Finished in 7 days', behind.finished)} hint={trend} />
+          <StatCard label="In progress" value={stats.doing} onClick={show('In progress', doing)} hint={[stats.review > 0 && `${stats.review} in review`, agents > 0 && `${agents} with an agent`].filter(Boolean).join(' · ') || (stats.doing ? 'None in review' : 'Nothing started')} />
+          <StatCard label="Ready to start" value={ready.length} onClick={show('Ready to start', ready)} hint={stats.waiting ? `${stats.waiting} more ${stats.waiting === 1 ? 'waits' : 'wait'} for other tasks` : 'Nothing is blocked'} />
+          <StatCard label="Due in 7 days" value={stats.dueSoon} onClick={show('Due in 7 days', behind.soon)} hint={stats.late ? <button type="button" className="home-late" onClick={() => openTasks('Late', behind.late)}>{plural(stats.late, 'task')} late</button> : 'Nothing is late'} />
         </div></div>
-        <div className="home-grid home-charts"><FlowChart tasks={mine} /><StatusChart tasks={mine} /></div>
       </> : (
         <EmptyState compact art="tasks" title="No tasks yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={() => newTask(projects)}>New task</Button>}>
           Add the first one, or plan a project’s roadmap. The charts fill in as work gets done.</EmptyState>
       )}
-      <HeatmapCard login={auth.login} />
       <div className="home-grid">
         <div className="stack">
+          <TodayCard today={today} due={due} />
           {doing.length > 0 && <ListCard title="In progress" count={doing.length}>{doing.slice(0, 10).map(t => <TaskRow key={t.id} task={t} project={active.get(t.projectId!)} byId={tasks.byId} />)}</ListCard>}
           {next.length > 0 && <ListCard title="Ready to start" count={ready.length}>{next.map(t => <TaskRow key={t.id} task={t} project={active.get(t.projectId!)} byId={tasks.byId} showStatus={false} />)}</ListCard>}
           {mine.length > 0 && !doing.length && !next.length && <EmptyState compact art="clear" title="Nothing is waiting for you">Every task is finished or waits for something else.</EmptyState>}
           <GitHubCard projects={projects} repos={repos} />
         </div>
         <div className="stack">
-          <TodayCard today={today} due={due} />
-          <ProjectsCard projects={projects} tasks={mine} repos={repos} />
           {pulls.length > 0 && <ListCard title="Pull requests" count={pulls.length}>{pulls.map(({ project, p, why }) => (
             <ListItem key={`${project.id}${p.number}`} sign={<PullIcon pull={p} />} title={p.title} sub={`${project.name} #${p.number} · ${ago(p.updatedAt)}`} end={<Pill tone={why.tone}>{why.text}</Pill>}
               label={`Open pull request ${p.number}: ${p.title}`} to={href(projectHref(project, 'github'), { pr: String(p.number) })} />))}</ListCard>}
           {late.length > 0 && <ListCard title="Late milestones" count={late.length}>{late.map(m => (
             <ListItem key={m.id} sign={<Flag size={16} />} tone="red" title={m.title} sub={active.get(m.projectId)!.name} end={<Pill tone="red">{dueLabel(m.targetDate)!.text}</Pill>}
               label={`Open milestone ${m.title}`} to={href(projectHref(m.projectId, 'roadmap'), { milestone: m.id })} />))}</ListCard>}
+          <ProjectsCard projects={projects} tasks={mine} repos={repos} />
           <ActivityCard projects={projects} />
         </div>
       </div>
+      {mine.length > 0 && <div className="home-grid home-charts"><FlowChart tasks={mine} /><StatusChart tasks={mine} /></div>}
+      <HeatmapCard login={auth.login} />
     </>
   )
   if (ghosted) return body
