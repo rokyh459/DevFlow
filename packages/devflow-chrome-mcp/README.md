@@ -37,6 +37,9 @@ npx devflow-chrome-mcp install --extension-id <id from chrome://extensions>
 - adds a `devflow` MCP server and the DevFlow skill (`~/.claude/skills/devflow`) to Claude Code if the `claude` CLI is
   installed. A skill of that name that you made yourself is left alone.
 
+Run it once: DevFlow's build carries the helper too, and the installed one takes over a newer copy by itself when Chrome
+starts it.
+
 For other agents it prints the line to add. For example:
 
 ```json
@@ -47,7 +50,7 @@ For other agents it prints the line to add. For example:
 
 | Command | What it does |
 |---|---|
-| `devflow-mcp install [--extension-id <id>]… [--dir <NativeMessagingHosts dir>]… [--no-claude]` | Set up, as above. |
+| `devflow-mcp install [--extension-id <id>]… [--dir <NativeMessagingHosts dir>]… [--no-claude]` | Set up, as above. `--no-claude` leaves Claude Code alone. |
 | `devflow-mcp status` | Shows what's installed and whether DevFlow is connected right now. |
 | `devflow-mcp uninstall` | Removes the helper, the browser registrations and the Claude Code entry. |
 | `devflow-mcp` | The MCP server (stdio). Agents run this; you don't need to. |

@@ -9,10 +9,10 @@ const value = s => {
 }
 const cell = v => v === null ? null : v instanceof Uint8Array ? Buffer.from(v).toString('hex') : String(v)
 
-async function connect({ host }) {
+async function connect({ host, readOnly }) {
   const { DatabaseSync } = await import('node:sqlite').catch(() => { throw new Error('SQLite needs Node.js 22.13 or newer. Update Node and reinstall the helper.') })
   if (!isAbsolute(host) || !statSync(host).isFile()) throw new Error('Enter the full path to an existing SQLite file.')
-  const db = new DatabaseSync(host)
+  const db = new DatabaseSync(host, { readOnly: !!readOnly })
   try {
     db.exec('PRAGMA busy_timeout=5000; PRAGMA trusted_schema=OFF')
     db.prepare('SELECT count(*) FROM sqlite_schema').get()

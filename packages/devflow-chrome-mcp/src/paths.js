@@ -6,6 +6,9 @@ import path from 'node:path'
 /** The name Chrome knows the helper by. The extension calls chrome.runtime.connectNative(HOST_NAME). */
 export const HOST_NAME = 'com.devflow.mcp'
 
+/** DevFlow's id in every browser: it follows from the key in its manifest (scripts/extension-keys.mjs). */
+export const RELEASE_ID = 'kfdgjlelbchnjeakddeobnobocoologa'
+
 /** Where DevFlow's MCP files live: the installed app, the helper launcher, the socket, logs. */
 export const home = () => process.env.DEVFLOW_HOME || path.join(os.homedir(), '.devflow')
 
@@ -92,12 +95,9 @@ export function findInstalledDevFlow() {
         const settings = readJson(path.join(browser.data, profile, prefs))?.extensions?.settings ?? {}
         for (const [id, entry] of Object.entries(settings)) {
           if (!entry || typeof entry !== 'object' || found.some(f => f.id === id && f.browser === browser.name)) continue
-          let name = entry.manifest?.name
-          if (!name && entry.path) {
-            const dir = path.isAbsolute(entry.path) ? entry.path : path.join(browser.data, profile, 'Extensions', entry.path)
-            name = readJson(path.join(dir, 'manifest.json'))?.name
-          }
-          if (name === 'DevFlow') found.push({ id, browser: browser.name, profile, path: entry.path ?? null })
+          const folder = !entry.path ? null : path.isAbsolute(entry.path) ? entry.path : path.join(browser.data, profile, 'Extensions', entry.path)
+          const name = entry.manifest?.name ?? (folder && readJson(path.join(folder, 'manifest.json'))?.name)
+          if (name === 'DevFlow') found.push({ id, browser: browser.name, profile, path: entry.path ?? null, folder })
         }
       }
     }

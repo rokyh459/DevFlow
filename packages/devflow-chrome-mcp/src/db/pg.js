@@ -4,7 +4,7 @@ import { Wire, dial } from './wire.js'
 /**
  * A PostgreSQL client, just enough for DevFlow's Databases page: protocol 3.0, sign-in with a plain, MD5 or
  * SCRAM-SHA-256 password (the default since PostgreSQL 14), then the simple query protocol, which runs several
- * statements and gives every value as text. No TLS: it is for servers on this computer and the local network.
+ * statements and gives every value as text. TLS when the connection asks for it.
  */
 
 const NUMBER_TYPES = new Set([20, 21, 23, 26, 700, 701, 790, 1700])
@@ -46,13 +46,29 @@ function serverError(body) {
 const hmac = (key, text) => crypto.createHmac('sha256', key).update(text).digest()
 
 export class Postgres {
-  static async connect({ host, port, user, password, database }) {
+  static async connect({ host, port, user, password, database, tls }) {
     const conn = new Postgres(new Wire(await dial(host, port)))
-    try { await conn.startup(user || 'postgres', password ?? '', database || user || 'postgres') } catch (error) { conn.close(); throw error }
+    conn.at = { host, port, tls }
+    try { if (tls) await conn.encrypt(); await conn.startup(user || 'postgres', password ?? '', database || user || 'postgres') } catch (error) { conn.close(); throw error }
     return conn
   }
 
   constructor(wire) { this.wire = wire; this.version = ''; this.params = {} }
+
+  async encrypt() {
+    this.wire.write(message(null, int32(80877103)))
+    const answer = await this.wire.take(b => (b.length ? { message: b[0], used: 1 } : null))
+    if (answer !== 0x53) throw new Error('This server does not offer encrypted connections. Turn TLS off to connect to it.')
+    await this.wire.secure(this.at.host, this.at.tls)
+  }
+
+  /** Stops what is running on this connection, over a second one, as the protocol asks. */
+  async cancel() {
+    if (!this.secret) return
+    const other = new Postgres(new Wire(await dial(this.at.host, this.at.port)))
+    other.at = this.at
+    try { if (this.at.tls) await other.encrypt(); other.wire.write(message(null, int32(80877102), this.secret)) } finally { setTimeout(() => other.wire.close(), 500).unref() }
+  }
 
   next() { return this.wire.take(parseMessage) }
 
@@ -64,6 +80,7 @@ export class Postgres {
       const { type, body } = await this.next()
       if (type === 'E') throw serverError(body)
       if (type === 'S') { const [k, v] = body.toString('utf8').split('\0'); this.params[k] = v; if (k === 'server_version') this.version = v; continue }
+      if (type === 'K') { this.secret = Buffer.from(body); continue }
       if (type === 'Z') return
       if (type !== 'R') continue
       const code = body.readUInt32BE(0)
@@ -154,6 +171,8 @@ export class Postgres {
         if (current) results.push({ ...current, truncated: current.total > current.rows.length, command, affected: n ? Number(n[1]) : null })
         else results.push({ columns: [], rows: null, command, affected: n && command !== 'SELECT' ? Number(n[1]) : null })
         current = null
+      } else if (type === 'G') {
+        this.wire.write(message('f', 'COPY from the client is not supported here. Use Restore for a backup made with COPY.\0'))
       } else if (type === 'I') {
         current = null
       } else if (type === 'E') {

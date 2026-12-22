@@ -11,9 +11,11 @@ import { closeAll, handleDb } from './db/index.js'
  * MCP servers (started by AI agents) connect to. It passes their requests to DevFlow and routes the
  * answers back. It exits when Chrome closes the connection.
  *
+ * The desktop app starts one too, without `agents`: only for its Databases pages, so agents stay with Chrome's.
+ *
  * stdout belongs to Chrome: never print to it. Logs go to ~/.devflow/host.log.
  */
-export function runHost() {
+export function runHost({ agents = true } = {}) {
   mkdirSync(home(), { recursive: true, mode: 0o700 })
   if (process.platform !== 'win32') { try { chmodSync(home(), 0o700) } catch { /* not ours */ } } // only this user can reach the socket
   const log = msg => { try { appendFileSync(path.join(home(), 'host.log'), `${new Date().toISOString()} ${msg}\n`) } catch { /* ignore */ } }
@@ -30,7 +32,7 @@ export function runHost() {
   process.stdin.on('data', createDecoder(message => {
     if (message.type === 'hello') {
       extension = { version: message.version, id: message.id, workspace: message.workspace ?? null }
-      try { writeFileSync(path.join(home(), 'tools.json'), JSON.stringify(message.tools ?? [], null, 2)) } catch { /* ignore */ }
+      if (agents) try { writeFileSync(path.join(home(), 'tools.json'), JSON.stringify(message.tools ?? [], null, 2)) } catch { /* ignore */ }
       log(`DevFlow ${message.version} (${message.id}) connected`)
       broadcast({ type: 'event', event: 'connected', extension })
       tellClientCount()
@@ -98,6 +100,7 @@ export function runHost() {
       log(`listening on ${where}`)
     })
   }
+  if (!agents) return
   open()
   setInterval(() => {
     if (windows ? server?.listening : holding()) return

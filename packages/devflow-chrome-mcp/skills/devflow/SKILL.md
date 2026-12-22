@@ -54,7 +54,9 @@ the week).
 
 Everything a tool answers stays in your context and is paid for again on every later step.
 
-- A pull request's `diff` takes a `path`: read the files that matter, not all of it.
+- A `diff`, `commit` or `compare` takes a `path`: read the files that matter, not all of it.
+- Projects and tasks go by key (`DF`, `DF-12`) wherever an id goes. A list may come as `{ cols, rows }`: one row for each item.
+- A change answers with what you don't know yet (a new id or key), not with what you sent.
 - Ask for what you need: `find` in `sheets_read`, `limit`, `projectId`, `path`. Long texts come in parts; go on with
   `offset` only if you need the rest.
 - Send related changes in one call, and make calls that don't depend on each other at the same time.
@@ -67,6 +69,7 @@ Everything a tool answers stays in your context and is paid for again on every l
 |---|---|
 | Any doc (plan, spec, architecture, decision, research, report) | `references/docs.md` |
 | A web-page doc (`format: "page"`): its own HTML, CSS and JavaScript | `references/pages.md`, after `docs.md` |
+| An ER diagram: planning a data model, drawing a database, SQL from it | `references/docs.md`, the last section |
 | A roadmap, or breaking work into tasks | `references/roadmap.md` |
 | Handing over or finishing | `references/handoff.md` |
 | Mail, meetings or Drive files of a project or task; planning time | `references/google.md` |

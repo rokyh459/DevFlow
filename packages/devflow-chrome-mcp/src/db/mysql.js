@@ -4,12 +4,11 @@ import { Wire, dial } from './wire.js'
 /**
  * A MySQL and MariaDB client, just enough for DevFlow's Databases page: the 4.1 protocol, sign-in with
  * mysql_native_password, caching_sha2_password (MySQL 8's default, with the server's RSA key when the password has to
- * be sent in full) and sha256_password, then text queries with several results. No TLS: it is for servers on this
- * computer and the local network.
+ * be sent in full) and sha256_password, then text queries with several results. TLS when the connection asks for it.
  */
 
 const CAP = {
-  LONG_PASSWORD: 0x1, LONG_FLAG: 0x4, CONNECT_WITH_DB: 0x8, PROTOCOL_41: 0x200, TRANSACTIONS: 0x2000, SECURE_CONNECTION: 0x8000,
+  LONG_PASSWORD: 0x1, LONG_FLAG: 0x4, CONNECT_WITH_DB: 0x8, PROTOCOL_41: 0x200, SSL: 0x800, TRANSACTIONS: 0x2000, SECURE_CONNECTION: 0x8000,
   MULTI_STATEMENTS: 0x10000, MULTI_RESULTS: 0x20000, PS_MULTI_RESULTS: 0x40000, PLUGIN_AUTH: 0x80000, PLUGIN_AUTH_LENENC: 0x200000,
 }
 const MORE_RESULTS = 0x08
@@ -86,8 +85,9 @@ function serverError(payload) {
 }
 
 export class MySql {
-  static async connect({ host, port, user, password, database }) {
+  static async connect({ host, port, user, password, database, tls }) {
     const conn = new MySql(new Wire(await dial(host, port)))
+    conn.at = { host, port, user, password, tls }
     try { await conn.handshake(user ?? '', password ?? '', database || null) } catch (error) { conn.close(); throw error }
     return conn
   }
@@ -115,7 +115,7 @@ export class MySql {
     const r = new Reader(hello)
     r.u8()
     this.version = r.nul()
-    r.u32()
+    this.thread = r.u32()
     const part1 = r.bytes(8)
     r.u8()
     let caps = r.u16()
@@ -129,11 +129,16 @@ export class MySql {
     if (!['mysql_native_password', 'caching_sha2_password', 'sha256_password', 'mysql_clear_password'].includes(plugin)) plugin = 'mysql_native_password'
 
     const flags = CAP.LONG_PASSWORD | CAP.LONG_FLAG | CAP.PROTOCOL_41 | CAP.TRANSACTIONS | CAP.SECURE_CONNECTION | CAP.MULTI_STATEMENTS
-      | CAP.MULTI_RESULTS | CAP.PS_MULTI_RESULTS | CAP.PLUGIN_AUTH | CAP.PLUGIN_AUTH_LENENC | (database ? CAP.CONNECT_WITH_DB : 0)
+      | CAP.MULTI_RESULTS | CAP.PS_MULTI_RESULTS | CAP.PLUGIN_AUTH | CAP.PLUGIN_AUTH_LENENC | (database ? CAP.CONNECT_WITH_DB : 0) | (this.at.tls ? CAP.SSL : 0)
     const head = Buffer.alloc(32)
     head.writeUInt32LE(flags >>> 0, 0)
     head.writeUInt32LE(16 * 1024 * 1024, 4)
     head[8] = UTF8MB4
+    if (this.at.tls) {
+      if (!(caps & CAP.SSL)) throw new Error('This server does not offer encrypted connections. Turn TLS off to connect to it.')
+      this.send(head)
+      await this.wire.secure(this.at.host, this.at.tls)
+    }
     const auth = scrambled(plugin, password, scramble)
     this.send(Buffer.concat([
       head, Buffer.from(`${user}\0`, 'utf8'), lenenc(auth.length), auth,
@@ -155,7 +160,7 @@ export class MySql {
       if (answer[0] === 0x01) { // more data for the plugin
         const data = answer.subarray(1)
         if (plugin === 'caching_sha2_password' && data[0] === 0x03) continue // the cached password matched; OK follows
-        if (plugin === 'caching_sha2_password' && data[0] === 0x04) { this.send(Buffer.from([0x02])); continue } // ask for the key
+        if (plugin === 'caching_sha2_password' && data[0] === 0x04) { this.send(this.at.tls ? Buffer.from(`${password}\0`, 'utf8') : Buffer.from([0x02])); continue } // ask for the key
         // The server's public key: send the password encrypted with it.
         const key = data.toString('utf8')
         if (!key.includes('PUBLIC KEY')) throw new Error('The server asked for something DevFlow does not understand while signing in.')
@@ -211,6 +216,12 @@ export class MySql {
       results.push({ columns, rows, total, truncated: total > rows.length, command: 'SELECT' })
       if (!more) return results
     }
+  }
+
+  /** Stops what is running on this connection, from another one. */
+  async cancel() {
+    const other = await MySql.connect(this.at)
+    try { await other.query(`KILL QUERY ${Number(this.thread)}`) } finally { other.close() }
   }
 
   get closed() { return this.wire.closed }
