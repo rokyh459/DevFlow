@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { CheckCircle2, CircleDashed, Copy, PlugZap, RefreshCw, TriangleAlert } from 'lucide-react'
 import type { BridgeStatus } from '../../background/mcpBridge'
+import { installCommand } from '../../core/databases/client'
 import { ago, plural } from '../../app/format'
 import { useUi } from '../../app/state'
 import { Button } from '../../ui'
@@ -27,8 +28,7 @@ export function useBridgeStatus(): BridgeStatus | null {
 export function AgentConnect() {
   const status = useBridgeStatus()
   const [checking, setChecking] = useState(false)
-  const id = typeof chrome !== 'undefined' ? chrome.runtime?.id : undefined
-  const command = `npx devflow-chrome-mcp install${id ? ` --extension-id ${id}` : ''}`
+  const command = installCommand()
   const copy = (text: string) => navigator.clipboard.writeText(text).then(() => useUi.getState().toast({ text: 'Copied' }))
   const recheck = async () => {
     setChecking(true)

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Archive, Bell, Boxes, Bot, ChevronRight, CircleDot, Download, ExternalLink, FileWarning, MonitorSmartphone, Github, HardDrive, History, LogOut, Palette, PanelLeft, Plug, RefreshCw, Settings as SettingsIcon, SunMoon, Timer, Trash2, TriangleAlert, X } from 'lucide-react'
+import { Archive, Bell, Boxes, Bot, ChevronRight, CircleDot, Download, ExternalLink, FileWarning, MonitorSmartphone, Github, HardDrive, History, LogOut, Palette, PanelLeft, Plug, RefreshCw, Settings as SettingsIcon, SunMoon, Timer, Trash2, TriangleAlert, X, Upload } from 'lucide-react'
 import { db, type Conflict } from '../../database/db'
 import { ENTITY_META, ENTITY_TYPES, type EntityRecord } from '../../core/model/schemas'
 import { getRepoAction, listGrants, setGrants, type Grant } from '../../core/actions/repoActions'
@@ -12,9 +12,11 @@ import { setAuth } from '../../core/session'
 import { SETTINGS_SECTIONS } from '../../app/nav'
 import { Page, useBackup } from '../../app/Shell'
 import { ago, download, plural, useAuth, useLinkNow, useNow, useSharedWith } from '../../app/format'
-import { useBusy, useMedia, useProjects } from '../../app/hooks'
+import { act, useBusy, useMedia, useProjects } from '../../app/hooks'
 import { useUi, type Theme } from '../../app/state'
-import { confirmAction } from '../../app/FormDialog'
+import { confirmAction, openForm } from '../../app/FormDialog'
+import { missingFrom, readExport } from '../../core/actions/importData'
+import { getTrashDays, setTrashDays, TRASH_CHOICES } from '../../core/storage/trash'
 import { href, useRoute } from '../../app/router'
 import { editSidebar } from '../../app/SidebarNav'
 import { Avatar, Button, ButtonLink, Segmented, Select } from '../../ui'
@@ -82,12 +84,13 @@ export function Settings() {
 function AccountPanel() {
   const auth = useAuth()
   const shared = useSharedWith()
+  const { waiting } = useBackup()
   if (!auth) return null
   return (
     <SetSection id="account" title="GitHub" description={shared ? `Your sign-in stays on this computer, shared with ${shared}, and is never backed up.` : 'Your sign-in stays in this browser and is never backed up.'}>
       <SetGroup>
         <SetRow icon={<Avatar login={auth.login} url={auth.avatarUrl} />} title={auth.name || auth.login} hint={`@${auth.login} · ${auth.method === 'oauth' ? 'signed in with GitHub' : 'with a token you pasted'}`}>
-          <Button size="s" icon={<LogOut size={13} />} onClick={() => confirmAction('Sign out?', `${shared ? `This signs out ${shared} too. ` : ''}Backup stops and agents can’t use DevFlow until you sign in again. Everything stays on this computer and in the backup repo.`, 'Sign out', () => setAuth(null))}>Sign out</Button>
+          <Button size="s" icon={<LogOut size={13} />} onClick={() => confirmAction('Sign out?', `${shared ? `This signs out ${shared} too. ` : ''}Backup stops and agents can’t use DevFlow until you sign in again. Everything stays on this computer and in the backup repo.${waiting ? ' Some changes aren’t backed up yet: they are sent once you sign in again.' : ''} To use another account beside this one, make a workspace for it instead.`, 'Sign out', () => setAuth(null))}>Sign out</Button>
         </SetRow>
       </SetGroup>
       {auth.method === 'oauth' && <SetNote>Missing a repo of an organisation? An owner may have to <a href="https://github.com/settings/applications" target="_blank" rel="noreferrer">approve DevFlow</a> for it first.</SetNote>}
@@ -124,7 +127,7 @@ function BackupPanel() {
   return (
     <SetSection id="backup" title="Backup" description="Everything in DevFlow, as readable files in a private repo of yours. Sign in on another computer and it’s all there.">
       {config.paused === 'public' && <div className="notice red"><TriangleAlert size={15} /><div><strong>The backup repo is public, so nothing more is sent to it.</strong> Make it private under <a href={`${url}/settings`} target="_blank" rel="noreferrer">the repo’s settings</a>, then back up again. What was sent before may have been seen.</div></div>}
-      {config.lastError && !config.paused && <div className="notice red"><TriangleAlert size={15} /><div><strong>The last backup failed.</strong> {config.lastError}</div></div>}
+      {config.lastError && !config.paused && <div className="notice red"><TriangleAlert size={15} /><div><strong>The last backup failed.</strong> {config.lastError} Nothing on this computer is lost.<div className="notice-actions"><Button size="s" disabled={busy || running} onClick={() => run(syncNow)}>Try again</Button><Button size="s" variant="ghost" disabled={busy || running} onClick={() => run(changeBackupRepo)}>Change repo</Button></div></div></div>}
       <SetGroup>
         <SetRow icon={<Archive size={16} />} title={<a className="set-link mono" href={shared ? `${url}/tree/${config.branch}` : url} target="_blank" rel="noreferrer">{config.owner}/{config.repo}<ExternalLink size={12} /></a>}
           hint={`${shared ? `On its own branch, ${config.branch}. ` : ''}${config.lastSyncAt ? `Backed up ${ago(config.lastSyncAt)}. ${waiting ? `Changes are waiting${nextAt === null ? '' : `, next sync ${inTime(nextAt)}`}.` : 'Nothing is waiting.'}` : 'Not backed up yet.'}`}>
@@ -233,12 +236,30 @@ function DataPanel() {
     out.files = await db.files.toArray()
     download(`devflow-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(out, null, 2), 'application/json')
   }
+  const picker = useRef<HTMLInputElement>(null)
+  const importJson = async (file: File) => {
+    const toast = useUi.getState().toast
+    try {
+      const data = readExport(await file.text()), { records, count, here } = await missingFrom(data)
+      const broken = data.broken ? ` ${plural(data.broken, 'entry', 'entries')} can’t be read and ${data.broken === 1 ? 'is' : 'are'} left out.` : ''
+      if (!count) return toast({ text: `Everything in ${file.name} is here already.${broken}` })
+      openForm({ title: `Import ${file.name}?`, fields: [], submitLabel: `Add ${plural(count, 'item')}`, icon: <Upload size={16} />,
+        description: `It has ${plural(count, 'item')} that ${count === 1 ? 'isn’t' : 'aren’t'} here. ${here ? `${plural(here, 'other')} ${here === 1 ? 'is' : 'are'} here already and won’t change.` : 'Nothing you have now changes.'}${broken}`,
+        onSubmit: async () => { await act('data.import', { records, files: data.files }, { throws: true }) } })
+    } catch (e) { toast({ text: (e as Error).message, tone: 'error' }) }
+  }
+  const trashDays = useLiveQuery(getTrashDays, []), [picked, setPicked] = useState<number | null>(null), days = picked ?? trashDays ?? 0
   return (
     <SetSection id="data" title="Your data" description="Look back at what changed, or take a copy with you.">
       <SetGroup>
         <SetRow icon={<History size={16} />} title="Activity" hint="Every change, by you, agents and GitHub, with Undo."><ButtonLink size="s" href={href('activity')}>Open</ButtonLink></SetRow>
-        <SetRow icon={<Trash2 size={16} />} title="Trash" hint="Deleted things stay until you empty it."><ButtonLink size="s" href={href('trash')}>Open</ButtonLink></SetRow>
+        <SetRow icon={<Trash2 size={16} />} title="Trash" hint={days ? `Deleted things are gone for good after ${days} days.` : 'Deleted things stay until you empty it.'}>
+          <Select size="s" className="toolbar-pick" label="Empty Trash by itself" value={String(days)} options={TRASH_CHOICES.map(d => ({ value: String(d), label: d ? `Clear after ${d} days` : 'Keep until emptied' }))} onChange={v => { const d = Number(v ?? 0); setPicked(d); void setTrashDays(d) }} /><ButtonLink size="s" href={href('trash')}>Open</ButtonLink></SetRow>
         <SetRow icon={<Download size={16} />} title="Export" hint="Everything in one JSON file."><Button size="s" onClick={exportJson}>Export</Button></SetRow>
+        <SetRow icon={<Upload size={16} />} title="Import" hint="Adds what an exported file has and this workspace doesn’t.">
+          <Button size="s" onClick={() => picker.current?.click()}>Import</Button>
+          <input ref={picker} type="file" accept="application/json,.json" hidden aria-label="Exported file" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importJson(f) }} />
+        </SetRow>
       </SetGroup>
     </SetSection>
   )

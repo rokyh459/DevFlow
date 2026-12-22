@@ -37,9 +37,9 @@ export function SignIn({ auth }: { auth: GitHubAuth | null }) {
    */
   const [choice, setChoice] = useState<{ repos: { fullName: string; workspaces: string[] }[]; restorable: { fullName: string; branch: string; meta: BackupMeta }[] } | null>(null)
   // Signed in: make or find the backup repo. App shows the rest as soon as that is stored.
-  const tried = useRef<{ restore?: string; join?: string; fresh?: boolean }>({})
+  const again = useRef<() => Promise<void>>(async () => {})
   const prepare = async (how: { restore?: string; join?: string; fresh?: boolean } = {}) => {
-    tried.current = how
+    again.current = () => prepare(how)
     setError(null)
     try {
       if (how.join) await joinBackup(how.join)
@@ -49,18 +49,20 @@ export function SignIn({ auth }: { auth: GitHubAuth | null }) {
       requestBackup().catch(() => {})
     } catch (e) { setError((e as Error).message); setChoice(null) }
   }
-  useEffect(() => {
-    if (!auth) return
-    void (async () => {
+  const look = async () => {
+    setError(null)
+    try {
       // A workspace restored from a backup knows its repo; the first workspace finds its own as before.
       const picked = await getLocal<string | null>(wsKey(RESTORE_KEY), null)
       if (picked || currentWorkspace() === DEFAULT_WORKSPACE) return prepare({ restore: picked ?? undefined })
-      const [repos, restorable] = await Promise.all([backupRepos().catch(() => []), findBackups().catch(() => [])])
+      // Not reached is not the same as none: a new repo made for that would be a second one.
+      const [repos, restorable] = await Promise.all([backupRepos(), findBackups()])
       // No backup repo on the account yet: a new one, without asking.
       if (repos.length || restorable.length) setChoice({ repos, restorable })
       else await prepare()
-    })()
-  }, [auth?.login])
+    } catch (e) { again.current = look; setError((e as Error).message) }
+  }
+  useEffect(() => { if (auth) void look() }, [auth?.login])
   const restore = async (b: { fullName: string; branch: string; meta: BackupMeta }) => {
     setBusy(true)
     try { await restoreWorkspace(currentWorkspace(), `${b.fullName}#${b.branch}`, b.meta.workspace ?? { id: DEFAULT_WORKSPACE, name: 'Personal' }) } catch (e) { setError((e as Error).message); setBusy(false) }
@@ -141,7 +143,7 @@ export function SignIn({ auth }: { auth: GitHubAuth | null }) {
               {error ? <p className="notice red" role="alert">{error}</p>
                 : <p className="signin-wait" role="status"><LoaderCircle size={16} className="spin" /><span>Looking for <strong>{ws ? backupNames(ws)[0] : 'devflow-backup'}</strong> on @{auth.login}…</span></p>}
               {error && <div className="signin-actions">
-                <Button size="l" variant="primary" icon={<RotateCcw size={15} />} onClick={() => prepare(tried.current)}>Try again</Button>
+                <Button size="l" variant="primary" icon={<RotateCcw size={15} />} onClick={() => again.current()}>Try again</Button>
                 <Button size="l" variant="ghost" onClick={() => { setError(null); setAuth(null) }}>Use another account</Button>
               </div>}
             </>

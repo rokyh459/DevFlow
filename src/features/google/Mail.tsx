@@ -7,6 +7,8 @@ import { confirmAction } from '../../app/FormDialog'
 import { day, download, fileSize, todayIso } from '../../app/format'
 import { googleAct, useGoogle, useGoogleData, useGooglePages } from '../../app/google'
 import { href, navigate, setParam, useRoute } from '../../app/router'
+import { Thumb } from '../../app/Thumb'
+import { MAX_PICTURE, isPicture, pictureType } from '../../core/media/thumb'
 import { Page, ProjectMark } from '../../app/Shell'
 import type { Project } from '../../core/model/schemas'
 import { useUi } from '../../app/state'
@@ -290,5 +292,7 @@ function Attachment({ mail, file }: { mail: Mail; file: MailFile }) {
     try { download(file.name, await mailFile(mail.id, file.id) as BlobPart, file.mime) } catch (e) { useUi.getState().toast({ text: `${file.name} couldn’t be downloaded: ${(e as Error).message}`, tone: 'error' }) }
     setBusy(false)
   }
-  return <li><Button size="s" icon={<Paperclip size={13} />} loading={busy} onClick={save} title={`Download ${file.name}`}><span className="g-name">{file.name}</span><span className="faint">&nbsp;{fileSize(file.size)}</span></Button></li>
+  // Gmail gives an attachment a new id every time, so its name and size stand for it.
+  const picture = isPicture(file.name, file.mime) && file.size <= MAX_PICTURE ? { id: `mail:${mail.id}:${file.name}:${file.size}`, read: async () => new Blob([await mailFile(mail.id, file.id) as BlobPart], { type: pictureType(file.name, file.mime) }) } : null
+  return <li><Button size="s" icon={<Thumb className="small" picture={picture} icon={<Paperclip size={13} />} />} loading={busy} onClick={save} title={`Download ${file.name}`}><span className="g-name">{file.name}</span><span className="faint">&nbsp;{fileSize(file.size)}</span></Button></li>
 }
