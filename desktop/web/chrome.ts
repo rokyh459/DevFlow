@@ -167,9 +167,39 @@ const onInstalled = event<(d: { reason: string }) => void>()
 const onCommand = event<(command: string) => void>()
 listen<string>('command', e => onCommand.fire(e.payload))
 
+/* ── the helper that reaches databases (src-tauri/src/helper.rs), as a port like chrome.runtime.connectNative's ── */
+
+let lastError: { message: string } | undefined
+let helpers = 0
+const helperEvents = event<(e: { id: number; kind: 'message' | 'close'; message?: unknown }) => void>()
+if (isBackground) listen<{ id: number; kind: 'message' | 'close'; message?: unknown }>('helper', e => { helperEvents.fire(e.payload) })
+function connectHelper() {
+  const id = ++helpers
+  const onMessage = event<(message: any) => void>(), onDisconnect = event<() => void>()
+  let open = true
+  const closed = (error?: string) => {
+    if (!open) return
+    open = false
+    helperEvents.removeListener(hear)
+    // Chrome has the reason in runtime.lastError while it tells.
+    lastError = error ? { message: error } : undefined
+    onDisconnect.fire()
+    lastError = undefined
+  }
+  const hear = (e: { id: number; kind: string; message?: unknown }) => { if (e.id === id) { if (e.kind === 'close') closed(); else onMessage.fire(e.message) } }
+  helperEvents.addListener(hear)
+  const ready = invoke<void>('helper_open', { id }).catch(e => { closed(String(e)) })
+  return {
+    onMessage, onDisconnect,
+    postMessage: (message: unknown) => { void ready.then(() => { if (open) void invoke('helper_send', { id, message }) }) },
+    disconnect: () => { open = false; helperEvents.removeListener(hear); void ready.then(() => invoke('helper_close', { id })) },
+  }
+}
+
 const runtime = {
   id: ID,
-  lastError: undefined,
+  get lastError() { return lastError },
+  connectHelper,
   getURL: appUrl,
   getManifest: () => ({ version: __APP_VERSION__, name: 'DevFlow', manifest_version: 3 }),
   getContexts: (_filter: unknown) => invoke<Context[]>('contexts').then(list => list.map(c => ({ ...c, documentUrl: appUrl(c.documentUrl) }))),

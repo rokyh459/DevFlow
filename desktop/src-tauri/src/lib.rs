@@ -1,6 +1,7 @@
 //! DevFlow's desktop app: the Chrome extension's pages in windows of their own, with the parts of Chrome they use
 //! (storage, messages, notifications, sign-in) given by this side. See desktop/web/chrome.ts for the other half.
 
+mod helper;
 mod identity;
 mod link;
 mod notify;
@@ -95,8 +96,10 @@ pub fn run() {
             app.manage(storage::Storage::open(dir.clone()));
             app.manage(identity::Identity::new(dir));
             app.manage(link::Link::default());
+            app.manage(helper::Helper::default());
             if windows::profile().is_none() {
                 link::register(app.handle());
+                helper::register(app.handle());
             }
             let handle = app.handle();
             windows::background(handle)?;
@@ -132,14 +135,20 @@ pub fn run() {
             link::link_waiting,
             link::link_listen,
             link::link_send,
+            helper::helper_open,
+            helper::helper_send,
+            helper::helper_close,
             log,
         ])
         .build(tauri::generate_context!())
         .expect("DevFlow couldn't start")
-        .run(|_app, e| {
+        .run(|app, e| {
             // Hidden windows keep the app; only Quit ends it.
-            if let tauri::RunEvent::ExitRequested { api, code: None, .. } = e {
+            if let tauri::RunEvent::ExitRequested { api, code: None, .. } = &e {
                 api.prevent_exit();
+            }
+            if let tauri::RunEvent::Exit = e {
+                app.state::<helper::Helper>().stop();
             }
         });
 }

@@ -15,6 +15,7 @@ export default defineConfig({
   root,
   publicDir: resolve(__dirname, '../public'),
   base: '/',
+  worker: base.worker,
   define: { __APP_VERSION__: JSON.stringify(version) },
   server: { port: 1430, strictPort: true, fs: { allow: [resolve(__dirname, '..')] } },
   clearScreen: false,

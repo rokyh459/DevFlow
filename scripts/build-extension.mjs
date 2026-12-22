@@ -1,4 +1,5 @@
 import { cp, mkdir, rm, copyFile, readFile, writeFile } from 'node:fs/promises'
+import { packHelper } from './helper.mjs'
 import { RELEASE_KEY } from './extension-keys.mjs'
 
 // The end-to-end tests build a second copy that talks to a fake GitHub on this computer.
@@ -17,6 +18,7 @@ manifest.version = e2e ? JSON.parse(await readFile('package.json', 'utf8')).vers
 if (!e2e) manifest.key = RELEASE_KEY
 if (e2e) manifest.host_permissions.push(`${new URL(e2e).origin.replace(/:\d+$/, '')}/*`)
 await writeFile(`${out}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`)
+if (!e2e) await packHelper(`${out}/helper`)
 console.log(`Chrome extension package created at ${out}/ (load it unpacked)`)
 
 /**
