@@ -8,7 +8,7 @@ const at = (days: number, h = 9, m = 0) => { const d = new Date(); d.setDate(d.g
 const day = (days: number) => { const d = at(days, 12); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 export const SCOPES = ['drive.file', 'calendar.events', 'calendar.calendarlist.readonly', 'gmail.modify', 'photospicker.mediaitems.readonly']
 
-interface File { id: string; name: string; mimeType: string; parents: string[]; size?: string; starred?: boolean; trashed?: boolean; modifiedTime: string; ownedByMe: boolean; owners: { displayName: string }[]; text?: string; appProperties?: Record<string, string> }
+interface File { id: string; name: string; mimeType: string; parents: string[]; size?: string; thumbnailLink?: string; starred?: boolean; trashed?: boolean; modifiedTime: string; ownedByMe: boolean; owners: { displayName: string }[]; text?: string; appProperties?: Record<string, string> }
 interface Msg { id: string; threadId: string; labelIds: string[]; internalDate: string; from: string; to: string; cc?: string; subject: string; text: string; html?: string; file?: { name: string; size: number } }
 
 export class FakeGoogle {
@@ -42,7 +42,7 @@ export class FakeGoogle {
     file('signature-spec.md', 'text/markdown', 3, { size: '8120', text: '# Signatures\n\nEvery delivery carries `X-Relay-Signature`.' })
     file('receiver-logs.csv', 'text/csv', 6, { size: '48211', text: 'time,status\n09:14,200\n09:15,504' })
     file('Contract Norrland AB.pdf', 'application/pdf', 12, { size: '284113', ownedByMe: false, owners: [{ displayName: 'Marisol Keane' }] })
-    file('Architecture.png', 'image/png', 15, { size: '912004', parents: [work.id] })
+    file('Architecture.png', 'image/png', 15, { size: '912004', parents: [work.id], thumbnailLink: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"%3E%3Crect width="4" height="3" fill="teal"/%3E%3C/svg%3E' })
     file('Old pricing', `${G}spreadsheet`, 60, { trashed: true })
 
     const mail = (thread: string, days: number, h: number, m: Partial<Msg> & Pick<Msg, 'from' | 'subject' | 'text'>) => this.mails.push({ id: this.id('m'), threadId: thread, labelIds: ['INBOX'], internalDate: String(at(-days, h).getTime()), to: 'Ana Reyes <ana@example.com>', ...m })
@@ -102,7 +102,7 @@ export class FakeGoogle {
       const mark = /appProperties has \{ key='([^']+)' and value='([^']+)' \}/.exec(q)
       if (mark) return ok({ files: this.files.filter(f => !f.trashed && f.appProperties?.[mark[1]] === mark[2]) })
       const parent = /'([^']+)' in parents/.exec(q)?.[1], named = /name='([^']+)'/.exec(q)?.[1], word = /name contains '([^']+)'/.exec(q)?.[1]?.toLowerCase(), types = [...q.matchAll(/mimeType='([^']+)'/g)].map(x => x[1]), not = /mimeType!='([^']+)'/.exec(q)?.[1], media = /mimeType contains '([^']+)'/.exec(q)?.[1]
-      const files = this.files.filter(f => !!f.trashed === q.includes('trashed=true') && (!parent || f.parents.includes(parent)) && (!named || f.name === named) && (!word || f.name.toLowerCase().includes(word)) && (!types.length || types.includes(f.mimeType)) && f.mimeType !== not && (!media || f.mimeType.startsWith(media)) && (!q.includes('starred=true') || f.starred) && (!q.includes('sharedWithMe') || !f.ownedByMe))
+      const files = this.files.filter(f => !!f.trashed === q.includes('trashed=true') && (!parent || f.parents.includes(parent)) && (!named || f.name === named) && (!word || f.name.toLowerCase().includes(word)) && (!types.length && !media || types.includes(f.mimeType) || !!media && f.mimeType.startsWith(media)) && f.mimeType !== not && (!q.includes('starred=true') || f.starred) && (!q.includes('sharedWithMe') || !f.ownedByMe))
         .sort((a, b) => (parent ? Number(b.mimeType.endsWith('folder')) - Number(a.mimeType.endsWith('folder')) || a.name.localeCompare(b.name) : b.modifiedTime.localeCompare(a.modifiedTime)))
       // As Google does it: a token for the next page, and no total.
       const at = Number(url.searchParams.get('pageToken') ?? 0), end = at + Number(url.searchParams.get('pageSize') ?? 100)

@@ -421,9 +421,10 @@ export class FakeGitHub {
     for (const path of new Set([...before.keys(), ...after.keys()])) {
       const a = before.get(path), b = after.get(path)
       if (a === b) continue
-      const old = lines(a), now = lines(b)
+      // GitHub counts and gives no lines for a binary file.
+      const binary = [...lines(a), ...lines(b)].some(l => l.includes('\u0000')), old = binary ? [] : lines(a), now = binary ? [] : lines(b)
       out.push({ filename: path, status: !a ? 'added' : !b ? 'removed' : 'modified', sha: b ?? null, additions: now.length, deletions: old.length,
-        patch: `@@ -${old.length ? 1 : 0},${old.length} +${now.length ? 1 : 0},${now.length} @@\n${[...old.map(l => `-${l}`), ...now.map(l => `+${l}`)].join('\n')}` })
+        patch: binary ? undefined : `@@ -${old.length ? 1 : 0},${old.length} +${now.length ? 1 : 0},${now.length} @@\n${[...old.map(l => `-${l}`), ...now.map(l => `+${l}`)].join('\n')}` })
     }
     return out
   }

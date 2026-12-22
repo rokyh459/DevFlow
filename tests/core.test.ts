@@ -257,6 +257,19 @@ describe('folders', () => {
     await execute('note.update', { id: note.id, folderId: null })
     expect((await db.notes.get(note.id))!.folderId).toBeNull()
   })
+  it('refuses a second folder with the same name in the same place', async () => {
+    const a = await project(), b = await project({ name: 'Other' })
+    const design = await folder(a.id, 'Design'), api = await folder(a.id, 'API')
+    await expect(folder(a.id, ' design ')).rejects.toThrow(/already a folder called “Design”/)
+    await expect(execute('folder.update', { id: api.id, name: 'Design' })).rejects.toThrow(/already a folder/)
+    // Elsewhere it is free: in another folder, in another project, or once the first is in Trash.
+    const inner = await folder(a.id, 'Design', api.id)
+    await folder(b.id, 'Design')
+    await expect(execute('folder.update', { id: inner.id, parentId: null })).rejects.toThrow(/already a folder/)
+    await execute('folder.update', { id: design.id, name: 'DESIGN' })
+    await execute('folder.delete', { id: design.id })
+    await execute('folder.update', { id: inner.id, parentId: null })
+  })
   it('takes what is in a folder to Trash with it and brings it back together; alone, a note comes back at the top', async () => {
     const p = await project()
     const top = await folder(p.id, 'Top')

@@ -16,6 +16,13 @@ async function drop(target: import('@playwright/test').Locator, files: { name: s
   }, { files, x: box.x + 20, y: box.y + box.height - 10 })
 }
 
+/** A picture big enough to see something on. */
+const picture = (page: import('@playwright/test').Page) => page.evaluate(() => {
+  const c = Object.assign(document.createElement('canvas'), { width: 800, height: 400 }), g = c.getContext('2d')!
+  g.fillStyle = '#7aa2f7'; g.fillRect(0, 0, 800, 400)
+  return c.toDataURL('image/png').split(',')[1]
+})
+
 test('files in docs and notes', async ({ blank: page, github, extensionId }) => {
   test.setTimeout(120_000)
   mkdirSync(OUT, { recursive: true })
@@ -33,16 +40,29 @@ test('files in docs and notes', async ({ blank: page, github, extensionId }) => 
 
   // A PDF and a picture dropped in: a chip and a picture.
   const pdf = Buffer.from('%PDF-1.4\n% a small file\n').toString('base64')
-  await drop(text, [{ name: 'Quarterly report.pdf', type: 'application/pdf', base64: pdf }, { name: 'Board.png', type: 'image/png', base64: PNG }])
+  await drop(text, [{ name: 'Quarterly report.pdf', type: 'application/pdf', base64: pdf }, { name: 'Board.png', type: 'image/png', base64: await picture(page) }])
   const chip = page.locator('.ed-chip', { hasText: 'Quarterly report.pdf' })
   await chip.waitFor()
   await page.locator('.ed-figure img').last().waitFor()
   await chip.scrollIntoViewIfNeeded()
   await page.screenshot({ path: `${OUT}/doc-dropped.png` })
 
+  // Where each is kept: on the chip, and on the picture at rest and pointed at, in both themes.
+  await expect(chip.getByRole('img', { name: 'Kept in the GitHub backup' })).toBeVisible()
+  const kept = page.locator('.ed-figure .ed-media-kept').last()
+  await expect(kept).toBeVisible()
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate(t => { document.documentElement.dataset.theme = t }, theme)
+    await page.mouse.move(5, 5)
+    await page.screenshot({ path: `${OUT}/kept-${theme}.png` })
+  }
+  await page.locator('.ed-figure img').last().hover()
+  await expect(kept.getByText('GitHub backup')).toBeVisible()
+  await page.screenshot({ path: `${OUT}/kept-hover.png` })
+
   // Its menu: open, download, move between stores and folders.
   await chip.getByRole('button', { name: /More for/ }).click()
-  await page.locator('.ed-chip-menu').waitFor()
+  await page.getByRole('menu').waitFor()
   await page.screenshot({ path: `${OUT}/chip-menu.png` })
   await page.keyboard.press('Escape')
 

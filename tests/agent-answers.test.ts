@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentTools, runTool, toolList } from '../src/core/agent/tools'
+import { answerText, byFolder, cleanLog, compact, isMade } from '../src/core/agent/compact'
 import { sheetAnswer } from '../src/core/agent/sheet'
 import { setLocal } from '../src/core/session'
-import './helpers'
+import { db, project, task } from './helpers'
 
 vi.mock('../src/core/google/auth', async original => ({ ...(await original<object>()), googleToken: async () => 'token' }))
 const tools = agentTools({ openPage: () => {} })
@@ -58,7 +59,7 @@ describe('What an agent carries along', () => {
     const body = 'A long note. '.repeat(60)
     const made = await raw('note_create', { title: 'Short', body })
     expect(made).not.toContain('\n')
-    expect(JSON.parse(made).result).toMatchObject({ title: 'Short', id: expect.any(String) })
+    expect(JSON.parse(made).result).toEqual({ id: expect.any(String) })
     expect(made).not.toContain(body.slice(0, 50))
     expect(await raw('get', { type: 'note', id: JSON.parse(made).result.id })).toContain(body.slice(0, 50))
   })
@@ -70,5 +71,64 @@ describe('What an agent carries along', () => {
     expect(first).toContain('offset: 30000 gives the next part')
     expect(first).not.toContain('THE END')
     expect(await raw('drive_read', { fileId: 'f', offset: 30_000 })).toBe('THE END')
+  })
+})
+
+describe('Few words', () => {
+  const as = (tool: string, input: unknown = {}) => raw(tool, input).then(t => JSON.parse(t))
+  it('say the names of a list’s fields once, and lose nothing', () => {
+    const list = Array.from({ length: 4 }, (_, n) => ({ key: `DF-${n}`, title: 'Something', ...(n === 1 ? { late: true } : {}) }))
+    const t = compact({ list }).list
+    expect(t.cols).toEqual(['key', 'title', 'late'])
+    expect(t.rows.map((r: unknown[]) => Object.fromEntries(t.cols.flatMap((c: string, i: number) => (r[i] == null ? [] : [[c, r[i]]]))))).toEqual(list)
+    expect(compact(list.slice(0, 2))).toEqual(list.slice(0, 2))
+  })
+  it('keep false, 0, an empty list asked for, and what a person wrote', () => {
+    expect(answerText({ issues: [], n: 0, on: false, none: null, at: '2026-12-22T11:59:25.592Z', body: '2026-12-22T11:59:25.592Z', in: { a: [], b: 0 } }))
+      .toBe('{"issues":[],"n":0,"on":false,"at":"2026-12-22T11:59Z","body":"2026-12-22T11:59:25.592Z","in":{"b":0}}')
+    expect(byFolder(['a.md', 'src/x.ts', 'src/y.ts'])).toEqual({ '.': ['a.md'], src: ['x.ts', 'y.ts'] })
+    expect(cleanLog('2026-12-22T11:59:25.5921234Z \u001b[31mError\u001b[0m: x\n2026-12-22T11:59:26.0Z   at y')).toBe('Error: x\n  at y')
+    expect(['package-lock.json', 'web/yarn.lock', 'dist-extension/assets/a.js', 'x.min.js', 'src/dist.ts', 'src/lock.ts', 'distance/a.ts'].map(isMade)).toEqual([true, true, true, true, false, false, false])
+  })
+  it('answer a change with what is new, not the text that was there', async () => {
+    const p = await project(), long = 'Words. '.repeat(100)
+    await task(p.id, 'A')
+    await as('task_update', { id: 'DF-1', description: long })
+    const r = await as('task_update', { id: 'DF-1', priority: 'High' })
+    expect(r).toEqual({ ok: true, runId: expect.any(String) })
+    expect(await as('task_update', { id: 'DF-1', status: 'Done' })).toMatchObject({ ok: true, summary: expect.stringContaining('Done') })
+    expect((await as('get', { type: 'task', id: 'DF-1' })).task.description).toContain(long.trim())
+  })
+  it('take a key wherever the lists now give one', async () => {
+    const p = await project(), a = await task(p.id, 'A'), b = await task(p.id, 'B')
+    expect((await as('tasks', { projectId: 'DF' })).tasks).toEqual([{ key: 'DF-1', title: 'A', status: 'Todo' }, { key: 'DF-2', title: 'B', status: 'Todo' }])
+    await as('reorder', { type: 'task', ids: ['DF-2', 'DF-1'] })
+    expect((await db.tasks.get(b.id))!.order).toBe(1)
+    let page = ''
+    await runTool(agentTools({ openPage: x => { page = x } }), 'open_page', { page: 'projects/DF/tasks?task=DF-1' }, { name: 'x', session: 's' })
+    expect(page).toBe(`projects/${p.id}/tasks?task=${a.id}`)
+    await as('notifications_settings', { muteProject: { id: 'DF', muted: true } })
+    expect(JSON.stringify(await as('notifications', { settings: true }))).toContain(p.id)
+    await as('trash', { type: 'project', id: 'DF' })
+    await as('restore', { type: 'project', id: 'DF' })
+    expect((await as('overview')).projects).toMatchObject([{ key: 'DF', openTasks: 2 }])
+  })
+  it('list what there is without words to look for', async () => {
+    await project()
+    await as('note_create', { projectId: 'DF', title: 'One', body: 'x' })
+    expect(await as('search', { types: ['note'] })).toMatchObject([{ type: 'note', title: 'One', project: 'DF' }])
+  })
+  it('link and unlink with one tool, and the older ones still answer', async () => {
+    const p = await project(), a = await task(p.id, 'A'), ref = { kind: 'mail', id: 't1', title: 'Hello' }, link = { kind: 'issue', repo: 'octo/app', ref: '3' }
+    const now = async () => { const t = (await db.tasks.get(a.id))!; return [t.google.length, t.links.length] }
+    await as('google_link', { type: 'task', id: 'DF-1', ref }); await as('task_link', { id: 'DF-1', link })
+    expect(await now()).toEqual([1, 1])
+    await as('google_link', { type: 'task', id: 'DF-1', ref, remove: true }); await as('task_link', { id: 'DF-1', link, remove: true })
+    expect(await now()).toEqual([0, 0])
+    await as('task_google_link', { id: 'DF-1', ref }); await as('task_link', { id: 'DF-1', link }); await as('task_unlink', { id: 'DF-1', link })
+    expect(await now()).toEqual([1, 0])
+    await as('google_link', { type: 'project', id: 'DF', ref })
+    expect((await db.projects.get(p.id))!.google).toHaveLength(1)
+    expect((toolList(tools) as { name: string }[]).map(t => t.name)).not.toContain('task_google_link')
   })
 })
