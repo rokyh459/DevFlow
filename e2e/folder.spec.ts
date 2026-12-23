@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect } from './fixtures'
@@ -104,4 +104,50 @@ test('scripts are started, read along with and stopped, also after DevFlow is lo
   await page.getByRole('button', { name: 'Stop dev' }).click()
   await expect(dev).toContainText('Stopped')
   expect(await fetch(address).then(() => 'up', () => 'down')).toBe('down')
+})
+
+test('the folder is found by typing: a name, a path, and with the keys', async ({ page, home }) => {
+  for (const name of ['dev-flow', 'my-dev', 'devil/inner', 'notes', '.hidden/deep', ...Array.from({ length: 20 }, (_, i) => `other-${i}`)]) mkdirSync(join(home, 'code', name), { recursive: true })
+  await page.getByRole('button', { name: 'Choose folder' }).click()
+  const picker = page.getByRole('dialog', { name: 'Folder of Shop' }), box = picker.getByLabel('Folder', { exact: true }), rows = picker.locator('.folder-list button > span:first-of-type')
+  const link = picker.getByRole('button', { name: /^Link/ })
+  await picker.getByRole('button', { name: /^code/ }).click()
+  await expect(box).toHaveValue(join(home, 'code')); await expect(box).toBeFocused()
+  const tall = (await picker.boundingBox())!.height
+  // On from the path that is there.
+  await page.keyboard.press('End'); await page.keyboard.type('/dev')
+  await expect(rows).toHaveText(['dev-flow', 'devil', 'my-dev'])
+  await expect(link).toBeDisabled() // half a name is no folder
+  expect((await picker.boundingBox())!.height).toBe(tall)
+  await shot(page, 'picker-search')
+  // Further down: that folder is listed by itself. And back up.
+  await page.keyboard.type('il/')
+  await expect(rows).toHaveText(['inner'])
+  await expect(link).toHaveText('Link devil')
+  await box.fill(join(home, 'co'))
+  await expect(rows).toHaveText(['code'])
+  await page.keyboard.press('Enter')
+  await expect(box).toHaveValue(join(home, 'code'))
+  // Only a name.
+  await box.fill('zzz')
+  await expect(picker).toContainText('No folder here matches “zzz”')
+  await shot(page, 'picker-none')
+  await box.fill('dev')
+  await expect(rows).toHaveCount(3)
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown')
+  await expect(picker.getByRole('button', { name: /^devil/ })).toBeFocused()
+  await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp')
+  await expect(box).toBeFocused()
+  // A hidden one by its whole name.
+  for (const name of ['.hidden', join(home, 'code/.hidden')]) {
+    await box.fill(name); await page.keyboard.press('Enter')
+    await expect(rows).toHaveText(['deep'])
+    await expect(box).toHaveValue(join(home, 'code/.hidden'))
+    await box.fill(join(home, 'code')); await page.keyboard.press('Enter')
+    await expect(rows.first()).toHaveText('dev-flow')
+  }
+  await box.fill(join(home, 'code/dev-flow'))
+  await link.click()
+  await expect(picker).toHaveCount(0)
+  await expect(page.locator('.folder-card, .folder-page')).toContainText(['dev-flow'])
 })

@@ -69,7 +69,7 @@ const fold = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').to
 const normalize = <T extends string>(o: OptionInput<T>): DropdownOption<T> => (typeof o === 'string' ? { value: o, label: o } : o)
 
 /** The label with the searched text marked. */
-function Highlight({ text, query }: { text: string; query: string }) {
+export function Highlight({ text, query }: { text: string; query: string }) {
   if (!query) return <>{text}</>
   const i = fold(text).indexOf(fold(query))
   if (i < 0) return <>{text}</>
