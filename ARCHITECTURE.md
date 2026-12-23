@@ -461,6 +461,26 @@ What is on screen stays until all of what replaces it is painted, so nothing fli
 miniature, with their name on hover.
 `SHOTS=1 npx playwright test databases -g diagram` measures it on 1,500 tables; `GPU=1` uses the graphics card.
 
+## Project folders
+
+`src/core/local/`, `src/features/local/`, `packages/devflow-chrome-mcp/src/local/`. A project's folder on this computer, on its
+Folder tab. It needs neither a GitHub repo nor git: `FolderStatus.git` is null without git, and a different GitHub `origin` is
+only pointed out (`otherRepo`). Requests are `local.…` ops on the databases' channel to the helper (`host.js` sends them to
+`handleLocal`).
+
+- **Linked folders only.** The helper keeps the list itself (`folders.js`, `~/.devflow/folders.json`) and refuses any other
+  folder, besides the worktrees of a linked repo. The home folder and a whole disk can't be linked.
+- **Fixed work.** Each op is a fixed piece of work; none takes a command. Programs are found from a list (`apps.js`) and
+  started without a shell. Git runs with `--no-optional-locks`, and changes two things only: a new branch, a new worktree.
+- **What it runs** (`runs.js`, Services). `start` takes the folder and name of a script that is in a `package.json` right now, and
+  runs it with the project's package manager in a process of its own (`runner.js`), which outlives the helper. Its state is in
+  `~/.devflow/runs/<hash>`: `job.json`, `log` (the end of it, `cut` counts what went), `beat` (touched twice a second) and
+  `end.json`. To stop it the helper makes a file called `stop` and the runner ends its own process group, so nothing is ever
+  ended by a number that may be another process by now. The environment is never written down. Unlinking a folder stops its runs.
+  Containers are matched by Compose's `working_dir` label, and only services of the project's own Compose file are touched.
+- **Only DevFlow's pages ask.** Agents' tools have no way to these ops.
+- **On this computer only.** Which folder a project has is in `chrome.storage.local` (`devflow_folders`), never in the backup.
+
 ## Skills
 
 `src/core/skills/`, `src/features/skills/`. The person connects GitHub repos that hold skills (`skills:repos` in kv, `skills.json` in

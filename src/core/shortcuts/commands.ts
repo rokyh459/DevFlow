@@ -87,6 +87,7 @@ export const COMMANDS: readonly Command[] = [
   ...of('In a project', 'project', [
     ['project.overview', 'Overview', '1'], ['project.roadmap', 'Roadmap', '2'], ['project.tasks', 'Tasks', '3'], ['project.handoff', 'Handoff', '4'], ['project.notes', 'Notes', '5'], ['project.docs', 'Docs', '6'],
     ['project.data', 'Data', '7'], ['project.github', 'GitHub', '8'], ['project.google', 'Google', '9'], ['project.activity', 'Activity', '0'],
+    ['project.folder', 'Folder', '`', { find: 'local code git changes editor terminal' }],
     ['project.edit', 'Edit the project', 'Shift+P'], ['project.refresh', 'Check GitHub now', 'Shift+R', { find: 'refresh repo' }],
   ]),
   ...of('In an open task', 'task', [

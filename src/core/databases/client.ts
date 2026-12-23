@@ -116,7 +116,8 @@ export class DbError extends Error {
 export type Target = Pick<DbServer, 'engine' | 'host' | 'port' | 'user' | 'password' | 'database' | 'tls' | 'srv' | 'bucket' | 'readOnly' | 'container'>
 export const wire = (s: Target): Target => ({ engine: s.engine, host: s.host, port: s.port, user: s.user, password: s.password, database: s.database, tls: s.tls, srv: s.srv, bucket: s.bucket, readOnly: s.readOnly, container: s.container })
 
-async function send<T>(request: Record<string, unknown> & { op: string }, fresh = false): Promise<T> {
+/** One request to the helper, from any page: the databases' own, and those of project folders (core/local). */
+export async function send<T>(request: Record<string, unknown> & { op: string }, fresh = false): Promise<T> {
   if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) throw new DbError('This works in the DevFlow extension.', 'no-helper')
   const answer = await chrome.runtime.sendMessage({ type: 'devflow:db', request, fresh }).catch((e: Error) => ({ ok: false, error: e.message }))
   if (!answer?.ok) throw new DbError(answer?.error ?? 'DevFlow’s background worker didn’t answer.', 'failed')
@@ -211,14 +212,14 @@ export const SERVERS_KEY = 'devflow_db_servers'
 
 /** As stored: the password sealed (vault.ts). `sealed` stays on a server only while it can't be opened. */
 type Stored = DbServer & { sealed?: string }
-const keyFor = () => vaultKey(() => send<{ key?: string }>({ op: 'secretKey' }).then(r => r.key ?? (() => { throw new DbError('The helper on this computer is too old to keep passwords safe. Restart the browser, or run its installer again.', 'old-helper') })()))
+const secretKey = () => vaultKey(() => send<{ key?: string }>({ op: 'secretKey' }).then(r => r.key ?? (() => { throw new DbError('The helper on this computer is too old to keep passwords safe. Restart the browser, or run its installer again.', 'old-helper') })()))
 /** One change to the list at a time, whichever page makes it. */
 const alone = <T>(work: () => Promise<T>): Promise<T> => (typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request(SERVERS_KEY, work) as Promise<T> : work())
 
 async function open(): Promise<Stored[]> {
   const got = await chrome.storage.local.get(SERVERS_KEY), list = Array.isArray(got[SERVERS_KEY]) ? got[SERVERS_KEY] as Stored[] : []
   if (!list.some(s => s.sealed)) return list
-  const key = await keyFor().catch(() => null)
+  const key = await secretKey().catch(() => null)
   return Promise.all(list.map(async s => {
     if (!s.sealed) return s
     const password = key && await unseal(key, s.id, s.sealed).catch(() => null)
@@ -229,7 +230,7 @@ async function open(): Promise<Stored[]> {
 }
 /** Written with every password sealed. Without the key nothing new is written in the clear: it fails instead. */
 async function store(servers: Stored[]) {
-  const key = servers.some(s => s.password) ? await keyFor() : null
+  const key = servers.some(s => s.password) ? await secretKey() : null
   await chrome.storage.local.set({ [SERVERS_KEY]: await Promise.all(servers.map(async s => (s.password ? { ...s, password: '', sealed: await seal(key!, s.id, s.password) } : s))) })
 }
 

@@ -1,13 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { TaskGoogle } from '../google/TaskGoogle'
 import {
-  ArrowUpRight, Ban, Bot, CalendarClock, CircleDot, Copy, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Link2, Milestone as MilestoneIcon, MoreHorizontal, Plus, ClipboardPaste, RotateCcw, Tag, Timer, Trash2, X, MapPin, Repeat as RepeatIcon } from 'lucide-react'
+  ArrowUpRight, Ban, Bot, CalendarClock, CircleDot, Copy, FolderGit2, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Link2, Milestone as MilestoneIcon, MoreHorizontal, Plus, ClipboardPaste, RotateCcw, Tag, Timer, Trash2, X, MapPin, Repeat as RepeatIcon } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../database/db'
 import { activeClaim, isClosed, openBlockers, taskKey } from '../../core/model/plan'
 import { linkLabel } from '../../core/actions/entities'
 import { linkUrl, parseGitHubUrl } from '../../core/github/repo'
 import { branchName } from '../../core/model/ids'
+import { useFolder } from '../local/shared'
+import { branchInFolder, worktreeInFolder } from '../local/actions'
 import { customStatusOf } from '../../core/model/status'
 import { StatusSelect, useStatuses } from '../statuses/status'
 import { SIZE, type Project, type Task, type TaskLink } from '../../core/model/schemas'
@@ -55,7 +57,7 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
   const inherited = parentTask?.milestoneId ? milestones.find(m => m.id === parentTask.milestoneId) : undefined
   const notes = useLiveQuery(() => db.notes.where('taskId').equals(task.id).toArray(), [task.id])?.filter(n => !n.deletedAt).sort((a, b) => b.id.localeCompare(a.id)) ?? []
   const handoffs = notes.filter(n => n.kind === 'handoff'), written = notes.filter(n => n.kind !== 'handoff')
-  const [busy, run] = useBusy()
+  const [busy, run] = useBusy(), folder = useFolder(task.projectId)
   const snap = useSnapshot(project?.repo)
   // Of several that are open, the keys are for the one in front.
   const win = `task:${task.id}`, front = useWindows(s => s.list.filter(w => w.id.startsWith('task:') && !w.minimized && !w.closing).sort((a, b) => b.z - a.z)[0]?.id === win)
@@ -84,6 +86,8 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
     else if (v === 'locate') copyLocation('task', task.id)
     else if (pickedFormat(v) !== null) void downloadRecords({ type: 'task', items: [task] }, pickedFormat(v)!)
     else if (v === 'branch') run(() => repoAct('branch.create', { projectId: project!.id, taskId: task.id }))
+    else if (v === 'local-branch') void run(() => branchInFolder(folder!, branch, task))
+    else if (v === 'local-worktree') void run(() => worktreeInFolder(folder!, branch, task))
     else if (v === 'publish') openWindow(close => <PublishForm id={task.id} onClose={close} />, { id: `publish-${task.id}`, icon: <CircleDot size={16} /> })
     else if (v === 'trash') act('task.delete', { id: task.id }).then(ok => { if (ok) close() })
   }
@@ -105,6 +109,7 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
         ...(isClosed(task) ? [] : [{ value: 'plan', label: 'Plan time for it…', icon: <CalendarClock size={14} /> }, { value: 'focus', label: 'Focus on it…', icon: <Timer size={14} /> }]),
         { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> },
         recordDownload({ type: 'task', items: [task] }),
+        ...(folder ? ['divider' as const, { value: 'local-branch', label: 'Start its branch in the folder', icon: <GitBranch size={14} />, disabled: busy }, { value: 'local-worktree', label: 'Start it in a worktree', icon: <FolderGit2 size={14} />, disabled: busy }] : []),
         ...(project?.repo ? ['divider' as const, { value: 'branch', label: 'Create the branch on GitHub', icon: <GitBranch size={14} />, disabled: busy || task.links.some(l => l.kind === 'branch') },
           { value: 'publish', label: hasIssue ? 'Has an issue' : 'Open an issue from this…', icon: <CircleDot size={14} />, disabled: hasIssue }] : []),
         'divider',

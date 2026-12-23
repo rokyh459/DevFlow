@@ -32,9 +32,10 @@ import { STAND_IN } from '../../app/samples'
 import { useHoldSnapshot } from '../../app/snapshot'
 
 const Loading = () => { useHoldSnapshot(true); return null }
+const ProjectFolder = React.lazy(() => import('../local/ProjectFolder').then(m => ({ default: m.ProjectFolder })))
 const ProjectData = React.lazy(() => import('../databases/ProjectData').then(m => ({ default: m.ProjectData })))
 
-const TABS = [['', 'Overview'], ['roadmap', 'Roadmap'], ['tasks', 'Tasks'], ['handoff', 'Handoff'], ['notes', 'Notes'], ['docs', 'Docs'], ['data', 'Data'], ['github', 'GitHub'], ['google', 'Google'], ['activity', 'Activity']] as const
+const TABS = [['', 'Overview'], ['roadmap', 'Roadmap'], ['tasks', 'Tasks'], ['handoff', 'Handoff'], ['notes', 'Notes'], ['docs', 'Docs'], ['folder', 'Folder'], ['data', 'Data'], ['github', 'GitHub'], ['google', 'Google'], ['activity', 'Activity']] as const
 
 export function ProjectPage({ id }: { id: string }) {
   const found = useRecord('project', id)
@@ -82,7 +83,7 @@ export function ProjectPage({ id }: { id: string }) {
       tabs={<TabNav fold label="Project" items={tabs.map(([path, label]) => ({ href: href(projectHref(id, path), { folder: path === 'notes' || path === 'docs' ? folder : null }), label, current: tab === path, count: counts[path] }))} />}>
       <div key={tab} className="tab-body" data-enter={firstTab.current !== tab || undefined}>
         <Ghost on={waiting}>{tab === 'roadmap' ? <Roadmap project={project} /> : tab === 'tasks' ? <ProjectTasks project={project} /> : tab === 'handoff' ? <Handoffs project={project} /> : tab === 'notes' ? <ProjectNotes project={project} />
-          : tab === 'docs' ? <ProjectDocs project={project} /> : tab === 'data' ? <React.Suspense fallback={<Loading />}><ProjectData project={project} /></React.Suspense> : tab === 'github' ? <GitHubTab project={project} /> : tab === 'google' ? <ProjectGoogleTab project={project} /> : tab === 'activity' ? <ActivityFeed projectId={id} /> : <Overview project={project} />}</Ghost>
+          : tab === 'docs' ? <ProjectDocs project={project} /> : tab === 'folder' ? <React.Suspense fallback={<Loading />}><ProjectFolder project={project} /></React.Suspense> : tab === 'data' ? <React.Suspense fallback={<Loading />}><ProjectData project={project} /></React.Suspense> : tab === 'github' ? <GitHubTab project={project} /> : tab === 'google' ? <ProjectGoogleTab project={project} /> : tab === 'activity' ? <ActivityFeed projectId={id} /> : <Overview project={project} />}</Ghost>
       </div>
     </Page>
   )

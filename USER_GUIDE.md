@@ -48,6 +48,7 @@ every task's number. When the repo has open issues, you can turn the ones you wa
 | Tasks | Everything to do, as a list or a board |
 | Notes | What you learned and decided. Pinned notes are read by agents before they start |
 | Docs | Plans, specs, decisions and attached files |
+| Folder | The project's folder on this computer: what has changed in it, your editor and terminal, branches and worktrees |
 | GitHub | Code, pull requests, issues, Actions, releases, discussions, security alerts, insights and the repo's settings |
 | Activity | Every change, with Undo |
 
@@ -366,6 +367,25 @@ copy snippets, read your GitHub and Google pages, all without leaving the page y
 
 **Tasks**, **Docs** and **Notes** in the sidebar list everything, in a project or not. To see what still has no project, choose
 **No project** at the top. Pick a project for it there and it moves.
+
+## A project's folder
+
+The **Folder** tab links a project to its folder on this computer. That is all it needs: no GitHub repo, and not even git. It uses
+the same helper as Databases. Press **Choose folder**, open the project's own folder, and **Link** it.
+
+- **Open in** your editor or a **Terminal**. With several installed, pick one under ⋯; it is remembered.
+- With git you see the branch, what isn't committed (with the changes, new files too), what isn't pushed, and other worktrees.
+  It is read again when you come back to DevFlow.
+- **Services** lists the scripts in `package.json` (those of a workspace's packages too) and the containers of the Compose file.
+  Start and stop them, open the port they are on, and follow their log. A script keeps running when you close the browser, and
+  DevFlow stops only the scripts it started. Unlinking the folder stops them.
+- In a task's ⋯ menu, **Start its branch in the folder** makes the branch and goes to it; what you haven't committed comes along.
+  **Start it in a worktree** makes a second folder beside the first (`shop.worktrees/…`), so the first stays as it is. The task
+  is then In Progress.
+- DevFlow never commits, pushes or throws anything away there. **Unlink the folder** only removes the link.
+
+If the project has a GitHub repo and the folder is a copy of another one, the page says so, and both keep working. The link is on
+this computer only, not in your backup. Agents can't use it.
 
 ## Skills
 

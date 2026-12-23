@@ -1,0 +1,105 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Page } from '@playwright/test'
+import { expect } from './fixtures'
+import { shot, test } from './local'
+
+/** A project's folder on this computer, with the real helper and real git. */
+test.beforeEach(({ page }) => page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Folder' }).click())
+
+const choose = async (page: Page, name: string) => {
+  const picker = page.getByRole('dialog', { name: 'Folder of Shop' })
+  await picker.getByRole('button', { name: /^code/ }).click()
+  await shot(page, 'picker')
+  await picker.getByRole('button', { name: new RegExp(`^${name}`) }).click()
+  await picker.getByRole('button', { name: `Link ${name}` }).click()
+  await expect(picker).toHaveCount(0)
+}
+
+test('a project without a GitHub repo works from its folder: changes, the editor, a task’s branch and worktree', async ({ page, home }) => {
+  const shop = join(home, 'code/shop'), git = (...args: string[]) => execFileSync('git', args, { cwd: shop, env: { ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com' }, stdio: 'pipe' }).toString()
+  git('init', '-q', '-b', 'main'); writeFileSync(join(shop, 'cart.ts'), 'export const total = 0\n'); git('add', '-A'); git('commit', '-qm', 'Start')
+  writeFileSync(join(shop, 'cart.ts'), 'export const total = 1\n'); writeFileSync(join(shop, 'new file.md'), '# Notes\n')
+  await shot(page, 'empty')
+  await page.getByRole('button', { name: 'Choose folder' }).click()
+  await choose(page, 'shop')
+
+  const card = page.locator('.folder-card')
+  await expect(card).toContainText('main'); await expect(card).toContainText('2 files changed')
+  await expect(page.locator('.diff')).toContainText('export const total = 1')
+  await expect(page.locator('.diff')).toContainText('new file.md')
+  await shot(page, 'folder')
+  await card.getByRole('button', { name: 'Open in VS Code' }).click()
+  await expect.poll(() => existsSync(join(home, 'opened')) && readFileSync(join(home, 'opened'), 'utf8')).toBe(`${shop}|${shop}\n`)
+
+  // A task starts on a branch of its own there, and is in progress from then on.
+  await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Tasks' }).click()
+  await page.getByPlaceholder(/Add a task/).first().fill('Pay by card'); await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: /Pay by card/ }).first().click()
+  const task = page.locator('.win', { hasText: 'Pay by card' }), act = async (name: string) => { await task.getByRole('button', { name: 'Task actions' }).click(); await page.getByRole('menuitem', { name }).click() }
+  await act('Start its branch in the folder')
+  await expect.poll(() => git('branch', '--show-current').trim()).toMatch(/-1-pay-by-card$/)
+  await expect(task.locator('[data-key="status"]')).toContainText('In Progress')
+  expect(readFileSync(join(shop, 'cart.ts'), 'utf8')).toContain('1') // what wasn't committed is still there
+  git('switch', '-q', 'main')
+  await act('Start it in a worktree')
+  await expect(page.locator('.toast', { hasText: 'on its own branch' }).or(page.getByText(/on its own branch/)).first()).toBeVisible()
+  expect(git('worktree', 'list')).toMatch(/shop\.worktrees\/.*-1-pay-by-card/)
+  await page.keyboard.press('Escape')
+  await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Folder' }).click()
+  await expect(page.locator('.section', { hasText: 'Worktrees' })).toContainText('pay-by-card')
+  await shot(page, 'worktrees')
+
+  await card.getByRole('button', { name: 'Folder actions' }).click()
+  await page.getByRole('menuitem', { name: 'Unlink the folder' }).click()
+  await expect(page.getByRole('button', { name: 'Choose folder' })).toBeVisible()
+  expect(JSON.parse(readFileSync(join(home, '.devflow/folders.json'), 'utf8'))).toEqual([])
+  expect(existsSync(join(shop, 'cart.ts'))).toBe(true)
+})
+
+test('a folder without git is linked too, and one that goes away says so', async ({ page, home }) => {
+  await page.getByRole('button', { name: 'Choose folder' }).click()
+  await choose(page, 'plain')
+  await expect(page.locator('.folder-card')).toContainText('plain')
+  await expect(page.getByText('Nothing to run here')).toBeVisible() // no changes to show, so what it runs comes first
+  await page.getByRole('radio', { name: 'Changes' }).or(page.getByRole('button', { name: 'Changes', exact: true })).click()
+  await expect(page.getByText('Git doesn’t follow this folder')).toBeVisible()
+  await shot(page, 'plain')
+  rmSync(join(home, 'code/plain'), { recursive: true })
+  await page.getByRole('button', { name: 'Read the folder again' }).click()
+  await expect(page.getByText('isn’t there any more')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Choose folder' })).toBeVisible()
+})
+
+test('scripts are started, read along with and stopped, also after DevFlow is loaded again', async ({ page, home }) => {
+  const plain = join(home, 'code/plain')
+  writeFileSync(join(plain, 'package.json'), JSON.stringify({ name: 'plain', scripts: { dev: 'node server.mjs', build: 'node -e "console.log(41 + 1); process.exit(2)"' } }))
+  writeFileSync(join(plain, 'server.mjs'), "import http from 'node:http'; const s = http.createServer((q, r) => { console.log('asked for ' + q.url); r.end('hi') }).listen(0, '127.0.0.1', () => console.log('on http://localhost:' + s.address().port))")
+  await page.getByRole('button', { name: 'Choose folder' }).click()
+  await choose(page, 'plain')
+  await page.getByRole('button', { name: 'Start dev' }).click()
+  const dev = page.locator('.service', { hasText: 'node server.mjs' }), port = dev.getByRole('link')
+  await expect(dev).toContainText('Running')
+  await expect(port).toHaveText(/^:\d+$/)
+
+  await dev.getByRole('button', { name: 'Log of dev' }).click()
+  const log = page.locator('.win', { hasText: 'Log of dev' })
+  await expect(log.locator('pre')).toContainText('on http://localhost:')
+  const address = (await port.getAttribute('href'))!
+  expect(await (await fetch(`${address}/cart`)).text()).toBe('hi')
+  await expect(log.locator('pre')).toContainText('asked for /cart')
+  await shot(page, 'log')
+  await log.getByRole('button', { name: 'Close' }).click()
+
+  await page.getByRole('button', { name: 'Show the other scripts' }).click()
+  await page.getByRole('button', { name: 'Start build' }).click()
+  await expect(page.locator('.service', { hasText: 'build' })).toContainText('Failed (2)')
+  await shot(page, 'services')
+
+  await page.reload()
+  await expect(dev).toContainText('Running')
+  await page.getByRole('button', { name: 'Stop dev' }).click()
+  await expect(dev).toContainText('Stopped')
+  expect(await fetch(address).then(() => 'up', () => 'down')).toBe('down')
+})

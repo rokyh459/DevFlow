@@ -4,6 +4,7 @@ import path from 'node:path'
 import { createDecoder, encode, line, lineReader, toParts } from './framing.js'
 import { home, socketPath } from './paths.js'
 import { closeAll, handleDb } from './db/index.js'
+import { handleLocal, isLocal } from './local/index.js'
 
 /**
  * The helper Chrome starts when DevFlow calls chrome.runtime.connectNative('com.devflow.mcp').
@@ -38,9 +39,9 @@ export function runHost({ agents = true } = {}) {
       tellClientCount()
       return
     }
-    // The Databases page: DevFlow can't open sockets to a database, so the helper does it on this computer.
+    // DevFlow's own pages: a browser can't open sockets to a database or read a project's folder, so the helper does it here.
     if (message.type === 'db') {
-      handleDb(message).then(
+      ;(isLocal(message) ? handleLocal(message) : handleDb(message)).then(
         result => toChrome({ type: 'db-result', id: message.id, ok: true, result }),
         error => toChrome({ type: 'db-result', id: message.id, ok: false, error: error.message || String(error) }),
       )

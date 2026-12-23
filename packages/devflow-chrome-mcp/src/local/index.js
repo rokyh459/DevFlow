@@ -1,0 +1,47 @@
+import { allowed, browse, link, unlink } from './folders.js'
+import { branch, diff, githubOf, rootOf, status, worktree, worktrees } from './git.js'
+import { apps, open } from './apps.js'
+import * as runs from './runs.js'
+
+/**
+ * What DevFlow asks about project folders on this computer: { op: 'local.…', folder, … }. Each one is a fixed piece of
+ * work in a folder the person linked (folders.js). None takes a command to run, and agents have no way here.
+ */
+
+/** A linked folder, or a worktree of its repo: those are made from here, beside it. */
+async function place(folder, at) {
+  allowed(folder)
+  if (!at || at === folder) return folder
+  const root = await rootOf(folder)
+  if (root && (await worktrees(root)).some(w => w.path === at && !w.gone)) return at
+  throw new Error('That isn’t a worktree of this project.')
+}
+
+const ops = {
+  browse: m => browse(m.path),
+  async link(m) {
+    const folder = link(m.path), seen = await status(folder).catch(() => ({ git: null }))
+    return { folder, git: !!seen.git, github: seen.git ? githubOf(seen.git.remote) : null }
+  },
+  async unlink(m) { await runs.forget(m.folder); unlink(m.folder); return {} },
+  status: m => status(allowed(m.folder)),
+  diff: async m => diff(await place(m.folder, m.at)),
+  apps: () => apps(),
+  open: async m => open(await place(m.folder, m.at), m),
+  branch: m => branch(allowed(m.folder), m.name),
+  worktree: m => worktree(allowed(m.folder), m.name),
+  scripts: async m => ({ scripts: await runs.scripts(allowed(m.folder)) }),
+  containers: m => runs.containers(allowed(m.folder)),
+  start: m => runs.start(allowed(m.folder), m.dir, m.name),
+  stop: m => runs.stop(allowed(m.folder), m.dir, m.name),
+  log: m => runs.log(allowed(m.folder), m.dir, m.name, m.from),
+  container: m => runs.container(allowed(m.folder), m.service, m.action),
+  containerLog: m => runs.containerLog(allowed(m.folder), m.service),
+}
+
+export const isLocal = message => typeof message?.op === 'string' && message.op.startsWith('local.')
+export async function handleLocal(message) {
+  const op = message.op.slice('local.'.length)
+  if (!Object.hasOwn(ops, op)) throw new Error('The helper on this computer is older than DevFlow. Restart the browser, or run its installer again.')
+  return ops[op](message)
+}

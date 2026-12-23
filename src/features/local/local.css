@@ -1,0 +1,40 @@
+/* A project's folder on this computer. */
+.folder-card { display: grid; gap: var(--s-4); }
+.folder-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
+.folder-what { flex: 1 1 14rem; min-width: 0; }
+.folder-what h2 { font: var(--t-title); overflow-wrap: anywhere; }
+.folder-what p { font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.folder-actions, .folder-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.folder-git, .folder-offer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); color: var(--text-muted); }
+.folder-git .pill { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+.folder-tree { position: relative; z-index: 1; display: flex; gap: var(--s-1); }
+
+/* Choosing one. */
+.folder-list { list-style: none; margin: 0; padding: var(--s-1); max-height: 20rem; overflow: auto; border: 1px solid var(--border-muted); border-radius: var(--r-control); }
+.folder-list button { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: 2.25rem; padding: 0 var(--s-2); border: 0; border-radius: var(--r-xs); background: none; color: var(--text); font: var(--t-body); text-align: left; cursor: pointer; }
+.folder-list button > svg { flex: none; color: var(--text-muted); }
+.folder-list button > span:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.folder-list button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (hover: hover) { .folder-list button:hover { background: var(--bg-hover); } }
+@media (pointer: coarse) { .folder-list button { min-height: 2.75rem; } }
+
+/* What it runs. */
+.folder-views { display: flex; }
+/* These lists have no heading of their own: as much room above the rows as below. */
+.folder-page .home-list > .rows { margin-top: calc(-1 * var(--s-2)); }
+/* Words with its chevron, not only a number: as large as the text around it. */
+.folder-rest { width: max-content; padding: 0 var(--s-2); color: var(--text-muted); font: var(--t-body); }
+.folder-more { display: grid; gap: var(--s-3); padding-top: var(--s-2); }
+.service .home-what .mono { font-family: var(--ff-mono); font-size: var(--fs-xs); }
+.service-now { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2); }
+.folder-port { display: inline-flex; align-items: center; gap: var(--s-1); min-height: 1.5rem; color: var(--accent-text); font-family: var(--ff-mono); font-size: var(--fs-xs); }
+.folder-log { margin: 0; min-height: 10rem; max-height: min(60vh, 36rem); overflow: auto; padding: var(--s-3); border: 1px solid var(--border-muted); border-radius: var(--r-control); background: var(--bg-sunk); color: var(--text); font-size: var(--fs-xs); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 40rem) {
+  /* The two icons stay beside the name; the buttons get a line of their own. */
+  .folder-what { flex-basis: 8rem; }
+  .folder-actions { order: 1; flex: 1 1 100%; }
+  .service.service { flex-wrap: wrap; row-gap: var(--s-2); }
+  .service .home-what { flex: 1 1 calc(100% - 4rem); }
+  .service-now { flex: 1 1 100%; }
+}
+@media (pointer: coarse) { .folder-port { min-height: 2.75rem; } }
