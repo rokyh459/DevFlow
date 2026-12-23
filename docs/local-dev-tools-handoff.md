@@ -1,6 +1,6 @@
 # Handoff: local development tools
 
-As of 23 December 2026, version 0.56.0, branch `local-dev-tools`: **all ten steps of the plan are built. The full browser suite has not finished on the final code, and two of its tests fail.** Not merged into `main`.
+As of 23 December 2026, version 0.56.0, branch `local-dev-tools`: **all ten steps of the plan are built. In the full browser suite 5 of 172 tests failed, and none of the five has passed since.** Not merged into `main`.
 
 ## What was asked
 
@@ -32,21 +32,23 @@ Bugs fixed on the way:
 ## Checked
 
 - Typecheck is clean. 708 unit tests and 58 helper tests pass.
-- The browser tests for the folder, services, API, bug report, `.env` and failed jobs passed when run by themselves.
-- The last full browser run was still going when this was written: 76 of 172 passed, 2 failed.
+- Full browser run on the final code: 162 passed, 5 failed, 5 skipped. The tests of all the new features passed.
 
 ## Open
 
-1. **`e2e/skeleton.spec.ts:15`** fails on `overview-narrow-again`: the contributions card is 22 px taller or shorter than its skeleton at phone width. It did not fail in the earlier full run. Cause not looked into.
-2. **`e2e/erd.spec.ts:327`** fails at line 346: two diagrams where one is expected after undo. It failed in an earlier full run too, then passed when rerun. Cause unknown.
-3. **`e2e/review.spec.ts`** had a wrong check, fixed since. No pass seen yet, and nobody has looked at the finished review doc on screen.
-4. **The rest of the full run.** Nothing is known about the tests after those 78.
+The five that failed. A rerun was stopped before any of them finished.
+
+1. **`e2e/home.spec.ts:4`** opened the wrong one of DevFlow's local databases. The test was changed after the run; not run since.
+2. **`e2e/shortcuts-all.spec.ts:54`** expected a window for "New API request", which opens a page. The test was changed after the run; not run since.
+3. **`e2e/skeleton.spec.ts:15`** fails on `overview-narrow-again`: the contributions card and its skeleton differ by 22 px at phone width. Cause not looked into.
+4. **`e2e/erd.spec.ts:327`** fails at line 346: two diagrams where one is expected after undo. It failed in an earlier full run too, then passed when rerun. Cause unknown.
+5. **`e2e/downloads.spec.ts:133`** waited 10 seconds for a download that didn't come. It failed the same way in an earlier run on a busy computer. Cause unknown.
 
 Never tried for real:
 
 - A bug report from a real right-click. Tests can't open Chrome's menu, so the picture and Chrome's question for site access were not seen working.
 - Compose containers: only the parsing is tested, not a running project.
-- The GitHub Actions workflows: they first run once this branch is pushed.
+- The browser tests on GitHub Actions: they run on a pull request to `main`. The first run of the other tests failed because the helper's test command named a folder; it now names the files (`packages/devflow-chrome-mcp/package.json`).
 - The desktop app with these changes.
 
 The helper's version is still 0.8.0. A helper that is already installed updates itself from the extension. A new install with `npx` gets what is on npm, so publish the helper before releasing.
