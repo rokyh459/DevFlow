@@ -1,0 +1,8 @@
+<resources>
+    <!-- Android's own start screen: the mark on the dark top's colour, which the page then goes on from. -->
+    <style name="Theme.devflow_mobile" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/hero</item>
+        <item name="android:windowSplashScreenBackground">@color/hero</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+</resources>

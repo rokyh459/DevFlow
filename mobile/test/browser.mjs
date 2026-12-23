@@ -2,7 +2,7 @@
  * The phone's pages in Chromium at a phone's size, with a stand-in for Android: every screen in seconds, without an APK.
  * Needs github.ts running, and the pages served:
  *   VITE_GITHUB_API=http://127.0.0.1:4599 VITE_GITHUB_WEB=http://127.0.0.1:4599 VITE_GITHUB_CLIENT_ID=e2e npx vite --config mobile/vite.config.ts --port 4600
- *   node mobile/test/browser.mjs <folder> [width] [light|dark] [looks|moves]
+ *   node mobile/test/browser.mjs <folder> [width] [light|dark] [looks|looks-home|looks-routine|looks-rest|moves]
  * `moves` checks Back and what stays open instead of taking pictures. `looks` reports what is wider than the screen, small to tap, cut off, or logged as an error.
  */
 import { chromium } from '@playwright/test'
@@ -44,14 +44,17 @@ const page = await context.newPage(), problems = []
 for (const p of ['pageerror', 'console']) page.on(p, e => { const text = p === 'console' ? (e.type() === 'error' ? e.text() : '') : e.message; if (text) problems.push(`log: ${text.slice(0, 200)}`) })
 const at = 'http://127.0.0.1:4600'
 await page.goto(`${at}/index.html`)
+await page.waitForTimeout(500); await page.screenshot({ path: `${out}/00-start.png` })
 await page.locator('.signin, .phone-tabs').first().waitFor({ timeout: 40_000 })
 const shot = name => page.screenshot({ path: `${out}/${name}.png` })
 await page.waitForTimeout(600); await shot('00-sign-in')
 await page.evaluate(() => chrome.storage.local.set({ devflow_auth: { token: 'ghp_fake', login: 'octo', name: null, avatarUrl: null, method: 'token' } }))
+// Nothing has come in yet: the skeletons, whole.
+await page.locator('.load.skel').first().waitFor(); await page.setViewportSize({ width: Number(width), height: 2200 }); await page.waitForTimeout(900); await shot('00-loading'); for (const [n, h] of [['routine', 'routine'], ['progress', 'home?view=progress'], ['month', 'routine?view=month']]) { await page.evaluate(h => { location.hash = `#/${h}` }, h); await page.waitForTimeout(700); await shot(`00-loading-${n}`) }; await page.evaluate(() => { location.hash = '#/home' }); await page.setViewportSize({ width: Number(width), height: 844 })
 const background = await context.newPage()
 await background.goto(`${at}/background.html`)
 await page.locator('.phone-tabs').waitFor()
-await page.locator('.home-stats').first().waitFor({ timeout: 40_000 })
+await page.locator('.phone-facts').first().waitFor({ timeout: 40_000 })
 await page.waitForTimeout(2500)
 
 async function look(name) {
@@ -77,28 +80,38 @@ async function look(name) {
   })
   problems.push(...found.map(f => `${name}: ${f}`))
 }
-const go = async (name, hash) => { await page.evaluate(h => { location.hash = `#/${h}` }, hash); await page.waitForTimeout(700); await look(name) }
+const go = async (name, hash) => { await page.evaluate(h => { location.hash = `#/${h}`; document.getElementById('main')?.scrollTo(0, 0) }, hash); await page.waitForTimeout(700); await look(name) }
 /** The page again from further down. */
 const down = async name => { await page.evaluate(() => { const s = [...([...document.querySelectorAll('.win')].pop() ?? document).querySelectorAll('*')].filter(e => e.scrollHeight > e.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(e).overflowY)).sort((a, b) => b.clientHeight - a.clientHeight)[0]; s?.scrollBy(0, s.clientHeight * 0.85) }); await look(name) }
 
-if (part === 'looks') {
+// Each part alone too, so they can run side by side: looks-home, looks-routine, looks-rest.
+const looks = p => part === 'looks' || part === `looks-${p}`
+if (looks('home')) {
 await go('01-overview', 'home')
+await page.setViewportSize({ width: Number(width), height: 4200 }); await page.waitForTimeout(500); await shot('05-overview-whole'); await page.setViewportSize({ width: Number(width), height: 844 })
 // A finger lands beside the circle: it is still the circle, not the task under it.
 const near = await page.locator('.home-list .check').first().evaluate(e => { e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return [[-9, 9], [9, -9], [b.width + 8, 9], [9, b.height + 9]].every(([x, y]) => e.contains(document.elementFromPoint(b.left + x, b.top + y))) })
 if (!near) problems.push('A tap beside a task’s circle misses it.')
 await page.evaluate(() => { location.hash = '#/settings' }); await page.waitForTimeout(400); await go('01-overview', 'home'); await down('02-overview-2'); await down('03-overview-3'); await down('04-overview-4')
+await go('06-github', 'home?view=github'); await go('07-progress', 'home?view=progress'); await page.setViewportSize({ width: Number(width), height: 2800 }); await page.waitForTimeout(500); await shot('08-progress-whole'); await page.setViewportSize({ width: Number(width), height: 844 })
+}
+if (looks('routine')) {
 await go('10-routine', 'routine'); await down('11-routine-2'); await down('12-routine-3')
 await go('13-week', 'routine?view=week'); await go('14-month', 'routine?view=month')
+await page.locator('.cal-grid [data-today] + button').tap(); await look('14-month-day')
+await page.getByRole('button', { name: 'The month after' }).tap(); await look('14-month-next')
 await go('15-routine', 'routine'); await page.getByRole('button', { name: 'Plan', exact: true }).tap(); await look('16-plan'); await down('17-plan-2'); await page.getByRole('button', { name: 'Habits', exact: true }).tap()
 await page.locator('.habit-row [aria-label^="Actions for"]').first().tap(); await look('18-habit-menu'); await page.keyboard.press('Escape')
 await page.locator('.habit-row .row-open').first().tap(); await look('19-habit-history')
 await page.keyboard.press('Escape'); await page.waitForTimeout(400)
 const run = await page.locator('.routine-card a[href*="routine/run/"]').first().getAttribute('href').catch(() => null)
 if (run) await go('20-run', run.slice(2))
+}
+if (looks('rest')) {
 await go('30-projects', 'projects'); await page.locator('a.row-open').first().tap(); await page.waitForTimeout(600); await look('31-project'); await down('32-project-2')
 await page.locator('.rows button.row-open').first().tap(); await page.waitForTimeout(700); await look('33-task'); await down('34-task-2'); await down('35-task-3')
 await page.keyboard.press('Escape'); await page.waitForTimeout(400)
-await go('36-home', 'home'); await page.locator('.home-stats button').nth(2).tap().catch(() => {}); await look('37-stat-list'); await page.keyboard.press('Escape'); await page.waitForTimeout(300)
+await go('36-home', 'home'); await page.locator('.phone-facts button').nth(1).tap().catch(() => {}); await look('37-stat-list'); await page.keyboard.press('Escape'); await page.waitForTimeout(300)
 await page.locator('.page-head button').first().tap(); await look('38-workspaces'); await page.keyboard.press('Escape')
 await page.evaluate(async at => {
   const { shared } = await import(`${at}/src/database/shared.ts`), ago = m => new Date(Date.now() - m * 60_000).toISOString(), ws = (await shared.workspaces?.toArray?.())?.[0]?.id ?? 'default'
@@ -111,12 +124,15 @@ await go('41-routine', 'routine'); await page.locator('.habit-row [aria-label^="
 await go('43-account', 'settings/account'); await page.getByRole('button', { name: 'Sign out' }).tap(); await look('44-question'); await page.keyboard.press('Escape'); await page.waitForTimeout(400)
 await go('50-settings', 'settings'); for (const [i, s] of ['phone', 'account', 'notifications', 'backup', 'appearance'].entries()) { await go(`5${i + 1}-${s}`, `settings/${s}`); if (s === 'notifications' || s === 'backup') await down(`5${i + 1}-${s}-2`) }
 await go('60-on-the-computer', 'github')
-} else {
+}
+if (part === 'moves') {
 // Another page puts away what was open, Back closes what lies on top, and what was closed stays closed.
 const open = () => page.locator('.win:not([data-minimized])').count(), back = async () => { const did = await page.evaluate(() => window.devflowBack()); if (!did) await page.goBack(); await page.waitForTimeout(700) }
 const expect = async (what, ok) => { if (!await ok()) problems.push(`Not so: ${what}`) }
 const to = async hash => { await page.evaluate(h => { location.hash = `#/${h}` }, hash); await page.waitForTimeout(900) }
 const at_ = hash => async () => new URL(page.url()).hash === `#/${hash}` && !await open()
+await to('routine?view=month'); { const day = page.locator('.cal-grid button:not([data-out])').first(); await day.tap(); await expect('a day tapped in the month shows its list', async () => await day.getAttribute('aria-current') === 'date' && await page.locator('.cal-list').count() === 1) }
+{ const name = () => page.locator('.hero-slim .dropdown-trigger').innerText(), was = await name(); await page.evaluate(() => { const el = document.querySelector('.cal-days'), at = (type, x) => { const t = new Touch({ identifier: 1, target: el, clientX: x, clientY: 300 }); el.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: type === 'touchend' ? [] : [t], changedTouches: [t] })) }; at('touchstart', 300); at('touchmove', 240); at('touchmove', 180); at('touchend', 180) }); await page.waitForTimeout(500); await expect('a swipe turns the month', async () => await name() !== was) }
 await to('routine'); await page.locator('.habit-row .row-open').first().tap(); await page.waitForTimeout(600); await expect('a habit’s history opens', async () => await open() === 1)
 await to('notifications'); await expect('it closes with its page', at_('notifications'))
 await to('home'); await page.locator('.home-list [data-testid="task-row"] .row-open').first().tap(); await page.waitForTimeout(700); await expect('a task opens', async () => await open() === 1)

@@ -334,7 +334,7 @@ function ResizeHandle() {
 }
 
 /** Every page's header: one slim line with the icon (or a path), the title, its views and compact actions. */
-export function Page({ title, icon: Icon, subtitle, crumbs, actions, views, count, meta, tabs, children, narrow }: {
+export function Page({ title, icon: Icon, subtitle, crumbs, actions, views, count, meta, tabs, children, narrow, hero }: {
   title: ReactNode; icon?: LucideIcon; subtitle?: ReactNode; crumbs?: { label: string; href: string }[]; actions?: ReactNode
   /** The page's views (a small Segmented), shown right after the title. */
   views?: ReactNode
@@ -346,6 +346,8 @@ export function Page({ title, icon: Icon, subtitle, crumbs, actions, views, coun
   children: ReactNode
   /** Reading and forms: a readable column instead of the full width. */
   narrow?: boolean
+  /** On the phone: what stands on the dark top, over the page's sheet. */
+  hero?: ReactNode
 }) {
   const setNav = useUi(s => s.setNav)
   return (
@@ -370,7 +372,7 @@ export function Page({ title, icon: Icon, subtitle, crumbs, actions, views, coun
         </header>
         {tabs}
       </div>
-      {children}
+      {onPhone() ? <>{hero}<div className="phone-sheet">{children}</div></> : children}
     </div>
   )
 }

@@ -144,6 +144,20 @@
   --bg-modal: oklch(1 0 0);
   --modal-shadow: 0 1px 2px oklch(0.2 0.02 var(--hue) / 0.06), 0 8px 20px oklch(0.2 0.02 var(--hue) / 0.1), 0 32px 72px oklch(0.2 0.02 var(--hue) / 0.22);
 
+  /* The phone: the dark top of its pages, the drawing on it, and the bar with the tabs. The same in both themes. */
+  --hero: oklch(0.235 0.045 var(--accent-hue));
+  --hero-end: oklch(0.36 0.095 var(--accent-hue));
+  --hero-text: oklch(0.98 0.005 var(--hue));
+  --hero-muted: oklch(0.82 0.03 var(--accent-hue));
+  --hero-faint: oklch(0.68 0.045 var(--accent-hue));
+  --hero-control: oklch(1 0 0 / 0.11);
+  --hero-line: oklch(1 0 0 / 0.12);
+  --hero-light: oklch(0.86 0.1 85);
+  --hero-glow: oklch(0.76 0.13 var(--accent-hue));
+  --nav: oklch(0.235 0.03 var(--accent-hue));
+  --nav-on: oklch(0.98 0.005 var(--hue));
+  --on-nav-on: oklch(0.22 0.03 var(--accent-hue));
+
   color-scheme: light;
 }
 
@@ -211,6 +225,8 @@
   --window-line: oklch(1 0 0 / 0.12);
   --bg-modal: oklch(0.242 0.009 var(--hue));
   --modal-shadow: 0 2px 6px oklch(0 0 0 / 0.4), 0 16px 40px oklch(0 0 0 / 0.5), 0 40px 96px oklch(0 0 0 / 0.6);
+
+  --nav: oklch(0.29 0.03 var(--accent-hue));
 
   color-scheme: dark;
 }

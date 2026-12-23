@@ -4,7 +4,8 @@ import type { Project } from '../../core/model/schemas'
 import { dueLabel, plural } from '../../app/format'
 import { usePlan, useProjects, useRecord, useTasks } from '../../app/hooks'
 import { Page } from '../../app/Shell'
-import { Card, CardHeader, EmptyState, Ghost, Pill } from '../../ui'
+import { Card, CardHeader, EmptyState, Ghost, Pill, useGhosted } from '../../ui'
+import { useArriving } from '../../app/thisPhone'
 import { Markdown } from '../../ui/Markdown'
 import { ListCard, ListItem, ProjectItem } from '../home/cards'
 import { TaskRow } from '../tasks/TaskRow'
@@ -48,12 +49,14 @@ function Body({ project }: { project: Project }) {
 
 export function ProjectsReading() {
   const projects = useProjects()?.filter(p => !p.deletedAt), tasks = useTasks()
-  if (!projects || !tasks) return <Page title="Projects" icon={FolderKanban}>{null}</Page>
+  const arriving = useArriving(), ghosted = useGhosted()
+  if (!projects || !tasks || (arriving && !ghosted)) return <Page title="Projects" icon={FolderKanban}><Ghost><ProjectsReading /></Ghost></Page>
   const active = projects.filter(p => p.status === 'Active'), others = projects.filter(p => p.status !== 'Active')
   const card = (title: string, list: Project[]) => list.length > 0 && <ListCard title={title} count={list.length}>{list.map(p => <ProjectItem key={p.id} project={p} tasks={tasks.list} />)}</ListCard>
-  return <Page title="Projects" icon={FolderKanban}><div className="stack">
+  const list = <div className="stack">
     {projects.length ? <>{card('Active', active)}{card('Not active', others)}</> : <EmptyState art="projects" title="No projects yet">Projects you make on your computer show here after the next sync.</EmptyState>}
-  </div></Page>
+  </div>
+  return ghosted ? list : <Page title="Projects" icon={FolderKanban}><Ghost on={false}>{list}</Ghost></Page>
 }
 
 /** Tasks in no project: where a reminder of one leads. */

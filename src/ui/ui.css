@@ -1002,7 +1002,19 @@ body:has(.dt-dock[data-state='open']) .corner { translate: 0 calc(-1 * (3rem + v
 .skel svg { border-radius: 4px; background: var(--bone); }
 .skel svg *, .skel img { visibility: hidden; }
 .skel :is(.avatar, .acc-lang i) { background: var(--bone) !important; }
-.skel :is(.home-sign, .set-icon) { background: none !important; box-shadow: none !important; }
+.skel :is(.home-sign, .set-icon, .routine-mark, .notif-icon) { background: var(--bone) !important; box-shadow: none !important; }
+.skel :is(.home-sign, .set-icon, .routine-mark, .notif-icon) > svg { visibility: hidden; }
+/* Rings stay rings: only their track, in the bars' colour. */
+.skel :is(.ring, .status-ring-plot) svg { border-radius: 0; background: none; }
+.skel :is(.ring, .status-ring-plot) circle { visibility: visible; stroke: var(--bone) !important; }
+.skel :is(.ring, .status-ring-plot) circle + circle { visibility: hidden; }
+.skel .habit-check { border-color: transparent !important; background: var(--bone) !important; }
+.skel :is(.home-bar > span, .status-bar > span) { background: var(--bone) !important; }
+/* A button that is only an icon is that icon. */
+.skel .btn.icon.ghost { background: none !important; } .skel .btn.icon.ghost svg { visibility: visible; }
+/* A quiet button in a card's head is its words, not a block. */
+.skel .card-actions .btn.ghost { background: none !important; } .skel .card-actions .btn.ghost .btn-label { visibility: visible; }
+.skel .card-actions .btn.ghost { text-decoration: line-through 0.7em var(--bone) !important; }
 /* Controls and pills: one block each, with nothing inside. */
 .skel :is(.btn, .icon-btn, .control, .dropdown-trigger, .segmented, .pill, .tab-count, .acc-status) {
   border-color: transparent !important; background: var(--bone) !important; box-shadow: none !important;

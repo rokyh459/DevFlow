@@ -81,7 +81,7 @@ export function HabitValue({ item: i }: { item: Item }) {
   )
   const step = stepOf(i)
   return (
-    <span className="habit-steps">
+    <span className="habit-steps" style={{ '--share': `${i.share * 100}%` } as React.CSSProperties}>
       <IconButton small label={`Less ${i.habit.title}`} disabled={!value} onClick={() => (value > step ? log(i, { add: -step }) : clear(i))}><Minus size={14} /></IconButton>
       <button type="button" className="habit-amount" title="Type an amount" aria-label={`${i.habit.title}: ${num(value)} of ${num(target ?? 0)} ${measure === 'timer' ? 'minutes' : i.habit.unit}. Type an amount.`} onClick={() => exact(i)}><b>{num(value)}</b> / {num(target ?? 0)}{measure === 'timer' ? ' min' : i.habit.unit && ` ${i.habit.unit}`}</button>
       <IconButton small label={`More ${i.habit.title}`} onClick={() => log(i, { add: step })}><Plus size={14} /></IconButton>
@@ -114,7 +114,8 @@ export function HabitRow({ item: i, standing, plain }: { item: Item; standing?: 
     <div className="row habit-row" data-state={i.state} data-spare={i.spare || undefined}>
       {!plain && <button type="button" className="row-open" aria-label={`History of ${h.title}`} onClick={() => openHistory(h.id)} />}
       <HabitCheck item={i} />
-      {!plain && <HabitMark habit={h} small />}
+      {/* On the phone only a picture of its own: the sign for its kind says nothing the row doesn’t, beside the circle. */}
+      {!plain && (!onPhone() || h.icon) && <HabitMark habit={h} small />}
       <div className="routine-text">
         <span className="routine-habit-title">{h.title}</span>
         {meta.length > 0 && <span className="routine-meta">{meta.join(' · ')}</span>}

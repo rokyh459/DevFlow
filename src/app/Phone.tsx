@@ -23,17 +23,18 @@ export const onThePhone = ([section = 'home', page, tab]: string[]) =>
   section === 'routine' ? !page || page === 'run' : section === 'projects' ? !tab || tab === 'tasks' || tab === 'roadmap' : section === 'inbox' ? !page : ['home', 'notifications', 'settings', 'open'].includes(section)
 
 export function PhoneTabs() {
-  // A project and a task without one are opened from Overview, so they are under it.
-  const at = useRoute().path[0] ?? 'home', section = at === 'projects' || at === 'inbox' ? 'home' : at
+  // A project and a task without one are opened from Overview, so they are under it; settings are under none.
+  const at = useRoute().path[0] ?? 'home', section = at === 'projects' || at === 'inbox' ? 'home' : at, on = TABS.findIndex(t => t.path === section)
   const unread = useLiveQuery(() => shared.notifications.where('read').equals(0).filter(n => !n.hidden).count(), []) ?? 0
   return (
-    <nav className="phone-tabs" aria-label="Main">
+    <nav className="phone-tabs" aria-label="Main" data-on={on < 0 ? undefined : on}>
+      <span className="phone-tabs-pill" aria-hidden="true" />
       {TABS.map(({ path, label, icon: Icon }) => {
         const count = path === 'notifications' ? unread : 0
         return (
           <a key={path} href={href(path)} aria-current={section === path ? 'page' : undefined} aria-label={count ? `${label}, ${count} unread` : label}>
-            <span className="phone-tab-icon"><Icon size={22} strokeWidth={1.8} aria-hidden="true" />{count > 0 && <span className="bell-count" aria-hidden="true">{count > 99 ? '99+' : count}</span>}</span>
-            <span>{label}</span>
+            <span className="phone-tab-icon"><Icon size={22} strokeWidth={1.9} aria-hidden="true" />{count > 0 && <span className="bell-count" aria-hidden="true">{count > 99 ? '99+' : count}</span>}</span>
+            <span className="phone-tab-label" aria-hidden="true"><span>{label}</span></span>
           </a>
         )
       })}

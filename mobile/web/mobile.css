@@ -7,33 +7,181 @@ html[data-surface='phone'] * { scrollbar-width: none; }
 html[data-surface='phone'] *::-webkit-scrollbar { display: none; }
 .p-side { display: none; }
 
-/* The page, then the tabs under it. */
-html[data-surface='phone'] .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; background: var(--bg-page); }
+/* ── The frame: a dark top with the header, and the page on a sheet over it. The same on every page. */
+html[data-surface='phone'] .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); background: var(--bg-page); }
+html[data-surface='phone'] .main.scroll-shadows { --fade-top: 0px; }
 html[data-surface='phone'] .page-icon { display: none; }
-/* The header keeps its place while the page moves under it; the title starts at the same spot after a mark or an arrow. */
-html[data-surface='phone'] .page { --page-top: var(--s-2); }
-html[data-surface='phone'] .page-top.sticky-head { top: 0; }
-html[data-surface='phone'] .page-head { min-height: 2.75rem; padding-bottom: var(--s-2); }
+html[data-surface='phone'] .page { --page-x: var(--s-4); --sheet-r: 1.75rem; max-width: none; padding: 0; gap: 0; }
+/* What stands on the dark top takes the light colours, whatever the theme. */
+html[data-surface='phone'] :is(.page-top, .phone-hero) {
+  --text: var(--hero-text); --text-muted: var(--hero-muted); --text-faint: var(--hero-faint); --bg-page: var(--hero); --bg-raised: var(--hero-control); --bg-hover: var(--hero-control); --bg-selected: var(--hero-control);
+  --border: transparent; --border-muted: transparent; --track: var(--hero-control); --accent-text: var(--hero-text); --green: var(--hero-glow); --focus: var(--hero-text); --bone: var(--hero-control);
+  color: var(--hero-text);
+}
+html[data-surface='phone'] .page-top.sticky-head { top: 0; margin: 0; padding: var(--s-2) var(--page-x); background: var(--hero); }
+/* The sheet's round corners stay under the header while the page moves. */
+html[data-surface='phone'] .page-top::after {
+  content: ''; position: absolute; inset: calc(100% - 1px) 0 auto; height: var(--sheet-r); pointer-events: none;
+  background: radial-gradient(circle at 100% 100%, transparent calc(var(--sheet-r) - 0.5px), var(--hero) var(--sheet-r)) left / var(--sheet-r) 100% no-repeat, radial-gradient(circle at 0 100%, transparent calc(var(--sheet-r) - 0.5px), var(--hero) var(--sheet-r)) right / var(--sheet-r) 100% no-repeat;
+}
+html[data-surface='phone'] .page-head { min-height: 2.75rem; padding-bottom: 0; border-bottom: 0; }
+html[data-surface='phone'] .page-head h1 { font-size: 1.125rem; }
 html[data-surface='phone'] .page-head .ws-switch { flex: none; display: grid; place-content: center start; width: 2.75rem; height: 2.75rem; padding: 0; margin-inline-end: calc(-1 * var(--s-2)); }
-html[data-surface='phone'] .page-head .ws-dot { top: 2px; left: 1.625rem; box-shadow: 0 0 0 2px var(--bg-page); }
-/* What a page can do, beside the settings: an icon like it. */
-html[data-surface='phone'] .page-actions { margin-inline-end: calc(-1 * var(--s-2)); }
-html[data-surface='phone'] .page-actions .btn:not(.primary, .solid) { width: 2.75rem; height: 2.75rem; --btn-bg: transparent; --btn-border: transparent; --btn-fg: var(--text-muted); box-shadow: none; }
+html[data-surface='phone'] .page-head .ws-dot { top: 2px; left: 1.625rem; box-shadow: 0 0 0 2px var(--hero); }
+html[data-surface='phone'] .page-count { color: var(--hero-faint); }
+html[data-surface='phone'] .page-meta:has(> .sync-pill) { margin-inline: auto; }
+html[data-surface='phone'] .page-meta:has(> .sync-pill) + .page-spacer { display: none; }
+html[data-surface='phone'] .page-actions .btn { --btn-bg: var(--hero-control); --btn-border: transparent; --btn-fg: var(--hero-text); box-shadow: none; }
+html[data-surface='phone'] .page-actions .btn:not(.day-back, .primary, .solid) { width: 2.75rem; height: 2.75rem; border-radius: 0.875rem; }
+html[data-surface='phone'] .page-actions .day-back { height: 2.75rem; padding-inline: var(--s-4); border-radius: 0.875rem; }
+.sync-pill { display: inline-flex; align-items: center; gap: var(--s-2); height: 2.75rem; padding: 0 var(--s-4); border: 0; border-radius: 0.875rem; background: var(--hero-control); color: var(--hero-muted); font: var(--t-strong); transition: scale var(--dur-3) var(--ease-spring); }
+.sync-pill:active { scale: 0.96; }
+.sync-pill svg { color: var(--hero-glow); }
+.sync-pill[data-busy] svg { animation: sync-turn 1s linear infinite; }
+@keyframes sync-turn { to { rotate: 360deg; } }
+.phone-settings, .phone-back { display: grid !important; place-items: center; flex: none; width: 2.75rem !important; height: 2.75rem !important; border-radius: 0.875rem !important; background: var(--hero-control) !important; color: var(--hero-text) !important; transition: scale var(--dur-3) var(--ease-spring); }
+:is(.phone-settings, .phone-back):active { scale: 0.92; }
+.phone-back { margin-inline-end: var(--s-1); }
 
-.phone-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: var(--s-1) var(--s-2); background: var(--bg-page); border-top: 1px solid var(--border-muted); }
-.phone-tabs a { display: grid; justify-items: center; gap: 2px; padding: var(--s-1) 0; border-radius: var(--r-control); color: var(--text-muted); font-size: var(--fs-xs); font-weight: 500; text-decoration: none; }
-.phone-tabs a[aria-current] { color: var(--text); font-weight: 600; }
-.phone-tabs a:active { background: var(--bg-hover); }
-.phone-tab-icon { position: relative; display: grid; place-items: center; width: 3.5rem; height: 1.75rem; border-radius: 999px; transition: background-color var(--dur-2) var(--ease-out); }
-.phone-tabs a[aria-current] .phone-tab-icon { background: var(--bg-selected); }
-.phone-tab-icon .bell-count { inset: -1px 6px auto auto; }
+.phone-sheet { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s-5); padding: var(--s-5) var(--page-x) calc(4rem + var(--s-10)); border-radius: var(--sheet-r) var(--sheet-r) 0 0; background: var(--bg-page); }
+.phone-sheet > *, .phone-sheet > .load > * { min-width: 0; }
+.phone-hero + .phone-sheet { margin-top: calc(-1 * var(--sheet-r)); }
+
+/* One number, what to do about it, and the hills behind it. */
+.phone-hero { position: relative; overflow: hidden; padding: var(--s-4) var(--page-x) calc(var(--sheet-r) + var(--s-6)); background: linear-gradient(var(--hero) 1.75rem, var(--hero-end)); }
+.hero-slim { padding-block: 0 calc(var(--sheet-r) + var(--s-3)); background: var(--hero); }
+.hero-in { position: relative; display: grid; justify-items: center; text-align: center; }
+.hero-label { font: var(--t-strong); color: var(--hero-muted); }
+.hero-value { position: relative; margin: 0; padding: 0; border: 0; background: none; color: var(--hero-text); font: 600 3.25rem/1.15 var(--ff); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.hero-value > b { font-weight: inherit; }
+.hero-value > span { color: var(--hero-faint); }
+.hero-value:not(:has(> span)) { font-size: 2rem; line-height: 1.3; }
+.hero-say { max-width: 20rem; font: var(--t-body); color: var(--hero-muted); text-wrap: balance; }
+.hero-actions { display: flex; justify-content: center; gap: var(--s-3); margin-top: var(--s-5); }
+html[data-surface='phone'] .hero-actions .btn { --btn-bg: var(--hero-control); --btn-border: transparent; --btn-fg: var(--hero-text); --btn-hover: var(--hero-control); height: 2.75rem; padding-inline: var(--s-5); border-radius: 0.875rem; box-shadow: none; backdrop-filter: blur(10px); font: var(--t-strong); }
+.hero-note { position: relative; display: inline-flex; align-items: center; gap: var(--s-2); height: 2rem; margin: var(--s-4) 0 calc(-1 * var(--s-2)); padding: 0 var(--s-3); border: 0; border-radius: var(--r-pill); background: color-mix(in oklab, var(--hero) 72%, transparent); color: var(--hero-muted); font: var(--t-strong); }
+button.hero-note::after { content: ''; position: absolute; inset: -0.375rem; }
+.hero-note[data-late] { color: var(--hero-text); } .hero-note[data-late] svg { color: var(--hero-light); }
+.hero-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hero-hill.far { fill: color-mix(in oklab, var(--hero-glow) 14%, var(--hero-end)); }
+.hero-hill.mid { fill: color-mix(in oklab, var(--hero) 45%, var(--hero-end)); }
+.hero-hill.near { fill: color-mix(in oklab, var(--hero) 80%, var(--hero-end)); }
+.hero-stars { fill: var(--hero-muted); opacity: 0.6; }
+.hero-light { fill: var(--hero-light); } .hero-light[data-night] { fill: var(--hero-muted); }
+.hero-light circle { opacity: 0.08; } .hero-light circle + circle { opacity: 0.12; } .hero-light circle:last-child { opacity: 0.75; }
+.hero-path { fill: none; stroke: var(--hero-glow); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; opacity: 0.55; }
+.hero-path .branch { stroke: var(--hero-muted); }
+.hero-path circle { fill: var(--hero-end); }
+.hero-path .flag { fill: var(--hero-light); stroke: var(--hero-light); stroke-width: 1.5; }
+.hero-path .here { fill: var(--hero-glow); }
+.hero-path > path:not(.flag) { stroke-dasharray: 520; animation: hero-draw 1.4s var(--ease-in-out) backwards; }
+@keyframes hero-draw { from { stroke-dashoffset: 520; } }
+/* Its skeleton: bars in the dark top's own colour. */
+.phone-hero .skel { --bone: color-mix(in oklab, var(--hero-text) 16%, var(--hero-end)); }
+html[data-surface='phone'] .phone-hero .skel .hero-value { width: 9rem; height: 2.5rem; margin-block: 0.625rem; border-radius: var(--r-control); background: var(--bone); text-decoration: none !important; }
+.phone-hero .skel .hero-value > * { display: none; }
+
+/* The days, on the dark top: the one shown is a light block. */
+html[data-surface='phone'] .phone-hero .day-week { width: 100%; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; margin-top: var(--s-5); padding: var(--s-1); border: 0; border-radius: 1.25rem; background: color-mix(in oklab, var(--hero) 72%, transparent); backdrop-filter: blur(8px); }
+.hero-week-room { width: 100%; height: 5.5rem; margin-top: var(--s-5); border-radius: 1.25rem; background: color-mix(in oklab, var(--hero) 72%, transparent); }
+html[data-surface='phone'] .phone-hero .day-week button { min-height: 5rem; align-content: center; border-radius: 1rem; color: var(--hero-muted); }
+html[data-surface='phone'] .phone-hero .day-week button[aria-current] { background: var(--hero-control); color: var(--hero-text); backdrop-filter: blur(10px); }
+html[data-surface='phone'] .phone-hero .day-nav { width: 100%; min-height: 2.75rem; justify-content: center; }
+html[data-surface='phone'] .phone-hero .day-nav .dropdown-trigger { width: auto; min-width: 11rem; justify-content: center; background: none; color: var(--hero-text); }
+html[data-surface='phone'] .phone-hero .day-nav .btn { --btn-fg: var(--hero-muted); }
+
+/* ── The tabs: a bar that floats over the page. The one that is open widens to say its name, and the light behind it slides there. */
+.phone-tabs {
+  position: fixed; z-index: 50; bottom: var(--s-3); left: 50%; translate: -50% 0; display: grid; grid-template-columns: repeat(3, 3.5rem); width: max-content; padding: 0.375rem;
+  border-radius: var(--r-pill); background: var(--nav); box-shadow: var(--shadow-float); transition: grid-template-columns var(--dur-4) var(--ease-float), translate var(--dur-3) var(--ease-out);
+}
+.phone-tabs[data-on='0'] { grid-template-columns: 8.75rem 3.5rem 3.5rem; }
+.phone-tabs[data-on='1'] { grid-template-columns: 3.5rem 8.75rem 3.5rem; }
+.phone-tabs[data-on='2'] { grid-template-columns: 3.5rem 3.5rem 9.75rem; }
+.phone-tabs-pill { position: absolute; inset: 0.375rem auto 0.375rem 0.375rem; width: 8.75rem; border-radius: var(--r-pill); background: var(--nav-on); transition: translate var(--dur-4) var(--ease-float), width var(--dur-4) var(--ease-float), opacity var(--dur-2); }
+.phone-tabs:not([data-on]) .phone-tabs-pill { opacity: 0; width: 3.5rem; }
+.phone-tabs[data-on='1'] .phone-tabs-pill { translate: 3.5rem 0; }
+.phone-tabs[data-on='2'] .phone-tabs-pill { translate: 7rem 0; width: 9.75rem; }
+.phone-tabs a { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; height: 3.25rem; border-radius: var(--r-pill); color: var(--hero-muted); font: var(--t-strong); font-weight: 600; text-decoration: none; transition: color var(--dur-3) var(--ease-out), scale var(--dur-3) var(--ease-spring); }
+.phone-tabs a:active { scale: 0.92; }
+.phone-tabs a[aria-current] { color: var(--on-nav-on); }
+.phone-tabs a:focus-visible { outline: 2px solid var(--nav-on); outline-offset: -4px; } .phone-tabs a[aria-current]:focus-visible { outline-color: var(--focus); }
+.phone-tab-icon { position: relative; flex: none; display: grid; place-items: center; }
+.phone-tab-icon svg { fill: transparent; transition: fill var(--dur-3); }
+.phone-tabs a[aria-current] .phone-tab-icon svg { fill: color-mix(in oklab, currentColor 16%, transparent); animation: tab-hop var(--dur-4) var(--ease-spring); }
+@keyframes tab-hop { 0% { transform: none; } 40% { transform: translateY(-4px) rotate(-8deg); } 100% { transform: none; } }
+.phone-tab-icon .bell-count { inset: -6px -9px auto auto; box-shadow: 0 0 0 2px var(--nav); }
+.phone-tabs a[aria-current] .bell-count { box-shadow: 0 0 0 2px var(--nav-on); }
+.phone-tab-label { display: grid; grid-template-columns: 0fr; opacity: 0; transition: grid-template-columns var(--dur-4) var(--ease-float), opacity var(--dur-2) var(--ease-out); }
+.phone-tab-label > span { overflow: hidden; min-width: 0; padding-left: 0; white-space: nowrap; }
+.phone-tabs a[aria-current] .phone-tab-label { grid-template-columns: 1fr; opacity: 1; transition-delay: 0s, 0.08s; }
+.phone-tabs a[aria-current] .phone-tab-label > span { padding-left: var(--s-2); }
+.phone-tabs a[aria-current] .phone-tab-icon:has(> .bell-count) + .phone-tab-label > span { padding-left: var(--s-3); }
 /* The keyboard is up: the room is for what is typed. */
 @media (max-height: 26rem) { .phone-tabs { display: none; } }
+html[data-surface='phone'] .corner { bottom: calc(4rem + var(--s-6)); }
 
-.phone-settings, .phone-back { display: grid !important; place-items: center; flex: none; width: 2.75rem !important; height: 2.75rem !important; border-radius: var(--r-control); color: var(--text-muted); }
-.phone-back { margin-inline-start: calc(-1 * var(--s-2)); }
-.phone-settings { margin-inline: auto calc(-1 * var(--s-2)); }
-.phone-settings:active { background: var(--bg-hover); }
+/* Overview's three numbers beside the big one. */
+.phone-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0 !important; }
+.phone-facts button { display: grid; justify-items: center; gap: 2px; min-height: 5rem; align-content: center; padding: var(--s-2); border: 0; background: none; color: var(--text); font: var(--t-meta); transition: scale var(--dur-3) var(--ease-spring); }
+.phone-facts button + button { border-left: 1px solid var(--border-muted); }
+.phone-facts button:not(:disabled):active { scale: 0.95; }
+.phone-facts b { font: 600 1.5rem/1.2 var(--ff); font-variant-numeric: tabular-nums; }
+.phone-facts span { color: var(--text-muted); }
+.phone-facts :disabled b { color: var(--text-faint); }
+
+/* Routine: as wide as the page, with the sheet's own gaps. */
+html[data-surface='phone'] :is(.day-cols, .day) { gap: var(--s-5); }
+
+/* The calendar: days to pick from, and what is on them as a list below. */
+html[data-surface='phone'] .cal-pick { padding: var(--s-3) var(--s-2) var(--s-2); overflow: hidden; }
+.cal-days { touch-action: pan-y; }
+.cal-names, .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-names > span { padding-bottom: var(--s-1); color: var(--text-muted); font: var(--t-meta); text-align: center; }
+.cal-grid { transition: translate var(--dur-2) var(--ease-out); }
+.cal-grid[data-way] { animation: cal-in var(--dur-3) var(--ease-out); }
+.cal-grid[data-way='back'] { --cal-from: -2rem; }
+@keyframes cal-in { from { opacity: 0; translate: var(--cal-from, 2rem); } }
+.cal-grid button { display: grid; justify-items: center; align-content: center; gap: 2px; height: 3rem; padding: 0; border: 0; border-radius: var(--r-control); background: none; color: var(--text); font: var(--t-body); cursor: pointer; }
+.cal-grid button[data-out] { color: var(--text-faint); }
+.cal-grid button[data-out] > .ring > svg { opacity: 0.5; }
+.cal-grid button[data-today] { color: var(--accent-text); font-weight: 600; }
+.cal-grid .ring { --ring: 2.25rem; --ring-w: 2.5; isolation: isolate; }
+.cal-grid .ring::before { content: ''; position: absolute; z-index: -1; inset: 3px; border-radius: 50%; background: var(--accent); opacity: 0; scale: 0.6; transition: opacity var(--dur-2) var(--ease-out), scale var(--dur-3) var(--ease-spring); }
+.cal-grid button[aria-current] { color: var(--on-accent); font-weight: 600; }
+.cal-grid button[aria-current] .ring::before { opacity: 1; scale: 1; }
+.cal-grid button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.cal-dots { display: flex; gap: 3px; height: 5px; }
+.cal-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--cal); }
+.cal-lists { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
+html[data-surface='phone'] .cal-list { padding: var(--s-2) var(--s-4); }
+.cal-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); width: 100%; min-height: 3.5rem; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.cal-head > span { display: grid; min-width: 0; }
+.cal-head b { font: var(--t-title); }
+.cal-head span span { color: var(--text-muted); font: var(--t-meta); }
+.cal-head svg { flex: none; color: var(--text-muted); }
+.cal-list ul { margin: 0; padding: 0; list-style: none; }
+.cal-row { display: grid; grid-template-columns: 4.25rem 4px minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); width: 100%; min-height: 3.5rem; padding: var(--s-2) 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.cal-when { color: var(--text-muted); font: var(--t-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cal-row > i { align-self: stretch; border-radius: var(--r-pill); background: var(--cal); }
+.cal-what { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.cal-what b { font: var(--t-strong); }
+.cal-what span { color: var(--text-muted); font: var(--t-meta); }
+.cal-row > svg { color: var(--green); }
+.cal-row:is([data-done], [data-declined]) b { color: var(--text-muted); }
+.cal-row[data-declined] b { text-decoration: line-through; }
+:is(.cal-head, .cal-row):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-control); }
+.cal-now { min-height: 1.75rem; display: flex; align-items: center; gap: var(--s-3); color: var(--red); font: var(--t-meta); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cal-now > span { flex: none; width: 4.25rem; }
+.cal-now::after { content: ''; flex: 1; height: 2px; border-radius: 1px; background: currentColor; }
+.cal-none { margin: 0; padding-bottom: var(--s-3); color: var(--text-muted); font: var(--t-body); }
+.cal-next { justify-self: center; }
+.skel .cal-now { visibility: hidden; } .skel .cal-row > i { background: var(--bone); }
+@media (prefers-reduced-motion: reduce) { .cal-grid { --cal-from: 0 !important; transition: none; } .cal-grid .ring::before { transition: none; } }
+html[data-surface='phone'] .routine-card { gap: var(--s-1); }
+
+@media (prefers-reduced-motion: reduce) { .phone-tabs, .phone-tabs *, .hero-path path, .sync-pill svg { animation: none !important; transition: none !important; } }
+
 html[data-surface='phone'] .page-head .ws-name { display: none; }
 
 /* Sized for a finger: what is pressed is 2.75rem high, or reaches that far past its edge. Buttons and switches with
@@ -70,16 +218,26 @@ html[data-surface='phone'] .habit-side > .btn { grid-area: 1 / 5; pointer-events
 html[data-surface='phone'] .habit-side > .habit-streak { grid-area: 1 / 4; }
 html[data-surface='phone'] .habit-side > :is(.habit-steps, .habit-number, .pill) { grid-row: 2; grid-column: 3 / -1; justify-self: start; margin-block: var(--s-1) var(--s-2); max-width: 100%; }
 html[data-surface='phone'] .habit-row:not(:has(> .routine-mark)) :is(.habit-steps, .habit-number, .pill) { grid-column: 2 / -1; }
-html[data-surface='phone'] .habit-steps { gap: 0; border-radius: var(--r-control); background: var(--bg-sunk); font: var(--t-body); }
+html[data-surface='phone'] .habit-steps { gap: 0; border-radius: var(--r-pill); background: linear-gradient(to right, color-mix(in oklab, var(--green) 20%, transparent) var(--share, 0%), transparent 0) var(--track); font: var(--t-body); overflow: hidden; }
+html[data-surface='phone'] .habit-steps .btn { border-radius: 50%; }
+html[data-surface='phone'] .habit-check { width: 1.75rem; height: 1.75rem; }
 html[data-surface='phone'] .habit-steps > b { padding-inline: var(--s-3); }
 html[data-surface='phone'] :is(.habit-amount, .habit-slip) { height: 2.75rem; }
-html[data-surface='phone'] .habit-slip { margin: 0; padding-inline: var(--s-3); }
+html[data-surface='phone'] .habit-slip { margin: 0; border-radius: 0; padding-inline: var(--s-3); }
 html[data-surface='phone'] .habit-number { width: 8rem; }
 
 /* A notification: the title on up to two lines, then what and when. */
 html[data-surface='phone'] .notif-row { flex-wrap: nowrap; }
 html[data-surface='phone'] .notif-row .row-meta { flex: none; min-width: 0; padding: 0; }
 html[data-surface='phone'] .notif-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+
+html[data-surface='phone'] .notif-list { gap: var(--s-5); border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+html[data-surface='phone'] .notif-day + .notif-day { border-top: 0; }
+html[data-surface='phone'] .notif-day-head { padding: 0 var(--s-1) var(--s-2); border: 0; background: none; font: var(--t-strong); text-transform: none; letter-spacing: 0; }
+html[data-surface='phone'] .notif-rows { padding: var(--s-1) var(--s-2); border: 1px solid var(--border-muted); border-radius: var(--r-card); background: var(--bg); box-shadow: var(--shadow-s); }
+html[data-surface='phone'] .notif-row { padding-inline: var(--s-2) 0; }
+html[data-surface='phone'] .notif-dot { position: absolute; top: 0.625rem; left: 2.25rem; z-index: 1; box-shadow: 0 0 0 2px var(--bg); }
+html[data-surface='phone'] .notif-row:not([data-unread]) .notif-dot { display: none; }
 
 /* One step of a routine: what is done with it across the card, the main thing last and widest. */
 html[data-surface='phone'] .guided { margin-top: 0; padding: var(--s-5); }
@@ -109,12 +267,7 @@ html[data-surface='phone'] :is(.win, .win[data-place='side']) { inset: auto 0 0 
 html[data-surface='phone'] :is(.win[data-place='side'], .win:has(.note-window)) { top: var(--s-2) !important; }
 html[data-surface='phone'] .win-tools [aria-label='Minimize'] { display: none; }
 html[data-surface='phone'] .win-bar { padding-right: 0; }
-html[data-surface='phone'] .dock { bottom: 4.5rem; }
-/* The day, week and month, then which one: each a line of its own. */
-html[data-surface='phone'] .page-views { flex-wrap: wrap; row-gap: var(--s-1); }
-html[data-surface='phone'] .page-views > .segmented { flex: 1 1 100%; }
-html[data-surface='phone'] .day-nav { flex: 1; justify-content: space-between; }
-
+html[data-surface='phone'] .dock { bottom: calc(4rem + var(--s-6)); }
 /* Read only: a task's facts as text, its checklist and notes. */
 .reading-facts { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: var(--s-1) var(--s-3); margin: 0; }
 .reading-facts dt { display: flex; align-items: center; gap: var(--s-1); color: var(--text-muted); }
@@ -129,3 +282,18 @@ html[data-surface='phone'] .day-nav { flex: 1; justify-content: space-between; }
 .reading-note > p.faint { margin: var(--s-1) 0 0; font: var(--t-meta); }
 .reading-note + .reading-note { border-top: 1px solid var(--border-muted); }
 .sheet-body > .reading-facts, .reading-checks, .reading-note { padding-inline: var(--in, 0); }
+
+/* ── The start: the mark's three steps move in on the dark top's colour, then the page is there (main.ts). Android shows the same mark first. */
+html[data-surface='phone'] .boot, .boot { grid-template-columns: minmax(0, 1fr) !important; background: var(--hero) !important; }
+.boot-stage { background: var(--hero) !important; }
+#splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; justify-items: center; gap: var(--s-5); background: radial-gradient(circle at 50% 46%, var(--hero-end), var(--hero) 62%); color: var(--hero-text); transition: opacity 0.32s var(--ease-out), scale 0.32s var(--ease-out); }
+#splash[data-gone] { opacity: 0; scale: 1.04; pointer-events: none; }
+/* The mark goes first, so it is never read together with the page's words. */
+#splash > * { transition: opacity 0.12s; } #splash[data-gone] > * { opacity: 0; } #splash[data-gone] { transition-delay: 0.1s; }
+#splash svg { width: 6rem; height: 6rem; }
+#splash rect { fill: var(--hero-text); animation: splash-step 0.55s var(--ease-float) backwards; }
+#splash rect:nth-child(2) { animation-delay: 0.1s; } #splash rect:nth-child(3) { fill: var(--hero-glow); animation-delay: 0.2s; }
+#splash p { margin: 0; font: 600 1.375rem/1.2 var(--ff); letter-spacing: -0.01em; animation: splash-name 0.4s var(--ease-out) 0.32s backwards; }
+@keyframes splash-step { from { opacity: 0; transform: translateX(-26px); } }
+@keyframes splash-name { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { #splash, #splash * { animation: none; } #splash { transition: opacity 0.2s; scale: none !important; } }
