@@ -120,7 +120,7 @@ Connects AI agents to the DevFlow Chrome extension:
   else if (existsSync(path.join(packageRoot, 'vendor'))) replaceApp(packageRoot, appDir())
   else if (path.resolve(packageRoot) !== path.resolve(appDir())) {
     rmSync(appDir(), { recursive: true, force: true })
-    for (const part of ['bin', 'src', 'skills', 'package.json']) cpSync(path.join(packageRoot, part), path.join(appDir(), part), { recursive: true })
+    for (const part of ['bin', 'src', 'map', 'skills', 'package.json']) if (existsSync(path.join(packageRoot, part))) cpSync(path.join(packageRoot, part), path.join(appDir(), part), { recursive: true })
     copyDependencies(packageRoot, appDir())
   }
   ok(`Installed to ${appDir()}`)

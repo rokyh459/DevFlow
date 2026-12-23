@@ -1,0 +1,19 @@
+{
+  "name": "devflow-code-map",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Reads a project's source and writes a map of it: files, imports, routes. Bundled into DevFlow's helper by scripts/code-map.mjs.",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "smol-toml": "^1.4.2",
+    "tree-sitter-php": "~0.24.2",
+    "tree-sitter-rust": "~0.24.0",
+    "typescript": "~5.8.3",
+    "web-tree-sitter": "^0.25.0",
+    "yaml": "^2.8.0"
+  }
+}

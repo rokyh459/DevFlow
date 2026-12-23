@@ -9,6 +9,7 @@
   "files": [
     "bin",
     "src",
+    "map",
     "skills",
     "README.md"
   ],
@@ -16,6 +17,7 @@
     "node": ">=18"
   },
   "scripts": {
+    "prepack": "cd ../.. && node scripts/code-map.mjs",
     "test": "node --test test/*.test.js"
   },
   "keywords": [

@@ -1,0 +1,6 @@
+scan.mjs contains, each under its own license:
+- TypeScript, © Microsoft Corporation, Apache-2.0 (https://github.com/microsoft/TypeScript)
+- web-tree-sitter, © Max Brunsfeld, MIT (https://github.com/tree-sitter/tree-sitter)
+- yaml, © Eemeli Aro, ISC (https://github.com/eemeli/yaml)
+- smol-toml, © Squirrel Chat et al., BSD-3-Clause (https://github.com/squirrelchat/smol-toml)
+Beside it: tree-sitter-php and tree-sitter-rust, MIT (https://github.com/tree-sitter).

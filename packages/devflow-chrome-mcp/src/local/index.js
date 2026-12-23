@@ -3,11 +3,13 @@ import { branch, branches, diff, githubOf, rootOf, status, switchTo, worktree, w
 import { apps, open } from './apps.js'
 import { env } from './env.js'
 import { sendHttp } from './http.js'
+import { forgetMaps, map, mapAt, mapScan } from './map.js'
 import * as runs from './runs.js'
 
 /**
  * What DevFlow asks about project folders on this computer: { op: 'local.…', folder, … }. Each one is a fixed piece of
- * work in a folder the person linked (folders.js). None takes a command to run, and agents have no way here.
+ * work in a folder the person linked (folders.js). None takes a command to run. Agents have no way here but one: the
+ * extension's `code_map` asks for `map` and `mapScan`, which tell paths and names, never source.
  */
 
 /** A linked folder, or a worktree of its repo: those are made from here, beside it. */
@@ -25,7 +27,7 @@ const ops = {
     const folder = link(m.path), seen = await status(folder).catch(() => ({ git: null }))
     return { folder, git: !!seen.git, github: seen.git ? githubOf(seen.git.remote) : null }
   },
-  async unlink(m) { await runs.forget(m.folder); unlink(m.folder); return {} },
+  async unlink(m) { await Promise.all([runs.forget(m.folder), forgetMaps(m.folder)]); unlink(m.folder); return {} },
   status: m => status(allowed(m.folder)),
   diff: async m => diff(await place(m.folder, m.at)),
   apps: () => apps(),
@@ -40,6 +42,9 @@ const ops = {
   stop: m => runs.stop(allowed(m.folder), m.dir, m.name),
   log: m => runs.log(allowed(m.folder), m.dir, m.name, m.from),
   container: m => runs.container(allowed(m.folder), m.service, m.action),
+  map: m => map(allowed(m.folder), m),
+  mapScan: m => mapScan(allowed(m.folder)),
+  mapAt: m => mapAt(allowed(m.folder), m.ref),
   env: m => env(allowed(m.folder)),
   http: m => sendHttp(m),
   containerLog: m => runs.containerLog(allowed(m.folder), m.service),
