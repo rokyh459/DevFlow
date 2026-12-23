@@ -1,7 +1,7 @@
 // A web-page doc runs here: a sandboxed extension page with its own origin and no extension APIs, so the doc's
 // scripts can do anything a web page can, but can't reach DevFlow's data. The app sends the page; it is shown
 // in a frame that inherits this sandbox, so this script stays to print it or replace it.
-let frame = null
+let frame = null, worker = null
 addEventListener('message', e => {
   if (frame && e.source === frame.contentWindow && e.data?.type === 'devflow-height') { parent.postMessage({ type: 'devflow-height', height: e.data.height }, '*'); return }
   if (e.source !== parent || !e.data || typeof e.data !== 'object') return
@@ -20,5 +20,12 @@ addEventListener('message', e => {
     frame?.remove()
     frame = next
   } else if (e.data.type === 'devflow-print') frame?.contentWindow?.print()
+  // A script of the API page (core/api/script.ts), in a worker: it can't hold this page up, and it goes with it.
+  else if (e.data.type === 'devflow-worker') {
+    worker = new Worker(URL.createObjectURL(new Blob([e.data.source], { type: 'text/javascript' })))
+    worker.onmessage = m => parent.postMessage({ type: 'devflow-worker-says', data: m.data }, '*')
+    worker.onerror = m => parent.postMessage({ type: 'devflow-worker-says', data: { type: 'broken', error: m.message || 'The script couldn’t be started.' } }, '*')
+    worker.postMessage(e.data.first)
+  } else if (e.data.type === 'devflow-worker-tell') worker?.postMessage(e.data.data)
 })
 parent.postMessage({ type: 'devflow-sandbox-ready' }, '*')

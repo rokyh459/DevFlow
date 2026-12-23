@@ -1,7 +1,7 @@
 import { fromErdDoc } from '../core/erd/block'
 import Dexie, { type Table } from 'dexie'
 import type {
-  Activity, Day, Doc, EntityRecord, EntityType, Folder, Habit, Journal, Template, Milestone, Note, Phase, Project, Routine, Snippet, ApiRequest, Status, Task, Via,
+  Activity, Day, Doc, EntityRecord, EntityType, Folder, Habit, Journal, Template, Milestone, Note, Phase, Project, Routine, Snippet, ApiRequest, Collection, Status, Task, Via,
 } from '../core/model/schemas'
 import { ENTITY_META } from '../core/model/schemas'
 import type { RepoSnapshot } from '../core/github/repo'
@@ -154,6 +154,7 @@ export class DevFlowDB extends Dexie {
   docs!: Table<Doc, string>
   snippets!: Table<Snippet, string>
   requests!: Table<ApiRequest, string>
+  collections!: Table<Collection, string>
   statuses!: Table<Status, string>
   routines!: Table<Routine, string>
   habits!: Table<Habit, string>
@@ -214,6 +215,7 @@ export class DevFlowDB extends Dexie {
     this.version(9).stores({ routines: 'id', habits: 'id, routineId', days: 'id, date', journals: 'id, date', runs: 'id, at, via, quiet' })
     this.version(10).stores({ routineTemplates: 'id' })
     this.version(11).stores({ requests: 'id, projectId' })
+    this.version(12).stores({ requests: 'id, projectId, collectionId', collections: 'id, projectId, parentId' })
   }
 
   entityTable(type: EntityType): Table<EntityRecord, string> {

@@ -82,8 +82,8 @@ paths:
   it('makes a request of every operation', () => {
     const api = fromOpenApi(file)
     expect(api).toMatchObject({ name: 'Shop', baseUrl: 'https://api.shop.test/v1', more: 0 })
-    expect(api.requests.map(r => [r.method, r.title, r.url])).toEqual([['GET', 'Read an order', '{{base_url}}/orders/{{order-id}}?full=false'], ['PUT', 'PUT /orders/{order-id}', '{{base_url}}/orders/{{order-id}}?full=false']])
-    expect(api.requests[0].headers).toEqual([pair('X-Key', '{{api_key}}')])
+    expect(api.requests.map(r => [r.method, r.title, r.url])).toEqual([['GET', 'Read an order', '{{base_url}}/orders/:order-id?full=false'], ['PUT', 'PUT /orders/{order-id}', '{{base_url}}/orders/:order-id?full=false']])
+    expect(api.requests[0]).toMatchObject({ headers: [], auth: { kind: 'apikey', user: 'X-Key', secret: '{{api_key}}', more: { in: 'header' } }, paths: [pair('order-id', '')] })
     expect(api.requests[1].auth).toMatchObject({ kind: 'bearer', secret: '{{token}}' })
     expect(JSON.parse(api.requests[1].body)).toMatchObject({ count: 0, state: 'new' })
   })

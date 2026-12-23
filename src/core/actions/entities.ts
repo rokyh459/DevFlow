@@ -194,6 +194,13 @@ async function beforeCreate(type: EntityType, ctx: ActionContext, input: Record<
     await checkFolderName(input.name, input.projectId, input.parentId ?? null)
     return { ...input, order: input.order || await nextOrder('folder', f => f.projectId === input.projectId && f.parentId === (input.parentId ?? null)) }
   }
+  if (type === 'request' || type === 'collection') {
+    const up = type === 'request' ? 'collectionId' : 'parentId'
+    if (input[up]) await ctx.need('collection', input[up])
+    // Folders and requests are in one order: a run goes through them as they are listed.
+    const place = input[up] ?? null
+    return { ...input, order: input.order || Math.max(await nextOrder('request', r => (r.collectionId ?? null) === place), await nextOrder('collection', c => (c.parentId ?? null) === place)) }
+  }
   if ((type === 'note' || type === 'doc') && input.folderId) await checkFolder(ctx, input.folderId, input.projectId ?? null)
   if (type === 'note') await checkNoteTask(ctx, input.taskId, input.projectId)
   if (type === 'doc') {
@@ -232,7 +239,7 @@ async function beforeUpdate(type: EntityType, ctx: ActionContext, before: any, p
     const { embed: _e, ...file } = before.file
     patch = { ...patch, file: { ...file, listed: true } }
   }
-  if (type !== 'snippet' && type !== 'request' && type !== 'project' && patch.projectId !== undefined && patch.projectId !== before.projectId) {
+  if (type !== 'snippet' && type !== 'request' && type !== 'collection' && type !== 'project' && patch.projectId !== undefined && patch.projectId !== before.projectId) {
     const { label } = ENTITY_META[type]
     // Notes and docs outside a project can be put in one. A note on a task goes where the task goes.
     if (before.projectId !== null) throw new ActionError(`A ${label.toLowerCase()} can’t move to another project.`)
@@ -247,7 +254,12 @@ async function beforeUpdate(type: EntityType, ctx: ActionContext, before: any, p
       return { ...patch, repoSince: patch.repo ? ctx.now : null }
     }
   }
-  if ((type === 'snippet' || type === 'request') && patch.projectId) await ctx.need('project', patch.projectId)
+  if ((type === 'snippet' || type === 'request' || type === 'collection') && patch.projectId) await ctx.need('project', patch.projectId)
+  if (type === 'request' && patch.collectionId) await ctx.need('collection', patch.collectionId)
+  if (type === 'collection' && patch.parentId) {
+    await ctx.need('collection', patch.parentId)
+    if ((await collectionTree(before.id)).includes(patch.parentId)) throw new ActionError('A folder can’t go inside itself.')
+  }
   if (type === 'milestone' && patch.phaseId) await checkPhase(ctx, patch.phaseId, before.projectId)
   if (type === 'note' && patch.taskId) await checkNoteTask(ctx, patch.taskId, before.projectId)
   if (type === 'doc' && before.file?.written && patch.body !== undefined) throw new ActionError('This doc is kept in Google Drive. The person has to move it back into DevFlow before its text can change here.')
@@ -282,6 +294,12 @@ async function folderTree(id: string): Promise<string[]> {
   for (let i = 0; i < out.length; i++) for (const f of await db.folders.where('parentId').equals(out[i]).toArray()) if (!out.includes(f.id)) out.push(f.id)
   return out
 }
+/** The same for the API page's. */
+async function collectionTree(id: string): Promise<string[]> {
+  const out = [id]
+  for (let i = 0; i < out.length; i++) for (const c of await db.collections.where('parentId').equals(out[i]).toArray()) if (!out.includes(c.id)) out.push(c.id)
+  return out
+}
 async function checkNoteTask(ctx: ActionContext, taskId: string | null | undefined, projectId: string | null) {
   if (taskId && (await ctx.need('task', taskId)).projectId !== projectId) throw new ActionError('That task belongs to another project.')
 }
@@ -290,7 +308,7 @@ async function checkNoteTask(ctx: ActionContext, taskId: string | null | undefin
 async function dependants(type: EntityType, id: string): Promise<[EntityType, string][]> {
   if (type === 'project') {
     const out: [EntityType, string][] = []
-    for (const t of ['phase', 'milestone', 'task', 'folder', 'note', 'doc', 'snippet', 'request'] as const) {
+    for (const t of ['phase', 'milestone', 'task', 'folder', 'note', 'doc', 'snippet', 'request', 'collection'] as const) {
       for (const r of await db.entityTable(t).where('projectId').equals(id).toArray()) out.push([t, r.id])
     }
     return out
@@ -300,6 +318,10 @@ async function dependants(type: EntityType, id: string): Promise<[EntityType, st
     const out: [EntityType, string][] = tree.slice(1).map(f => ['folder', f])
     for (const t of ['note', 'doc'] as const) for (const r of await db.entityTable(t).where('folderId').anyOf(tree).toArray()) out.push([t, r.id])
     return out
+  }
+  if (type === 'collection') {
+    const tree = await collectionTree(id)
+    return [...tree.slice(1).map(c => ['collection', c] as [EntityType, string]), ...(await db.requests.where('collectionId').anyOf(tree).toArray()).map(r => ['request', r.id] as [EntityType, string])]
   }
   if (type === 'routine') return (await db.habits.where('routineId').equals(id).toArray()).map(h => ['habit', h.id] as [EntityType, string])
   if (type === 'task') {
