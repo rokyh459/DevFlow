@@ -409,6 +409,9 @@ The **Folder** tab links a project to its folder on this computer. That is all i
 the same helper as Databases. Press **Choose folder**, open the project's own folder, and **Link** it. Type a
 name or a path to find it: the list follows, and Enter opens the first match.
 
+The branch under its name is a list: pick another to **switch** to it, or **New branch…**. Changes you haven't committed come
+along. When they would be written over, nothing happens and DevFlow says which files are in the way.
+
 - **Open in** your editor or a **Terminal**. With several installed, pick one under ⋯; it is remembered.
 - With git you see the branch, what isn't committed (with the changes, new files too), what isn't pushed, and other worktrees.
   It is read again when you come back to DevFlow.
@@ -422,7 +425,7 @@ name or a path to find it: the list follows, and Enter opens the first match.
   is then In Progress.
 - DevFlow never commits, pushes or throws anything away there. **Unlink the folder** only removes the link.
 
-If the project has a GitHub repo and the folder is a copy of another one, the page says so, and both keep working. The link is on
+If the folder is from another GitHub repo than the project's, the page says so, and both keep working. The link is on
 this computer only, not in your backup. Agents can't use it.
 
 ## Skills

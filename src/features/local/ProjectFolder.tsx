@@ -1,18 +1,20 @@
 import React, { useEffect, useState } from 'react'
-import { Code2, Copy, ExternalLink, FolderOpen, FolderSync, GitBranch, GitCommitHorizontal, MoreHorizontal, RefreshCw, SquareTerminal, TriangleAlert, Unplug } from 'lucide-react'
+import { Code2, Copy, ExternalLink, FolderOpen, FolderSync, GitBranch, GitCommitHorizontal, Github, MoreHorizontal, RefreshCw, SquareTerminal, TriangleAlert, Unplug } from 'lucide-react'
 import { folderName, local, otherRepo, unlinkFolder, type FolderStatus, type LocalApps, type LocalGit, type Worktree } from '../../core/local/client'
+import { sameRepo } from '../../core/github/names'
 import type { Project } from '../../core/model/schemas'
 import { ago, plural } from '../../app/format'
 import { act } from '../../app/hooks'
 import { setParam, useRoute } from '../../app/router'
 import { Section } from '../../app/Shell'
 import { useUi } from '../../app/state'
-import { Button, Card, EmptyState, Ghost, IconButton, Menu, Pill, Segmented, type MenuEntry } from '../../ui'
+import { Button, Card, EmptyState, Ghost, IconButton, Menu, Segmented, type MenuEntry } from '../../ui'
 import { HelperSetup } from '../databases/Databases'
 import { useHelper, useLoad } from '../databases/shared'
 import { Diff } from '../github/Diff'
 import { ListItem } from '../home/cards'
 import { chosenApp, failed, openIn } from './actions'
+import { Branch } from './Branch'
 import { Env } from './Env'
 import { openFolderPicker } from './FolderPicker'
 import { Services } from './Services'
@@ -54,11 +56,24 @@ function Linked({ project, folder }: { project: Project; folder: string }) {
   )
 }
 
-const summary = (g: LocalGit) => [g.files.length + g.moreFiles ? `${plural(g.files.length + g.moreFiles, 'file')} changed` : 'Nothing changed',
-  g.unpushed.length ? `${g.moreUnpushed ? '100+ commits' : plural(g.unpushed.length, 'commit')} not pushed` : null, g.behind ? `${g.behind} behind ${g.upstream}` : null].filter(Boolean).join(' · ')
+/** Only what waits. */
+const summary = (g: LocalGit) => [g.files.length + g.moreFiles ? `${plural(g.files.length + g.moreFiles, 'file')} changed` : null,
+  g.unpushed.length ? `${g.moreUnpushed ? '100+ commits' : plural(g.unpushed.length, 'commit')} not pushed` : null, g.behind ? `${g.behind} behind ${g.upstream}` : null].filter(Boolean).join(' · ') || 'Nothing changed'
+
+/** The repo the folder is from, when that is another one than the project's. A repo that was renamed is the same one. */
+function useOtherRepo(repo: string | null, git: LocalGit | null) {
+  const [other, setOther] = useState<string | null>(null), from = otherRepo(repo, git) ? git!.github! : null
+  useEffect(() => {
+    let live = true
+    setOther(null)
+    if (repo && from) void sameRepo(repo, from).then(same => { if (live && !same) setOther(from) })
+    return () => { live = false }
+  }, [repo, from])
+  return other
+}
 
 function Standing({ project, folder, status, reload, loading }: { project: Project; folder: string; status: FolderStatus; reload?: () => void; loading?: boolean }) {
-  const [apps, setApps] = useState<LocalApps>(), git = status.git
+  const [apps, setApps] = useState<LocalApps>(), git = status.git, other = useOtherRepo(project.repo, git)
   useEffect(() => { if (reload) void local.apps().then(setApps, () => {}) }, [!!reload])
   const editor = apps && (apps.editors.find(a => a.id === chosenApp('editor')) ?? apps.editors[0])
   const inside = (kind: 'editor' | 'terminal'): MenuEntry<string>[] => (apps?.[kind === 'editor' ? 'editors' : 'terminals'] ?? []).map(a => ({ value: `${kind}:${a.id}`, label: a.name, checked: a.id === chosenApp(kind) }))
@@ -74,10 +89,12 @@ function Standing({ project, folder, status, reload, loading }: { project: Proje
       <div className="folder-head">
         <span className="home-sign" aria-hidden="true"><FolderOpen size={18} /></span>
         <div className="folder-what">
-          <h2>{folderName(folder)}</h2>
-          <p className="mono faint" title={folder}>{folder}</p>
+          <h2 title={folder}>{folderName(folder)}</h2>
+          {git ? <p className="folder-git"><Branch folder={folder} git={git} reload={reload} /><span>{git.head ? summary(git) : 'No commits yet'}</span></p>
+            : <p className="folder-path mono faint">{folder}</p>}
         </div>
         <div className="folder-actions">
+          {!project.repo && git?.github && <Button icon={<Github size={14} />} title={`Connect the project to ${git.github}`} onClick={() => void act('project.update', { id: project.id, repo: git.github })}>Connect repo</Button>}
           {apps && !apps.editors.length ? null : <Button variant="primary" icon={<Code2 size={14} />} disabled={!apps} onClick={() => void openIn(folder, 'editor')}>{editor ? `Open in ${editor.name}` : 'Open in editor'}</Button>}
           {apps && !apps.terminals.length ? null : <Button icon={<SquareTerminal size={14} />} disabled={!apps} onClick={() => void openIn(folder, 'terminal')}>Terminal</Button>}
         </div>
@@ -86,14 +103,12 @@ function Standing({ project, folder, status, reload, loading }: { project: Proje
           <Menu label="Folder actions" placement="bottom-end" onPick={pick} items={[
             ...(inside('editor').length > 1 ? [{ value: 'editors', label: 'Editor', icon: <Code2 size={14} />, items: inside('editor') }] : []),
             ...(inside('terminal').length > 1 ? [{ value: 'terminals', label: 'Terminal', icon: <SquareTerminal size={14} />, items: inside('terminal') }] : []),
-            { value: 'copy', label: 'Copy the path', icon: <Copy size={14} /> }, { value: 'change', label: 'Choose another folder…', icon: <FolderSync size={14} /> },
+            { value: 'copy', label: 'Copy the path', hint: folder, icon: <Copy size={14} /> }, { value: 'change', label: 'Choose another folder…', icon: <FolderSync size={14} /> },
             'divider', { value: 'unlink', label: 'Unlink the folder', icon: <Unplug size={14} /> }]}
             trigger={p => <IconButton label="Folder actions" {...p}><MoreHorizontal size={16} /></IconButton>} />
         </div>
       </div>
-      {git && <p className="folder-git"><Pill title={git.branch ? 'The branch it is on' : 'On a commit, not on a branch'}><GitBranch size={12} />{git.branch ?? git.head?.slice(0, 7)}</Pill><span>{git.head ? summary(git) : 'No commits yet'}</span></p>}
-      {otherRepo(project.repo, git) && <p className="notice amber"><TriangleAlert size={15} /><span>This folder is a copy of <strong>{git!.github}</strong>, and the project is connected to <strong>{project.repo}</strong>. Both keep working.</span></p>}
-      {!project.repo && git?.github && <p className="folder-offer"><span>It is a copy of <strong>{git.github}</strong> on GitHub.</span><Button size="s" onClick={() => void act('project.update', { id: project.id, repo: git.github })}>Connect the repo</Button></p>}
+      {other && <p className="folder-other"><TriangleAlert size={14} aria-hidden="true" /><span>This folder is from <strong>{other}</strong>, not <strong>{project.repo}</strong>.</span></p>}
     </Card>
   )
 }
@@ -107,7 +122,7 @@ function Git({ git, folder }: { git: LocalGit; folder: string }) {
       {git.unpushed.length > 0 && <Section title="Not pushed" count={git.moreUnpushed ? '100+' : git.unpushed.length}>
         <Card className="home-list"><div className="rows">{git.unpushed.map(c => <ListItem key={c.sha} sign={<GitCommitHorizontal size={16} />} title={c.subject || 'No message'} sub={`${c.author} · ${ago(c.at)}`} end={<span className="mono faint">{c.sha.slice(0, 7)}</span>} />)}</div></Card>
       </Section>}
-      {others.length > 0 && <Section title="Worktrees" count={others.length} hint="Other folders of this repo, each on a branch of its own.">
+      {others.length > 0 && <Section title="Worktrees" count={others.length}>
         <Card className="home-list"><div className="rows">{others.map(w => <Tree key={w.path} tree={w} folder={folder} />)}</div></Card>
       </Section>}
     </>

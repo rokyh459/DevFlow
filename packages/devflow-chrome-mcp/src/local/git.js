@@ -3,8 +3,8 @@ import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from 
 import path from 'node:path'
 
 /**
- * What git knows of a linked folder: read with the person's own git, and changed in two ways only, a new branch and a new
- * worktree. Nothing here commits, pushes, or throws work away.
+ * What git knows of a linked folder: read with the person's own git, and changed in three ways only: going to a branch, a new
+ * branch and a new worktree. Nothing here commits, pushes, or throws work away.
  */
 
 const MAX_FILES = 500
@@ -170,6 +170,38 @@ export async function branch(folder, name) {
   const { exists } = await checkName(root, name)
   await git(root, exists ? ['switch', name] : ['switch', '-c', name], { timeout: 60_000 })
   return { branch: name, made: !exists }
+}
+
+const MAX_BRANCHES = 500
+/**
+ * The branches to go to, the one worked on last first. `remote`: only there yet, as origin/name; going to it makes it here.
+ * `at`: another worktree has it, and git lets only one have a branch. As far as this computer knows: nothing is fetched.
+ */
+export async function branches(folder) {
+  const root = await rootOf(folder)
+  if (!root) throw new Error('This folder isn’t a git repo.')
+  const [text, trees] = await Promise.all([git(root, ['for-each-ref', '--sort=-committerdate', '--format=%(refname)%1f%(refname:lstrip=2)%1f%(refname:lstrip=3)%1f%(committerdate:iso-strict)%1f%(symref)', 'refs/heads', 'refs/remotes']), worktrees(root)])
+  const all = text.split('\n').filter(Boolean).map(l => { const [ref, short, bare, date, link] = l.split('\x1f'); return { ref, short, bare, date, link } }).filter(b => !b.link)
+  const here = all.filter(b => b.ref.startsWith('refs/heads/')).map(b => ({ name: b.short, date: b.date, remote: null, at: trees.find(w => w.branch === b.short && !w.gone && w.path !== root)?.path ?? null }))
+  const had = new Set(here.map(b => b.name)), away = []
+  for (const b of all) if (b.ref.startsWith('refs/remotes/') && !had.has(b.bare)) { had.add(b.bare); away.push({ name: b.bare, date: b.date, remote: b.short, at: null }) }
+  return { branches: [...here, ...away].slice(0, MAX_BRANCHES), more: Math.max(0, here.length + away.length - MAX_BRANCHES) }
+}
+
+/** Goes to a branch that is there. Changes that aren't committed come along; when they would be written over, nothing happens. */
+export async function switchTo(folder, name) {
+  const root = await rootOf(folder)
+  if (!root) throw new Error('This folder isn’t a git repo.')
+  await checkName(root, name)
+  const { branches: list } = await branches(folder), it = list.find(b => b.name === name)
+  if (!it) throw new Error(`There is no branch ${name} any more.`)
+  if (it.at) throw new Error(`${name} is open in ${it.at}.`)
+  try { await git(root, it.remote ? ['switch', '--track', '-c', name, it.remote] : ['switch', '--no-guess', name], { timeout: 60_000 }) } catch (e) {
+    const files = /would be overwritten by checkout:\n([\s\S]*?)\n(?:Please|Aborting)/.exec(e.message)?.[1].split('\n').map(f => f.trim()).filter(Boolean)
+    if (!files?.length) throw e
+    throw new Error(`${name} has another version of ${files.slice(0, 3).join(', ')}${files.length > 3 ? ` and ${files.length - 3} more` : ''}. Commit or stash your changes first.`)
+  }
+  return { branch: name }
 }
 
 /** A second folder for a branch, beside the first: shop → shop.worktrees/df-12-login. */

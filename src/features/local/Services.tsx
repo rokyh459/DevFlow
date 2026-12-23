@@ -30,7 +30,7 @@ export function Services({ folder }: { folder: string }) {
   const rows = (list: LocalScript[]) => <Card className="home-list"><div className="rows">{list.map(s => <Script key={`${s.dir}:${s.name}`} folder={folder} script={s} again={again} />)}</div></Card>
   return (
     <>
-      {all.length > 0 && <Section title="Scripts" count={all.length} hint="What you start here keeps running when you close the browser. DevFlow stops only what it started.">
+      {all.length > 0 && <Section title="Scripts" count={all.length}>
         {first.length > 0 && rows(first)}
         {first !== rest && rest.length > 0 && <>
           <FoldToggle className="folder-rest" open={open} onToggle={fold} label={open ? 'Hide the other scripts' : 'Show the other scripts'}>{plural(rest.length, first.length ? 'more script' : 'script')}</FoldToggle>
@@ -40,7 +40,7 @@ export function Services({ folder }: { folder: string }) {
           </div></Fold>
         </>}
       </Section>}
-      {file && <Section title="Containers" count={error ? undefined : services.length} hint={`From ${file}.`}>
+      {file && <Section title="Containers" count={error ? undefined : services.length}>
         {error ? <EmptyState compact art="missing" title="The containers can’t be shown" actions={<Button size="s" onClick={compose.reload}>Try again</Button>}>{error}</EmptyState>
           : <Card className="home-list"><div className="rows">{services.map(s => <Container key={s.container ?? s.service} folder={folder} service={s} again={again} />)}</div></Card>}
       </Section>}

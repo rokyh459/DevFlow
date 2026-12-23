@@ -22,7 +22,7 @@ const said = (p: EnvPlace) => p.error ?? (!p.files.length ? `There is no .env ye
   : !p.missing.length && !p.extra.length ? `Every key in ${p.example} is set, and the other way round.` : `${plural(p.count, 'key')} in ${p.files.join(' and ')}, compared with ${p.example}.`)
 
 const Places = ({ places }: { places: EnvPlace[] }) => (
-  <Section title="Settings files" count={places.length} hint="Only the names of keys are read out. Values stay in the files.">
+  <Section title="Settings files" count={places.length} hint="Values are never read out.">
     {places.map(p => (
       <Card key={p.dir} className="env-place" role="group" aria-label={p.dir || 'This folder'}>
         <header><KeyRound size={16} aria-hidden="true" /><h3>{p.dir || 'This folder'}</h3>

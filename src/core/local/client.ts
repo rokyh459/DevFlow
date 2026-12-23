@@ -26,6 +26,8 @@ export interface LocalCompose { file: string | null; services: LocalService[]; e
 /** A folder with .env files: names of keys, never values. `extra`: in its .env and not in the example. */
 export interface EnvPlace { dir: string; example: string | null; files: string[]; count: number; missing: string[]; extra: string[]; error?: string }
 export interface FolderStatus { folder: string; git: LocalGit | null }
+/** `remote`: not on this computer yet. `at`: the worktree that has it. */
+export interface LocalBranch { name: string; date: string; remote: string | null; at: string | null }
 export interface LocalApps { editors: { id: string; name: string }[]; terminals: { id: string; name: string }[] }
 export interface Browsed { path: string; parent: string | null; git: boolean; folders: { name: string; path: string; git: boolean }[] }
 
@@ -43,6 +45,8 @@ export const local = {
   diff: (folder: string, at?: string) => ask<{ files: DiffFile[]; more: number }>('diff', { folder, at }),
   apps: () => ask<LocalApps>('apps'),
   open: (folder: string, kind: 'editor' | 'terminal', app?: string, at?: string) => ask<{ app: string; name: string }>('open', { folder, kind, app, at }),
+  branches: (folder: string) => ask<{ branches: LocalBranch[]; more: number }>('branches', { folder }).then(r => r.branches),
+  switch: (folder: string, name: string) => ask<{ branch: string }>('switch', { folder, name }),
   branch: (folder: string, name: string) => ask<{ branch: string; made: boolean }>('branch', { folder, name }),
   scripts: (folder: string) => ask<{ scripts: LocalScript[] }>('scripts', { folder }).then(r => r.scripts),
   containers: (folder: string) => ask<LocalCompose>('containers', { folder }),
