@@ -23,7 +23,8 @@ test('the GitHub account: status, profile, a gist, a repo’s settings and follo
   await app.getByLabel('Contents').fill('export const wait = 1')
   await app.getByRole('button', { name: 'Create secret gist' }).click()
   await app.getByRole('button', { name: 'Edit wait.ts' }).click()
-  await app.getByLabel('Contents').fill('export const wait = 2')
+  // The window before it may still be closing.
+  await app.getByRole('dialog', { name: 'Edit gist' }).getByLabel('Contents').fill('export const wait = 2')
   await app.getByRole('button', { name: 'Save gist' }).click()
   await expect.poll(() => github.me.gists[0].files['wait.ts'].content).toBe('export const wait = 2')
 
