@@ -39,6 +39,11 @@ const SCENES = {
     <g className="front"><rect className="paper" x="34" y="32" width="118" height="80" rx="11" /><path className="e soft" d="M34 50h118" /><circle className="dot" cx="47" cy="41" r="2.5" /><circle className="dot" cx="56" cy="41" r="2.5" /><circle className="dot" cx="65" cy="41" r="2.5" />
       <path className="a" d="M48 61l5 5-5 5" /><Line x={62} y={66} w={22} className="l a" /><Line x={92} y={66} w={34} /><Line x={62} y={79} w={42} className="l strong" /><Line x={112} y={79} w={18} /><Line x={48} y={93} w={22} /><rect className="af blink" x="79" y="87" width="3.5" height="12" rx="1.5" /></g>
   </>,
+  skills: <>
+    <g transform="rotate(-7 74 66)"><rect className="back" x="40" y="26" width="66" height="82" rx="9" /><Line x={51} y={42} w={20} /><Line x={51} y={54} w={12} /></g>
+    <g className="front"><path className="paper" d="M66 27a9 9 0 0 1 9-9h58a9 9 0 0 1 9 9v76a9 9 0 0 1-9 9H75a9 9 0 0 1-9-9z" /><Line x={79} y={34} w={30} className="l strong" /><Line x={79} y={46} w={48} /><rect className="as" x="78" y="57" width="52" height="42" rx="8" /><Tick x={90} y={70} r={5} /><Line x={101} y={70} w={20} /><Tick x={90} y={86} r={5} /><Line x={101} y={86} w={14} />
+      <circle className="af" cx="142" cy="30" r="14" /><path className="on" d="M142 23v14M135 30h14" /></g>
+  </>,
   history: <>
     <path className="e dash" d="M56 18v92" />
     <circle className="node" cx="56" cy="28" r="5" /><rect className="back" x="72" y="15" width="84" height="26" rx="8" /><Line x={83} y={28} w={46} />
@@ -88,6 +93,11 @@ const SCENES = {
   approvals: <>
     <rect className="back" x="28" y="42" width="54" height="46" rx="10" /><Line x={40} y={57} w={22} /><Line x={40} y={69} w={14} /><rect className="back" x="118" y="42" width="54" height="46" rx="10" /><Line x={140} y={57} w={20} /><Line x={146} y={69} w={14} />
     <g className="front"><path className="paper" d="M100 14c10 8 22 12 36 12v34c0 26-16 42-36 53-20-11-36-27-36-53V26c14 0 26-4 36-12z" /><path className="as" d="M100 25c8 6 17 9 27 9.500V60c0 20-12 32-27 41-15-9-27-21-27-41V34.500c10-.5 19-3.5 27-9.500z" /><path className="a tick" d="M87 62l9 9.5 17-19" /></g>
+  </>,
+  routine: <>
+    <circle className="as" cx="136" cy="40" r="17" /><path className="a" d="M136 12v-5M136 73v-5M108 40h-5M169 40h-5M116 20l-3.500-3.500M159.500 16.500L156 20M159.500 63.500L156 60" />
+    <rect className="back" x="58" y="30" width="78" height="70" rx="11" />
+    <g className="front"><rect className="paper" x="38" y="42" width="112" height="72" rx="12" /><Tick x={56} y={60} r={7} /><Line x={72} y={60} w={54} className="l strong" /><Tick x={56} y={79} r={7} /><Line x={72} y={79} w={38} /><circle className="e" cx="56" cy="98" r="6.500" /><Line x={72} y={98} w={46} /></g>
   </>,
   missing: <>
     <g transform="rotate(-8 80 66)"><rect className="back" x="46" y="24" width="68" height="82" rx="9" /><Line x={56} y={40} w={14} /></g>

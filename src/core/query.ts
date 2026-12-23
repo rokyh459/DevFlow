@@ -1,6 +1,6 @@
 import { db } from '../database/db'
 import { taskKey } from './model/plan'
-import { ENTITY_META, ENTITY_TYPES, type EntityType, type Task } from './model/schemas'
+import { AGENT_TYPES, ENTITY_META, type EntityType, type Task } from './model/schemas'
 
 export interface SearchHit {
   type: EntityType
@@ -39,7 +39,7 @@ export function excerpt(words: string[], body: string, length = 160) {
 
 export interface SearchRecord extends Required<Searchable> { type: EntityType; id: string; projectId: string | null; key: string | null; updatedAt: string; row: Record<string, any> }
 /** Every record there is, but what is in Trash. */
-export async function searchRecords(types: EntityType[] = ENTITY_TYPES.filter(t => t !== 'status')): Promise<SearchRecord[]> {
+export async function searchRecords(types: EntityType[] = AGENT_TYPES.filter(t => t !== 'status')): Promise<SearchRecord[]> {
   const projects = new Map((await db.projects.toArray()).map(p => [p.id, p]))
   const tables = await Promise.all(types.map(t => db.entityTable(t).toArray()))
   return types.flatMap((type, i) => (tables[i] as Record<string, any>[]).filter(r => !r.deletedAt).map(r => {

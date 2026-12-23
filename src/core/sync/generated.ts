@@ -82,6 +82,10 @@ can undo what you do. Edit these files only when the tools aren't available.
   fields. DevFlow gives it an id and renames it.
 - To edit, change only the fields you mean to. To delete, set \`deletedAt\` to the current ISO time.
 - Files that don't match the schema are not applied; DevFlow shows them to the person under Settings → Backup.
+- \`journals/\` is the person's private diary. Don't read it, quote it or change it unless they ask you to.
+- \`days/\` holds what was done of each habit (\`habits/\`), one file a day. Its name comes from the date, so don't add files there.
+- \`routines.json\` holds the person's settings for their routine.
+- \`skills.json\` lists the skills repos the person connected. Only they connect one, so leave it as it is.
 - \`google.json\` says which Google calendar and Drive folders are DevFlow's. Leave it as it is.
 - \`notifications.json\` holds the person's notification settings. Change it only when they ask; leave out what you don't change.
 - \`sounds/\` holds notification sounds the person added: \`<id>.json\` (name, the part that plays in seconds, volume) and the audio file \`<id>.<ext>\` beside it. Leave them alone unless asked.

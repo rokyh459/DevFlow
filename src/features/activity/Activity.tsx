@@ -106,7 +106,7 @@ export function Trash() {
     for (const type of ENTITY_TYPES) for (const record of await db.entityTable(type).filter(r => !!r.deletedAt).toArray()) all.push({ type, record })
     // What went to Trash with a project or task comes back with it, so only the top one is listed.
     const gone = new Map(all.map(i => [i.record.id, i.record.deletedAt]))
-    const withParent = (r: any) => [r.projectId, r.parentId, r.taskId, r.folderId].some(id => id && gone.get(id) === r.deletedAt)
+    const withParent = (r: any) => [r.projectId, r.parentId, r.taskId, r.folderId, r.routineId].some(id => id && gone.get(id) === r.deletedAt)
     return all.filter(i => !withParent(i.record)).sort((a, b) => b.record.deletedAt!.localeCompare(a.record.deletedAt!))
   }, [])
   const titleOf = (type: EntityType, r: any) => String(r[ENTITY_META[type].titleField] || r.body?.split('\n')[0] || ENTITY_META[type].label)

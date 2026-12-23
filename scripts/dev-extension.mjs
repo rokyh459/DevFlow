@@ -12,6 +12,7 @@ import { watch } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 import { build, createServer } from 'vite'
+import { withStyles } from './dev-styles.mjs'
 import { DEV_ID, DEV_KEY } from './extension-keys.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -32,7 +33,7 @@ async function writeStatic() {
   await writeFile(`${out}/dev-preamble.js`, preamble)
   const pages = []
   for (const page of ['index.html', 'popup.html', 'popup-app.html']) {
-    const html = (await readFile(at(page), 'utf8')).replace(/<script type="module" src="(\/src\/[^"]+)"><\/script>/,
+    const html = withStyles(await readFile(at(page), 'utf8'), origin).replace(/<script type="module" src="(\/src\/[^"]+)"><\/script>/,
       `<script type="module" src="${origin}/@vite/client"></script>\n    <script type="module" src="/dev-preamble.js"></script>\n    <script type="module" src="${origin}$1"></script>`)
     await writeFile(`${out}/${page}`, html)
     pages.push(html)

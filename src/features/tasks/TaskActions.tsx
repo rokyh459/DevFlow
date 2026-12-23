@@ -1,5 +1,5 @@
 import React from 'react'
-import { ArrowDown, ArrowUp, Copy, ExternalLink, FolderKanban, FolderPlus, MapPin, Milestone as MilestoneIcon, MoreHorizontal, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, CalendarClock, Copy, ExternalLink, FolderKanban, FolderPlus, MapPin, Milestone as MilestoneIcon, MoreHorizontal, Timer, Trash2 } from 'lucide-react'
 import type { Milestone, Project, Task } from '../../core/model/schemas'
 import { isClosed } from '../../core/model/plan'
 import { openForm } from '../../app/FormDialog'
@@ -7,6 +7,8 @@ import { act, copyLocation } from '../../app/hooks'
 import { ago } from '../../app/format'
 import { useUi } from '../../app/state'
 import { IconButton, Menu } from '../../ui'
+import { openBlock } from '../routine/BlockForm'
+import { openFocus } from '../routine/Focus'
 import { newProject } from '../projects/NewProject'
 import { NEW_STATUS, statusForm, statusPatch, statusValue, useStatusChoices, useStatuses } from '../statuses/status'
 import { TaskOptions } from './TaskOptions'
@@ -29,6 +31,8 @@ export function TaskActions({ task, project, projects, milestones = [], menuOnly
     else if (v === 'source') window.open(task.sourceUrl!, '_blank', 'noopener')
     else if (v === 'up') void step?.up?.()
     else if (v === 'down') void step?.down?.()
+    else if (v === 'plan') openBlock({ taskId: task.id, title: task.title })
+    else if (v === 'focus') void openFocus({ taskId: task.id, title: task.title })
     else if (v === 'title') navigator.clipboard.writeText(task.title).then(() => useUi.getState().toast({ text: 'Copied the title' }))
     else if (v === 'locate') copyLocation('task', task.id)
     else if (v === 'trash') act('task.delete', { id: task.id })
@@ -62,6 +66,7 @@ export function TaskActions({ task, project, projects, milestones = [], menuOnly
       'divider',
       ...(project || projects.length ? [] : [{ value: 'new-project', label: 'New project…', icon: <FolderPlus size={14} /> }]),
       ...(task.sourceUrl ? [{ value: 'source', label: 'Open where it came from', icon: <ExternalLink size={14} /> }] : []),
+      ...(isClosed(task) ? [] : [{ value: 'plan', label: 'Plan time for it…', icon: <CalendarClock size={14} /> }, { value: 'focus', label: 'Focus on it…', icon: <Timer size={14} /> }]),
       { value: 'title', label: 'Copy title', icon: <Copy size={14} /> },
       { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> },
       'divider',

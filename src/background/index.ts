@@ -2,10 +2,13 @@ import { bootstrap } from '../core/bootstrap'
 import { execute } from '../core/actions/registry'
 import { decideApproval, tidyApprovals } from '../core/actions/repoActions'
 import '../core/actions/account' // and changes to the person's own GitHub account
+import '../core/actions/skillsRepo' // and to the connected skills repos
 import '../core/google/actions' // Google changes go through the same gate as repo changes
 import { BACKED_UP, onChange } from '../core/events'
 import { refreshDue } from '../core/github/automation'
 import { syncDeadlines } from '../core/google/deadlines'
+import { syncRoutines } from '../core/google/routines'
+import { fillHabits } from '../core/actions/autoHabits'
 import { followProjectNames } from '../core/google/links'
 import { getGoogle } from '../core/google/auth'
 import { parseGitHubUrl } from '../core/github/repo'
@@ -18,6 +21,7 @@ import { getSyncMinutes, nextSyncAt, noteChange, SYNC_KEY, syncState } from '../
 import { db } from '../database/db'
 import { clearOldTrash } from '../core/storage/trash'
 import { captureParts } from '../core/model/capture'
+import { armTimer, finishTimer, isTimerAlarm } from '../core/notify/sources/routine'
 import { announceApprovals } from './approvals'
 import { checkNotifications, checkRunsSoon, handleNotificationClicks } from './notifications'
 import { DbFailure, connectBridge, dbRequest, reconnectBridge } from './mcpBridge'
@@ -92,16 +96,24 @@ const changed = () => noteChange().then(planBackup)
 /** The backup first when dates have to change: computers share this calendar, so each needs the others' changes before it touches it. */
 async function deadlinesInStep() {
   if (await appsBackup()) return void await askPeer('deadlines', {}, currentWorkspace())
-  await syncDeadlines(async () => {
+  const before = async () => {
     if (!(await canBackUp())) return
     if (isBackingUp()) await runBackup().catch(() => {}) // may have started before the change that brought us here
     await runBackup().catch(() => {})
-  })
+  }
+  // Each on its own: one that fails doesn't keep the other from going.
+  await syncRoutines(before).catch(e => console.warn('[DevFlow] routines in the calendar:', (e as Error).message))
+  await syncDeadlines(before)
 }
+const DATED = ['tasks', 'milestones', 'projects', 'routines', 'habits']
 const deadlinesAt = new Map<string, number>()
 function syncDeadlinesSoon(delay = 4_000) {
   later('deadlines', delay, async () => { deadlinesAt.set(currentWorkspace(), Date.now()); await deadlinesInStep() })
 }
+
+/* ── Habits that check themselves: right after what they follow changes, and each minute for GitHub and a new day. ── */
+const CHECKS = ['tasks', 'days', 'habits', 'routines']
+const fillSoon = () => later('habits', 300, () => fillHabits())
 
 function followNamesSoon() {
   later('names', 5_000, async () => { if ((await getGoogle())?.services.includes('gmail')) await followProjectNames().catch(() => {}) })
@@ -113,7 +125,8 @@ function followNamesSoon() {
  */
 onChange(tables => {
   if (tables.some(t => BACKED_UP.includes(t))) { void noteChange(); later('plan', 0, planBackup) }
-  if (tables.includes('tasks') || tables.includes('milestones') || tables.includes('projects')) syncDeadlinesSoon()
+  if (tables.some(t => DATED.includes(t))) syncDeadlinesSoon()
+  if (tables.some(t => CHECKS.includes(t))) fillSoon()
   if (tables.includes('approvals')) later('approvals', 0, announceApprovals)
   if (tables.includes('activity')) checkRunsSoon(currentWorkspace())
 })
@@ -127,7 +140,8 @@ whenTaken((ws, tables) => {
   if (!isApp || !tables.some(t => BACKED_UP.includes(t) || t === 'kv' || t === 'backup')) return
   void ready.then(() => withWorkspace(ws, async () => {
     await changed()
-    if (tables.some(t => ['tasks', 'milestones', 'projects'].includes(t))) syncDeadlinesSoon()
+    if (tables.some(t => DATED.includes(t))) syncDeadlinesSoon()
+    if (tables.some(t => CHECKS.includes(t))) fillSoon()
   }))
 })
 /** The app's answers to the extension. */
@@ -152,6 +166,9 @@ async function tick() {
     await tidyApprovals()
     await announceApprovals()
   })
+  await inEach(finishTimer)
+  // Before the reminders, so none comes for what is done.
+  await inEach(() => fillHabits({ read: true }))
   await checkNotifications()
   await inEach(async () => {
     if (!(await getAuth())) return
@@ -161,7 +178,7 @@ async function tick() {
     if (Date.now() - (trashAt.get(currentWorkspace()) ?? 0) > 6 * 3_600_000) { trashAt.set(currentWorkspace(), Date.now()); await clearOldTrash() }
   })
 }
-chrome.alarms.onAlarm.addListener(a => { if (a.name === TICK) tick() })
+chrome.alarms.onAlarm.addListener(a => { if (a.name === TICK) tick(); else if (isTimerAlarm(a.name)) void ready.then(() => inEach(finishTimer)) })
 chrome.alarms.create(TICK, { periodInMinutes: 1 })
 // Chrome opened: send what its closing cut off, and take in what other computers did.
 chrome.runtime.onStartup.addListener(async () => { await ready; await inEach(backUp); await tick() })
@@ -237,7 +254,11 @@ const handlers: Record<string, (m: any) => Promise<unknown>> = {
   },
   'devflow:decide': async m => ({ approval: await decideApproval(m.id, m.decision) }),
   // The popup's changes: it may close before a write is done, so the worker makes it (src/app/hooks.ts run).
-  'devflow:act': async m => ({ res: await execute(m.name, m.input, { via: 'ui', actor: m.actor ?? null }) }),
+  'devflow:act': async m => {
+    const res = await execute(m.name, m.input, { via: 'ui', actor: m.actor ?? null })
+    if (String(m.name).startsWith('timer.')) await armTimer()
+    return { res }
+  },
   'devflow:deadlines-now': async () => { deadlinesAt.set(currentWorkspace(), Date.now()); await deadlinesInStep() },
 }
 /** Pages say which workspace they work in; one from before workspaces works in the active one. */
@@ -253,7 +274,8 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       if (message.tables?.includes('projects')) followNamesSoon()
       if (message.tables?.includes('activity')) checkRunsSoon(currentWorkspace())
       await changed()
-      if (!message.tables || message.tables.some((t: string) => ['tasks', 'milestones', 'projects'].includes(t))) syncDeadlinesSoon()
+      if (!message.tables || message.tables.some((t: string) => DATED.includes(t))) syncDeadlinesSoon()
+      if (!message.tables || message.tables.some((t: string) => CHECKS.includes(t))) fillSoon()
     })
     return false
   }

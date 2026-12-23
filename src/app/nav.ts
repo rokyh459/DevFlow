@@ -1,4 +1,4 @@
-import { Archive, Bell, BookMarked, Bot, Boxes, Building2, CalendarDays, CircleDot, Code2, Container, Database, Download, FileCode2, FileSpreadsheet, FileText, FolderKanban, Github, GitPullRequest, HardDrive, Home, Image, ListTodo, Mail, Package, Palette, Plug, Search, Settings, ShieldCheck, SquareKanban, Star, StickyNote, type LucideIcon, UserCog, UserRound, Users, Zap } from 'lucide-react'
+import { Archive, Bell, BookMarked, Bot, Boxes, Building2, CalendarDays, ChartColumn, CircleDot, Code2, Container, Database, Download, FileCode2, FileSpreadsheet, FileText, FolderKanban, Github, GitPullRequest, GraduationCap, HardDrive, Home, Image, ListChecks, ListTodo, Mail, Package, Palette, Plug, Repeat, Search, Settings, ShieldCheck, SquareKanban, Star, StickyNote, type LucideIcon, UserCog, UserRound, Users, Zap, NotebookPen } from 'lucide-react'
 
 export interface NavItem { path: string; label: string; icon: LucideIcon }
 /** All tasks, docs and notes, in a project or not: a group of its own in the sidebar, one page each. */
@@ -6,6 +6,13 @@ export const UNSORTED: NavItem[] = [
   { path: 'inbox', label: 'Tasks', icon: ListTodo },
   { path: 'inbox/docs', label: 'Docs', icon: FileText },
   { path: 'inbox/notes', label: 'Notes', icon: StickyNote },
+]
+/** The person's day: what they do every day, and how it goes. */
+export const ROUTINE: NavItem[] = [
+  { path: 'routine', label: 'Today', icon: ListChecks },
+  { path: 'routine/routines', label: 'Routines', icon: Repeat },
+  { path: 'routine/insights', label: 'Insights', icon: ChartColumn },
+  { path: 'routine/journal', label: 'Journal', icon: NotebookPen },
 ]
 /** The person's own GitHub account, a page for each part of it. */
 export const GITHUB: NavItem[] = [
@@ -41,19 +48,22 @@ export const NAV: NavItem[] = [
   { path: 'home', label: 'Home', icon: Home },
   { path: 'projects', label: 'Projects', icon: FolderKanban },
   { path: 'snippets', label: 'Snippets', icon: Code2 },
+  { path: 'skills', label: 'Skills', icon: GraduationCap },
+  ...ROUTINE,
   ...SERVICES,
   ...UNSORTED,
   ...GITHUB,
   ...GOOGLE,
 ]
 /** Sections whose pages each have a place of their own in the sidebar: the page open now, as a nav path. */
-export const navPath = ([section = 'home', page]: string[]) => (page && ['inbox', 'github', 'google'].includes(section) ? `${section}/${page}` : section)
+export const navPath = ([section = 'home', page]: string[]) => (section === 'routine' && page === 'run' ? section : page && ['inbox', 'github', 'google', 'routine'].includes(section) ? `${section}/${page}` : section)
 export const APPROVALS: NavItem = { path: 'approvals', label: 'Approvals', icon: ShieldCheck }
 export const SETTINGS: NavItem = { path: 'settings', label: 'Settings', icon: Settings }
 /** Settings, a page for each part of it. `find`: what else it is looked for by. */
 export const SETTINGS_SECTIONS = [
   { id: 'workspace', label: 'Workspace', icon: Boxes, find: 'name logo color delete switch' }, { id: 'account', label: 'GitHub', icon: Github, find: 'account sign out login token permissions' },
   { id: 'connections', label: 'Google', icon: Plug, find: 'connections gmail calendar drive docs sheets photos contacts connect' }, { id: 'notifications', label: 'Notifications', icon: Bell, find: 'sound popup quiet hours alerts' },
+  { id: 'routine', label: 'Routine', icon: Repeat, find: 'habits day end week start morning evening streak reminder focus timer pomodoro break plan hours events unfinished journal review questions mood' },
   { id: 'backup', label: 'Backup', icon: Archive, find: 'sync repo restore conflicts' }, { id: 'storage', label: 'Storage', icon: HardDrive, find: 'files space drive size' },
   { id: 'agents', label: 'AI agents', icon: Bot, find: 'mcp claude codex permissions approvals' }, { id: 'statuses', label: 'Statuses', icon: CircleDot, find: 'status colors todo done' },
   { id: 'appearance', label: 'Appearance', icon: Palette, find: 'theme dark light sidebar colors' }, { id: 'data', label: 'Your data', icon: Download, find: 'export import download delete' },

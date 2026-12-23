@@ -1,9 +1,10 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { autoUpdate, flip, offset, shift, size, useFloating } from '@floating-ui/react-dom'
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/react-dom'
 import { Clock, X } from 'lucide-react'
 import { Portal, cx, useInnerFloating, usePlaceAgain, usePresence, useStableId } from './core'
 import { Input } from './fields'
-import { ScrollArea } from './ScrollArea'
+import { Wheel } from './Wheel'
+import './calendar.css'
 
 /* Times are "14:30" strings, 24 hours. People see them the way their computer shows times. */
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -25,127 +26,132 @@ export function parseTime(text: string): string | null {
   return `${pad(h)}:${pad(min)}`
 }
 
-const EVERY = 15
-const TIMES = Array.from({ length: (24 * 60) / EVERY }, (_, i) => `${pad(Math.floor((i * EVERY) / 60))}:${pad((i * EVERY) % 60)}`)
-/** The first quarter hour from now: where the list opens when nothing is chosen yet. */
-const nextQuarter = () => { const d = new Date(); const m = Math.ceil((d.getHours() * 60 + d.getMinutes()) / EVERY) * EVERY % (24 * 60); return `${pad(Math.floor(m / 60))}:${pad(m % 60)}` }
+const clock = (minutes: number) => `${pad(Math.floor(minutes / 60) % 24)}:${pad(minutes % 60)}`
+const minutesNow = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes() }
+/** The first quarter hour from now: where the wheels stand when nothing is chosen yet. */
+const nextQuarter = () => clock(Math.ceil(minutesNow() / 15) * 15)
+
+const MINUTES = Array.from({ length: 60 }, (_, i) => pad(i))
+const HOURS = Array.from({ length: 24 }, (_, i) => pad(i))
+const HOURS_12 = Array.from({ length: 12 }, (_, i) => pad(i || 12))
+/** What this computer calls the two halves of the day ("AM", "PM"); null where it counts to 24. */
+function dayHalves(): string[] | null {
+  const f = new Intl.DateTimeFormat(undefined, { hour: 'numeric' })
+  if (!f.resolvedOptions().hour12) return null
+  return [9, 21].map((h, i) => f.formatToParts(new Date(2000, 0, 1, h)).find(p => p.type === 'dayPeriod')?.value ?? ['AM', 'PM'][i])
+}
 
 /**
- * A time of day: type it ("2:30 pm", "14:30") or pick it from a list of quarter hours under the box, which
- * narrows as you type. A time is kept on picking it, on Enter, or on leaving the box; an empty box takes it away.
- * The list may sit inside a Popover.
+ * A time of day: type it ("2:30 pm", "14:30"), or turn the hour and the minute on the two wheels under the box
+ * (with AM and PM beside them where the computer counts to 12). The box shows the time as the wheels turn; it is
+ * kept on Enter or on leaving, and Escape puts back what was there. ↓ in the box goes to the wheels.
+ * The wheels may sit inside a Popover.
  */
-export function TimeField({ value, onChange, onPicked, label = 'Time', placeholder = 'Add a time', size: boxSize = 's', className, id, ...aria }: {
+export function TimeField({ value, onChange, onPicked, label = 'Time', placeholder = 'Add a time', size: boxSize = 's', required, className, id, ...aria }: {
   value: string | null; onChange: (time: string | null) => void
-  /** A time was chosen from the list or with Enter: the place it sits in may close. */
+  /** A time was chosen with Enter or Now: the place it sits in may close. */
   onPicked?: () => void
-  label?: string; placeholder?: string; size?: 's' | 'm'; className?: string; id?: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean
+  label?: string; placeholder?: string; size?: 's' | 'm'
+  /** There is always a time: it can't be cleared. */
+  required?: boolean
+  className?: string; id?: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean
 }) {
-  const shown = value ? timeText(value) : ''
-  const [draft, setDraft] = useState(shown)
   const [open, setOpen] = useState(false)
-  const [typed, setTyped] = useState(false)
-  const [active, setActive] = useState(-1)
+  const [draft, setDraft] = useState<string | null>(null) // what is being typed
+  const [turned, setTurned] = useState<string | null>(null) // what the wheels were turned to
+  const [start, setStart] = useState(nextQuarter)
   const input = useRef<HTMLInputElement>(null)
-  const listId = useStableId()
-  useEffect(() => { if (!open) setDraft(shown) }, [shown, open])
+  const columns = useRef<(HTMLDivElement | null)[]>([])
+  const panelId = useStableId()
+  const halves = useMemo(dayHalves, [])
 
-  // Untouched, the list shows every time; typed into, the ones that start the same way, with what was typed first when it's a time of its own.
-  const options = useMemo(() => {
-    const q = typed ? fold(draft) : ''
-    if (!q) return TIMES
-    const exact = parseTime(draft)
-    // "2" means 2 o'clock, not 20:00: the 24-hour reading needs two digits.
-    const starts = TIMES.filter(t => fold(timeText(t)).startsWith(q) || (q.length > 1 && (t.startsWith(q) || t.replace(':', '').startsWith(q))))
-    return exact && !starts.includes(exact) ? [exact, ...starts] : starts
-  }, [draft, typed])
-  useEffect(() => {
-    if (!open) return
-    const want = typed ? parseTime(draft) : value ?? nextQuarter()
-    const i = want ? options.indexOf(want) : -1
-    setActive(i >= 0 ? i : options.length ? 0 : -1)
-  }, [open, options])
-  useEffect(() => {
-    if (active >= 0) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: typed ? 'nearest' : 'center' })
-  }, [active])
+  const typedTime = draft === null ? null : parseTime(draft)
+  const chosen = draft === null ? turned ?? value : typedTime
+  const time = chosen ?? value ?? start // what the wheels show
+  const hour = Number(time.slice(0, 2)), minute = Number(time.slice(3))
 
-  const { refs, floatingStyles, isPositioned, update } = useFloating({
+  const { refs, floatingStyles, placement, isPositioned, update } = useFloating({
     placement: 'bottom-start', open, strategy: 'fixed', transform: false,
-    middleware: [offset(4), flip({ padding: 8 }), shift({ padding: 8 }),
-      size({ padding: 8, apply: ({ availableHeight, rects, elements }) => { Object.assign(elements.floating.style, { width: `${Math.max(rects.reference.width, 140)}px`, maxHeight: `${Math.min(240, Math.max(120, Math.floor(availableHeight)))}px` }) } })],
+    // The wheels can't get shorter: without room on either side they move over the box.
+    middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8, crossAxis: true })],
     whileElementsMounted: autoUpdate,
   })
-  // The box itself is the list's anchor, with no wrapper of its own: inside a Field it is then drawn like every other box.
+  // The box itself is the panel's anchor, with no wrapper of its own: inside a Field it is then drawn like every other box.
   useLayoutEffect(() => { refs.setReference(input.current?.closest('.control') ?? null) }, [refs])
-  const { mounted } = usePresence(open, 140)
+  const { mounted, state } = usePresence(open, 140)
   usePlaceAgain(open, isPositioned, update)
   const [pop, setPop] = useState<HTMLDivElement | null>(null)
   useInnerFloating(pop)
 
-  const keep = (time: string | null, picked = false) => {
-    setOpen(false); setTyped(false)
-    setDraft(time ? timeText(time) : '')
-    if (time !== value) onChange(time)
+  const show = () => { if (!open) { setStart(nextQuarter()); setOpen(true) } }
+  const drop = () => { setOpen(false); setDraft(null); setTurned(null) }
+  const keep = (next: string | null, picked = false) => {
+    drop()
+    if (next !== value && (next || !required)) onChange(next)
     if (picked) onPicked?.()
   }
-  /** What the box says now, kept, or put back as it was when it isn't a time. */
+  /** What was typed or turned to, kept. What isn't a time leaves things as they were. */
   const settle = (picked = false) => {
-    if (!draft.trim()) return keep(null, picked)
-    const t = parseTime(draft)
-    if (t) keep(t, picked)
-    else { setOpen(false); setTyped(false); setDraft(shown) }
+    if (draft !== null) return !draft.trim() ? keep(null, picked) : typedTime ? keep(typedTime, picked) : drop()
+    keep(turned ?? value, picked)
   }
+  const turn = (h: number, m: number) => { setDraft(null); setTurned(clock(h * 60 + m)) }
+  const leave = (e: React.FocusEvent) => {
+    const to = e.relatedTarget as Node | null
+    if (to && (to === input.current || pop?.contains(to))) return
+    if (open || draft !== null) settle()
+  }
+  const toColumn = (i: number) => columns.current[i]?.focus({ preventScroll: true })
+  const back = () => input.current?.focus({ preventScroll: true })
 
-  const onKey = (e: React.KeyboardEvent) => {
-    const move = (to: number) => { e.preventDefault(); if (!open) setOpen(true); else if (options.length) setActive(Math.max(0, Math.min(options.length - 1, to))) }
-    switch (e.key) {
-      case 'ArrowDown': return move(active + 1)
-      case 'ArrowUp': return move(active - 1)
-      case 'PageDown': return move(active + 8)
-      case 'PageUp': return move(active - 8)
-      case 'Enter':
-        e.preventDefault()
-        // Typed a time of its own: that one. Otherwise the one the list points at.
-        if (open && options[active] && !(typed && parseTime(draft) && options[active] !== parseTime(draft))) keep(options[active], true)
-        else settle(true)
-        return
-      case 'Escape':
-        if (!open) return
-        e.preventDefault(); e.stopPropagation()
-        setOpen(false); setTyped(false); setDraft(shown)
-        return
-    }
+  const onBoxKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      if (open) toColumn(0)
+      else show()
+    } else if (e.key === 'Enter') { e.preventDefault(); settle(true) }
+    else if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); drop() }
   }
+  const onPanelKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); back(); drop() }
+    else if (e.key === 'Enter' && (e.target as HTMLElement).role === 'spinbutton') { e.preventDefault(); back(); keep(time, true) }
+  }
+  const column = (i: number) => ({ ref: (el: HTMLDivElement | null) => { columns.current[i] = el }, onSide: (by: -1 | 1) => toColumn(i + by) })
 
   return (
     <>
-      <Input ref={input} {...aria} id={id} size={boxSize} wrapperClassName={cx('time-field', className)} role="combobox" aria-label={label} aria-expanded={open} aria-controls={open ? listId : undefined}
-        aria-autocomplete="list" aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
-        autoComplete="off" spellCheck={false} placeholder={placeholder} value={draft}
+      <Input ref={input} {...aria} id={id} size={boxSize} wrapperClassName={cx('time-field', className)} role="combobox" aria-label={label} aria-expanded={open} aria-haspopup="dialog" aria-controls={open ? panelId : undefined}
+        autoComplete="off" spellCheck={false} placeholder={placeholder} value={draft ?? (chosen ? timeText(chosen) : '')}
         leading={<Clock size={14} />}
-        trailing={value && <button type="button" className="control-btn" aria-label={`Remove ${label.toLowerCase()}`} onPointerDown={e => e.preventDefault()} onClick={() => keep(null)}><X size={14} /></button>}
+        trailing={value && !required && <button type="button" className="control-btn" aria-label={`Remove ${label.toLowerCase()}`} onPointerDown={e => e.preventDefault()} onClick={() => keep(null)}><X size={14} /></button>}
         onFocus={e => e.currentTarget.select()}
-        onClick={() => setOpen(true)}
-        onChange={e => { setDraft(e.target.value); setTyped(true); setOpen(true) }}
-        onBlur={() => settle()}
-        onKeyDown={onKey} />
+        onClick={show}
+        onChange={e => { setDraft(e.target.value); setTurned(null); show() }}
+        onBlur={leave}
+        onKeyDown={onBoxKey} />
       {mounted && (
         <Portal>
-          <div ref={el => { setPop(el); refs.setFloating(el) }} className="dropdown-pop popover time-pop" data-state={open ? 'open' : 'closed'} data-side="bottom"
-            data-placed={isPositioned || !open || undefined} style={floatingStyles}
-            // The box keeps focus while the list is used with the mouse.
-            onPointerDown={e => e.preventDefault()}>
-            <ScrollArea className="dropdown-scroll" focusable={false}>
-              <div id={listId} role="listbox" className="dropdown-list" aria-label={label}>
-                {options.map((t, i) => (
-                  <div key={t} id={`${listId}-${i}`} role="option" aria-selected={t === value} className={cx('dropdown-option', i === active && 'active')}
-                    onPointerMove={() => { if (i !== active) setActive(i) }} onClick={() => keep(t, true)}>
-                    <span className="dropdown-text"><span className="dropdown-label">{timeText(t)}</span></span>
-                  </div>
-                ))}
-                {!options.length && <div className="dropdown-none">Not a time. Try 2:30 pm or 14:30</div>}
+          <div ref={el => { setPop(el); refs.setFloating(el) }} id={panelId} role="dialog" aria-label={`Choose: ${label}`} className="popover time-pop" data-state={open ? 'open' : 'closed'}
+            data-side={placement.split('-')[0]} data-align="start" data-placed={isPositioned || !open || undefined} data-unset={chosen ? undefined : ''} style={floatingStyles}
+            // The box keeps focus while the wheels are used with the mouse.
+            onMouseDown={e => e.preventDefault()} onBlur={leave} onKeyDown={onPanelKey}>
+            <div className="time-wheels">
+              <div><span className="time-head" aria-hidden="true">Hour</span>
+                {halves
+                  ? <Wheel {...column(0)} label="Hour" values={HOURS_12} index={hour % 12} onChange={h => turn(h + (hour < 12 ? 0 : 12), minute)} />
+                  : <Wheel {...column(0)} label="Hour" values={HOURS} index={hour} onChange={h => turn(h, minute)} />}
               </div>
-            </ScrollArea>
+              <div><span className="time-head" aria-hidden="true">Minute</span>
+                <Wheel {...column(1)} label="Minute" values={MINUTES} index={minute} onChange={m => turn(hour, m)} />
+              </div>
+              {halves && <div><span className="time-head" aria-hidden="true" />
+                <Wheel {...column(2)} label={halves.join(' or ')} values={halves} loop={false} index={hour < 12 ? 0 : 1} onChange={half => turn((hour % 12) + half * 12, minute)} />
+              </div>}
+            </div>
+            <div className="time-foot">
+              <button type="button" onClick={() => { back(); keep(clock(minutesNow()), true) }}>Now</button>
+              {!required && <button type="button" className="time-clear" onClick={() => { back(); keep(null) }}>Clear</button>}
+            </div>
           </div>
         </Portal>
       )}

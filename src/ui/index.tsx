@@ -16,6 +16,7 @@ export { WindowForm, WindowPanel, Windows, openWindow, refreshWindow, closeWindo
 export { Dropdown, Select, type DropdownOption, type DropdownProps } from './Dropdown'
 export { Menu, type MenuItem } from './Menu'
 export { Calendar, DateField, RangeCalendar } from './Calendar'
+export { Wheel } from './Wheel'
 export { TimeField, parseTime, timeText } from './TimeField'
 export { ColorPicker } from './ColorPicker'
 export { TabNav, type TabItem } from './TabNav'

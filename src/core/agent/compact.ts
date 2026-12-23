@@ -55,3 +55,11 @@ export const cleanLog = (text: string) => text.replace(/^\uFEFF?\d{4}-\d\d-\d\dT
 /** Files nobody reads line by line: lock files, builds, source maps, snapshots. */
 const MADE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|Gemfile\.lock|composer\.lock|go\.sum)$|(^|\/)dist(-[\w-]+)?\/|\.min\.(js|css)$|\.(js|css)\.map$|\.snap$/
 export const isMade = (path: string) => MADE.test(path)
+
+/** The other way: such a list written out again, wherever it is in what an agent sends. A field left empty wasn't there. */
+export function unpacked(v: any): any {
+  if (Array.isArray(v)) return v.map(unpacked)
+  if (!v || typeof v !== 'object') return v
+  if (Array.isArray(v.cols) && Array.isArray(v.rows) && Object.keys(v).length === 2) return v.rows.map((r: unknown[]) => Object.fromEntries(v.cols.flatMap((c: string, i: number) => (r[i] === null || r[i] === undefined ? [] : [[c, unpacked(r[i])]]))))
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, unpacked(x)]))
+}

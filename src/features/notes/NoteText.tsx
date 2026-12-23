@@ -13,6 +13,8 @@ export interface NoteTextProps {
   place?: { projectId: string | null; folderId: string | null }
   /** The note being written, once it exists. */
   noteId?: string
+  /** Only text: a file put in it would be kept with the workspace's files, where agents can find it. */
+  noFiles?: boolean
 }
 const load = () => import('./NoteEditor')
 const Editor = lazy(() => load().then(m => ({ default: m.NoteEditor })))

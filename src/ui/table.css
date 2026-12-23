@@ -178,6 +178,7 @@
 .dt-detail { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.3s var(--ease-float), opacity 0.2s var(--ease-out); }
 .dt-detail[data-state='open'] { grid-template-rows: 1fr; opacity: 1; }
 .dt-detail-inner { min-height: 0; overflow: hidden; }
+.dt-detail[data-state='open'] > .dt-detail-inner { overflow: clip; overflow-clip-margin: 4px; }
 /* The panel: a raised sheet that starts under the first data column and slides down a touch as it opens. */
 .dt-sheet {
   margin: 0 var(--dt-x) var(--s-4) calc(var(--dt-lead, 1) * 2.75rem + var(--s-1)); padding: var(--s-4) var(--s-5);

@@ -194,16 +194,20 @@ test('a due date and time come from the calendar, by mouse or keyboard', async (
   await calendar.getByRole('button', { name: 'Tomorrow' }).click()
   // It stays open for a time; Enter in the time keeps it and closes.
   await expect(due).toContainText('Tomorrow')
-  // A time is typed the way people say it, or picked from the list under the box; either closes the panel.
+  // A time is typed the way people say it, or turned to on the wheels under the box; Enter closes the panel.
   const time = calendar.getByRole('combobox', { name: 'Time' })
   await time.fill('2:30pm')
-  await expect(app.getByRole('option').first()).toHaveText(/2:30|14:30/)
+  await expect(app.getByRole('spinbutton', { name: 'Hour' })).toHaveAttribute('aria-valuetext', /^(02|14)$/)
+  await expect(app.getByRole('spinbutton', { name: 'Minute' })).toHaveAttribute('aria-valuetext', '30')
   await time.press('Enter')
   await expect(calendar).toHaveCount(0)
   await expect(due).toContainText(/Tomorrow (2:30|14:30)/)
   await due.click()
   await time.click()
-  await app.getByRole('listbox', { name: 'Time' }).getByRole('option', { name: /^(9:00 AM|09:00)$/ }).click()
+  // A value typed on a wheel moves on to the next one: 9, 00, then AM where there is such a wheel.
+  await time.press('ArrowDown')
+  await app.keyboard.type('900a')
+  await app.keyboard.press('Enter')
   await expect(calendar).toHaveCount(0)
   await expect(due).toContainText(/Tomorrow (9:00|09:00)/)
   await due.click()

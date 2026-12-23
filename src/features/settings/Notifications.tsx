@@ -145,9 +145,9 @@ function QuietRow({ prefs }: { prefs: NotifyPrefs }) {
     <SetRow icon={<Moon size={16} />} title="Quiet hours" hint={q.on ? 'No popups then. Notifications are still listed in DevFlow.' : 'No popups at night, or whenever you choose.'}
       below={q.on && (
         <div className="quiet-hours">
-          <TimeField label="Quiet from" value={q.from} onChange={v => v && changePrefs({ quiet: { from: v } })} />
+          <TimeField required label="Quiet from" value={q.from} onChange={v => v && changePrefs({ quiet: { from: v } })} />
           <span className="muted">to</span>
-          <TimeField label="Quiet until" value={q.to} onChange={v => v && changePrefs({ quiet: { to: v } })} />
+          <TimeField required label="Quiet until" value={q.to} onChange={v => v && changePrefs({ quiet: { to: v } })} />
           <div className="quiet-days" role="group" aria-label="Days">
             {DAYS.map((d, i) => <button key={i} type="button" className="day-toggle" aria-pressed={q.days.includes(i)} aria-label={DAY_NAMES[i]} title={DAY_NAMES[i]} onClick={() => toggleDay(i)}>{d}</button>)}
           </div>
@@ -159,7 +159,7 @@ function QuietRow({ prefs }: { prefs: NotifyPrefs }) {
 }
 
 const ABOUT: Record<NotifySource, string> = {
-  app: 'Agents, due dates and the backup.',
+  app: 'Agents, due dates, your routine and the backup.',
   github: 'Your GitHub inbox, and what happens in your projects’ repos.',
   google: 'The Google services you connected.',
 }
@@ -267,7 +267,7 @@ function GroupOptions({ group, prefs, connected }: { group: string; prefs: Notif
   const option = (title: string, hint: string, control: React.ReactNode) => <SetRow key={title} className="nt-option" title={title} hint={hint}>{control}</SetRow>
   if (group === 'Due dates') return <>
     {option('Tasks due at a time', 'How long before it you hear about it.', <Select label="Before a task is due" value={String(prefs.dueLead)} options={LEADS} onChange={v => v && changePrefs({ dueLead: Number(v) })} />)}
-    {option('Tasks and milestones due on a day', 'The time you hear about them that morning.', <TimeField label="Morning reminder" value={prefs.dueMorning} onChange={v => v && changePrefs({ dueMorning: v })} />)}
+    {option('Tasks and milestones due on a day', 'The time you hear about them that morning.', <TimeField required label="Morning reminder" value={prefs.dueMorning} onChange={v => v && changePrefs({ dueMorning: v })} />)}
   </>
   if (group === 'Calendar' && connected.includes('calendar'))
     return option('How early', 'How long before an event starts.', <Select label="Before an event" value={String(prefs.calendarLead)} options={LEADS.filter(l => Number(l.value) <= 120)} onChange={v => v && changePrefs({ calendarLead: Number(v) })} />)

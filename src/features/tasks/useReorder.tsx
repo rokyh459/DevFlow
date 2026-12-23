@@ -20,12 +20,12 @@ export async function placeTask(all: readonly Task[], list: readonly Task[], id:
   await act('task.update', { id, ...patch, ...place }, { quiet: true })
 }
 
-/** Rows that can be dragged to another place among those of the same list. `listOf` gives a task's list as it is shown. */
-export function useReorder(on: boolean, all: readonly Task[], listOf: (t: Task) => readonly Task[]) {
+/** Rows that can be dragged to another place among those of the same list. `listOf` gives a row's list as it is shown, `place` puts it there. */
+export function useReorder<T extends { id: string; order: number }>(on: boolean, all: readonly T[], listOf: (t: T) => readonly T[], place: (all: readonly T[], list: readonly T[], id: string, target: string, after: boolean) => unknown) {
   const [moving, setMoving] = useState<string | null>(null)
   const [over, setOver] = useState<{ id: string; after: boolean } | null>(null)
   const end = () => { setMoving(null); setOver(null) }
-  const drag = (t: Task): (React.HTMLAttributes<HTMLDivElement> & { 'data-drop'?: string }) | undefined => {
+  const drag = (t: T): (React.HTMLAttributes<HTMLElement> & { 'data-drop'?: string }) | undefined => {
     if (!on) return undefined
     const fits = !!moving && moving !== t.id && listOf(t).some(x => x.id === moving)
     return {
@@ -42,19 +42,19 @@ export function useReorder(on: boolean, all: readonly Task[], listOf: (t: Task) 
         if (!fits || !moving) return
         e.preventDefault(); e.stopPropagation()
         const r = e.currentTarget.getBoundingClientRect()
-        void placeTask(all, listOf(t), moving, t.id, e.clientY > r.top + r.height / 2)
+        void place(all, listOf(t), moving, t.id, e.clientY > r.top + r.height / 2)
         end()
       },
     }
   }
   /** One place up or down, for the menu. Undefined where it can't go. */
-  const step = (t: Task) => {
+  const step = (t: T) => {
     if (!on) return undefined
     const list = listOf(t), i = list.findIndex(x => x.id === t.id)
     if (i < 0 || list.length < 2) return undefined
     return {
-      up: i > 0 ? () => placeTask(all, list, t.id, list[i - 1].id, false) : undefined,
-      down: i < list.length - 1 ? () => placeTask(all, list, t.id, list[i + 1].id, true) : undefined,
+      up: i > 0 ? () => place(all, list, t.id, list[i - 1].id, false) : undefined,
+      down: i < list.length - 1 ? () => place(all, list, t.id, list[i + 1].id, true) : undefined,
     }
   }
   return { drag, step }

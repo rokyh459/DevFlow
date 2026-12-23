@@ -3,7 +3,7 @@ import { Keyboard } from 'lucide-react'
 import { db } from '../database/db'
 import { Kbd, openWindow, WindowPanel } from '../ui'
 import { undoLast } from './hooks'
-import { useRoute } from './router'
+import { navigate, useRoute } from './router'
 
 const mac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform)
 const MOD = mac ? '⌘' : 'Ctrl'
@@ -11,7 +11,11 @@ const MOD = mac ? '⌘' : 'Ctrl'
 const GROUPS: { title: string; keys: [string[], string][] }[] = [
   { title: 'Anywhere', keys: [
     [[MOD, 'K'], 'Search, or run a command'], [['/'], 'Search'], [['N'], 'New task'], [[MOD, 'Z'], 'Undo your last change'],
+    [['T'], 'Today’s routine'],
     [['['], 'Collapse or show the sidebar'], [['?'], 'These shortcuts'], [['Esc'], 'Close or put away the window in front'],
+  ] },
+  { title: 'Today’s routine', keys: [
+    [['↑', '↓'], 'The habit above or below'], [['Space'], 'Check it off'], [['←', '→'], 'The day before or after'],
   ] },
   { title: 'Adding a task', keys: [
     [['!high'], 'Priority: urgent, high, medium, low'], [['~s'], 'Size: xs, s, m, l, xl'], [['#label'], 'A label'], [['@KEY'], 'The project, by its key or name'],
@@ -34,7 +38,7 @@ export const openShortcuts = () => openWindow(() => (
   </WindowPanel>
 ), { id: 'shortcuts', icon: <Keyboard size={16} /> })
 
-/** N, ? and ⌘Z, where nothing is being typed and no menu or dialog has the keyboard. */
+/** N, T, ? and ⌘Z, where nothing is being typed and no menu or dialog has the keyboard. */
 export function useShortcuts() {
   const route = useRoute()
   const projectId = route.path[0] === 'projects' ? route.path[1] : undefined
@@ -49,6 +53,7 @@ export function useShortcuts() {
         return
       }
       if (e.key === '?') { e.preventDefault(); openShortcuts() }
+      else if (key === 't' && !e.shiftKey) { e.preventDefault(); navigate('routine') }
       else if (key === 'n' && !e.shiftKey) {
         e.preventDefault()
         void Promise.all([import('../features/home/create'), db.projects.toArray()]).then(([m, all]) =>

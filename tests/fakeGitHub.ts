@@ -33,6 +33,8 @@ export class FakeGitHub {
   /** Review threads resolved (true) or opened again (false), by id. */
   resolved: Record<string, boolean> = {}
   blobs = new Map<string, Buffer>()
+  /** Files that can be run, or are links, by path: any mode but 100644. */
+  modes: Record<string, string> = {}
   repos = new Map<string, FakeRepo>()
   calls: string[] = []
   private query = ''
@@ -218,13 +220,14 @@ export class FakeGitHub {
     if ((x = /^\/git\/trees\/(.+)$/.exec(rest))) {
       const files = this.trees.get(x[1]) ?? this.trees.get(`tree-${repo.refs.get(x[1]) ?? repo.tags.get(x[1]) ?? x[1]}`)
       if (!files) return no(404)
-      return ok({ truncated: false, tree: [...files].map(([path, sha]) => ({ path, sha, type: 'blob', size: this.blobs.get(sha)?.length ?? 0 })) })
+      return ok({ truncated: false, tree: [...files].map(([path, sha]) => ({ path, sha, type: 'blob', mode: this.modes[path] ?? '100644', size: this.blobs.get(sha)?.length ?? 0 })) })
     }
     if ((x = /^\/git\/blobs\/(\w+)$/.exec(rest))) { await this.onBlob?.(); const b = this.blobs.get(x[1]); return b ? ok({ encoding: 'base64', content: b.toString('base64') }) : no(404) }
     if (rest === '/git/blobs') return ok({ sha: this.blob(Buffer.from(body.content, 'base64')) }, 201)
     if (rest === '/git/trees') {
       const next = new Map(body.base_tree ? this.trees.get(body.base_tree)! : [])
       for (const e of body.tree) {
+        if (e.mode && e.mode !== '100644') this.modes[e.path] = e.mode
         if (e.sha === null) { if (!next.delete(e.path)) return no(422, 'GitRPC::BadObjectState') } else next.set(e.path, e.sha ?? this.blob(Buffer.from(e.content)))
       }
       const sha = `tree-t${++this.n}`
@@ -406,6 +409,8 @@ export class FakeGitHub {
       if (x[2]) {
         if (body.sha !== p.headRefOid) return no(409, 'Head branch was modified. Review and try the merge again.')
         Object.assign(p, { state: 'MERGED', mergedAt: this.now() })
+        const head = repo.refs.get(p.headRefName) // one made by DevFlow has real files
+        if (head) this.record(repo, p.baseRefName, repo.commits.get(head)!.files, p.title, repo.refs.get(p.baseRefName) ?? null)
         return ok({ merged: true, sha: 'merged' })
       }
       if (method === 'PATCH') { if (body.title) p.title = body.title; if (body.body !== undefined) p.body = body.body; if (body.base) p.baseRefName = body.base; return ok({ number: p.number }) }

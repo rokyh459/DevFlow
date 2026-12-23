@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { db, type Change, type Run } from '../../database/db'
 import { newId, nowIso } from '../model/ids'
-import { BASE_KEYS, ENTITY_META, ENTITY_SCHEMAS, type EntityRecord, type EntityType, type TypeMap, type Via } from '../model/schemas'
+import { BASE_KEYS, ENTITY_META, ENTITY_SCHEMAS, KEYED, type EntityRecord, type EntityType, type TypeMap, type Via } from '../model/schemas'
 import { currentLogin } from '../session'
 import { emitChange } from '../events'
 
@@ -25,7 +25,8 @@ export interface ActionContext {
   /** A record that isn't in Trash; throws when there is none. */
   need<T extends EntityType>(type: T, id: string): Promise<TypeMap[T]>
   get<T extends EntityType>(type: T, id: string): Promise<TypeMap[T] | undefined>
-  create<T extends EntityType>(type: T, data: Record<string, unknown>): Promise<TypeMap[T]>
+  /** `id` only for a record whose id says what it is of (a day). */
+  create<T extends EntityType>(type: T, data: Record<string, unknown>, id?: string): Promise<TypeMap[T]>
   update<T extends EntityType>(type: T, id: string, patch: Record<string, unknown>): Promise<TypeMap[T]>
   trash(type: EntityType, id: string, at: string | null): Promise<void>
   /** Write or remove a row of a table that isn't a record type (doc files). */
@@ -41,6 +42,8 @@ export interface ActionDef<I = any> {
   destructive?: boolean
   /** Only for DevFlow itself and the person using it; agents don't get a tool for it. */
   internal?: boolean
+  /** Done many times a day (a habit checked off): can be undone, but isn't in Activity and doesn't push out other changes. */
+  quiet?: boolean
   run(ctx: ActionContext, input: I): Promise<{ result?: unknown; summary: string }>
 }
 
@@ -72,7 +75,7 @@ export const getAction = (name: string) => actions.get(name)
 export const formatIssues = (error: z.ZodError) =>
   error.issues.map(i => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ')
 
-const KEEP_RUNS = 500
+const KEEP_RUNS = 500, KEEP_QUIET = 100
 const tableType = Object.fromEntries(Object.entries(ENTITY_META).map(([type, m]) => [m.table, type as EntityType]))
 
 /** The project a set of changes belongs to, when it is one project. */
@@ -121,7 +124,7 @@ export async function execute(name: string, rawInput: unknown, opts: ExecuteOpti
       if (row.deletedAt) throw new ActionError(`That ${label(type).toLowerCase()} is in Trash. Restore it first.`, 'conflict')
       return row
     },
-    create: (type, data) => save(type, null, { ...data, id: newId(), createdAt: now, createdBy: actor, deletedAt: null, ...stamp }),
+    create: (type, data, id) => save(type, null, { ...data, id: id ?? newId(), createdAt: now, createdBy: actor, deletedAt: null, ...stamp }),
     async update(type, id, patch) {
       const before = await ctx.need(type, id)
       const clean = Object.fromEntries(Object.entries(patch).filter(([k, v]) => v !== undefined && !BASE_KEYS.includes(k as any)))
@@ -161,21 +164,33 @@ export async function execute(name: string, rawInput: unknown, opts: ExecuteOpti
     if (changes.length) {
       const projectId = projectOf(changes)
       runId = newId()
-      await db.activity.put({
+      if (!def.quiet) await db.activity.put({
         id: runId, at: now, actor, via, action: name, summary: out.summary, projectId,
         targets: changes.filter(c => tableType[c.table]).slice(0, 50).map(c => ({ type: tableType[c.table], id: c.id })),
       })
-      await db.runs.put({ id: runId, at: now, actor, via, action: name, summary: out.summary, status: 'done', projectId, changes })
-      const extra = (await db.runs.count()) - KEEP_RUNS
-      if (extra > 0) await db.runs.orderBy('at').limit(extra).delete()
+      await db.runs.put({ id: runId, at: now, actor, via, action: name, summary: out.summary, status: 'done', projectId, changes, ...(def.quiet ? { quiet: 1 as const } : {}) })
+      const quiet = await db.runs.where('quiet').equals(1).count()
+      const extra = def.quiet ? quiet - KEEP_QUIET : (await db.runs.count()) - quiet - KEEP_RUNS
+      if (extra > 0) await (def.quiet ? db.runs.where('quiet').equals(1) : db.runs.orderBy('at').filter(r => !r.quiet)).limit(extra).delete()
     }
     return out
   })
-  if (changes.length) emitChange([...new Set(changes.map(c => c.table)), 'activity'])
+  if (changes.length) emitChange([...new Set(changes.map(c => c.table)), ...(def.quiet ? [] : ['activity'])])
   return { result: output.result ?? null, summary: output.summary, changes, runId }
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/** A field that is a list by key (a day's log): only the entries this run changed go back, and only where they are still as it left them. */
+function undoKeyed(current: any = {}, before: any = {}, after: any = {}) {
+  const next = { ...current }
+  for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (same(before[k], after[k]) || !same(current[k], after[k])) continue
+    if (before[k] === undefined) delete next[k]
+    else next[k] = before[k]
+  }
+  return next
+}
 
 /**
  * Undo one run, field by field: a field someone changed again since is left alone. A created record goes to
@@ -189,9 +204,11 @@ export async function undoRun(runId: string, opts: { actor?: string | null; via?
   const via = opts.via ?? 'ui'
   const now = nowIso()
   await db.transaction('rw', db.tables, async () => {
-    for (const { table: name, id, before, after } of [...run.changes].reverse() as (Change & { before: any; after: any })[]) {
+    for (const { table: name, id, before: was, after } of [...run.changes].reverse() as (Change & { before: any; after: any })[]) {
       const table = db.table(name)
       const current: any = await table.get(id)
+      // A day is there from its first check-off on. Undoing that one leaves the day, with what was done since.
+      const before = was ?? (name === 'days' && after ? { ...after, log: {}, blocks: {}, focus: {} } : null)
       const isRecord = !!tableType[name]
       const stamp = isRecord ? { updatedAt: now, updatedBy: actor, via } : {}
       if (!before) {
@@ -203,14 +220,15 @@ export async function undoRun(runId: string, opts: { actor?: string | null; via?
       } else {
         const next = { ...current }
         for (const field of Object.keys({ ...before, ...after })) {
-          if (field !== 'applied' && same(current[field], after[field])) next[field] = before[field]
+          if (KEYED.has(field)) next[field] = undoKeyed(current[field], before[field], after[field])
+          else if (field !== 'applied' && same(current[field], after[field])) next[field] = before[field]
         }
         await table.put({ ...next, ...stamp })
       }
     }
     await db.runs.update(runId, { status: 'undone' })
-    await db.activity.put({ id: newId(), at: now, actor, via, action: 'undo', summary: `Undid: ${run.summary}`, projectId: run.projectId, targets: [] })
+    if (!run.quiet) await db.activity.put({ id: newId(), at: now, actor, via, action: 'undo', summary: `Undid: ${run.summary}`, projectId: run.projectId, targets: [] })
   })
-  emitChange([...new Set(run.changes.map(c => c.table)), 'activity'])
+  emitChange([...new Set(run.changes.map(c => c.table)), ...(run.quiet ? [] : ['activity'])])
   return run
 }

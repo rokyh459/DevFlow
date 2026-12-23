@@ -4,7 +4,7 @@
 // even one frame of the empty startup frame shows. A script after #root could be painted around while it loads.
 (function () {
   // The fonts first: nothing is painted until they are in (at most 300 ms), and Chrome keeps the page from before
-  // the reload on screen until then, so text never shows in another font or not at all. Same files as ui.css's
+  // the reload on screen until then, so text never shows in another font or not at all. Same files as fonts.css's
   // @font-face and the preloads, so each is fetched once.
   var html = document.documentElement
   html.style.visibility = 'hidden'
@@ -33,7 +33,10 @@
       var face = new FontFace(f[0], 'url(/fonts/' + f[1] + '.woff2) format("woff2")', { weight: f[2], unicodeRange: range, display: 'block' })
       document.fonts.add(face)
       return face.load()
-    })).then(show, show)
+    }).concat(['400 14px "Outfit Variable"', '400 14px "IBM Plex Mono"', '500 14px "IBM Plex Mono"'].map(function (f) {
+      // The stylesheet's own faces win over these: until they are in as well, the text would be left out for a moment.
+      return document.fonts.load(f)
+    }))).then(show, show)
   } else show()
   if (document.getElementById('root')) return paint()
   var wait = new MutationObserver(function () { if (document.getElementById('root')) { wait.disconnect(); paint() } })

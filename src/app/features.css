@@ -1002,14 +1002,14 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 .pdf-pageno input:focus { outline: 2px solid var(--focus); outline-offset: -1px; border-color: transparent; }
 .pdf-zoom { display: inline-flex; align-items: center; gap: 4px; height: 1.75rem; min-width: 4.25rem; justify-content: center; padding: 0 var(--s-2); border: 1px solid transparent; border-radius: var(--r-xs); background: transparent; color: var(--text); font: var(--t-body); font-variant-numeric: tabular-nums; cursor: pointer; }
 .pdf-zoom:hover:not(:disabled), .pdf-zoom[aria-expanded='true'] { background: var(--bg-hover); }
-.pdf-zoom:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.pdf-zoom:focus-visible { outline: 2px solid var(--focus); outline-offset: var(--focus-offset, 2px); }
 .pdf-zoom svg { color: var(--text-muted); }
 .pdf-body { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
 .pdf.with-thumbs .pdf-body { grid-template-columns: 10.5rem minmax(0, 1fr); }
 .pdf-thumbs { display: grid; align-content: start; gap: var(--s-3); padding: var(--s-4) var(--s-3); border-right: 1px solid var(--border-muted); overflow-y: auto; }
 .pdf-thumb { display: grid; justify-items: center; gap: 6px; padding: 6px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-muted); font: var(--t-meta); font-variant-numeric: tabular-nums; cursor: pointer; }
 .pdf-thumb:hover { background: var(--bg-hover); }
-.pdf-thumb:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.pdf-thumb:focus-visible { outline: 2px solid var(--focus); outline-offset: var(--focus-offset, 2px); }
 .pdf-thumb-img { display: block; width: 100%; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px var(--border-muted); overflow: hidden; transition: box-shadow var(--dur); }
 .pdf-thumb-img img { display: block; width: 100%; height: 100%; }
 .pdf-thumb[aria-current='page'] { color: var(--text); }

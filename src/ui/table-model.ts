@@ -189,7 +189,7 @@ export function isDefaultState(s: TableState, initial: TableState) {
 
 const exported = <T>(c: TableColumn<T>, row: T) => c.exportValue?.(row) ?? c.searchValue?.(row) ?? c.sortValue?.(row)
 
-function csvCell(value: unknown): string {
+export function csvCell(value: unknown): string {
   const text = value == null ? '' : value instanceof Date ? value.toISOString() : String(value)
   // A leading = + - @ would run as a formula in a spreadsheet.
   const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text

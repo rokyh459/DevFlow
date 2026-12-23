@@ -103,6 +103,12 @@
 .g-chip-title { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 :is(.g-chip, .g-block, .g-agenda-row)[data-declined] { opacity: 0.6; }
 :is(.g-chip-title, .g-block strong, .g-agenda-title):where([data-declined] *), .g-event-title[data-declined] { text-decoration: line-through; }
+:is(.g-chip, .g-block)[data-done] :is(.g-chip-title, strong) { color: var(--text-muted); }
+:is(.g-chip, .g-block)[data-done] svg { flex: none; color: var(--green); }
+.g-block strong > svg { display: inline; margin-right: 4px; vertical-align: -2px; }
+.g-chip[data-done]:not([data-long])::before { display: none; }
+button.g-week-day { justify-self: start; border: 0; border-radius: var(--r-xs); background: none; cursor: pointer; }
+@media (hover: hover) { button.g-week-day:hover { background: var(--bg-hover); } }
 @media (hover: hover) {
   .g-day-num:hover, .g-chip:not([data-long]):hover { background: var(--bg-hover); }
   .g-day[data-today] .g-day-num:hover { background: var(--accent-hover); }
@@ -127,6 +133,9 @@
 .g-block strong { font-weight: 500; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
 .g-block span { color: var(--text-muted); overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .g-block[data-short] { display: flex; gap: var(--s-1); padding-block: 0; align-items: center; white-space: nowrap; }
+.g-block[data-short] strong { flex: none; max-width: 100%; }
+/* A routine can be a few minutes long: its name has to be readable all the same. */
+.day-wrap .g-block { min-height: 1.25rem; }
 .g-now { position: absolute; left: -1px; right: 0; height: 2px; background: var(--red); pointer-events: none; }
 .g-now::before { content: ''; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: inherit; }
 @media (hover: hover) { .g-slot:hover { background: var(--bg-hover); } .g-block:hover { background: color-mix(in oklab, var(--cal) 36%, var(--bg)); } }

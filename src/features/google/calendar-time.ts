@@ -1,7 +1,7 @@
 import type { Cal, CalEvent } from '../../core/google/api'
 
 /** An event as the calendar draws it, in this computer's time. */
-export interface Entry { key: string; id: string; calendarId: string; color: string; title: string; allDay: boolean; start: Date; end: Date; /** First and last day it is on. */ from: string; to: string; declined: boolean; place?: string
+export interface Entry { key: string; id: string; calendarId: string; color: string; title: string; allDay: boolean; start: Date; end: Date; /** First and last day it is on. */ from: string; to: string; declined: boolean; place?: string; /** Of the daily routine: checked off. */ done?: boolean
   /** A DevFlow task's due date or milestone's target, not a Google event. */
   devflow?: { kind: 'task' | 'milestone'; key?: string; project?: string; late?: boolean } }
 
@@ -44,21 +44,25 @@ export const onDay = (list: Entry[], day: string) => list.filter(e => e.from <= 
 export function lanes(list: Entry[], day: string): { entry: Entry; top: number; height: number; lane: number; of: number }[] {
   const from = new Date(`${day}T00:00:00`).getTime(), to = new Date(`${plusDays(day, 1)}T00:00:00`).getTime()
   const span = to - from // 23 or 25 hours when the clocks change
-  const items = list.map(entry => {
-    const a = Math.max(entry.start.getTime(), from), b = Math.min(Math.max(entry.end.getTime(), a + 20 * 60_000), to)
-    return { entry, a, b, lane: 0, of: 1 }
-  }).sort((x, y) => x.a - y.a || y.b - x.b)
-  let group: typeof items = [], until = 0
+  return sideBySide(list.map(entry => {
+    const a = Math.max(entry.start.getTime(), from)
+    return { entry, a, b: Math.min(Math.max(entry.end.getTime(), a + 20 * 60_000), to) }
+  })).map(({ entry, a, b, lane, of }) => ({ entry, top: (a - from) / span, height: (b - a) / span, lane, of }))
+}
+/** Gives each span from `a` to `b` a lane that is free then, and says how many there are beside each other. */
+export function sideBySide<T extends { a: number; b: number }>(list: T[]): (T & { lane: number; of: number })[] {
+  const items = list.map(x => ({ ...x, lane: 0, of: 1 })).sort((x, y) => x.a - y.a || y.b - x.b)
+  let group: typeof items = [], until = -Infinity
   const close = () => { const of = Math.max(1, ...group.map(g => g.lane + 1)); for (const g of group) g.of = of; group = [] }
   for (const it of items) {
-    if (it.a >= until) { close(); until = 0 }
+    if (it.a >= until) { close(); until = -Infinity }
     const busy = new Set(group.filter(g => g.b > it.a).map(g => g.lane))
     while (busy.has(it.lane)) it.lane++
     group.push(it)
     until = Math.max(until, it.b)
   }
   close()
-  return items.map(({ entry, a, b, lane, of }) => ({ entry, top: (a - from) / span, height: (b - a) / span, lane, of }))
+  return items
 }
 export function whenText(e: Pick<Entry, 'allDay' | 'start' | 'end' | 'from' | 'to'>) {
   const d = (day: string) => noon(day).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...(day.slice(0, 4) === String(new Date().getFullYear()) ? {} : { year: 'numeric' }) })

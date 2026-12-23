@@ -27,7 +27,7 @@ const MIME = {
 }
 export const mimeOf = file => MIME[path.extname(file).slice(1).toLowerCase()] ?? 'application/octet-stream'
 
-const expand = p => (p === '~' || p.startsWith('~/') ? path.join(homedir(), p.slice(1)) : p)
+export const expand = p => (p === '~' || p.startsWith('~/') ? path.join(homedir(), p.slice(1)) : p)
 
 /** One upload's input with its localPath read; unchanged when it has none, or already has contents. */
 export function readLocalFile(input) {

@@ -13,7 +13,7 @@ export const onChange = (fn: Listener) => {
 }
 
 /** Tables that are backed up. Changes to the others never start a backup. */
-export const BACKED_UP = ['projects', 'phases', 'milestones', 'tasks', 'folders', 'notes', 'docs', 'snippets', 'statuses', 'files', 'activity', 'googleIds', 'sounds']
+export const BACKED_UP = ['projects', 'phases', 'milestones', 'tasks', 'folders', 'notes', 'docs', 'snippets', 'statuses', 'routines', 'habits', 'days', 'journals', 'routineTemplates', 'files', 'activity', 'googleIds', 'sounds']
 
 export function emitChange(tables: string | string[]) {
   const list = Array.isArray(tables) ? tables : [tables]

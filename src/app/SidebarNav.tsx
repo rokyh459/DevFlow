@@ -116,9 +116,9 @@ function useNotch(list: React.RefObject<HTMLElement | null>, deps: unknown[], re
   return box
 }
 
-const PIN_AFTER = 'snippets'
+const PIN_AFTER = ['skills', 'snippets']
 
-/** `current` is the open page's or project's path; `pinned` (Approvals, always there) shows right under Snippets (on top if Snippets is hidden) and can't be moved or hidden. */
+/** `current` is the open page's or project's path; `pinned` (Approvals, always there) shows right under Skills (or Snippets, or on top if both are hidden) and can't be moved or hidden. */
 export function SidebarNav({ rail, current, entries, pinned, noProjects }: {
   rail: boolean; current: string; entries: NavEntries; pinned?: [path: string, entry: NavEntry]; noProjects: boolean
 }) {
@@ -138,7 +138,7 @@ export function SidebarNav({ rail, current, entries, pinned, noProjects }: {
   // the clicked "Edit sidebar" link's spot and land mid-list).
   useLayoutEffect(() => { list.current?.closest('.scroll-area-inner')?.scrollTo({ top: 0 }) }, [editing])
   const pinnedLink = pinned && <NavLink path={pinned[0]} entry={pinned[1]} current={current === pinned[0]} rail={rail} editable={false} />
-  const pinAfter = entries[PIN_AFTER] && layout.sections.some(sec => sec.items.includes(PIN_AFTER)) ? PIN_AFTER : undefined
+  const pinAfter = PIN_AFTER.find(p => entries[p] && layout.sections.some(sec => sec.items.includes(p)))
 
   return (
     <nav ref={list} className="nav" aria-label="Main" data-editing={editing || undefined}>

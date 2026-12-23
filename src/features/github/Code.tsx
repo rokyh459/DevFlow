@@ -97,7 +97,7 @@ function fileKind(path: string): { Icon: typeof File; tone: string } {
  * The repo's folders beside an open file, as on github.com: the folders on the way to it are open, the file is
  * marked, and any folder opens in place.
  */
-function FileTree({ repo, items, path, onOpen }: { repo: string; items: TreeItem[]; path: string; onOpen: (path: string) => void }) {
+export function FileTree({ repo, items, path, onOpen, unfolded }: { repo: string; items: TreeItem[]; path: string; onOpen: (path: string) => void; /** Every folder starts open, for the few files of a skill. */ unfolded?: boolean }) {
   const children = useMemo(() => {
     const out = new Map<string, TreeItem[]>()
     for (const i of items) { const p = parent(i.path); const l = out.get(p) ?? []; l.push(i); out.set(p, l) }
@@ -105,7 +105,7 @@ function FileTree({ repo, items, path, onOpen }: { repo: string; items: TreeItem
     return out
   }, [items])
   const ancestors = (p: string) => p.split('/').slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join('/'))
-  const [open, setOpen] = useState<Set<string>>(() => new Set(ancestors(path)))
+  const [open, setOpen] = useState<Set<string>>(() => new Set(unfolded ? items.filter(i => i.type === 'tree').map(i => i.path) : ancestors(path)))
   useEffect(() => { setOpen(o => new Set([...o, ...ancestors(path)])) }, [path])
   const current = React.useRef<HTMLButtonElement>(null)
   useEffect(() => { current.current?.scrollIntoView({ block: 'nearest' }) }, [path])

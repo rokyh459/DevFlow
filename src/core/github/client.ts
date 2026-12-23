@@ -8,13 +8,15 @@ import { currentWorkspace } from '../workspace/scope'
 
 export interface RepoRef { owner: string; repo: string }
 export interface Head { commitSha: string; treeSha: string }
-export interface TreeEntry { path: string; sha: string; /** In bytes. */ size: number }
+export interface TreeEntry { path: string; sha: string; /** In bytes. */ size: number; /** 100644, 100755 (can be run) or 120000 (a symlink). */ mode: string }
 export interface FileWrite {
   path: string
   /** null deletes the file. */
   content: string | null
   /** content is base64, for files that aren't text. */
   binary?: boolean
+  /** 100755 for a script that can be run; 100644 when left out. */
+  mode?: string
 }
 export interface RepoInfo { fullName: string; defaultBranch: string; canPush: boolean; private: boolean; /** In bytes, its history included. GitHub works it out now and then, so it lags. */ size: number }
 
@@ -213,7 +215,7 @@ export class GitHub {
   async getTree({ owner, repo }: RepoRef, treeSha: string): Promise<TreeEntry[]> {
     const t = (await this.call('GET', `/repos/${owner}/${repo}/git/trees/${treeSha}?recursive=1`))!
     if (t.truncated) throw new GitHubError('This repo has too many files to list at once.', 413)
-    return (t.tree as any[]).filter(e => e.type === 'blob').map(e => ({ path: e.path, sha: e.sha, size: e.size ?? 0 }))
+    return (t.tree as any[]).filter(e => e.type === 'blob').map(e => ({ path: e.path, sha: e.sha, size: e.size ?? 0, mode: e.mode ?? '100644' }))
   }
 
   async getBlob({ owner, repo }: RepoRef, sha: string, binary = false): Promise<string> {
@@ -273,7 +275,7 @@ export class GitHub {
   private async treeEntries(ref: RepoRef, files: FileWrite[]) {
     const entries = []
     for (const f of files) {
-      const entry = { path: f.path, mode: '100644', type: 'blob' }
+      const entry = { path: f.path, mode: f.mode ?? '100644', type: 'blob' }
       if (f.content === null) entries.push({ ...entry, sha: null })
       else if (f.binary) {
         const blob = (await this.call('POST', `/repos/${ref.owner}/${ref.repo}/git/blobs`, { content: f.content, encoding: 'base64' }))!

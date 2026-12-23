@@ -1,12 +1,12 @@
-import React, { useEffect, useState } from 'react'
-import { CircleDashed, CircleDot, FolderPlus, GitBranch, Github, Lock } from 'lucide-react'
-import { github, parseRepo } from '../../core/github/client'
+import React, { useState } from 'react'
+import { CircleDashed, CircleDot, FolderPlus, Github, Lock } from 'lucide-react'
 import { refreshRepo } from '../../core/github/automation'
 import { db } from '../../database/db'
 import { keyFromName } from '../../core/model/ids'
 import type { Project } from '../../core/model/schemas'
 import type { Issue } from '../../core/github/repo'
 import { Button, Checkbox, Dropdown, Field, Input, RadioGroup, ScrollArea, WindowForm, openWindow, windowKind } from '../../ui'
+import { RepoField } from './RepoField'
 import { act, actMany, projectHref, repoAct, useBusy, useRecords } from '../../app/hooks'
 import { plural, useAuth } from '../../app/format'
 import { navigate } from '../../app/router'
@@ -16,33 +16,6 @@ export const newProject = () => newProjectFrom()
 const createWindow = windowKind('new-project', (repo: string | null) => ({ content: close => <CreateDialog repo={repo ?? undefined} close={close} />, id: `new-project:${repo ?? ''}`, icon }))
 export const newProjectFrom = (repo?: string) => { createWindow(repo ?? null) }
 export const connectRepo = (project: Project) => { openWindow(close => <ConnectDialog project={project} close={close} />, { id: `connect:${project.id}`, icon: <Github size={16} /> }) }
-
-type RepoItem = Awaited<ReturnType<Awaited<ReturnType<typeof github>>['listRepos']>>[number]
-
-/** Your repos, most recently pushed first; or type any owner/name. */
-function RepoField({ value, onChange }: { value: string | null; onChange: (repo: string | null) => void }) {
-  const [repos, setRepos] = useState<RepoItem[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [typed, setTyped] = useState<string | null>(null)
-  const used = useRecords('project')?.map(p => p.repo?.toLowerCase()) ?? []
-  useEffect(() => { github().then(g => g.listRepos()).then(setRepos, e => setError((e as Error).message)) }, [])
-  if (typed !== null || error) {
-    return (
-      <Field label="Repository" required hint={error ? `Your repos couldn’t be listed: ${error}` : undefined}
-        aside={!error && <button type="button" className="link-btn" onClick={() => { setTyped(null); onChange(null) }}>Choose from your repos</button>}>
-        <Input autoFocus={typed !== null} value={typed ?? value ?? ''} placeholder="owner/name or a GitHub address" spellCheck={false}
-          onChange={e => { setTyped(e.target.value); onChange(parseRepo(e.target.value)) }} />
-      </Field>
-    )
-  }
-  const options = (repos ?? []).map(r => ({ value: r.fullName, label: r.fullName, icon: r.private ? <Lock size={13} /> : <GitBranch size={13} />, description: used.includes(r.fullName.toLowerCase()) ? 'Already connected' : r.description?.slice(0, 80) || undefined, disabled: used.includes(r.fullName.toLowerCase()) }))
-  return (
-    <Field label="Repository" required aside={<button type="button" className="link-btn" onClick={() => setTyped('')}>Not in the list?</button>}>
-      <Dropdown value={value} options={value && !options.some(o => o.value === value) ? [{ value, label: value }, ...options] : options} onChange={onChange} searchable searchPlaceholder="Find a repo…"
-        placeholder={repos ? 'Choose a repo' : 'Loading your repos…'} label="Repository" emptyText={repos ? 'No repo matches' : 'Loading your repos…'} />
-    </Field>
-  )
-}
 
 /** Reads the repo once, then offers its open issues as tasks. */
 async function afterConnect(id: string) {
@@ -54,7 +27,10 @@ async function afterConnect(id: string) {
   if (issues.length) openWindow(close => <ImportDialog project={project} issues={issues} close={close} />, { id: `import:${id}`, icon: <CircleDot size={16} /> })
 }
 
+const useProjectRepos = () => useRecords('project')?.flatMap(p => (p.repo ? [p.repo.toLowerCase()] : [])) ?? []
+
 function CreateDialog({ repo: given, close }: { repo?: string; close: () => void }) {
+  const used = useProjectRepos()
   const [where, setWhere] = useState<'existing' | 'new' | 'none'>('existing')
   const [repo, setRepo] = useState<string | null>(given ?? null)
   const [name, setName] = useState(given?.split('/')[1] ?? '')
@@ -88,7 +64,7 @@ function CreateDialog({ repo: given, close }: { repo?: string; close: () => void
           { value: 'none', label: 'No repo yet', description: 'Connect one later', icon: <CircleDashed size={16} /> },
         ]} />
         {/* Always one row here, the same height for each choice, so the dialog doesn't jump when it changes. */}
-        {where === 'existing' ? <RepoField value={repo} onChange={r => { setRepo(r); if (r && !named) setName(r.split('/')[1]) }} />
+        {where === 'existing' ? <RepoField used={used} value={repo} onChange={r => { setRepo(r); if (r && !named) setName(r.split('/')[1]) }} />
           : where === 'new' ? (
             <Field label="Repository">
               <output className="control repo-preview">
@@ -108,6 +84,7 @@ function CreateDialog({ repo: given, close }: { repo?: string; close: () => void
 }
 
 function ConnectDialog({ project, close }: { project: Project; close: () => void }) {
+  const used = useProjectRepos()
   const [where, setWhere] = useState<'existing' | 'new'>('existing')
   const [repo, setRepo] = useState<string | null>(null)
   const [name, setName] = useState(project.name.toLowerCase().replace(/[^\w.-]+/g, '-'))
@@ -124,7 +101,7 @@ function ConnectDialog({ project, close }: { project: Project; close: () => void
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button type="submit" variant="primary" loading={busy} disabled={where === 'existing' ? !repo : !name}>{where === 'existing' ? 'Connect repo' : 'Create repo'}</Button></>}>
       <div className="form-grid">
         <RadioGroup legend="Repo" hideLegend variant="cards" columns={2} value={where} onChange={setWhere} options={[{ value: 'existing', label: 'A repo I have' }, { value: 'new', label: 'A new private repo' }]} />
-        {where === 'existing' ? <RepoField value={repo} onChange={setRepo} />
+        {where === 'existing' ? <RepoField used={used} value={repo} onChange={setRepo} />
           : <Field label="Repo name"><Input value={name} onChange={e => setName(e.target.value.replace(/[^\w.-]+/g, '-'))} /></Field>}
       </div>
     </WindowForm>

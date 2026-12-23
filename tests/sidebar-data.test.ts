@@ -26,3 +26,29 @@ describe('the Data group in a sidebar from when each engine had a page', () => {
     expect(layout.sections.find(g => g.id === 'tools')!.items).toEqual(['databases', 'caches', 'storage'])
   })
 })
+
+describe('the Routine group', () => {
+  beforeEach(() => { vi.unstubAllGlobals() })
+  it('comes right under the first group in a sidebar from before it', async () => {
+    const { sections } = await open({ ...old('Data', ['databases', 'caches', 'storage']), version: 11 })
+    expect(sections[1]).toMatchObject({ id: 'routine', name: 'Routine', items: ['routine', 'routine/routines', 'routine/insights', 'routine/journal'] })
+  })
+  it('gets Today above Routines, wherever that was put', async () => {
+    const { sections } = await open({ version: 12, sections: [{ id: 'top', name: '', items: ['home', 'routine/routines'] }, { id: 'routine', name: 'Routine', items: [] }], labels: {}, hidden: [], folded: [] })
+    expect(sections[0].items.slice(0, 3)).toEqual(['home', 'routine', 'routine/routines'])
+  })
+  it('gets Insights and Journal under Routines, once', async () => {
+    const { sections } = await open({ version: 13, sections: [{ id: 'routine', name: 'Routine', items: ['routine/routines', 'routine'] }], labels: {}, hidden: [], folded: [] })
+    expect(sections[0].items.slice(0, 4)).toEqual(['routine/routines', 'routine/insights', 'routine/journal', 'routine'])
+    expect(sections.flatMap(g => g.items).filter(p => p === 'routine/journal')).toHaveLength(1)
+  })
+})
+
+describe('Skills', () => {
+  beforeEach(() => { vi.unstubAllGlobals() })
+  it('comes under Snippets, wherever that was put, once', async () => {
+    const { sections } = await open({ version: 14, sections: [{ id: 'top', name: '', items: ['home'] }, { id: 'mine', name: 'Mine', items: ['snippets', 'projects'] }], labels: {}, hidden: [], folded: [] })
+    expect(sections.find(g => g.id === 'mine')!.items.slice(0, 3)).toEqual(['snippets', 'skills', 'projects'])
+    expect(sections.flatMap(g => g.items).filter(p => p === 'skills')).toHaveLength(1)
+  })
+})

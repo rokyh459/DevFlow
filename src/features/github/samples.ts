@@ -25,7 +25,6 @@ export const RUNS: Run[] = COMMITS.slice(0, 10).map((c, i) => ({ id: i, name: 'B
 export const JOBS: Job[] = ['build', 'lint', 'test on linux'].map((name, id) => ({ id, name, status: 'completed', conclusion: 'success', started: at, completed: at, url: '', steps: [] }))
 export const ARTIFACTS: Artifact[] = []
 export const LOG = WORDS.concat(WORDS).filter(Boolean).join('\n')
-export const DETAILS = [{ label: 'Changes', text: '4 files, +120 −12, up to commit 1111111' }, { label: 'Checks', text: 'All pass' }]
 export const README = `<h1>Dashboard</h1><p>${'Small tools that stay out of the way, made to be read at a glance. '.repeat(3)}</p><h2>Start</h2><p>${'Install it, then open the page it names. '.repeat(3)}</p><ul><li>It keeps its place</li><li>It reads every page</li><li>It works offline</li></ul><h2>Settings</h2><p>${'Each one says what it does and what happens when it is off. '.repeat(3)}</p>`
 export const FILE = (path: string): FileContent & { text: string } => ({ path, sha: '', size: 1200, base64: null, text: Array.from({ length: 24 }, (_, i) => WORDS[i % WORDS.length]).join('\n') })
 const NAMES = ['src', 'docs', 'tests', 'README.md', 'package.json', 'tsconfig.json', 'LICENSE', 'index.html']

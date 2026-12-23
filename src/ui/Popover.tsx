@@ -6,8 +6,8 @@ import { InnerFloatingProvider, Portal, cx, useOutsidePress, usePlaceAgain, useP
  * A panel anchored to a trigger, for settings that stay open while you change several of them (a table's
  * columns and density, a date range). Unlike a Menu it doesn't close on a click inside. Same placement and
  * motion as menus and dropdowns; Escape or a press outside closes it and focus returns to the trigger.
- * Don't put a Dropdown inside: its list is portalled and a press on it would count as outside (a TimeField's list
- * says it belongs here, so that one may).
+ * Don't put a Dropdown inside: its list is portalled and a press on it would count as outside (a TimeField's wheels
+ * say they belong here, so those may).
  */
 export function Popover({ trigger, children, label, placement = 'bottom-end', className, width, whole }: {
   trigger: (props: {

@@ -471,14 +471,14 @@ export async function allEvents(calendarId: string, from: string, to: string): P
 }
 export const events = (calendarId: string, opts: { from: string; to: string; text?: string; limit?: number }) =>
   call<{ items: CalEvent[] }>('calendar', `${CAL}/calendars/${encodeURIComponent(calendarId)}/events?${q({ timeMin: opts.from, timeMax: opts.to, q: opts.text, singleEvents: true, orderBy: 'startTime', maxResults: opts.limit ?? 50 })}`).then(r => r.items)
-/** Events DevFlow marked (extendedProperties.private): a project's meetings, a task's planned time, a deadline. */
+/** Events DevFlow marked (extendedProperties.private): a project's meetings, a task's planned time, a deadline, a routine. With `value` null one that repeats comes once, not for each of its days. */
 export async function eventsMarked(calendarId: string, key: string, value: string | null, opts: { from?: string; to?: string; limit?: number } = {}) {
   const out: CalEvent[] = []
   let page: string | undefined
   do {
     const r = await call<{ items?: CalEvent[]; nextPageToken?: string }>('calendar', `${CAL}/calendars/${encodeURIComponent(calendarId)}/events?${new URLSearchParams([
       // Google takes only name=value here; for "has this mark at all" every event is read and sorted below.
-      ...(value === null ? [] : [['privateExtendedProperty', `${key}=${value}`]]), ['singleEvents', 'true'], ['maxResults', String(Math.min(opts.limit ?? 250, 250))],
+      ...(value === null ? [] : [['privateExtendedProperty', `${key}=${value}`]]), ['singleEvents', String(value !== null)], ['maxResults', String(Math.min(opts.limit ?? 250, 250))],
       ...(value === null ? [['showDeleted', 'false']] : [['orderBy', 'startTime']]), ...(opts.from ? [['timeMin', opts.from]] : []), ...(opts.to ? [['timeMax', opts.to]] : []), ...(page ? [['pageToken', page]] : []),
     ])}`)
     out.push(...(r.items ?? []).filter(e => value !== null || key in (e.extendedProperties?.private ?? {})))

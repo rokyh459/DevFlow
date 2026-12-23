@@ -17,6 +17,7 @@ import { useUi } from '../../app/state'
 import { Page } from '../../app/Shell'
 import { Button, ButtonLink, Calendar, Checkbox, DateField, Ghost, TimeField, EmptyState, Field, IconButton, Input, Pill, Popover, ScrollArea, Segmented, Select, WindowPanel, TextArea, WindowForm, windowKind, useWindow } from '../../ui'
 import { clock, daysFrom, isoDay, lanes, monthDays, noon, onDay, plusDays, plusMonths, startOfWeek, time, toEntry, whenText, type Entry } from './calendar-time'
+import { color, DevflowMark, devflowWords, Month, TASK_MIME, Week } from './CalendarGrid'
 import { AgentNote, Reload, Trouble } from './Google'
 import { readingHtml, textHtml } from './mailHtml'
 import { CALS, entries, EVENT } from './samples'
@@ -113,8 +114,8 @@ export function CalendarPage({ google }: { google: GoogleAccount }) {
             <Button size="s" onClick={() => show({ on: todayIso() })} disabled={on === todayIso()}>Today</Button>
           </div>
           <ScrollArea className="g-cal-days" innerClassName="g-cal-days-inner" aria-label={label} focusable={false}>
-          {view === 'month' ? <Month waiting={waiting} days={days} month={on.slice(0, 7)} list={list} narrow={narrow} onAdd={day => addAt({ day })} onOpen={day => show({ view: narrow ? 'list' : 'week', on: day })} />
-              : view === 'week' ? <Week waiting={waiting} days={days} list={list} onAdd={(day, hour) => addAt({ day, hour })} planning={!narrow} />
+          {view === 'month' ? <Month onPick={open} waiting={waiting} days={days} month={on.slice(0, 7)} list={list} narrow={narrow} onAdd={day => addAt({ day })} onOpen={day => show({ view: narrow ? 'list' : 'week', on: day })} />
+              : view === 'week' ? <>{!narrow && <Tray />}<Week waiting={waiting} days={days} list={list} onAdd={(day, hour) => addAt({ day, hour })} onPick={open} onPlan={(taskId, day, hour) => void planTask(taskId, day, hour)} /></>
                 : <Agenda days={days} list={list} waiting={waiting} onAdd={() => addAt({ day: on })} />}
           </ScrollArea>
         </div>
@@ -130,99 +131,8 @@ function CalendarList({ list, shown, onToggle, devflow }: { list: Cal[]; shown: 
   return <div className="g-cal-list"><section><h3 className="label">DevFlow</h3><div className="g-cal-tick" style={{ '--cal': DEVFLOW_COLOR } as React.CSSProperties}><Checkbox checked={devflow} onChange={v => onToggle(DEVFLOW, v)} label="Due dates" /></div><div className="g-cal-sub"><DeadlineSwitch /></div></section>{group('My calendars', list.filter(canWrite))}{group('Only to look at', list.filter(c => !canWrite(c)))}</div>
 }
 
-/** "9:30am", "2pm": a day in the month has little room. */
-const shortTime = (d: Date) => time(d).replace(/^(\d+):00(?=\s?[ap])/i, '$1').replace(/\s?([AP])M$/i, (_, x) => `${x.toLowerCase()}m`)
-const color = (e: Entry) => ({ '--cal': e.color }) as React.CSSProperties
-/** What a DevFlow item is, in words: for hover and screen readers. */
-const devflowWords = (e: Entry) => e.devflow && `${e.devflow.kind === 'task' ? 'Task' : 'Milestone'}${e.devflow.key ? ` ${e.devflow.key}` : ''} “${e.title}”${e.devflow.project ? ` in ${e.devflow.project}` : ''}, ${e.devflow.kind === 'task' ? 'due' : 'target'}${e.devflow.late ? ', late' : ''}`
-/** The sign of a DevFlow item: a task's circle, a milestone's post. */
-const DevflowMark = ({ e }: { e: Entry }) => <span className="g-df-mark" aria-hidden="true">{e.devflow!.kind === 'task' ? <Circle size={11} strokeWidth={2.4} /> : <MilestoneIcon size={12} />}</span>
-function Chip({ e, day }: { e: Entry; day: string }) {
-  const long = e.allDay || e.from !== e.to
-  if (e.devflow) return (
-    <button type="button" className="g-chip g-df" data-late={e.devflow.late || undefined} data-kind={e.devflow.kind} onClick={() => open(e)} title={devflowWords(e)} aria-label={devflowWords(e)}>
-      <DevflowMark e={e} /><span className="g-chip-title">{e.title}</span>
-    </button>
-  )
-  return (
-    <button type="button" className="g-chip" data-long={long || undefined} data-declined={e.declined || undefined} style={color(e)} onClick={() => open(e)} aria-label={`${e.title}, ${whenText(e)}`}>
-      {(!long || (!e.allDay && e.from === day)) && <span className="g-chip-time">{shortTime(e.start)}</span>}<span className="g-chip-title">{e.title}</span>
-    </button>
-  )
-}
-
-const ROOM = 4
-function Month({ waiting, days, month, list, narrow, onAdd, onOpen }: { waiting: boolean; days: string[]; month: string; list: Entry[]; narrow: boolean; onAdd: (day: string) => void; onOpen: (day: string) => void }) {
-  const today = todayIso()
-  return (
-    <div className="g-month" style={{ '--weeks': days.length / 7 } as React.CSSProperties}>
-      {days.slice(0, 7).map(d => <div key={d} className="g-weekday" aria-hidden="true">{noon(d).toLocaleDateString(undefined, { weekday: narrow ? 'narrow' : 'short' })}</div>)}
-      {days.map(d => {
-        const here = onDay(list, d)
-        const some = here.length > ROOM ? here.slice(0, ROOM - 1) : here
-        const full = noon(d).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
-        return (
-          <section key={d} className="g-day" data-out={!d.startsWith(month) || undefined} data-today={d === today || undefined} aria-label={full}
-            onClick={e => { if (e.target === e.currentTarget) (narrow ? onOpen : onAdd)(d) }}>
-            <button type="button" className="g-day-num" aria-label={`Open ${full}`} onClick={() => onOpen(d)}>{Number(d.slice(8))}</button>
-            <Ghost on={waiting} quiet>{narrow ? <span className="g-dots" aria-label={here.length ? `${here.length} events` : undefined}>{here.slice(0, 4).map(e => <i key={e.key} style={color(e)} />)}</span>
-              : <>{some.map(e => <Chip key={e.key} e={e} day={d} />)}
-                {here.length > some.length && <button type="button" className="g-day-more" onClick={() => onOpen(d)}>{here.length - some.length} more</button>}</>}</Ghost>
-          </section>
-        )
-      })}
-    </div>
-  )
-}
-
-function Week({ waiting, days, list, onAdd, planning }: { waiting: boolean; days: string[]; list: Entry[]; onAdd: (day: string, hour: number) => void; planning: boolean }) {
-  const [dropAt, setDropAt] = useState<string | null>(null)
-  const plan = async (taskId: string, day: string, hour: number) => {
-    setDropAt(null)
-    await googleAct('calendar.block', { taskId, start: new Date(`${day}T${String(hour).padStart(2, '0')}:00:00`).toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
-  }
-  const now = new Date(useNow())
-  const today = isoDay(now)
-  const scroller = useRef<HTMLElement>(null)
-  // Opens on the working day, not at midnight.
-  useEffect(() => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight * (7.5 / 24) }, [])
-  const long = (e: Entry) => e.allDay || e.end.getTime() - e.start.getTime() >= 86_400_000
-  const top = days.map(d => onDay(list.filter(long), d))
-  const cols = { gridTemplateColumns: `3.5rem repeat(${days.length}, minmax(0, 1fr))` }
-  return (
-    <>{planning && <Tray />}
-    <div className="g-week">
-      <div className="g-week-head" style={cols}><span />{days.map((d, i) => (
-        <div key={d} data-today={d === today || undefined}>
-          <span className="g-week-day">{noon(d).toLocaleDateString(undefined, { weekday: 'short' })} <b>{Number(d.slice(8))}</b></span>
-          {top[i].map(e => <Chip key={e.key} e={e} day={d} />)}
-        </div>))}</div>
-      <ScrollArea className="g-week-scroll" scrollerRef={scroller as any} focusable={false}>
-        <div className="g-week-grid" style={cols}>
-          <div className="g-hours" aria-hidden="true">{Array.from({ length: 24 }, (_, h) => <span key={h}>{h ? new Date(2026, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric' }) : ''}</span>)}</div>
-          {days.map(d => (
-            <div key={d} className="g-week-col" data-today={d === today || undefined}>
-              {Array.from({ length: 24 }, (_, h) => <button key={h} type="button" className="g-slot" tabIndex={-1} aria-label={`New event, ${noon(d).toLocaleDateString(undefined, { weekday: 'long' })} at ${h}:00`} onClick={() => onAdd(d, h)}
-                data-drop={dropAt === `${d}|${h}` || undefined}
-                onDragOver={e => { if (e.dataTransfer.types.includes(TASK_MIME)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropAt(`${d}|${h}`) } }}
-                onDragLeave={() => setDropAt(x => (x === `${d}|${h}` ? null : x))}
-                onDrop={e => { const id = e.dataTransfer.getData(TASK_MIME); if (id) { e.preventDefault(); void plan(id, d, h) } }} />)}
-              <Ghost on={waiting} quiet>{lanes(onDay(list.filter(e => !long(e)), d), d).map(({ entry: e, top, height, lane, of }) => (
-                <button key={e.key} type="button" className="g-block" data-short={height < 1 / 32 || undefined} data-declined={e.declined || undefined} onClick={() => open(e)} aria-label={`${e.title}, ${whenText(e)}`}
-                  style={{ ...color(e), top: `${top * 100}%`, height: `calc(${height * 100}% - 2px)`, left: `${(lane / of) * 100}%`, width: `calc(${100 / of}% - 3px)` }}>
-                  <strong>{e.title}</strong><span>{time(e.start)}{e.place ? ` · ${e.place}` : ''}</span>
-                </button>
-              ))}</Ghost>
-              {d === today && <span className="g-now" aria-hidden="true" style={{ top: `${((now.getHours() * 60 + now.getMinutes()) / 1440) * 100}%` }} />}
-            </div>
-          ))}
-        </div>
-      </ScrollArea>
-    </div></>
-  )
-}
-
-const TASK_MIME = 'application/x-devflow-task'
+const planTask = (taskId: string, day: string, hour: number) =>
+  googleAct('calendar.block', { taskId, start: new Date(`${day}T${String(hour).padStart(2, '0')}:00:00`).toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
 /** Tasks to drag onto the week: an hour, or as long as the task's size says, held in the main calendar. */
 function Tray() {
   const tasks = usePlannable()
@@ -412,14 +322,14 @@ function EventForm({ draft, event, calendarId, calendars: all, onClose }: EventS
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" loading={busy}>{event ? 'Save event' : v.guests.trim() ? 'Save and invite' : 'Save event'}</Button></>}>
       <div className="form-grid">
         <Field label="Title" required error={error('title')}><Input value={v.title} onChange={e => set({ title: e.target.value })} data-autofocus /></Field>
-        <Field label="Starts" error={error('when')}><div className="g-when"><DateField label="Start day" value={v.from} onChange={d => d && set({ from: d, to: plusDays(d, Math.max(0, Math.round((noon(v.to).getTime() - noon(v.from).getTime()) / 86_400_000))) })} />{!v.allDay && <TimeField size="m" label="Start time" value={v.start} onChange={start => {
+        <Field label="Starts" error={error('when')}><div className="g-when"><DateField label="Start day" value={v.from} onChange={d => d && set({ from: d, to: plusDays(d, Math.max(0, Math.round((noon(v.to).getTime() - noon(v.from).getTime()) / 86_400_000))) })} />{!v.allDay && <TimeField required size="m" label="Start time" value={v.start} onChange={start => {
           if (!start) return  // an event that isn't all day always has a start
           // Moving the start keeps the length, when it stays on the same day.
           const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
           const end = mins(v.end) + mins(start) - mins(v.start)
           set({ start, ...(v.from === v.to && end > 0 && end < 1440 ? { end: `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}` } : {}) })
         }} />}</div></Field>
-        <Field label="Ends"><div className="g-when"><DateField label="End day" value={v.to} min={v.from} onChange={d => d && set({ to: d })} />{!v.allDay && <TimeField size="m" label="End time" value={v.end} onChange={end => end && set({ end })} />}</div></Field>
+        <Field label="Ends"><div className="g-when"><DateField label="End day" value={v.to} min={v.from} onChange={d => d && set({ to: d })} />{!v.allDay && <TimeField required size="m" label="End time" value={v.end} onChange={end => end && set({ end })} />}</div></Field>
         <div className="g-allday"><Checkbox checked={v.allDay} onChange={allDay => set({ allDay })} label="All day" /></div>
         {!event && writable.length > 1 && <Field label="Calendar"><Select value={v.calendar} options={writable.map(c => ({ value: c.id, label: nameOf(c), icon: <span className="g-cal-dot" style={{ '--cal': c.backgroundColor } as React.CSSProperties} /> }))} onChange={c => c && set({ calendar: c })} label="Calendar" /></Field>}
         <Field label="Where"><Input value={v.place} onChange={e => set({ place: e.target.value })} placeholder="A place or a link" /></Field>
