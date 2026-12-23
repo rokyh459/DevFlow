@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
 import type { Task } from '../../core/model/schemas'
 import { countTicks, openByStatus, taskFlow, unitsSince, wholeRange, type FlowBucket, type FlowUnit } from '../../core/model/stats'
 import { day, plural } from '../../app/format'
-import { Card, CardHeader, Segmented, SideScroll, Tooltip } from '../../ui'
+import { lengthText, MEANT, startsIn, timeBySize } from '../../core/model/cycle'
+import { db } from '../../database/db'
+import { Card, CardHeader, Pill, Segmented, SideScroll, Tooltip } from '../../ui'
 import { StatusIcon } from '../statuses/status'
 
 const RANGES: Record<string, { label: string; count: number; unit: FlowUnit } | { label: string }> = {
@@ -75,10 +78,10 @@ export function StatusChart({ tasks }: { tasks: Task[] }) {
   return (
     <Card className="home-chart">
       <CardHeader title="Open tasks" description="By status" />
-      <div className="ring">
-        <div className="ring-plot" aria-hidden="true">
+      <div className="status-ring">
+        <div className="status-ring-plot" aria-hidden="true">
           <svg viewBox="0 0 100 100">
-            <circle cx="50" cy="50" r={R} className="ring-track" />
+            <circle cx="50" cy="50" r={R} className="status-ring-track" />
             {parts.map(p => {
               const length = total ? (p.count / total) * AROUND : 0
               const offset = -start
@@ -92,6 +95,26 @@ export function StatusChart({ tasks }: { tasks: Task[] }) {
           {parts.map(p => <li key={p.status} data-none={!p.count || undefined}><StatusIcon base={p.status} /><span>{p.status}</span><b>{p.count}</b></li>)}
         </ul>
       </div>
+    </Card>
+  )
+}
+
+/** When tasks began, for those from before DevFlow kept it: from Activity. */
+export const useStarts = () => useLiveQuery(async () => startsIn(await db.activity.toArray(), await db.statuses.toArray()), [])
+
+/** How long finished tasks took, beside what their size stands for. */
+export function TimeCard({ tasks, action }: { tasks: Task[]; action?: React.ReactNode }) {
+  const starts = useStarts(), sizes = useMemo(() => timeBySize(tasks, starts), [tasks, starts])
+  return (
+    <Card className="home-chart time-card">
+      <CardHeader title="Time taken" description="From start to finish, nights and weekends too" actions={action} />
+      {sizes.length ? <div className="time-scroll"><table>
+        <thead><tr><th scope="col">Size</th><th scope="col">Usually</th><th scope="col">Meant to be</th><th scope="col">Range</th><th scope="col">Tasks</th></tr></thead>
+        <tbody>{sizes.map(s => <tr key={s.size}>
+          <th scope="row">{s.size}</th><td><span className="time-usual">{lengthText(s.middle)}{s.over && <Pill tone="amber">Longer</Pill>}</span></td><td>{MEANT[s.size].text}</td>
+          <td>{s.count > 1 ? `${lengthText(s.shortest)} to ${lengthText(s.longest)}` : '–'}</td><td>{s.count}</td>
+        </tr>)}</tbody>
+      </table></div> : <p className="muted">Shows here once a task with a size has gone from In Progress to Done.</p>}
     </Card>
   )
 }

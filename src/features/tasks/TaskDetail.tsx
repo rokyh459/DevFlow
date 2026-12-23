@@ -4,6 +4,8 @@ import {
   ArrowUpRight, Ban, Bot, CalendarClock, CircleDot, Copy, FolderGit2, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Link2, Milestone as MilestoneIcon, MoreHorizontal, Plus, ClipboardPaste, RotateCcw, Tag, Timer, Trash2, X, MapPin, Repeat as RepeatIcon } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../database/db'
+import { lengthText, MEANT, timeTaken } from '../../core/model/cycle'
+import { useStarts } from '../home/charts'
 import { activeClaim, isClosed, openBlockers, taskKey } from '../../core/model/plan'
 import { linkLabel } from '../../core/actions/entities'
 import { linkUrl, parseGitHubUrl } from '../../core/github/repo'
@@ -50,7 +52,7 @@ export function TaskDetail({ id }: { id: string }) {
 function TaskBody({ task, project }: { task: Task; project: Project | null }) {
   const { close } = useWindow()
   const all = useTasks()
-  const statuses = useStatuses()
+  const statuses = useStatuses(), starts = useStarts()
   const projects = useProjects() ?? []
   const milestones = useRecords('milestone', m => m.projectId === task.projectId, [task.projectId]) ?? []
   const parentTask = task.parentId ? all?.byId.get(task.parentId) : undefined
@@ -71,7 +73,8 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
   const key = taskKey(task, project)
   const parent = task.parentId ? all.byId.get(task.parentId) : null
   const subtasks = all.list.filter(t => t.parentId === task.id).sort((a, b) => a.order - b.order)
-  const claim = activeClaim(task)
+  const claim = activeClaim(task), took = timeTaken(task, starts)
+  const began = task.status === 'In Progress' || task.status === 'In Review' ? task.startedAt ?? starts?.get(task.id) : null
   const waits = isClosed(task) ? [] : openBlockers(task, all.byId)
   const blocks = all.list.filter(t => t.blockedBy.includes(task.id) && !isClosed(t))
   const branch = branchName(key, task.title)
@@ -159,6 +162,10 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
             searchPlaceholder="Find a task by name or key…" emptyText="No task like that in this project"
             options={waitChoices(all.list.filter(t => t.projectId === project.id && t.id !== task.id && t.parentId !== task.id && (!isClosed(t) || task.blockedBy.includes(t.id))), project, statuses)}
             onChange={blockedBy => update({ blockedBy })} /></dd>
+        </>}
+        {(began || took !== null) && <>
+          <dt><Timer size={14} />{took === null ? 'Started' : 'Took'}</dt>
+          <dd title={took === null ? undefined : 'From start to finish, nights and weekends too'}>{took === null ? ago(began!) : `${lengthText(took)}${task.size ? `, meant to be ${MEANT[task.size].text}` : ''}`}</dd>
         </>}
         <dt><Tag size={14} />Labels</dt>
         <dd><TagInput value={task.labels} onChange={labels => update({ labels })} placeholder="Add a label" suggestions={[...new Set(all.list.filter(t => t.projectId === task.projectId).flatMap(t => t.labels))]} aria-label="Labels" /></dd>

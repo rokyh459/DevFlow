@@ -36,6 +36,7 @@ const RUN: Record<string, () => unknown> = {
   'new.task': async () => { const [m, projects] = await Promise.all([home(), openProjects()]); m.newTask(projects, projectHere()) },
   'new.note': async () => { const [m, projects] = await Promise.all([home(), openProjects()]); m.newNote(projects, projectHere()) },
   'new.doc': async () => { const [m, projects] = await Promise.all([home(), openProjects()]); m.newDoc(projects, projectHere()) },
+  'new.review': async () => { const [m, projects] = await Promise.all([import('../features/home/WeekReview'), openProjects()]); await m.openWeekReview(projects, projectHere()) },
   'new.snippet': () => import('../features/snippets/Snippets').then(m => m.openSnippet({ projectId: projectHere() ?? null })),
   'new.project': () => import('../features/projects/NewProject').then(m => m.newProject()),
   'new.phase': () => inProject('New phase', p => import('../features/roadmap/Roadmap').then(m => m.editPhase(p.id))),

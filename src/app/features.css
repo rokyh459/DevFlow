@@ -544,6 +544,15 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 .home-stats .stat-value { font-variant-numeric: normal; }
 .home-late { color: var(--red); font-weight: 500; }
 .home-chart { display: flex; flex-direction: column; }
+.time-card { grid-column: 1 / -1; }
+.time-scroll { overflow-x: auto; }
+.time-card table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.time-card :is(th, td) { padding: var(--s-2) var(--s-4) var(--s-2) 0; text-align: left; font-weight: 400; white-space: nowrap; }
+.time-card thead th { color: var(--text-muted); font-size: var(--fs-xs); }
+.time-card tbody tr { border-top: 1px solid var(--border-muted); }
+.time-card tbody th { font-weight: 600; }
+.time-card :is(th, td):last-child { padding-right: 0; text-align: right; }
+.time-usual { display: inline-flex; align-items: center; gap: var(--s-2); }
 /* Home's lists: cards like the charts, with the rows' text lined up with the title and their highlight a little wider. */
 .home-count { margin-left: var(--s-2); color: var(--text-faint); font-weight: 400; }
 .home-list > .card-head { align-items: center; min-height: var(--control-h-s); }
@@ -623,20 +632,20 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 .flow-tip > span { opacity: 0.75; }
 .flow-tip > b { font-weight: 600; }
 
-.ring { flex: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s-5) var(--s-6); }
-.ring-plot { position: relative; width: 9.5rem; aspect-ratio: 1; flex: none; }
-.ring-plot svg { display: block; width: 100%; transform: rotate(-90deg); }
-.ring-plot circle { fill: none; stroke-width: 10; stroke: var(--text-faint); }
-.ring-plot .ring-track { stroke: var(--track); }
-.ring-plot [data-part='Todo'] { stroke: var(--blue); }
-.ring-plot [data-part='In Progress'] { stroke: var(--amber); }
-.ring-plot [data-part='In Review'] { stroke: var(--violet); }
-.ring-plot p { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; font: var(--t-meta); color: var(--text-muted); }
-.ring-plot strong { font: var(--t-display); color: var(--text); }
-.ring ul { flex: 1 1 9rem; max-width: 14rem; display: grid; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
-.ring li { display: flex; align-items: center; gap: var(--s-2); color: var(--text-muted); }
-.ring li b { margin-left: auto; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
-.ring li[data-none] b { color: var(--text-faint); font-weight: 400; }
+.status-ring { flex: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s-5) var(--s-6); }
+.status-ring-plot { position: relative; width: 9.5rem; aspect-ratio: 1; flex: none; }
+.status-ring-plot svg { display: block; width: 100%; transform: rotate(-90deg); }
+.status-ring-plot circle { fill: none; stroke-width: 10; stroke: var(--text-faint); }
+.status-ring-plot .status-ring-track { stroke: var(--track); }
+.status-ring-plot [data-part='Todo'] { stroke: var(--blue); }
+.status-ring-plot [data-part='In Progress'] { stroke: var(--amber); }
+.status-ring-plot [data-part='In Review'] { stroke: var(--violet); }
+.status-ring-plot p { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; font: var(--t-meta); color: var(--text-muted); }
+.status-ring-plot strong { font: var(--t-display); color: var(--text); }
+.status-ring ul { flex: 1 1 9rem; max-width: 14rem; display: grid; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
+.status-ring li { display: flex; align-items: center; gap: var(--s-2); color: var(--text-muted); }
+.status-ring li b { margin-left: auto; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.status-ring li[data-none] b { color: var(--text-faint); font-weight: 400; }
 .project-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr)); gap: var(--s-4); }
 .project-card { display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-4) var(--s-5); }
 .project-card header { display: flex; align-items: flex-start; gap: var(--s-3); }

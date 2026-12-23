@@ -132,6 +132,7 @@ export const taskSchema = record({
     status: z.enum(TASK_STATUS), customStatus: ref.nullable().default(null),
     repeat: repeatSchema.optional(), next: ref.optional(),
   }).nullable().optional().describe('What it was before it was finished, for reopening it. Managed by DevFlow'),
+  startedAt: isoDate.nullable().optional().describe('When work on it first began. Managed by DevFlow'),
   applied: z.array(z.string()).default([]).describe('GitHub events already applied. Managed by DevFlow'),
 })
 
@@ -402,7 +403,7 @@ export const ENTITY_META: Record<EntityType, { table: string; text?: boolean; ti
 /** Fields DevFlow sets itself; not accepted from forms or agents. */
 export const MANAGED: Partial<Record<EntityType, string[]>> = {
   project: ['repoSince'],
-  task: ['number', 'aliases', 'claim', 'applied', 'completedAt', 'doneFrom'],
+  task: ['number', 'aliases', 'claim', 'applied', 'completedAt', 'doneFrom', 'startedAt'],
   milestone: ['completedAt'],
   note: ['doneAt'],
   doc: ['file'],

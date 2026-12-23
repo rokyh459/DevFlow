@@ -68,6 +68,7 @@ export const COMMANDS: readonly Command[] = [
     ['new.cache', 'New cache connection', 'C Shift+C', { find: 'create add server redis connect' }],
     ['new.storage', 'New object storage connection', 'C Shift+O', { find: 'create add server s3 bucket connect' }],
     ['new.request', 'New API request', 'C Q', { find: 'create add http curl' }],
+    ['new.review', 'Weekly review', 'C Shift+E', { find: 'create new week report shipped stuck summary' }],
     ['new.status', 'New task status', 'C Shift+S', { find: 'create add' }],
     ['new.workspace', 'New workspace', 'C Shift+W', { find: 'create add' }],
   ]),

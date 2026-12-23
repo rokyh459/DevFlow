@@ -1,6 +1,6 @@
 import React from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Flag, Home as HomeIcon, Plus } from 'lucide-react'
+import { CalendarCheck2, Flag, Home as HomeIcon, Plus } from 'lucide-react'
 import { db } from '../../database/db'
 import { activeClaim, isClosed, isReady, rankReady } from '../../core/model/plan'
 import { openStats, taskFlow, tasksBehind } from '../../core/model/stats'
@@ -13,7 +13,8 @@ import { href } from '../../app/router'
 import { Button, ButtonLink, EmptyState, Ghost, Pill, StatCard, useGhosted } from '../../ui'
 import { newProject } from '../projects/NewProject'
 import { ActivityCard, ListCard, ListItem, ProjectsCard, TodayCard } from './cards'
-import { FlowChart, StatusChart } from './charts'
+import { FlowChart, StatusChart, TimeCard } from './charts'
+import { openWeekReview } from './WeekReview'
 import { GitHubCard, HeatmapCard, useFreshRepos } from './github'
 import { CreateButtons, newTask } from './create'
 import { TaskRow } from '../tasks/TaskRow'
@@ -115,7 +116,8 @@ export function Home() {
           <ActivityCard projects={projects} />
         </div>
       </div>
-      {mine.length > 0 && <div className="home-grid home-charts"><FlowChart tasks={mine} /><StatusChart tasks={mine} /></div>}
+      {mine.length > 0 && <div className="home-grid home-charts"><FlowChart tasks={mine} /><StatusChart tasks={mine} />
+        {!ghosted && <TimeCard tasks={mine} action={!onPhone() && <Button size="s" icon={<CalendarCheck2 size={14} />} onClick={() => void openWeekReview(projects)}>Weekly review</Button>} />}</div>}
       <HeatmapCard login={auth.login} />
     </>
   )

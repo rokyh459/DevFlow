@@ -47,6 +47,8 @@ export interface ActionDef<I = any> {
   run(ctx: ActionContext, input: I): Promise<{ result?: unknown; summary: string }>
 }
 
+const BEGUN: ReadonlySet<string> = new Set(['In Progress', 'In Review'])
+
 export interface ExecuteOptions {
   via?: Via
   actor?: string | null
@@ -124,7 +126,7 @@ export async function execute(name: string, rawInput: unknown, opts: ExecuteOpti
       if (row.deletedAt) throw new ActionError(`That ${label(type).toLowerCase()} is in Trash. Restore it first.`, 'conflict')
       return row
     },
-    create: (type, data, id) => save(type, null, { ...data, id: id ?? newId(), createdAt: now, createdBy: actor, deletedAt: null, ...stamp }),
+    create: (type, data, id) => save(type, null, { ...data, ...(type === 'task' && BEGUN.has(data.status as string) ? { startedAt: now } : {}), id: id ?? newId(), createdAt: now, createdBy: actor, deletedAt: null, ...stamp }),
     async update(type, id, patch) {
       const before = await ctx.need(type, id)
       const clean = Object.fromEntries(Object.entries(patch).filter(([k, v]) => v !== undefined && !BASE_KEYS.includes(k as any)))
@@ -135,6 +137,8 @@ export async function execute(name: string, rawInput: unknown, opts: ExecuteOpti
         const was = before as any
         if (clean.status === 'Done') clean.doneFrom = { status: was.status, customStatus: was.customStatus ?? null }
         else if (was.doneFrom) clean.doneFrom = null
+        // Only from before it began: one that was in progress before this was kept began at a time nobody wrote down here.
+        if (!was.startedAt && BEGUN.has(clean.status as string) && (was.status === 'Backlog' || was.status === 'Todo')) clean.startedAt = now
       }
       let after = await save(type, before, { ...before, ...clean, ...stamp })
       for (const follow of follows) after = (await follow(ctx, type, before, after)) ?? after
