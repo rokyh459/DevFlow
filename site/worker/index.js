@@ -1,5 +1,6 @@
 // DevFlow's website as a Cloudflare Worker: the built page (dist/) is served as static assets, and the worker
-// answers only /api/*: the email step before a download, and the list of emails for the admin.
+// answers only /api/* (the email step before a download, and the list of emails for the admin) and /download/* (the APK).
+import * as apk from './apk.js'
 import * as download from './download.js'
 import * as signups from './signups.js'
 
@@ -8,7 +9,7 @@ const ROUTES = { '/api/download': download, '/api/signups': signups }
 export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url)
-    const route = ROUTES[pathname]
+    const route = pathname.startsWith('/download/') ? apk : ROUTES[pathname]
     if (!route) return env.ASSETS.fetch(request)
 
     // A few tries a minute for each visitor is plenty for a person, and too few for a script.

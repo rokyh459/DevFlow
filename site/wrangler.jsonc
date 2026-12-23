@@ -8,7 +8,7 @@
     "directory": "dist",
     "binding": "ASSETS",
     // The page itself is static; the worker answers only these
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/download/*"]
   },
   "vars": {
     // Where the downloads come from: the latest release of this repo
