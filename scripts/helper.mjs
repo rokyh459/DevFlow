@@ -1,16 +1,18 @@
 import { createHash } from 'node:crypto'
 import { cp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { build } from 'esbuild'
+import { buildCodeMap } from './code-map.mjs'
 
 const from = 'packages/devflow-chrome-mcp'
 
 /**
- * The native helper as one folder that needs nothing else: its files, MongoDB's driver in one file (`vendor`), and a
+ * The native helper as one folder that needs nothing else: its files, what reads a project's code (`map`), MongoDB's driver in one file (`vendor`), and a
  * hash of it all (build.json). The extension's build carries it, so an installed helper can bring itself up to date
  * (the helper's src/update.js), and so does the desktop app, which sets it up.
  */
 export async function packHelper(to) {
-  for (const part of ['bin', 'src', 'skills', 'package.json']) await cp(`${from}/${part}`, `${to}/${part}`, { recursive: true })
+  await buildCodeMap()
+  for (const part of ['bin', 'src', 'map', 'skills', 'package.json']) await cp(`${from}/${part}`, `${to}/${part}`, { recursive: true })
   const { version } = JSON.parse(await readFile(`${from}/node_modules/mongodb/package.json`, 'utf8').catch(() => { throw new Error(`Run npm ci --prefix ${from} first: the build carries the helper.`) }))
   await build({
     stdin: { contents: "export { MongoClient, BSON } from 'mongodb'", resolveDir: from }, outfile: `${to}/vendor/mongodb/index.js`,

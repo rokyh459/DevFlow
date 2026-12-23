@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, realpathSync, statSync } from 'node:fs'
 import path from 'node:path'
 
 /**
@@ -46,17 +46,27 @@ function locate(app) {
 const names = list => list.filter(locate).map(({ id, name }) => ({ id, name }))
 export const apps = () => ({ editors: names(EDITORS), terminals: names(TERMINALS) })
 
-export async function open(folder, { kind, app }) {
+/** A file of the folder, for an editor to show. Never one that a link leads out of it to. */
+function inside(folder, file) {
+  if (file === undefined) return folder
+  const at = typeof file === 'string' && path.resolve(folder, file)
+  try { if (at && statSync(at).isFile() && !path.relative(realpathSync(folder), realpathSync(at)).startsWith('..') && !path.isAbsolute(path.relative(realpathSync(folder), realpathSync(at)))) return at } catch { /* gone */ }
+  throw new Error('That file isn’t in the folder any more.')
+}
+
+export async function open(folder, { kind, app, file }) {
   const list = kind === 'editor' ? EDITORS : kind === 'terminal' ? TERMINALS : null
   if (!list) throw new Error('Choose an editor or a terminal.')
   const chosen = app ? list.find(a => a.id === app) : list.find(locate), at = chosen && locate(chosen)
   if (!at) throw new Error(kind === 'editor' ? 'DevFlow found no code editor it knows on this computer.' : 'DevFlow found no terminal it knows on this computer.')
+  // The folder with it: most editors then show the file in the project's own window.
+  const what = kind === 'editor' && file !== undefined ? [folder, inside(folder, file)] : [folder]
   // Editors for Windows start through a .cmd, which only a shell runs: that would read the folder's name as part of a command.
-  if (/\.cmd$/i.test(at.command) && /["%&|<>^!]/.test(folder)) throw new Error('This folder’s name has characters Windows can’t pass on safely.')
+  if (/\.cmd$/i.test(at.command) && /["%&|<>^!]/.test(what.join(''))) throw new Error('This folder’s name has characters Windows can’t pass on safely.')
   await new Promise((resolve, reject) => {
     const cmd = /\.cmd$/i.test(at.command)
-    const child = cmd ? spawn(`"${at.command}" "${folder}"`, { cwd: folder, detached: true, stdio: 'ignore', windowsHide: true, shell: true })
-      : spawn(at.command, at.args(folder), { cwd: folder, detached: true, stdio: 'ignore' })
+    const child = cmd ? spawn(`"${at.command}" ${what.map(w => `"${w}"`).join(' ')}`, { cwd: folder, detached: true, stdio: 'ignore', windowsHide: true, shell: true })
+      : spawn(at.command, what.length > 1 && process.platform === 'darwin' ? [...at.args(folder), what[1]] : what.length > 1 ? what : at.args(folder), { cwd: folder, detached: true, stdio: 'ignore' })
     child.once('error', e => reject(new Error(`${chosen.name} didn’t start: ${e.message}`)))
     child.once('spawn', () => { child.unref(); resolve() })
   })

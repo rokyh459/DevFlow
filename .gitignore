@@ -14,3 +14,4 @@ dist-mobile/
 mobile/src-tauri/target/
 /dist/
 /dist-extension/
+/packages/devflow-chrome-mcp/map/

@@ -26,6 +26,7 @@ jobs:
           - { name: Types, run: npm run typecheck }
           - { name: Unit tests, run: npm test }
           - { name: Helper tests, run: npm run test:mcp }
+          - { name: Code map tests, run: npm run test:map }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,8 +36,10 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             packages/devflow-chrome-mcp/package-lock.json
+            packages/code-map/package-lock.json
       - run: npm ci
       - run: npm ci --prefix packages/devflow-chrome-mcp
+      - run: npm ci --prefix packages/code-map
       - run: ${{ matrix.run }}
 
   browser:
@@ -57,8 +60,10 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             packages/devflow-chrome-mcp/package-lock.json
+            packages/code-map/package-lock.json
       - run: npm ci
       - run: npm ci --prefix packages/devflow-chrome-mcp
+      - run: npm ci --prefix packages/code-map
       - run: npx playwright install --with-deps chromium
       - run: npm run build:e2e
       - run: npx playwright test --shard=${{ matrix.shard }}/4
