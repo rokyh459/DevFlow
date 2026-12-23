@@ -21,7 +21,7 @@ td > .skill-facts { justify-content: flex-start; flex-wrap: nowrap; }
 .skill-card h3 a { color: inherit; text-decoration: none; }
 .skill-card > p { -webkit-line-clamp: 3; }
 .skill-card footer { justify-content: flex-start; margin-top: auto; }
-@media (max-width: 44rem) { .skill-row { flex-wrap: wrap; } .skill-row .skill-main { flex-basis: calc(100% - 4rem); } .skill-row .skill-facts { padding-left: 3rem; } }
+@media (max-width: 44rem) { .skill-row { flex-wrap: wrap; } .skill-row .skill-main { flex-basis: calc(100% - 4rem - var(--box, 0px)); } .skill-row .skill-facts { padding-left: calc(3rem + var(--box, 0px)); } }
 .skill-branch { width: auto; max-width: 14rem; }
 .skill-behind { align-items: center; }
 .skill-behind svg { margin-top: 0; }

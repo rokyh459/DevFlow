@@ -30,7 +30,8 @@ const step = async (name: string, fn: () => Promise<unknown[]>) => {
 
 let running = false
 let prunedAt = 0
-export async function checkNotifications() {
+/** `planned`: what has a time was given to Android beforehand (mobile/web/reminders.ts), so it isn't looked for here. */
+export async function checkNotifications({ planned = false } = {}) {
   if (running) return
   running = true
   try {
@@ -42,8 +43,10 @@ export async function checkNotifications() {
         // The runs' place moves on even while DevFlow's own are off, so turning them on doesn't bring up the past.
         await step('activity', runsSource)
         if (sourceOn(prefs, 'app')) {
-          await step('due dates', () => dueSource(prefs))
-          await step('routine', routineSource)
+          if (!planned) {
+            await step('due dates', () => dueSource(prefs))
+            await step('routine', routineSource)
+          }
           await step('backup', backupSource)
         }
       }).catch(e => console.warn(`[DevFlow] ${w.name} notifications:`, (e as Error).message))

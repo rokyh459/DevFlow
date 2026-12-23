@@ -1,18 +1,24 @@
 import React, { useEffect, useState } from 'react'
-import { CalendarCheck, CalendarDays, ClipboardList, Contact, Copy, FileSpreadsheet, FolderSearch, HardDrive, Image, Link2, LogOut, Mail, MoreHorizontal, Paperclip, Plug, Power } from 'lucide-react'
+import { CalendarCheck, CalendarDays, ClipboardList, Contact, Copy, Download, FileSpreadsheet, FolderSearch, HardDrive, Image, Link2, LogOut, Mail, MoreHorizontal, Paperclip, Plug, Power } from 'lucide-react'
 import { DeadlineSwitch } from '../google/links-ui'
 import { agentAccess, disconnectGoogle, getClientId, leaveWholeDrive, needsMoreAccess, redirectUrl, seesWholeDrive, setAgentAccess, setClientId } from '../../core/google/auth'
 import { GOOGLE_CLIENT_ID, SERVICES, SERVICE_IDS, type AgentAccess, type GoogleService } from '../../core/google/config'
 import { setFileStore } from '../../core/google/files'
 import { connectServices, forgetGoogle, touch, useGoogle, useFileStore } from '../../app/google'
+import { openGoogleDownload } from '../../app/DownloadForm'
+import type { GoogleFormats } from '../../core/export/google'
+import { downloadGoogle } from '../../app/downloads'
+import { DRIVE_FAMILIES, EVENT_FORMATS, MAIL_FORMATS, PEOPLE_FORMATS, downloadItem, pickedFormat } from '../../app/formats'
 import { useSharedWith } from '../../app/format'
 import { GOOGLE } from '../../app/nav'
 import { href } from '../../app/router'
 import { confirmAction } from '../../app/FormDialog'
-import { Avatar, Button, ButtonLink, IconButton, Menu, Segmented, Select } from '../../ui'
+import { Avatar, Button, ButtonLink, IconButton, Menu, Segmented, Select, type MenuEntry } from '../../ui'
 import { SetGroup, SetNote, SetRow } from './parts'
 
 const ICONS: Record<GoogleService, React.ComponentType<{ size?: number }>> = { drive: HardDrive, docs: FileSpreadsheet, calendar: CalendarDays, gmail: Mail, photos: Image, contacts: Contact, forms: ClipboardList }
+/** What a whole service can be downloaded as. */
+const OF: Partial<Record<GoogleService, { as: keyof GoogleFormats; formats: MenuEntry<string>[] }>> = { drive: { as: 'files', formats: DRIVE_FAMILIES }, docs: { as: 'files', formats: DRIVE_FAMILIES }, gmail: { as: 'mail', formats: MAIL_FORMATS() }, calendar: { as: 'events', formats: EVENT_FORMATS }, contacts: { as: 'people', formats: PEOPLE_FORMATS } }
 const ACCESS: { value: AgentAccess; label: string; description: string }[] = [
   { value: 'ask', label: 'Read, ask before changes', description: 'Reading just works; every change waits for you in Approvals' },
   { value: 'read', label: 'Read only', description: 'Agents can look but never change anything' },
@@ -51,6 +57,9 @@ export function Connections() {
             <Button size="s" icon={<LogOut size={13} />} onClick={() => confirmAction('Disconnect Google?', `Every Google service is turned off on this computer${shared ? `, in ${shared} too,` : ''} and DevFlow gives its access back to Google. Files kept in Drive stay there; open them again after reconnecting.`, 'Disconnect', () => disconnectGoogle())}>Disconnect</Button>
           </SetRow>
         )}
+        {!!google?.services.length && (
+          <SetRow icon={<Download size={16} />} title="Download from Google" hint="Mail, calendars, files, photos, contacts and form answers in one .zip. You choose which."><Button size="s" onClick={() => openGoogleDownload(google)}>Download…</Button></SetRow>
+        )}
         {allRow}
         {SERVICE_IDS.map(s => {
           const Icon = ICONS[s]
@@ -68,7 +77,7 @@ export function Connections() {
               {on
                 ? <>
                   {needsMoreAccess(google, s) ? <Button size="s" variant="primary" loading={busy === s} disabled={!!busy} onClick={() => connect([s])}>Allow more</Button> : GOOGLE.some(g => g.path === `google/${s}`) && <ButtonLink size="s" href={href(`google/${s}`)}>Open</ButtonLink>}
-                  <Menu label={`More for ${SERVICES[s].label}`} placement="bottom-end" onPick={() => disconnectGoogle(s)} items={[{ value: 'off', label: `Turn off ${SERVICES[s].label}`, icon: <Power size={14} /> }]}
+                  <Menu label={`More for ${SERVICES[s].label}`} placement="bottom-end" onPick={v => (pickedFormat(v) !== null ? void downloadGoogle([s], pickedFormat(v) ? { [OF[s]!.as]: pickedFormat(v) } : undefined) : disconnectGoogle(s))} items={[...(needsMoreAccess(google, s) ? [] : [downloadItem(OF[s]?.formats ?? [], 'Download all of it')]), { value: 'off', label: `Turn off ${SERVICES[s].label}`, icon: <Power size={14} /> }]}
                     trigger={p => <IconButton small label={`More for ${SERVICES[s].label}`} {...p}><MoreHorizontal size={16} /></IconButton>} />
                 </>
                 : <Button size="s" icon={<Plug size={13} />} loading={busy === s} disabled={!clientId || !!busy} onClick={() => connect([s])}>Connect</Button>}

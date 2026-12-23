@@ -9,7 +9,7 @@ import { repoAct } from '../../app/hooks'
 import { useUi } from '../../app/state'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { setParam, setParams, useRoute } from '../../app/router'
-import { Button, DataTable, Ghost, IconButton, Menu, Pill, Segmented, pageViewKey, type CardTone, type TableColumn, type TableFilter } from '../../ui'
+import { Button, DataTable, Ghost, IconButton, Menu, Pill, Segmented, pageViewKey, type CardTone, type TableColumn, type TableFilter, TickRow } from '../../ui'
 import { newBranch, newRelease, newTag } from './details'
 import { newPull } from './NewPull'
 import { useMorePages, usePages } from './useRead'
@@ -31,8 +31,8 @@ interface ListProps<T> {
 export function GhList<T>({ id, projectId, noun, items, columns, filters, rowId, row, open, actions, icon, more, pageKey, rowActions, lead }: ListProps<T>) {
   return <DataTable label={noun[1]} noun={noun} data={items} columns={columns} filters={filters} getRowId={rowId} searchPlaceholder={`Find ${noun[1]}…`} persistKey={pageViewKey(`github-${id}`, projectId)}
     actions={actions} lead={lead} more={more} pageKey={pageKey} rowActions={rowActions} table={false} cards={false}
-    selectable={false} cardIcon={icon} defaultView="list" defaultState={{ pageSize: 25 }} onRowOpen={open}
-    views={[{ id: 'list', label: 'List', icon: <List size={14} />, paged: true, render: shown => <div className="rows">{shown.map(row)}</div> }]} />
+    cardIcon={icon} defaultView="list" defaultState={{ pageSize: 25 }} onRowOpen={open}
+    views={[{ id: 'list', label: 'List', icon: <List size={14} />, paged: true, render: (shown, { tick }) => <div className="rows">{shown.map(x => <TickRow key={rowId(x)} box={tick(x)}>{row(x)}</TickRow>)}</div> }]} />
 }
 
 type Shown = 'open' | 'closed' | 'all'

@@ -13,7 +13,7 @@ import { placeTask } from './useReorder'
 const DONE_SHOWN = 20
 
 /** A task as a card: on the board, and in the cards view, where it also says its status. */
-export function TaskCard({ task: t, project, byId, draggable, showStatus, tick, drop }: { /** The box that ticks it, while several are being selected. */ tick?: React.ReactNode; /** On which side of it what is dragged would go. */ drop?: 'before' | 'after'; task: Task; project?: Project; byId: Map<string, Task>; draggable?: boolean; showStatus?: boolean }) {
+export function TaskCard({ task: t, project, byId, draggable, showStatus, tick, drop }: { /** The box that ticks it. */ tick?: React.ReactNode; /** On which side of it what is dragged would go. */ drop?: 'before' | 'after'; task: Task; project?: Project; byId: Map<string, Task>; draggable?: boolean; showStatus?: boolean }) {
   const selected = useRoute().params.get('task') === t.id
   const now = statusValue(t, useStatuses())
   const choices = useStatusChoices('task')
@@ -23,11 +23,11 @@ export function TaskCard({ task: t, project, byId, draggable, showStatus, tick, 
   const waits = closed ? [] : openBlockers(t, byId)
   const claim = activeClaim(t)
   return (
-    <article className="item-card board-card" draggable={draggable && !tick} data-selected={selected} data-task={t.id} data-drop={drop}
+    <article className="item-card board-card" draggable={draggable} data-selected={selected} data-task={t.id} data-drop={drop}
       onDragStart={draggable ? e => { e.dataTransfer.setData('text/devflow-task', t.id); e.dataTransfer.effectAllowed = 'move' } : undefined}>
-      {tick}
       <button className="row-open" aria-label={`Open ${t.title}`} onClick={() => setParam('task', t.id)} />
       <div className="board-card-top">
+        {tick}
         <span className="key">{t.number ? taskKey(t, project) : 'Unsorted'}</span>
         {showStatus && <StatusLabel record={t} />}
         <Menu label={`Move ${t.title}`} onPick={(v: string) => {

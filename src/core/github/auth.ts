@@ -6,10 +6,14 @@ import { setAuth, type GitHubAuth } from '../session'
 
 export interface DeviceCode { deviceCode: string; userCode: string; verificationUri: string; expiresAt: number; interval: number }
 
+/** Couldn't be asked just now: no connection, or GitHub itself has trouble. Asking again is right. */
+class Unreachable extends Error {}
+
 const post = async (path: string, body: Record<string, string>, fetchImpl: typeof fetch) => {
   const res = await fetchImpl(`${GITHUB_WEB}${path}`, {
     method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  })
+  }).catch(() => { throw new Unreachable('GitHub can’t be reached. Check your connection and try again.') })
+  if (res.status >= 500) throw new Unreachable(`GitHub has trouble (${res.status}). Try again in a minute.`)
   if (!res.ok) throw new Error(`GitHub sign-in failed (${res.status}). Try again in a minute.`)
   return res.json()
 }
@@ -31,8 +35,18 @@ export async function waitForToken(code: DeviceCode, signal: AbortSignal, fetchI
     if (Date.now() > code.expiresAt) throw new Error('The code has expired. Get a new one.')
     const r = await post('/login/oauth/access_token', {
       client_id: GITHUB_CLIENT_ID, device_code: code.deviceCode, grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-    }, fetchImpl)
-    if (r.access_token) return signIn(r.access_token, 'oauth', fetchImpl, renewal(r))
+    }, fetchImpl).catch(e => {
+      // The person is on GitHub's page meanwhile, on a phone in another app: a moment offline doesn't end it.
+      if (e instanceof Unreachable) return { error: 'authorization_pending' }
+      throw e
+    })
+    if (r.access_token) {
+      // GitHub gives the token once, so this is worth a few tries.
+      for (let left = 5; ; left--) try { return await signIn(r.access_token, 'oauth', fetchImpl, renewal(r)) } catch (e) {
+        if (!left || signal.aborted) throw e
+        await sleep(2_000)
+      }
+    }
     if (r.error === 'authorization_pending') continue
     if (r.error === 'slow_down') { interval = r.interval ?? interval + 5; continue }
     if (r.error === 'expired_token') throw new Error('The code has expired. Get a new one.')

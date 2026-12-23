@@ -1,0 +1,60 @@
+/* Settings → Shortcuts. */
+
+/* The keyboard: what is taken carries the accent, what is free is only drawn. */
+.kb { display: grid; justify-items: center; gap: var(--s-4); margin: 0; padding: var(--s-4); border: 1px solid var(--border-muted); border-radius: var(--r-card); background: var(--bg); box-shadow: var(--shadow-s); }
+.kb-layers { display: flex; justify-content: center; }
+.kb-keys { display: grid; gap: 5px; width: 100%; max-width: 44rem; }
+.kb-row { display: flex; gap: 5px; }
+.kb-key {
+  display: grid; place-items: center; flex: var(--w) 1 0; min-width: 0; height: 2.375rem; padding: 0;
+  border: 1px solid var(--border-muted); border-radius: 8px; background: transparent; color: var(--text-faint); font: var(--t-meta); font-weight: 500; cursor: pointer;
+  transition: background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out), translate var(--dur-1) var(--ease-out);
+}
+.kb-key[data-use='used'] { border-color: transparent; background: color-mix(in oklch, var(--accent) 18%, var(--bg)); color: var(--accent-text); font-weight: 600; }
+.kb-key[data-use='page'] { border-color: transparent; background: var(--bg-sunk); color: var(--text-muted); }
+.kb-key[data-use='start'] { border-color: transparent; background: var(--primary); color: var(--on-primary); font-weight: 600; }
+.kb-key[data-use='kept'] { border-style: dashed; border-color: var(--border); opacity: 0.6; }
+.kb-key[data-on] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus); }
+.kb-blank { border-color: transparent; background: none; color: var(--text-faint); opacity: 0.5; cursor: default; }
+.kb-key:not(.kb-blank):active { translate: 0 1px; }
+@media (hover: hover) { .kb-key:not(.kb-blank):hover { border-color: var(--border-strong); color: var(--text); } .kb-key[data-use='start']:hover { color: var(--on-primary); } }
+.kb-tip { display: grid; gap: 2px; }
+.kb figcaption { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-1) var(--s-4); font: var(--t-meta); color: var(--text-muted); }
+.kb figcaption span { display: inline-flex; align-items: center; gap: 6px; }
+.kb figcaption span::before { content: ''; box-sizing: border-box; width: 0.75rem; height: 0.75rem; border: 1px solid transparent; border-radius: 4px; }
+.kb figcaption [data-use='used']::before { background: color-mix(in oklch, var(--accent) 18%, var(--bg)); border-color: color-mix(in oklch, var(--accent) 35%, transparent); }
+.kb figcaption [data-use='page']::before { background: var(--bg-sunk); border-color: var(--border); }
+.kb figcaption [data-use='start']::before { background: var(--primary); }
+.kb figcaption [data-use='kept']::before { border: 1px dashed var(--border-strong); }
+.kb figcaption [data-use='free']::before { border-color: var(--border); }
+
+.sc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.sc-bar > .control { flex: 0 1 18rem; min-width: 0; }
+.sc-ask { flex: 0 1 auto; }
+.sc-pressed { display: flex; align-items: center; gap: var(--s-2); height: var(--control-h); padding: 0 var(--s-1) 0 var(--s-3); border-radius: var(--r-control); background: var(--bg-selected); font: var(--t-meta); color: var(--text-muted); }
+
+.sc-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); min-height: 3rem; padding: var(--s-2) var(--s-3) var(--s-2) var(--s-4); }
+.sc-row + .sc-row { border-top: 1px solid var(--border-muted); }
+.sc-name { flex: 1 1 8rem; min-width: 0; color: var(--text); }
+.sc-name p { margin: 0; font: var(--t-meta); color: var(--text-muted); text-wrap: pretty; }
+.sc-keys { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-1); min-height: var(--control-h-s); margin-left: auto; }
+.sc-or { font: var(--t-meta); font-size: 0.6875rem; color: var(--text-faint); }
+.sc-set { position: relative; display: inline-flex; align-items: center; min-height: var(--control-h-s); padding: 0 var(--s-2); border: 1px solid transparent; border-radius: var(--r-control); background: none; color: var(--text-muted); font: var(--t-meta); cursor: pointer; transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out); }
+.sc-set .kbd { color: var(--text-muted); }
+.sc-none { color: var(--text-faint); font: var(--t-meta); }
+.sc-quiet { color: var(--text-faint); opacity: 0; transition: opacity var(--dur-2) var(--ease-out); }
+.sc-row:focus-within .sc-quiet { opacity: 1; }
+@media (hover: hover) { .sc-row:hover .sc-quiet { opacity: 1; } .sc-set:hover { border-color: var(--border); background: var(--bg-hover); } }
+@media (hover: none) { .sc-quiet { opacity: 1; } }
+@media (pointer: coarse) { .sc-set::after { content: ''; position: absolute; inset: -8px 0; } }
+
+/* Listening for keys: where the caps were. */
+.rec { display: grid; justify-items: end; gap: var(--s-1); animation: fade-in var(--dur-2) var(--ease-out); }
+.rec-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-1); }
+.rec-box { display: inline-flex; align-items: center; gap: var(--s-2); min-width: 10.5rem; min-height: var(--control-h-s); padding: 0 var(--s-3); border-radius: var(--r-control); background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--focus); color: var(--accent-text); font: var(--t-meta); font-weight: 500; outline: none; }
+.rec-no { margin: 0; max-width: 24rem; font: var(--t-meta); color: var(--red); text-align: right; text-wrap: pretty; }
+.sc-taken { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-4); margin: 0 calc(-1 * var(--s-1)) var(--s-1) calc(-1 * var(--s-2)); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3); border-radius: var(--r-control); background: color-mix(in oklch, var(--amber) var(--tint), transparent); font: var(--t-meta); animation: fade-in var(--dur-2) var(--ease-out); }
+.sc-taken p { display: flex; gap: var(--s-2); flex: 1 1 18rem; margin: 0; color: var(--text); text-wrap: pretty; }
+.sc-taken svg { flex: none; margin-top: 2px; color: var(--amber); }
+.sc-taken > div { display: flex; gap: var(--s-1); }
+.sc-lost { display: grid; gap: 2px; margin: var(--s-1) 0 0; padding: 0; list-style: none; }

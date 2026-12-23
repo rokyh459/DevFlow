@@ -1,9 +1,11 @@
 import { openPage } from '../background/pages'
 
-/** Where the app runs: the full tab (or the side panel, the same page) or the toolbar popup. Set once, before the first render. */
-export type Surface = 'tab' | 'popup'
+/** Where the app runs: the full tab (or the side panel, the same page) the toolbar popup, or the Android app. Set once, before the first render. */
+export type Surface = 'tab' | 'popup' | 'phone'
 export const SURFACE: { current: Surface } = { current: 'tab' }
 export const inPopup = () => SURFACE.current === 'popup'
+/** On the phone DevFlow is for looking and checking off; planning and settings of the work stay on the computer. */
+export const onPhone = () => SURFACE.current === 'phone'
 /** The popup's app runs in a frame of popup.html: closing it means closing that. */
 export const closePopup = () => (window.top ?? window).close()
 

@@ -90,7 +90,7 @@ export function TaskTable({ project, scope = 'all', tasks, milestones = [], empt
   const actions = (t: Task, menuOnly = false) => <TaskActions task={t} project={projectOf(t)} projects={projects} milestones={milestones} menuOnly={menuOnly} step={menuOnly || isClosed(t) ? undefined : reorder.step(t)} />
   return (
     <Ghost on={false}><DataTable label="Tasks" noun={NOUN} data={rows} columns={columns} filters={filters} getRowId={t => t.id} searchPlaceholder="Find a task…" persistKey={project ? pageViewKey('tasks', project.id) : 'loose-tasks'} pageKey={scope}
-      selectable="toggle" savable onStateChange={s => setOrdered(!s.sort)} bulkActions={some => taskBulkActions({ rows: some, projects, choices, byId: all.byId, labels: [...new Set(tasks.flatMap(t => t.labels))].sort() })}
+      savable onStateChange={s => setOrdered(!s.sort)} bulkActions={some => taskBulkActions({ rows: some, projects, choices, byId: all.byId, labels: [...new Set(tasks.flatMap(t => t.labels))].sort() })}
       defaultView="list" defaultState={{ pageSize: 25 }} top={add} onRowOpen={t => setParam('task', t.id)} rowActions={t => actions(t, true)}
       renderCard={(t, tick) => <TaskCard task={t} project={projectOf(t)} byId={all.byId} showStatus tick={tick} />} cardsClassName="task-cards"
       views={[

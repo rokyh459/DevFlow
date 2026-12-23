@@ -52,7 +52,7 @@ function ShadowFrame({ css, children }: { css: string; children: ReactNode }) {
     shadow.innerHTML = `<style>${css}</style><div class="ed-root"></div>`
     root.current = createRoot(shadow.lastElementChild!)
     // Typing here is typing: the app's single-key shortcuts outside don't hear it.
-    const stop = (e: KeyboardEvent) => { if (!e.metaKey && !e.ctrlKey) e.stopPropagation() }
+    const stop = (e: KeyboardEvent) => { if (!e.metaKey && !e.ctrlKey && !e.altKey) e.stopPropagation() }
     el.addEventListener('keydown', stop)
     const theme = () => { el.dataset.theme = document.documentElement.dataset.theme }
     theme()

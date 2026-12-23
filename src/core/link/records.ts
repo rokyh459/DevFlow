@@ -63,7 +63,7 @@ const typeOf = Object.fromEntries(ENTITY_TYPES.map(t => [ENTITY_META[t].table, t
 /** In the order they are written: a file before the doc that shows it. */
 const TABLES = ['files', ...ENTITY_TYPES.map(t => ENTITY_META[t].table), 'conflicts', 'activity', 'kv', 'backup']
 /** Rows of kv that belong to the person, not to this copy of DevFlow. */
-const KV = ['notify:prefs', 'routine:prefs', 'skills:repos', 'google:ids', 'google:deadlinesStatus'], KV_STARTS = ['notify:sound:', 'notify:sounddata:']
+const KV = ['notify:prefs', 'routine:prefs', 'skills:repos', 'shortcuts:keys', 'google:ids', 'google:deadlinesStatus'], KV_STARTS = ['notify:sound:', 'notify:sounddata:']
 /** Per-workspace settings in chrome.storage.local. */
 const SETTINGS = ['devflow_sync_minutes', 'devflow_deadline_calendar', 'devflow_file_store']
 /** The workspaces themselves and their settings go as one more, with no name. */

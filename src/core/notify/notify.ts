@@ -37,6 +37,8 @@ export interface NotifyInput {
    * workspace being worked in, and the key is its own (two workspaces may both have a `backup:failed:never`).
    */
   workspaceIds?: string[]
+  /** The phone has told it already, from an alarm: it is only listed, under the id its popup has. */
+  told?: { id: string; popup: boolean }
 }
 
 const hasChrome = () => typeof chrome !== 'undefined' && !!chrome.runtime?.id
@@ -78,13 +80,13 @@ export async function notify(input: NotifyInput): Promise<NotificationRow | null
   const dedupeKey = own ? keyIn(ids[0], input.dedupeKey) : input.dedupeKey
   const row = await shared.transaction('rw', shared.notifications, async () => {
     if (await shared.notifications.where('dedupeKey').equals(dedupeKey).count()) return null
-    let popup = keep.some(v => v.verdict.popup)
-    if (popup && input.ref) {
+    let popup = input.told?.popup ?? keep.some(v => v.verdict.popup)
+    if (popup && input.ref && !input.told) {
       const since = new Date(now.getTime() - SAME_THING_MS).toISOString()
       if (await shared.notifications.where('ref').equals(input.ref).filter(n => n.popup && n.at >= since).count()) popup = false
     }
     const r: NotificationRow = {
-      id: newId(), workspaceIds: keep.map(v => v.ws), source: def.source, kind: input.kind, projectId: input.projectId ?? null,
+      id: input.told?.id ?? newId(), workspaceIds: keep.map(v => v.ws), source: def.source, kind: input.kind, projectId: input.projectId ?? null,
       title: input.title.slice(0, 200), body: (input.body ?? '').slice(0, 500), route: input.route ?? null, url: input.url ?? null,
       at: input.at ?? nowIso(), dedupeKey, ref: input.ref ?? null, read: 0, priority: def.priority, popup,
       ...(input.sticky ? { sticky: true } : {}),
@@ -93,7 +95,7 @@ export async function notify(input: NotifyInput): Promise<NotificationRow | null
     return r
   })
   if (!row) return null
-  if (row.popup) await raise(row, (keep.find(v => v.verdict.popup) ?? keep[0]).prefs, input.buttons)
+  if (row.popup && !input.told) await raise(row, (keep.find(v => v.verdict.popup) ?? keep[0]).prefs, input.buttons)
   await updateBadge()
   return row
 }
@@ -108,20 +110,28 @@ export async function notifyAll(inputs: NotifyInput[]) {
   return out
 }
 
+/** On the phone Android plays its own sound: there is no page to play DevFlow's from when a popup comes. */
+let playsSounds = true
+export const setPlaysSounds = (on: boolean) => { playsSounds = on }
+
 async function raise(row: NotificationRow, prefs: NotifyPrefs, buttons?: string[]) {
   if (!hasChrome() || !chrome.notifications) return
   // This kind's sound, else the main one: the system's own, or DevFlow's chosen one in its place.
   const sound = kindSound(prefs, row.kind)
-  const own = !!sound && await playsOwn(sound)
-  // With more than one workspace, which one it is for.
-  const list = await listWorkspaces()
-  const names = list.length > 1 ? row.workspaceIds.map(id => list.find(w => w.id === id)?.name).filter(Boolean) : []
+  const own = !!sound && playsSounds && await playsOwn(sound)
   await chrome.notifications.create(POPUP_PREFIX + row.id, {
     type: 'basic', iconUrl: chrome.runtime.getURL('images/logo-128.png'),
-    title: row.title, message: row.body || ' ', contextMessage: [names.join(', '), SOURCE_LABEL[row.source]].filter(Boolean).join(' · '),
+    title: row.title, message: row.body || ' ', contextMessage: await fromOf(row),
     priority: row.priority === 'high' ? 2 : 0, silent: !sound || own, requireInteraction: !!row.sticky, ...(buttons?.length ? { buttons: buttons.map(title => ({ title })) } : {}),
   }).catch(() => {})
   if (own) await soundForPopup(sound!)
+}
+
+/** Where it comes from; with more than one workspace, also which one it is for. */
+export async function fromOf(row: Pick<NotificationRow, 'workspaceIds' | 'source'>) {
+  const list = await listWorkspaces()
+  const names = list.length > 1 ? row.workspaceIds.map(id => list.find(w => w.id === id)?.name).filter(Boolean) : []
+  return [names.join(', '), SOURCE_LABEL[row.source]].filter(Boolean).join(' · ')
 }
 
 const clearPopups = (ids: string[]) => { if (hasChrome() && chrome.notifications) for (const id of ids) chrome.notifications.clear(POPUP_PREFIX + id).catch(() => {}) }

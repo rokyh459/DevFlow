@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Extension, InputRule } from '@tiptap/core'
 import { EditorContent, useEditor } from '@tiptap/react'
+import { Selection } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
 import StarterKit from '@tiptap/starter-kit'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { TableKit } from '@tiptap/extension-table'
@@ -40,6 +42,18 @@ const BulletToCheck = Extension.create({
 
 /** Text that was written as Markdown somewhere else. */
 const MARKDOWN = /^ {0,3}(#{1,6} |[-*+] |\d+[.)] |> |```|\|.+\|)/m
+
+/** Pressed on the box's own scrollbar, which counts as the box itself. */
+const onScrollbar = ({ currentTarget: box, clientX }: React.MouseEvent<HTMLElement>) => clientX >= box.getBoundingClientRect().left + box.clientLeft + box.clientWidth
+
+/** A click in the space around the text: beside a line it goes to that line, under the last one to the end. What is in view stays. */
+function writeAt(view: EditorView, x: number, y: number) {
+  const { doc, tr } = view.state, text = view.dom.getBoundingClientRect()
+  const inside = (n: number, from: number, to: number) => Math.max(from + 1, Math.min(n, to - 1))
+  const at = y < text.bottom ? view.posAtCoords({ left: inside(x, text.left, text.right), top: inside(y, text.top, text.bottom) }) : null
+  view.dispatch(tr.setSelection(at ? Selection.near(doc.resolve(at.pos)) : Selection.atEnd(doc)))
+  view.focus()
+}
 
 export function NoteEditor({ label, value, onChange, placeholder, autoFocus, className = '', place, noteId, noFiles }: NoteTextProps) {
   const projectId = place?.projectId ?? null, folderId = place?.folderId ?? null
@@ -99,7 +113,7 @@ export function NoteEditor({ label, value, onChange, placeholder, autoFocus, cla
     // Escape on one of its menus closes the menu, not the note around it. (The editor claims every Escape, so that says nothing.)
     <div className={`note-rich ${className}`} data-written={value.trim() ? '' : undefined} onKeyDownCapture={() => { menu.current = slash.get()?.editor === editor || linking.get()?.editor === editor }}
       onKeyDown={e => { if (e.key === 'Escape' && (menu.current || (e.defaultPrevented && !editor.view.dom.contains(e.target as Node)))) e.stopPropagation() }}
-      onMouseDown={e => { if (e.target === e.currentTarget) { e.preventDefault(); editor.commands.focus('end') } }}>
+      onMouseDown={e => { if (e.target === e.currentTarget && !onScrollbar(e)) { e.preventDefault(); writeAt(editor.view, e.clientX, e.clientY) } }}>
       <LiveContext.Provider value={live ?? null}><DocContext.Provider value={where}><EditorContent editor={editor} className="note-rich-in" /></DocContext.Provider></LiveContext.Provider>
       <Portal><div className="note-menus"><SlashMenu editor={editor} /><LinkMenu editor={editor} /><SelectionBar editor={editor} /><TableBar editor={editor} /></div></Portal>
     </div>

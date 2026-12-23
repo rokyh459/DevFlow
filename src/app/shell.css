@@ -374,6 +374,7 @@ html.nav-dragging .nav-edit-btn { visibility: hidden; }
 }
 .page-head h1 { min-width: 0; margin: 0; font: var(--t-page); font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.005em; white-space: nowrap; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
 .page-icon { flex: none; color: var(--text-faint); }
+@media (max-width: 24rem) { .page-head > .page-icon { display: none; } }
 .page-path { display: flex; align-items: center; gap: 2px; min-width: 0; font: var(--t-strong); font-size: 1.0625rem; color: var(--text-faint); }
 .page-path a { color: inherit; text-decoration: none; white-space: nowrap; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); max-width: 14rem; }
 .page-path a:hover { color: var(--text); }
@@ -451,10 +452,10 @@ html.nav-dragging .nav-edit-btn { visibility: hidden; }
   .page { --page-top: var(--s-4); --page-x: var(--s-4); padding: var(--page-top) var(--page-x) var(--s-8); gap: var(--s-5); }
   /* Rows wrap: the meta line drops under the title instead of pushing the page sideways. */
   .row { flex-wrap: wrap; row-gap: 0; padding-block: var(--s-2); }
-  .row:has(> .row-meta:not(:empty), > .task-key) .row-main { flex: 1 1 calc(100% - 2.5rem); }
-  .row .row-meta { flex: 1 1 auto; flex-wrap: wrap; padding-left: calc(1rem + var(--s-3)); }
+  .row:has(> .row-meta:not(:empty), > .task-key) .row-main { flex: 1 1 calc(100% - 2.5rem - var(--box, 0px)); }
+  .row .row-meta { flex: 1 1 auto; flex-wrap: wrap; padding-left: calc(1rem + var(--s-3) + var(--box, 0px)); }
   .page-actions { flex-wrap: wrap; }
-  .row .task-key { order: 1; min-width: 0; padding-left: calc(1rem + var(--s-3)); }
+  .row .task-key { order: 1; min-width: 0; padding-left: calc(1.125rem + var(--s-3) + var(--box, 0px)); }
   .row .task-key ~ .row-meta { order: 2; padding-left: 0; }
   .hide-narrow { display: none !important; }
 }
@@ -467,6 +468,7 @@ html.nav-dragging .nav-edit-btn { visibility: hidden; }
   .page-head .page-sep { display: none; }
   /* The title needs the room: a path of several steps is left out. */
   .page-head > .page-path:has(a ~ a) { display: none; }
+  .page-head .page-actions { flex-wrap: nowrap; }
   .page-meta .hide-phone { display: none; }
   .page-head .page-views { order: 10; flex: 1 1 100%; min-width: 0; }
   .page-actions .btn:not(.primary, .solid):has(> svg:first-child + .btn-label) { width: var(--control-h-s); padding: 0; justify-content: center; }

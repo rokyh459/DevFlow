@@ -130,6 +130,12 @@ export function askToClose(id: string) {
   else if (hasDraft(id)) openWindow(close => <CloseQuestion id={id} close={close} />, { id: asking(id), icon: <TriangleAlert size={16} /> })
   else closeWindow(id)
 }
+/** The phone's Back: asks the window in front to close. False: none is open. */
+export function closeFront() {
+  const front = frontOf(useWindows.getState().list)
+  if (front) askToClose(front.id)
+  return !!front
+}
 function move(id: string, place: WindowPlace) {
   const w = findWindow(id)
   if (!w) return

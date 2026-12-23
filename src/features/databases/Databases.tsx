@@ -7,13 +7,13 @@ import { href, useRoute } from '../../app/router'
 import { useHoldSnapshot } from '../../app/snapshot'
 import { useUi } from '../../app/state'
 import { plural } from '../../app/format'
-import { Button, ButtonLink, EmptyState, Fold, Ghost, readSeen, writeSeen, FoldToggle, IconButton, Menu, Pill, Segmented, cx, useFolded } from '../../ui'
+import { Button, ButtonLink, EmptyState, Fold, Ghost, readSeen, writeSeen, FoldToggle, IconButton, Menu, Pill, Segmented, cx, useFolded, useTicks } from '../../ui'
 import type { Project } from '../../core/model/schemas'
 import { openCredentials } from './Credentials'
 import { InProjects, openPickProjects, serverAddress as address, takeOut } from './links'
 import { MongoPage } from './Mongo'
 import { RedisPage } from './Redis'
-import { forgetRefused, scanNow, useScan, useScanning } from './scan'
+import { forgetRefused, scanNow, startContainer, useContainer, useScan, useScanning } from './scan'
 import { openServerForm } from './ServerForm'
 import { ServerPage } from './Server'
 import { StoragePage } from './Storage'
@@ -68,6 +68,8 @@ function Overview({ kind, servers }: { kind: ServiceKind; servers: DbServer[] | 
   const many = (servers?.length ?? 0) > 9 && engines.length > 1
   const filter = many && engines.includes(only as DbEngine) ? only : 'all'
   const shown = servers?.filter(s => filter === 'all' || s.engine === filter)
+  // Where they are, never how to sign in.
+  const ticks = useTicks<DbServer>({ items: shown ?? [], idOf: s => s.id, noun: ['connection', 'connections'], name: about.title, table: { Name: s => s.name, Kind: s => ENGINES[s.engine].label, Address: s => (s.engine === 'sqlite' ? s.host : address(s)) } })
   const add = () => openServerForm({ open: true, kind })
   const again = () => { forgetRefused(); void scanNow(); refreshDb() }
   const auto = scan.settings?.auto ?? true
@@ -84,7 +86,7 @@ function Overview({ kind, servers }: { kind: ServiceKind; servers: DbServer[] | 
       </>}>
       {scan.error && <p className="notice amber" role="alert"><TriangleAlert size={15} /><span>The scan failed: {scan.error}</span></p>}
       <Ghost on={waiting}>{waiting ? <CardGhosts kind={kind} />
-        : shown!.length > 0 ? <div className="db-grid">{shown!.map(s => <ServerCard key={s.id} server={s} found={found.find(f => isFound(s, f))} />)}</div>
+        : shown!.length > 0 ? <div className="stack">{ticks.all}<div className="db-grid">{shown!.map(s => <ServerCard key={s.id} box={ticks.box(s)} server={s} found={found.find(f => isFound(s, f))} />)}</div>{ticks.dock}</div>
         : scan.found && <EmptyState art="link" title={about.none} actions={<Button icon={<Plus size={14} />} onClick={add}>{about.add}</Button>}>{about.how}</EmptyState>}</Ghost>
       {running.length > 0 && <section className="db-section" aria-labelledby="db-running">
         <h2 className="label" id="db-running">Found, not connected</h2>
@@ -114,15 +116,16 @@ async function contents(server: DbServer) {
 }
 
 /** A saved connection: whether it answers now, and the way in. In a `project`, it can be taken out of it. */
-export function ServerCard({ server, found, project }: { server: DbServer; found?: FoundServer; project?: Project }) {
-  const stopped = server.container && found && !found.running
+export function ServerCard({ server, found, project, box: tick }: { /** The box that ticks it. */ box?: React.ReactNode; server: DbServer; found?: FoundServer; project?: Project }) {
+  const box = useContainer(server), stopped = box === 'stopped'
   const at = `${server.id}:${server.host}:${server.port}:${server.user}:${server.password}`
   const status = useLoad(stopped ? null : `test:${at}`, () => db.test(server))
   const holds = useLoad(status.data ? `holds:${at}` : null, () => contents(server))
   const [busy, setBusy] = useState(false)
   const container = async (what: 'start' | 'stop' | 'restart') => {
     setBusy(true)
-    if (await change(() => db.docker(what, server.container!), { start: 'Started ', stop: 'Stopped ', restart: 'Restarted ' }[what] + server.container)) { forgetRefused(); await scanNow() }
+    if (what === 'start') await startContainer(server)
+    else if (await change(() => db.docker(what, server.container!), { stop: 'Stopped ', restart: 'Restarted ' }[what] + server.container)) { forgetRefused(); await scanNow() }
     setBusy(false)
   }
   const pick = (what: string) => {
@@ -142,6 +145,7 @@ export function ServerCard({ server, found, project }: { server: DbServer; found
     <article className="item-card db-card">
       <a className="stretched" href={href(serverPath(server))} aria-label={`Open ${server.name}`} />
       <header>
+        {tick}
         <EngineMark engine={server.engine} />
         <div className="db-card-title">
           <h3>{server.name}</h3>
@@ -161,7 +165,7 @@ export function ServerCard({ server, found, project }: { server: DbServer; found
       </header>
       <footer className="db-card-foot">
         {stopped ? <span className="db-state amber">Container stopped</span>
-          : <Ghost quiet on={waiting}>{status.error ? <span className="db-state red" title={status.error.message}>{trouble(status.error.message)}</span>
+          : <Ghost quiet on={waiting}>{status.error ? <span className="db-state red" title={status.error.message}>{box === 'off' ? 'Docker isn’t running' : box === 'gone' ? 'Container not found' : trouble(status.error.message)}</span>
             : <span className={cx('db-state', !waiting && 'green')}>{holds.data ?? (waiting ? '2 databases' : 'Connected')}</span>}</Ghost>}
         {server.readOnly && <span className="faint db-lock" title="Nothing can be changed through this connection"><Lock size={12} />Read-only</span>}
         {!project && <InProjects server={server} />}

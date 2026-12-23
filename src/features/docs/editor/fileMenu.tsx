@@ -1,4 +1,4 @@
-import { ArrowUpRight, Download, ExternalLink, FileText, FolderInput, Image as ImageIcon, Trash2 } from 'lucide-react'
+import { ArrowUpRight, ExternalLink, FileText, FolderInput, Image as ImageIcon, Trash2 } from 'lucide-react'
 import type { Doc } from '../../../core/model/schemas'
 import { STORE_LABEL, storeOf } from '../../../core/model/store'
 import { base64ToBytes } from '../../../core/github/client'
@@ -7,6 +7,8 @@ import { db } from '../../../database/db'
 import { placeHref } from '../../../app/hooks'
 import { connectServices } from '../../../app/google'
 import { getGoogle } from '../../../core/google/auth'
+import { downloadRecords } from '../../../app/downloads'
+import { pickedFormat, recordDownload } from '../../../app/formats'
 import { download } from '../../../app/format'
 import { useUi } from '../../../app/state'
 import { navigate } from '../../../app/router'
@@ -41,12 +43,6 @@ export async function openFile(doc: Doc) {
     window.open(url, '_blank', 'noopener')
     setTimeout(() => URL.revokeObjectURL(url), 60_000)
   } else download(doc.file.name, blob, doc.file.mime)
-}
-
-async function saveFile(doc: Doc) {
-  const data = await bytesOf(doc)
-  if (!data || !doc.file) return toast(`${doc.title} isn’t on this computer yet. It comes with the next backup.`)
-  download(doc.file.name, base64ToBytes(data) as BlobPart, doc.file.mime)
 }
 
 /** Into another folder of its project, or its top. */
@@ -96,7 +92,7 @@ export function FileMenu({ doc, shown, onShow, onRemove, trigger }: {
   const items: (MenuItem | { heading: string } | 'divider')[] = [
     { heading: `Kept in ${doc.file?.linked ? 'Google Drive, linked' : STORES[here].label}` },
     { value: 'open', label: doc.file?.linked ? 'Open in Google Drive' : 'Open', icon: <ExternalLink size={14} /> },
-    ...(doc.file?.linked ? [] : [{ value: 'download', label: 'Download', icon: <Download size={14} /> }]),
+    ...(doc.file?.linked ? [] : [recordDownload({ type: 'doc', items: [doc] })]),
     ...(onShow ? [{ value: 'show-as', label: shown === 'chip' ? (doc.file?.mime.startsWith('video/') ? 'Show the video' : 'Show the picture') : 'Show as a file', icon: shown === 'chip' ? <ImageIcon size={14} /> : <FileText size={14} /> }] : []),
     { value: 'show', label: 'Show among the docs', icon: <ArrowUpRight size={14} /> },
     ...(moves.length || doc.projectId ? ['divider' as const] : []),
@@ -107,7 +103,7 @@ export function FileMenu({ doc, shown, onShow, onRemove, trigger }: {
   ]
   const pick = (v: string) => {
     if (v === 'open') void openFile(doc)
-    else if (v === 'download') void saveFile(doc)
+    else if (pickedFormat(v) !== null) void downloadRecords({ type: 'doc', items: [doc] }, pickedFormat(v)!)
     else if (v === 'show-as') onShow?.()
     else if (v === 'show') navigate(placeHref(doc.projectId, 'docs', doc.id))
     else if (v.startsWith('to-')) void moveTo(doc, v.slice(3) as keyof typeof STORES)

@@ -53,6 +53,7 @@ export interface DbServer {
   createdAt: string
 }
 
+export type DockerState = 'on' | 'off' | 'none'
 /** A server the helper found on this computer, saved or not. */
 export interface FoundServer {
   engine: DbEngine
@@ -139,7 +140,8 @@ export const db = {
   pickSqliteFile: () => send<{ path: string | null }>({ op: 'pickSqliteFile' }).then(r => r.path),
   /** Whether the helper is there and new enough. `fresh` connects to it again first (after it was installed or updated). */
   ping: (fresh = false) => send<{ version: string; engines: DbEngine[] }>({ op: 'ping' }, fresh),
-  discover: () => send<{ servers: FoundServer[] }>({ op: 'discover' }).then(r => r.servers),
+  /** `docker`: whether Docker answers; `none` when it isn't here or that isn't known, and left out by an older helper. */
+  discover: () => send<{ servers: FoundServer[]; docker?: DockerState }>({ op: 'discover' }),
   docker: (action: 'start' | 'stop' | 'restart', container: string) => send({ op: 'docker', action, container }),
   test: (s: Target) => send<{ version: string }>({ op: 'test', server: wire(s) }),
   databases: (s: DbServer) => send<{ databases: DbDatabase[] }>({ op: 'databases', server: wire(s) }).then(r => r.databases),

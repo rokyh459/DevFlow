@@ -1,6 +1,7 @@
 import { db } from '../../../database/db'
 import { isLive } from '../../model/plan'
 import type { Milestone, Task } from '../../model/schemas'
+import type { Ahead } from '../ahead'
 import type { NotifyInput } from '../notify'
 import type { NotifyPrefs } from '../prefs'
 
@@ -38,6 +39,21 @@ export function dueNotices(tasks: Task[], milestones: Milestone[], prefs: Notify
     })
   }
   return out
+}
+
+/** The same for a while to come. */
+export function dueAhead(tasks: Task[], milestones: Milestone[], prefs: NotifyPrefs, from: number, to: number): Ahead[] {
+  const out = new Map<string, Ahead>()
+  const look = (moments: number[], notices: (now: Date) => NotifyInput[]) => {
+    for (const m of moments) if (m >= from && m <= to) for (const input of notices(new Date(m))) if (!out.has(input.dedupeKey)) out.set(input.dedupeKey, { at: m, until: m + WITHIN, input })
+  }
+  for (const t of tasks) {
+    if (!t.dueDate) continue
+    const due = (t.dueTime ? at(t.dueDate, t.dueTime) : at(nextDay(t.dueDate), prefs.dueMorning)).getTime()
+    look([t.dueTime ? due - prefs.dueLead * 60_000 : at(t.dueDate, prefs.dueMorning).getTime(), due], now => dueNotices([t], [], prefs, now))
+  }
+  for (const m of milestones) if (m.targetDate) look([at(m.targetDate, prefs.dueMorning).getTime()], now => dueNotices([], [m], prefs, now))
+  return [...out.values()].sort((a, b) => a.at - b.at)
 }
 
 export async function dueSource(prefs: NotifyPrefs, now = new Date()) {

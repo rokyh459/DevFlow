@@ -40,7 +40,7 @@ export function TaskRow({ task, project, byId, showProject, showStatus = true, f
   subtasks?: (t: Task) => React.ReactNode
   /** false: no priority, size and due date, because `trailing` has them as controls. */
   facts?: boolean; trailing?: React.ReactNode
-  /** The box that ticks it, while several are being selected. */
+  /** The box that ticks it. */
   tick?: React.ReactNode
   /** What makes it draggable to another place in its list. */
   drag?: React.HTMLAttributes<HTMLDivElement>

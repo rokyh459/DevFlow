@@ -117,6 +117,18 @@ export async function answers(engine, port) {
   return /<Error>[\s\S]*<Code>|^server: (minio|rustfs)/im.test(said) ? { engine, version: null } : null
 }
 
+/**
+ * Whether Docker answers, from how `docker ps` ended: `on`, `off` (installed, but its service isn't running), or `none`
+ * (not installed, not allowed, or too slow to say).
+ */
+export function dockerState(error, stderr = '') {
+  if (!error) return 'on'
+  return !/permission denied/i.test(stderr) && /daemon|error during connect|connection refused/i.test(stderr) ? 'off' : 'none'
+}
+const askDocker = () => new Promise(resolve => {
+  execFile('docker', ['ps', '-q'], { timeout: 5000, windowsHide: true }, (error, _, stderr) => resolve(dockerState(error, stderr)))
+})
+
 /** Docker's command line, or Podman's, which takes the same words. */
 let cli = 'docker'
 async function containers() {
@@ -180,8 +192,8 @@ const DEFAULTS = {
 }
 
 export async function discover() {
-  const [docker, found] = await Promise.all([
-    dockerServers(),
+  const [docker, state, found] = await Promise.all([
+    dockerServers(), askDocker(),
     Promise.all(Object.entries(PORTS).flatMap(([engine, ports]) => ports.map(async port => [port, await answers(engine, port)]))),
   ])
   const wamp = wampServers()
@@ -202,7 +214,7 @@ export async function discover() {
     if (seen.has(port)) continue
     servers.push({ engine: answer.engine, host: '127.0.0.1', port, version: answer.version, label: `${NAMES[answer.engine]} on port ${port}`, source: 'port', running: true, ...DEFAULTS[answer.engine] })
   }
-  return servers
+  return { servers, docker: state }
 }
 
 /** Runs a program in a container, for tools that are only there (pg_dump, mysql). */

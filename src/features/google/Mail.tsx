@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Archive, ArrowLeft, ArrowUpRight, CheckSquare, FolderKanban, FolderPlus, Forward, Inbox, Mail as MailIcon, ImageOff, MapPin, MailOpen, Maximize2, Minimize2, MoreHorizontal, NotebookPen, Paperclip, Pencil, Reply, ReplyAll, RotateCcw, Star, Tag, Trash2, X } from 'lucide-react'
+import { Archive, ArrowLeft, ArrowUpRight, CheckSquare, Download, FolderKanban, FolderPlus, Forward, Inbox, Mail as MailIcon, ImageOff, MapPin, MailOpen, Maximize2, Minimize2, MoreHorizontal, NotebookPen, Paperclip, Pencil, Reply, ReplyAll, RotateCcw, Star, Tag, Trash2, X } from 'lucide-react'
 import { draftOf, mailFile, mailLabels, mailThread, mailThreads, type Mail, type MailFile, type MailThread } from '../../core/google/api'
 import type { GoogleAccount } from '../../core/google/auth'
 import { confirmAction } from '../../app/FormDialog'
-import { day, download, fileSize, todayIso } from '../../app/format'
+import { downloadFiles, downloadMail, downloadMailbox } from '../../app/downloads'
+import { MAIL_FORMATS, downloadItem, mailFormats, pickedFormat } from '../../app/formats'
+import { Bundle, safeName } from '../../core/export/bundle'
+import { day, fileSize, todayIso } from '../../app/format'
 import { googleAct, useGoogle, useGoogleData, useGooglePages } from '../../app/google'
 import { href, navigate, setParam, useRoute } from '../../app/router'
 import { Thumb } from '../../app/Thumb'
@@ -12,7 +15,7 @@ import { MAX_PICTURE, isPicture, pictureType } from '../../core/media/thumb'
 import { Page, ProjectMark } from '../../app/Shell'
 import type { Project } from '../../core/model/schemas'
 import { useUi } from '../../app/state'
-import { Button, EmptyState, Ghost, IconButton, Menu, ScrollArea, SearchField, Select, WindowPanel, TabNav, type ArtName, useWindow } from '../../ui'
+import { Button, EmptyState, Ghost, IconButton, Menu, ScrollArea, SearchField, Select, WindowPanel, TabNav, type ArtName, useTicks, useWindow } from '../../ui'
 import { PageFrame } from '../docs/PageFrame'
 import { isoDay } from './calendar-time'
 import { compose, type ComposeStart } from './Compose'
@@ -56,6 +59,7 @@ export function MailPage({ google }: { google: GoogleAccount }) {
   }, [query])
   const go = (id?: string) => navigate(['google/gmail', box.id, id].filter(Boolean).join('/'), { q: text })
   const inTrash = box.id === 'trash'
+  const listRef = useRef<HTMLDivElement>(null), shown = list.items ?? []
 
   /** Shown at once; Google hears about it right after. What no longer belongs in this box leaves the list. */
   const mark = async (t: Pick<MailThread, 'id'>, as: Mark, quiet = true) => {
@@ -69,21 +73,45 @@ export function MailPage({ google }: { google: GoogleAccount }) {
     if (openId === t.id) go()
     await googleAct(inTrash ? 'gmail.untrash' : 'gmail.trash', { threadIds: [t.id] }, { still: true })
   }
+  /** The same for all that is ticked, told to Google in one go. */
+  const markAll = async (some: MailThread[], as: Mark) => {
+    const ids = new Set(some.map(t => t.id)), gone = !text && as === 'archive' && box.id === 'inbox'
+    list.patch(items => (gone ? items.filter(x => !ids.has(x.id)) : items.map(x => (ids.has(x.id) ? { ...x, unread: as === 'unread' || (as !== 'read' && x.unread), labels: relabel(x.labels, as) } : x))))
+    if (gone && openId && ids.has(openId)) go()
+    await googleAct('gmail.mark', { threadIds: [...ids], as }, { still: true })
+  }
+  const binAll = async (some: MailThread[]) => {
+    const ids = new Set(some.map(t => t.id))
+    list.patch(items => items.filter(x => !ids.has(x.id)))
+    if (openId && ids.has(openId)) go()
+    await googleAct(inTrash ? 'gmail.untrash' : 'gmail.trash', { threadIds: [...ids] }, { still: true })
+  }
+  const ticks = useTicks<MailThread>({ items: shown, loading: !list.items && !list.error, idOf: t => t.id, noun: ['conversation', 'conversations'], anchor: listRef, actions: rows => [
+    { id: 'download', label: 'Download', icon: <Download size={15} />, formats: mailFormats(), run: async (some, clear, as) => { if (await downloadMail(some.length === 1 ? some[0].subject || 'Conversation' : `Gmail ${todayIso()}`, some.map(t => t.id), as)) clear() } },
+    ...(rows.some(t => t.unread) ? [{ id: 'read', label: 'Mark as read', icon: <MailOpen size={15} />, run: (some: MailThread[], clear: () => void) => { void markAll(some, 'read'); clear() } }]
+      : [{ id: 'unread', label: 'Mark as unread', icon: <MailIcon size={15} />, run: (some: MailThread[], clear: () => void) => { void markAll(some, 'unread'); clear() } }]),
+    ...(!inTrash && rows.some(t => t.labels.includes('INBOX')) ? [{ id: 'archive', label: 'Archive', icon: <Archive size={15} />, run: (some: MailThread[], clear: () => void) => { void markAll(some, 'archive'); clear() } }] : []),
+    inTrash ? { id: 'restore', label: 'Take out of the trash', icon: <RotateCcw size={15} />, run: (some, clear) => { void binAll(some); clear() } }
+      : { id: 'trash', label: 'Move to trash', icon: <Trash2 size={15} />, danger: true, run: (some, clear) => { void binAll(some); clear() } },
+  ] })
+  useEffect(() => ticks.clear(), [box.id, text]) // eslint-disable-line react-hooks/exhaustive-deps
   const labelOptions = [...own.filter(l => l.name.startsWith('DevFlow/')).map(l => ({ value: l.id, label: l.name.slice(8), group: 'Projects' })), ...own.filter(l => !l.name.startsWith('DevFlow/') && l.name !== 'DevFlow').map(l => ({ value: l.id, label: l.name, group: 'Labels' }))]
   const pickLabel = (!labels.data && !labels.error || labelOptions.length > 0) && <Ghost on={!labels.data} quiet><Select size="s" variant="ghost" icon={<Tag size={13} />} label="Label" prefix={own.some(l => l.id === boxId) ? undefined : 'Labels'} value={own.some(l => l.id === boxId) ? boxId : null} options={labelOptions} onChange={v => v && navigate(`google/gmail/${v}`)} /></Ghost>
 
   return (
     <Page title="Gmail" icon={MailIcon} meta={<AgentNote google={google} service="gmail" />}
       tabs={<div className="g-mail-tabs"><TabNav label="Mail" items={BOXES.map(b => ({ label: b.label, href: href(`google/gmail/${b.id}`), current: b.id === boxId }))} />{pickLabel}</div>}
-      actions={<><Reload loading={list.loading} onClick={() => { list.reload(); labels.reload() }} /><Button variant="primary" icon={<Pencil size={13} />} onClick={() => compose()}>Write</Button></>}>
-      <div className="g-mail" data-open={openId ? true : undefined}>
+      actions={<><Reload loading={list.loading} onClick={() => { list.reload(); labels.reload() }} />
+        {shown.length > 0 && <Menu label={text ? 'Download all mail this search finds' : `Download all mail in ${box.label}`} placement="bottom-end" items={MAIL_FORMATS()} onPick={as => void downloadMailbox(`Gmail ${text || box.label} ${todayIso()}`, { label: text ? undefined : box.google, text: text || undefined }, as)} trigger={p => <Button icon={<Download size={14} />} {...p}>Download all</Button>} />}<Button variant="primary" icon={<Pencil size={13} />} onClick={() => compose()}>Write</Button></>}>
+      <div ref={listRef} className="g-mail" data-open={openId ? true : undefined}>
         <section className="g-mail-list" aria-label={text ? 'Search results' : box.label}>
-          <SearchField size="s" value={query} onChange={setQuery} placeholder="Search mail, like from:ana newer_than:7d" aria-label="Search mail" />
+          <div className="g-mail-find"><SearchField size="s" value={query} onChange={setQuery} placeholder="Search mail, like from:ana newer_than:7d" aria-label="Search mail" /></div>
+          {ticks.all}
           {list.error && <Trouble error={list.error} service="gmail" retry={list.reload} />}
           <ScrollArea className="g-mail-scroll" focusable={false}>
             {(list.items || !list.error) && <Ghost on={!list.items}>{list.items && !list.items.length
               ? <EmptyState art={text ? 'search' : box.art ?? 'notes'} title={text ? `Nothing found for “${text}”` : box.empty}>{text ? 'Gmail’s own search words work here too: from:, subject:, has:attachment, older_than:1y.' : undefined}</EmptyState>
-              : <ul>{(list.items ?? THREADS).map(t => <ThreadRow key={t.id} t={t} onTask={() => taskFrom(t)} projects={inProjects.get(t.id)} current={t.id === openId} inTrash={inTrash} onOpen={() => go(t.id)} onMark={as => mark(t, as, as !== 'archive')} onBin={() => bin(t)} />)}</ul>}</Ghost>}
+              : <ul>{(list.items ?? THREADS).map(t => <ThreadRow key={t.id} t={t} onTask={() => taskFrom(t)} projects={inProjects.get(t.id)} current={t.id === openId} inTrash={inTrash} box={ticks.box(t)} onOpen={() => go(t.id)} onMark={as => mark(t, as, as !== 'archive')} onBin={() => bin(t)} />)}</ul>}</Ghost>}
             {list.more && <div className="g-more"><Button size="s" loading={list.loading} onClick={list.more}>Show older mail</Button></div>}
           </ScrollArea>
         </section>
@@ -92,21 +120,24 @@ export function MailPage({ google }: { google: GoogleAccount }) {
             : <div className="g-mail-none"><MailOpen size={28} strokeWidth={1.4} /><p>Pick a conversation to read it here.</p></div>}
         </section>
       </div>
+      {ticks.dock}
     </Page>
   )
 }
 
-function ThreadRow({ t, current, inTrash, projects = [], onOpen, onMark, onBin, onTask }: { t: MailThread; current: boolean; inTrash: boolean; projects?: Project[]; onOpen: () => void; onMark: (as: Mark) => void; onBin: () => void; onTask: () => void }) {
+function ThreadRow({ t, box, current, inTrash, projects = [], onOpen, onMark, onBin, onTask }: { t: MailThread; /** The box that ticks it. */ box: React.ReactNode; current: boolean; inTrash: boolean; projects?: Project[]; onOpen: () => void; onMark: (as: Mark) => void; onBin: () => void; onTask: () => void }) {
   const from = { kind: 'mail' as const, id: t.id, title: (t.subject || '(no subject)').slice(0, 300) }
   return (
     <li className="g-thread" data-unread={t.unread || undefined} data-current={current || undefined}>
       <button type="button" className="g-thread-open" aria-current={current || undefined} onClick={onOpen} aria-label={`${t.unread ? 'Unread. ' : ''}${t.people.join(', ')}: ${t.subject || '(no subject)'}`} />
+      {box}
       <span className="g-thread-who">{t.people.join(', ')}{t.count > 1 && <span className="faint"> {t.count}</span>}
         {projects.map(p => <span key={p.id} className="g-thread-project" title={`In the project ${p.name}`}><ProjectMark project={p} />{p.name}</span>)}</span>
       <time dateTime={new Date(t.date).toISOString()}>{when(t.date)}</time>
       <span className="g-thread-subject">{t.draft && <em>Draft </em>}{t.subject || '(no subject)'}</span>
       <span className="g-thread-snippet">{t.snippet}</span>
       <span className="g-thread-acts">
+        <Menu label="Download as" placement="bottom-end" items={mailFormats()} onPick={as => void downloadMail(t.subject || 'Conversation', [t.id], as)} trigger={p => <IconButton small label="Download" {...p}><Download size={14} /></IconButton>} />
         <IconButton small label="Add to project" onClick={() => void addToProjectOf(from)}><FolderPlus size={14} /></IconButton>
         <IconButton small label="Take notes" onClick={() => void takeNotesOn(from, () => ({ title: t.subject || '(no subject)', body: `**${t.people.join(', ')}, ${new Date(t.date).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}**\n\n> ${t.snippet}\n\n## Notes\n\n` }))}><NotebookPen size={14} /></IconButton>
         <IconButton small label="Make a task" onClick={onTask}><CheckSquare size={14} /></IconButton>
@@ -197,8 +228,8 @@ function Conversation({ id, google, inTrash, onBack, onClose, onMark, onBin, onW
           <IconButton small label={full ? 'Exit full screen' : 'Full screen'} onClick={toggleFull}>{full ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</IconButton>
           <Ghost on={waiting} quiet>
           <IconButton small label={inTrash ? 'Take out of the trash' : 'Move to trash'} onClick={onBin}>{inTrash ? <RotateCcw size={15} /> : <Trash2 size={15} />}</IconButton>
-          <Menu label="More" placement="bottom-end" onPick={v => { if (v === 'unread') { void mark('unread'); onBack() } else if (v === 'locate') { void copyGoogleLocation({ kind: 'mail', threadId: id, messageId: (last ?? mails[mails.length - 1]).id, subject, people: [...new Set(mails.map(m => m.from))], url: `https://mail.google.com/mail/?authuser=${encodeURIComponent(google.email)}#all/${id}` }) } else window.open(`https://mail.google.com/mail/?authuser=${encodeURIComponent(google.email)}#all/${id}`, '_blank', 'noopener') }}
-            items={[{ value: 'unread', label: 'Mark as unread', icon: <MailIcon size={14} /> }, { value: 'gmail', label: 'Open in Gmail', icon: <ArrowUpRight size={14} /> }, { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> }]}
+          <Menu label="More" placement="bottom-end" onPick={v => { if (v === 'unread') { void mark('unread'); onBack() } else if (pickedFormat(v) !== null) { void downloadMail(subject, [id], pickedFormat(v)!) } else if (v === 'locate') { void copyGoogleLocation({ kind: 'mail', threadId: id, messageId: (last ?? mails[mails.length - 1]).id, subject, people: [...new Set(mails.map(m => m.from))], url: `https://mail.google.com/mail/?authuser=${encodeURIComponent(google.email)}#all/${id}` }) } else window.open(`https://mail.google.com/mail/?authuser=${encodeURIComponent(google.email)}#all/${id}`, '_blank', 'noopener') }}
+            items={[{ value: 'unread', label: 'Mark as unread', icon: <MailIcon size={14} /> }, downloadItem(mailFormats()), { value: 'gmail', label: 'Open in Gmail', icon: <ArrowUpRight size={14} /> }, { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> }]}
             trigger={p => <IconButton small label="More" {...p}><MoreHorizontal size={16} /></IconButton>} />
           </Ghost>
           {onClose && <IconButton small label="Close" onClick={onClose}><X size={16} /></IconButton>}
@@ -279,17 +310,24 @@ function Message({ m, startOpen }: { m: Mail; startOpen: boolean }) {
         {m.html && <p className="g-look"><button type="button" className="link-btn" onClick={() => setOriginal(!original)}>{original ? 'Show as plain text' : 'Show as it was sent'}</button>
           {original && read.pictures > 0 && pictures && !trustedSenders().has(sender) && <button type="button" className="link-btn" onClick={() => { localStorage.setItem(PICTURES_OFF, '1'); setPictures(false) }}>Don’t load pictures</button>}
           {!original && read.pictures > 0 && <span className="faint">{read.pictures === 1 ? '1 picture' : `${read.pictures} pictures`} not loaded, so the sender can’t tell you opened it.</span>}</p>}
-        {!!m.files?.length && <ul className="g-attached" aria-label="Attachments">{m.files.map(f => <Attachment key={f.id} mail={m} file={f} />)}</ul>}
+        {!!m.files?.length && <ul className="g-attached" aria-label="Attachments">{m.files.map(f => <Attachment key={f.id} mail={m} file={f} />)}
+          {m.files.length > 1 && <li><Button size="s" variant="ghost" icon={<Download size={13} />} onClick={() => void saveAttachments(m, m.files!)}>Download all</Button></li>}</ul>}
       </div>}
     </article>
   )
 }
 
+const saveAttachments = (mail: Mail, files: MailFile[]) => downloadFiles(files.length === 1 ? files[0].name : `${mail.subject || 'Mail'} attachments`, () => {
+  const out = new Bundle()
+  for (const f of files) out.add('', safeName(f.name), () => mailFile(mail.id, f.id), f.mime, f.size)
+  return out.files
+})
+
 function Attachment({ mail, file }: { mail: Mail; file: MailFile }) {
   const [busy, setBusy] = useState(false)
   const save = async () => {
     setBusy(true)
-    try { download(file.name, await mailFile(mail.id, file.id) as BlobPart, file.mime) } catch (e) { useUi.getState().toast({ text: `${file.name} couldn’t be downloaded: ${(e as Error).message}`, tone: 'error' }) }
+    await saveAttachments(mail, [file])
     setBusy(false)
   }
   // Gmail gives an attachment a new id every time, so its name and size stand for it.

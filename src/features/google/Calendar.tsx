@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, CalendarDays, Check, CheckSquare, Circle, Milestone as MilestoneIcon, ChevronLeft, ChevronRight, Clock, FolderKanban, GripVertical, HelpCircle, ListFilter, MapPin, MapPinned, NotebookPen, Pencil, Plus, Repeat, Trash2, Users, Video, X } from 'lucide-react'
+import { ArrowUpRight, CalendarDays, CalendarRange, Check, CheckSquare, Circle, Milestone as MilestoneIcon, ChevronLeft, ChevronRight, Clock, Download, FolderKanban, GripVertical, HelpCircle, ListFilter, MapPin, MapPinned, NotebookPen, Pencil, Plus, Repeat, Trash2, Users, Video, X } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../database/db'
 import { isClosed, isLive, taskKey } from '../../core/model/plan'
@@ -8,14 +8,17 @@ import { EVENT_TASK } from '../../core/google/links'
 import type { Note } from '../../core/model/schemas'
 import { allEvents, calendars, eventGet, type Cal, type CalEvent } from '../../core/google/api'
 import type { GoogleAccount } from '../../core/google/auth'
+import { EVENT_FORMATS } from '../../app/formats'
+import { downloadCalendars, downloadEvents } from '../../app/downloads'
 import { confirmAction } from '../../app/FormDialog'
 import { todayIso, useNow } from '../../app/format'
 import { googleAct, useGoogleData } from '../../app/google'
 import { act, copyGoogleLocation, placeHref, projectHref, useMedia, useProjects } from '../../app/hooks'
-import { href, setParams, useRoute } from '../../app/router'
+import { googleIds } from '../../core/google/ids'
+import { href, routeNow, setParams, useRoute } from '../../app/router'
 import { useUi } from '../../app/state'
 import { Page } from '../../app/Shell'
-import { Button, ButtonLink, Calendar, Checkbox, DateField, Ghost, TimeField, EmptyState, Field, IconButton, Input, Pill, Popover, ScrollArea, Segmented, Select, WindowPanel, TextArea, WindowForm, windowKind, useWindow } from '../../ui'
+import { Button, ButtonLink, Calendar, Checkbox, DateField, Ghost, TimeField, EmptyState, Field, IconButton, Input, Menu, Pill, Popover, ScrollArea, Segmented, Select, WindowPanel, TextArea, WindowForm, windowKind, useWindow, TickRow, useTicks } from '../../ui'
 import { clock, daysFrom, isoDay, lanes, monthDays, noon, onDay, plusDays, plusMonths, startOfWeek, time, toEntry, whenText, type Entry } from './calendar-time'
 import { color, DevflowMark, devflowWords, Month, TASK_MIME, Week } from './CalendarGrid'
 import { AgentNote, Reload, Trouble } from './Google'
@@ -98,6 +101,9 @@ export function CalendarPage({ google }: { google: GoogleAccount }) {
       views={<Segmented<View> size="s" label="View" value={view} onChange={v => { localStorage.setItem(VIEW_KEY, v); show({ view: v }) }} options={[{ value: 'month', label: 'Month' }, { value: 'week', label: narrow ? '3 days' : 'Week' }, { value: 'list', label: 'List' }]} />}
       actions={<><Reload loading={cals.loading || events.loading} onClick={retry} />
         <span className="g-cal-pop"><Popover label="Calendars" trigger={p => <Button icon={<ListFilter size={13} />} {...p}>Calendars</Button>}>{picker}</Popover></span>
+        <Menu label="Download" placement="bottom-end" items={[{ value: 'shown', label, icon: <CalendarDays size={14} />, items: spanFormats('shown') }, { value: 'all', label: 'All events, past and future', icon: <CalendarRange size={14} />, items: spanFormats('all') }]}
+          onPick={picked => { const [v, as] = picked.split(':'), list = cals.data!.filter(c => shownIds.includes(c.id)); if (!list.length) return useUi.getState().toast({ text: 'No calendar is ticked. Tick the ones you want to download.' }); void (v === 'all' ? downloadCalendars(list.length === 1 ? nameOf(list[0]) : `Google Calendar ${todayIso()}`, list, undefined, as) : downloadCalendars(`Calendar ${label}`, list, { from: new Date(`${view === 'month' ? `${on.slice(0, 7)}-01` : from}T00:00:00`).toISOString(), to: new Date(`${view === 'month' ? plusMonths(`${on.slice(0, 7)}-01`, 1) : to}T00:00:00`).toISOString() }, as)) }}
+          trigger={p => <Button icon={<Download size={14} />} disabled={!cals.data} {...p}>Download</Button>} />
         <Button variant="primary" icon={<Plus size={14} />} disabled={!cals.data} onClick={() => addAt({ day: on })}>New event</Button></>}>
       {error && <Trouble error={error} service="calendar" retry={retry} />}
       {!!events.data?.failed.length && <p className="notice amber">Couldn’t read {new Intl.ListFormat('en').format(events.data.failed)}. The other calendars are shown.</p>}
@@ -148,21 +154,31 @@ function Tray() {
   )
 }
 
+const spanFormats = (span: string) => EVENT_FORMATS.map(f => ({ ...f, value: `${span}:${f.value}` }))
+/** One of DevFlow's own dates as an event of that day. */
+const asEvent = (e: Entry): CalEvent => e.event ?? { id: e.key, summary: e.title, start: { date: e.from }, end: { date: plusDays(e.to, 1) } } as CalEvent
+
 function Agenda({ days, list, waiting, onAdd }: { days: string[]; list: Entry[]; waiting: boolean; onAdd: () => void }) {
   const today = todayIso()
   const filled = days.map(d => ({ d, here: onDay(list, d) })).filter(x => x.here.length)
+  // One that lasts several days is under each of them, and is ticked in all.
+  const items = useMemo(() => [...new Map(filled.flatMap(x => x.here).map(e => [e.key, e])).values()], [list, days[0]]) // eslint-disable-line react-hooks/exhaustive-deps
+  const ticks = useTicks<Entry>({ items: waiting ? [] : items, loading: waiting, idOf: e => e.key, noun: ['event', 'events'], actions: () => [
+    { id: 'download', label: 'Download', icon: <Download size={15} />, formats: EVENT_FORMATS, run: async (some, clear, as) => { if (await downloadEvents(some.map(asEvent), as)) clear() } }] })
   return <Ghost on={waiting}>{!filled.length ? <EmptyState art="clear" title="Nothing in these 30 days" actions={<Button icon={<Plus size={14} />} onClick={onAdd}>New event</Button>}>No events in the calendars you have ticked.</EmptyState> : (
     <div className="g-agenda">
+      {ticks.all}
       {filled.map(({ d, here }) => (
         <section key={d} data-today={d === today || undefined}>
           <h3><b>{Number(d.slice(8))}</b><span>{d === today ? 'Today' : d === plusDays(today, 1) ? 'Tomorrow' : noon(d).toLocaleDateString(undefined, { weekday: 'long' })}</span><span className="faint">{noon(d).toLocaleDateString(undefined, { month: 'long' })}</span></h3>
           <div>{here.map(e => (
-            <button key={e.key} type="button" className={e.devflow ? 'g-agenda-row g-df' : 'g-agenda-row'} data-late={e.devflow?.late || undefined} data-declined={e.declined || undefined} style={e.devflow ? undefined : color(e)} onClick={() => open(e)} aria-label={e.devflow ? devflowWords(e) : undefined}>
+            <TickRow key={e.key} box={ticks.box(e)}><button type="button" className={e.devflow ? 'g-agenda-row g-df' : 'g-agenda-row'} data-late={e.devflow?.late || undefined} data-declined={e.declined || undefined} style={e.devflow ? undefined : color(e)} onClick={() => open(e)} aria-label={e.devflow ? devflowWords(e) : undefined}>
               <span className="g-agenda-time">{e.devflow ? <><DevflowMark e={e} />{e.devflow.kind === 'task' ? `Due${e.devflow.key ? ` · ${e.devflow.key}` : ''}` : 'Milestone'}</> : e.allDay ? 'All day' : e.from === e.to ? `${time(e.start)} – ${time(e.end)}` : e.from === d ? `From ${time(e.start)}` : e.to === d ? `Until ${time(e.end)}` : 'All day'}</span>
               <span className="g-agenda-title">{e.title}</span>{e.place && <span className="g-agenda-place">{e.place}</span>}
-            </button>))}</div>
+            </button></TickRow>))}</div>
         </section>
       ))}
+      {ticks.dock}
     </div>
   )}</Ghost>
 }
@@ -239,6 +255,7 @@ export function EventDetail({ calendarId, id }: { calendarId: string; id: string
     <WindowPanel label={read ? entry.title : 'Event'} header={!read ? <span className="muted">Event</span> : <><span className="g-cal-dot" style={color(entry)} /><span className="muted g-name">{cal ? nameOf(cal) : 'Event'}</span><span className="page-spacer" />
       {canEdit && <IconButton small label="Edit" onClick={() => cals && eventForm({ event: e, calendarId, calendars: cals })}><Pencil size={15} /></IconButton>}
       {mine && <IconButton small label="Delete" onClick={remove}><Trash2 size={15} /></IconButton>}
+      <Menu label="Download as" placement="bottom-end" items={EVENT_FORMATS} onPick={as => void downloadEvents([e], as)} trigger={p => <IconButton small label="Download" {...p}><Download size={15} /></IconButton>} />
       <IconButton small label="Copy location for AI" onClick={() => void copyGoogleLocation({ kind: 'event', id, calendarId, calendar: cal ? nameOf(cal) : undefined, title: entry.title, start: e.start.dateTime ?? e.start.date ?? '', end: e.end.dateTime ?? e.end.date ?? '', url: e.htmlLink })}><MapPinned size={15} /></IconButton>
       {e.htmlLink && <ButtonLink size="s" variant="ghost" className="icon" href={e.htmlLink} target="_blank" rel="noreferrer" aria-label="Open in Google Calendar" title="Open in Google Calendar" icon={<ArrowUpRight size={15} />} />}</>}>
       <Ghost on={!read}>
@@ -270,6 +287,11 @@ interface EventStart { draft?: Draft; event?: CalEvent; calendarId?: string; cal
 /** New event, or a change to one, in a window. */
 const eventWindow = windowKind('event-form', (start: EventStart) => ({ content: close => <EventForm {...start} onClose={close} />, icon: <CalendarDays size={16} />, ...(start.event ? { id: `edit-event:${start.event.id}` } : {}) }))
 const eventForm = (start: EventStart) => { eventWindow(start) }
+/** A new event from any page, today unless the calendar shows another day. */
+export async function newEvent() {
+  const [all, { calendar: own }] = await Promise.all([calendars(), googleIds()]), { path, params } = routeNow(), on = params.get('on')
+  eventForm({ draft: { day: path[1] === 'calendar' && on && /^\d{4}-\d{2}-\d{2}$/.test(on) ? on : todayIso() }, calendars: all.filter(c => c.id !== own) })
+}
 
 function EventForm({ draft, event, calendarId, calendars: all, onClose }: EventStart & { onClose: () => void }) {
   const was = event && toEntry(event, { id: calendarId! })

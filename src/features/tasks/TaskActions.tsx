@@ -4,6 +4,8 @@ import type { Milestone, Project, Task } from '../../core/model/schemas'
 import { isClosed } from '../../core/model/plan'
 import { openForm } from '../../app/FormDialog'
 import { act, copyLocation } from '../../app/hooks'
+import { downloadRecords } from '../../app/downloads'
+import { pickedFormat, recordDownload } from '../../app/formats'
 import { ago } from '../../app/format'
 import { useUi } from '../../app/state'
 import { IconButton, Menu } from '../../ui'
@@ -35,6 +37,7 @@ export function TaskActions({ task, project, projects, milestones = [], menuOnly
     else if (v === 'focus') void openFocus({ taskId: task.id, title: task.title })
     else if (v === 'title') navigator.clipboard.writeText(task.title).then(() => useUi.getState().toast({ text: 'Copied the title' }))
     else if (v === 'locate') copyLocation('task', task.id)
+    else if (pickedFormat(v) !== null) void downloadRecords({ type: 'task', items: [task] }, pickedFormat(v)!)
     else if (v === 'trash') act('task.delete', { id: task.id })
     else if (v === 'milestone') openForm({
       title: 'Choose a milestone', description: task.title, submitLabel: 'Save',
@@ -69,6 +72,7 @@ export function TaskActions({ task, project, projects, milestones = [], menuOnly
       ...(isClosed(task) ? [] : [{ value: 'plan', label: 'Plan time for it…', icon: <CalendarClock size={14} /> }, { value: 'focus', label: 'Focus on it…', icon: <Timer size={14} /> }]),
       { value: 'title', label: 'Copy title', icon: <Copy size={14} /> },
       { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> },
+      recordDownload({ type: 'task', items: [task] }),
       'divider',
       { value: 'trash', label: 'Move to Trash', icon: <Trash2 size={14} />, danger: true },
     ]} trigger={p => <IconButton small label={`More for “${task.title}”`} {...p}><MoreHorizontal size={16} /></IconButton>} />

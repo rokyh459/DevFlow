@@ -61,8 +61,8 @@ Type in **Add a task…** and press Enter. Some words set more than the title, a
 one away again. A finished task that is reopened goes back to the status it had.
 
 In a project, drag tasks to put them in order (or **Move up** and **Move down** in a task's menu), in the list and on the
-board. Every board column has its own **Add**. The tick button above the list selects several tasks, to change, move or
-delete them together; Shift-click takes all in between. Notes and docs have it too. The bookmark beside it keeps the
+board. Every board column has its own **Add**. Tick the boxes of several tasks to change, move, download or
+delete them together; Shift-click takes all in between. Every list has these boxes, in every view. The bookmark beside it keeps the
 search and filters that are on under a name.
 
 A task can wait for others (*Waits for*), have subtasks, a list of what must be true when it is done, notes, and links to
@@ -141,7 +141,7 @@ is still Markdown, so agents and the backup read it as before. Web-page docs kee
 The list of docs beside an open doc can be hidden with the button at its top, to give the doc the room. The same button
 brings it back, and DevFlow remembers which you chose.
 
-From a doc's menu you can download it as one HTML file, print it or save it as PDF, bring back an earlier version, or
+From a doc's menu you can download it (Markdown, Word, PDF, web page, plain text), print it, bring back an earlier version, or
 publish it to the project's repo as a pull request. Other files (images, PDF, CSV, text, up to 5 MB in the
 GitHub backup, 20 MB in Google Drive) can be attached.
 
@@ -331,7 +331,9 @@ Choose what you hear about under Settings → **Notifications**:
 - One switch for everything, with popups, sound, the toolbar number and quiet hours beside it. Pick the popup's
   sound: your system's own, one of DevFlow's (Chime, Ping, Pop, Bell, Soft), or your own: **Add your own…** takes an
   audio file (MP3, WAV, OGG, M4A, up to 10 MB), and you drag the edges on its waveform to pick the part that plays (up to
-  8 seconds) and set how loud. Press ▶ to hear it (in the list too, before you pick), ✎ to change it. Your own sounds go into the backup (`sounds/`), so
+  8 seconds) and set how loud. Press ▶ to hear it (in the list too, before you pick), ✎ to change it. **Add many or a folder…** takes
+  any number of audio files, or a folder with the folders in it: each is named after its file and plays from its start,
+  up to 8 seconds. Files you already added are skipped, and Undo takes the whole import back. Your own sounds go into the backup (`sounds/`), so
   every computer you sign in on has them.
 - A card each for DevFlow, GitHub and Google, with its own switch.
 - For each kind: **Off**, **Listed** (only behind the bell) or **Popup** (your system's notification too).
@@ -453,18 +455,78 @@ This covers DevFlow's tools. An agent that can run `git` or `gh` itself doesn't 
 
 ## Keys
 
+Everything has a shortcut. Two letters open or make almost anything, from any page:
+
+- **C, then a letter, creates**: `C T` a task, `C N` a note, `C D` a doc, `C P` a project, `C M` a milestone, `C E` a calendar
+  event. Its form opens over what you were doing. What belongs to a project goes in the open one, or DevFlow asks which.
+- **G, then a letter, goes somewhere**: `G H` Home, `G P` Projects, `G T` all tasks. `,` then a letter opens a page of Settings.
+
+Wait a moment after C or G and a list shows what can follow. While you type, letters are only text; **Alt+N** opens the Create
+list even then, and what you were writing stays open. In a project `1` to `0` are its tabs. An open task has keys of its own:
+`X` checks it off, `S` is its status, `P` its priority, `D` when it is due.
+
+**Settings → Shortcuts** has all of them. Click one and press the keys you want instead, one key or two in a row. When another
+command has those keys, **Replace** takes them from it, **Swap** gives it your old ones and **Cancel** leaves both as they were.
+Keys the browser keeps for itself (Ctrl+T, Ctrl+W) can't be used. The keyboard at the top shows what is taken: point at a key to
+see what it does, click it to find it in the list. **Press keys** finds a shortcut by pressing it. Your shortcuts are the same
+in every workspace and go with your backup.
+
+Two keys work outside DevFlow: quick capture (Alt+Shift+D) and **New task**, which has no key until you give it one. In Chrome
+you set both on the browser's own page (Settings → Shortcuts has a button to it), in the desktop app right there.
+
 | Key | |
 |---|---|
 | ⌘K / Ctrl+K | Search, go anywhere, run a command |
 | `/` | Search |
 | N | New task |
+| Alt+N | Create anything, also while typing |
+| F | Search in the list on the page |
 | T | Today's routine: ↑ ↓ for the habit, Space to check it off, ← → for the day |
 | ⌘Z / Ctrl+Z | Undo your last change (in a text, the text's own undo) |
 | ? | Show the keys |
 | `[` | Collapse or expand the sidebar |
 | Esc | Close the pane or dialog |
 | ⌘↵ | Save a note |
-| Alt+Shift+D | Open the popup from any page |
+| Alt+Shift+D | Open the popup from any page (in the desktop app, quick capture from any program) |
+
+## Downloading
+
+**Download** is in the ⋯ menu of whatever you want to keep: a note, a task, a handoff, a doc, a folder, a project, a snippet, a
+file in Google Drive or in object storage, a skill. It asks which format you want. One thing gives one file; several give one .zip.
+
+- **Everything in a list:** **Download all** above it. With a search or filter on, it takes only what is shown. In a project, notes
+  and docs come in their folders; in Drive and storage, folders and pages not loaded yet come along.
+- **Several at once:** tick their boxes, then **Download** in the bar at the bottom. Rows, cards, the board and the timeline all have
+  boxes; the one above the list ticks everything, Shift-click takes all in between. The same bar moves them to Trash and does what
+  else the list can.
+- **Notes, tasks, handoffs and docs:** Markdown, Word, PDF, web page, plain text, or JSON with everything DevFlow keeps of them.
+  Several can be *a file each* or *all in one file*, one after the other. Word files keep the headings, lists, tables, links,
+  pictures and diagrams. In Markdown, pictures and files shown inside a text go along in `files/`.
+- **PDF** opens the print window: choose *Save as PDF* there. The Android app has no print window, so it leaves PDF out.
+- **Snippets** come as code files, or in the formats above.
+- **Lists and tables** (tasks, activity, GitHub lists, database rows and more): Excel, CSV, JSON, or a Markdown table.
+- **Pictures** as they were added, or as JPEG, PNG or WebP. Other attached files stay as they are.
+- **A project** has its overview with the roadmap, its tasks (a file each, and a table of them), notes, docs and snippets, in their
+  folders, with the texts in the format you pick.
+- **Several projects:** **Download…** on the Projects page or in **Settings → Your data**. Choose the projects, what of them,
+  and the formats; the journal is left out unless you add it.
+- **Google Docs, Sheets and Slides** become Word, Excel and PowerPoint files, PDF, OpenDocument, or text and CSV. One file alone has
+  every format Google offers for it.
+- **Gmail:** **Download all** takes the open box, label or search, up to the newest 500 conversations; or tick several, or use one
+  conversation's menu. As mail files (.eml, with attachments) or one mailbox file (.mbox), which mail apps open, or to read: Word, web
+  page, plain text, and PDF for the ones you ticked.
+- **Google Calendar:** **Download** gives the days shown, or all events, for the calendars that are ticked; an open event has its own
+  button. They are .ics files for any calendar app, or a table (Excel, CSV, JSON).
+- **Google Photos:** all, several or one of the photos you brought into DevFlow. Google lets no app see the others.
+- **Google Contacts and Forms:** **Settings → Google**, ⋯ beside the service. Contacts come as cards for a phone or mail app
+  (.vcf) or as a table; a form as a table of its answers, also from its menu in Drive.
+- **All of Google at once:** **Settings → Google → Download from Google**. Choose the services and
+  the formats; each service gets a folder in one .zip.
+- **GitHub code:** the button beside “Open on GitHub” gives the whole branch, or the folder you are in (up to 1,000 files).
+
+What takes longer shows in the bottom right corner, where you can stop it. If some files can't be read, you get the rest, and
+`Not downloaded.txt` says which are missing and why. A .zip holds up to 1 GB, and from object storage files up to 50 MB each; a bigger
+one downloads by itself.
 
 ## Your data
 
@@ -486,6 +548,26 @@ Files you just attached don't wait, nor do due dates when DevFlow keeps them in 
 names what changed in it; open it to see every change on GitHub.
 **Settings → Storage** shows what is left on this computer, in the GitHub backup and in your Google account, what takes
 the space, and your largest files.
+
+## On your phone
+
+DevFlow for Android shows your work and lets you check it off; you plan and write on the computer. Both keep in step through
+your backup repo.
+
+- **Install** the APK and open it. Android asks once whether your browser or file app may install apps.
+- **Sign in** with the GitHub account you use on the computer. It shows a code to enter on github.com, then brings your workspace.
+- **Overview** has your numbers, today, tasks and projects. Open a project or a task to read it, and check tasks off.
+- **Routine** is your day, week and month. Check habits off, go through a routine step by step, and see the day's plan.
+- **Notifications** lists what DevFlow told you.
+
+Reminders of routines, habits and due dates ring at their time, also with the app closed or without internet. **Done** and
+**Later** work right on the notification. Changes from the computer arrive when you open the app, and about every 15 minutes
+while it is closed.
+
+If something comes late, look in Settings, On this phone: allow notifications and work in the background. Some phones
+(Xiaomi, Oppo, Vivo, Samsung and others) also have a battery list of their own; the page says what to change.
+
+Google isn't on the phone yet, so there are no calendar events or mail there.
 
 ## The desktop app and the extension together
 

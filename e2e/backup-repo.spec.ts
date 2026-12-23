@@ -25,7 +25,7 @@ test('a new workspace shares the backup repo on its own branch, and can move to 
   const personal = github.files('octo/devflow-backup')
 
   await newWorkspace(page, 'Work')
-  await expect(page.getByRole('heading', { level: 1, name: 'Where should Work back up?' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Where should Work be backed up?' })).toBeVisible()
   await page.getByRole('button', { name: /^Use octo\/devflow-backup/ }).click()
   await page.getByRole('heading', { level: 1, name: 'Home' }).waitFor()
   await backedUp(github, 'octo/devflow-backup', 'workspace/work')
@@ -52,7 +52,7 @@ test('a new workspace on an account with no backup repo gets one without being a
   github.repo('octo/devflow-backup')!.private = false
   await newWorkspace(page, 'Side')
   await page.getByRole('heading', { level: 1, name: 'Home' }).waitFor()
-  await expect(page.getByRole('heading', { level: 1, name: 'Where should Side back up?' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: 'Where should Side be backed up?' })).toHaveCount(0)
   await backedUp(github, 'octo/devflow-backup-side')
 })
 
@@ -92,7 +92,7 @@ test('another account signs in: it gets a workspace of its own', async ({ blank:
   const before = github.files('octo/devflow-backup')
   await switchAccount(page, github, 'bob')
   await page.getByRole('button', { name: /^Open @bob as a separate workspace/ }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Where should bob back up?' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Where should bob be backed up?' })).toBeVisible()
   await page.getByRole('button', { name: /^New private repo/ }).click()
   await page.getByRole('heading', { level: 1, name: 'Home' }).waitFor()
   await backedUp(github, 'bob/devflow-backup-bob')

@@ -6,6 +6,7 @@ import { spentOf } from '../../core/routine/timer'
 import { dayView, type Item } from '../../core/routine/today'
 import { Page } from '../../app/Shell'
 import { href, useRoute } from '../../app/router'
+import { onPhone } from '../../app/surface'
 import { act } from '../../app/hooks'
 import { Card, Button, ButtonLink, EmptyState } from '../../ui'
 import { useRoutineData } from './data'
@@ -21,7 +22,7 @@ export const stepMinutes = (i: Item) => (i.rule.measure === 'timer' ? Math.max(0
 export function RunPage({ id }: { id: string }) {
   const data = useRoutineData(), at = useRunAt(), timer = useTimer(), asked = useRoute().params.get('day')
   const routine = data?.routines.find(r => r.id === id)
-  const back = <ButtonLink href={href('routine')} icon={<ListChecks size={14} />}>Today</ButtonLink>
+  const back = onPhone() ? undefined : <ButtonLink href={href('routine')} icon={<ListChecks size={14} />}>Today</ButtonLink>
   if (!data || at === undefined || timer === undefined) return <Page title={routine?.title ?? 'Routine'} icon={ListChecks} actions={back}>{null}</Page>
 
   const date = asked && data.days.has(asked) && asked < data.today ? asked : data.today

@@ -151,6 +151,86 @@ test('long table names fade in the tree without a sideways scroll, and rows show
   expect(await first.jsonValue()).toEqual({ boxes: 1, cells: 4 })
   await expect(page.getByRole('checkbox', { name: 'Select row 1' })).toBeEnabled()
   await page.screenshot({ path: 'test-results/db-tree.png' })
+
+  // The database folds shut and open again, its height easing, by its button and, once it is what is open, by its name.
+  const fold = tree.locator('.fold'), tall = () => fold.evaluate(el => el.getBoundingClientRect().height)
+  const full = await tall()
+  const heights = await fold.evaluate(async el => {
+    el.closest('li')!.querySelector<HTMLElement>('.fold-toggle')!.click()
+    const seen: number[] = []
+    for (let i = 0; i < 60; i++) { await new Promise(requestAnimationFrame); seen.push(el.getBoundingClientRect().height) }
+    return seen
+  })
+  expect(heights.some(h => h > 1 && h < full - 1)).toBe(true)
+  await expect.poll(tall).toBe(0)
+  await tree.getByRole('button', { name: 'Expand shop' }).click()
+  await expect.poll(tall).toBe(full)
+  await tree.getByRole('link', { name: 'shop' }).click()
+  await expect(page).toHaveURL(/db=shop$/)
+  await expect.poll(tall).toBe(full)
+  await tree.getByRole('link', { name: 'shop' }).click()
+  await expect.poll(tall).toBe(0)
+
+  // Back to every database, and a new one, from inside one.
+  await tree.getByRole('button', { name: 'New database' }).click()
+  await expect(page.getByRole('dialog', { name: 'New database' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await tree.getByRole('link', { name: 'All databases' }).click()
+  await expect(page.getByRole('heading', { level: 2, name: 'Databases' })).toBeVisible()
+  await page.screenshot({ path: 'test-results/db-all.png' })
+})
+
+test('a server in Docker says when its container is stopped or gone, or Docker is off, and starts it', async ({ app: page }) => {
+  await helper(page)
+  await page.addInitScript(() => {
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime), w = window as any
+    w.docker = sessionStorage.getItem('docker') ?? 'running'
+    ;(chrome.runtime as any).sendMessage = async (message: any, ...rest: any[]) => {
+      const op = message?.type === 'devflow:db' ? message.request.op : ''
+      if (op === 'docker') { w.docker = 'running'; return { ok: true, result: {} } }
+      if (op === 'discover') {
+        const { result } = await send(message, ...rest) as any
+        const servers = result.servers.filter((s: any) => s.container === 'shop-db').map((s: any) => ({ ...s, running: w.docker === 'running' }))
+        return { ok: true, result: { servers: w.docker === 'off' || w.docker === 'gone' ? [] : servers, docker: w.docker === 'off' ? 'off' : 'on' } }
+      }
+      if ((op === 'databases' || op === 'test') && w.docker !== 'running') return { ok: true, failure: { code: 'failed', message: 'Nothing is listening on 127.0.0.1:5499. Is the server running?' } }
+      return send(message, ...rest)
+    }
+  })
+  await page.reload()
+  await page.evaluate(() => { location.hash = '#/databases' })
+  await expect(page.getByRole('heading', { level: 3, name: 'shop-db' })).toBeVisible()
+  const id = await page.evaluate(async () => ((await chrome.storage.local.get('devflow_db_servers')).devflow_db_servers as any[]).find(s => s.engine === 'postgres').id)
+  for (const [state, card, title] of [['off', 'Docker isn’t running', 'Docker isn’t running'], ['gone', 'Container not found', 'Its container is gone'], ['stopped', 'Container stopped', 'Its container is stopped']]) {
+    await page.evaluate(s => { sessionStorage.setItem('docker', s); location.hash = '#/databases' }, state)
+    await page.reload()
+    await expect(page.locator('.db-card').getByText(card)).toBeVisible()
+    await page.evaluate(to => { location.hash = to }, `#/databases/${id}`)
+    await expect(page.getByRole('heading', { name: title })).toBeVisible()
+    await page.waitForTimeout(300)
+    await page.screenshot({ path: `test-results/db-docker-${state}.png` })
+  }
+  await page.getByRole('button', { name: 'Start container' }).click()
+  await expect(page.getByRole('navigation', { name: 'Databases' }).getByText('shop', { exact: true })).toBeVisible()
+})
+
+test('a server that can’t be connected to says so, and its tree doesn’t go on loading', async ({ app: page }) => {
+  await helper(page)
+  await page.addInitScript(() => {
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime)
+    ;(chrome.runtime as any).sendMessage = (message: any, ...rest: any[]) => message?.type === 'devflow:db' && message.request.op === 'databases'
+      ? Promise.resolve({ ok: true, failure: { code: 'auth', message: 'This server needs a password.' } }) : send(message, ...rest)
+  })
+  await page.reload()
+  await page.evaluate(() => { location.hash = '#/databases' })
+  await expect(page.getByRole('heading', { level: 3, name: 'shop-db' })).toBeVisible()
+  const id = await page.evaluate(async () => ((await chrome.storage.local.get('devflow_db_servers')).devflow_db_servers as any[]).find(s => s.engine === 'postgres').id)
+  await page.evaluate(to => { location.hash = to }, `#/databases/${id}`)
+  await expect(page.getByText('Can’t connect to this server')).toBeVisible()
+  const tree = page.getByRole('navigation', { name: 'Databases' })
+  await expect(tree.getByText('Not connected')).toBeVisible()
+  await expect(tree.locator('.skel')).toHaveCount(0)
+  await page.screenshot({ path: 'test-results/db-failed.png' })
 })
 
 test('a project holds the connections it uses, picked from what is there or connected new', async ({ app: page }) => {
@@ -214,4 +294,45 @@ test('a project holds the connections it uses, picked from what is there or conn
   await expect(cards).toHaveText(['shop-db', 'sessions', 'shop-files'])
   await page.getByRole('link', { name: 'Open shop-db' }).click()
   await expect(page).toHaveURL(/#\/databases\//)
+})
+
+test('a database’s name, views and table tools share one bar, and wrap whole when there is no room', async ({ app: page }) => {
+  await helper(page)
+  await page.addInitScript(() => {
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime)
+    ;(chrome.runtime as any).sendMessage = (message: any, ...rest: any[]) =>
+      message?.type === 'devflow:db' && message.request.op === 'tables'
+        ? Promise.resolve({ ok: true, result: { tables: ['public.orders', 'public.users', 'audit.events'].map((n, i) => ({ schema: n.split('.')[0], name: n.split('.')[1], kind: 'table', rows: 20 * i, size: 9000 })) } }) : send(message, ...rest)
+  })
+  await page.reload()
+  await page.evaluate(() => { location.hash = '#/databases' })
+  await expect(page.getByRole('heading', { level: 3, name: 'shop-db' })).toBeVisible()
+  const id = await page.evaluate(async () => ((await chrome.storage.local.get('devflow_db_servers')).devflow_db_servers as any[]).find(s => s.engine === 'postgres').id)
+  await page.setViewportSize({ width: 1440, height: 800 })
+  await page.evaluate(to => { location.hash = to }, `#/databases/${id}?db=shop`)
+
+  const bar = page.locator('.dbx-head'), make = bar.getByRole('button', { name: 'New table' })
+  await expect(make).toBeVisible()
+  const middle = async (l: ReturnType<typeof page.locator>) => { const b = (await l.boundingBox())!; return b.y + b.height / 2 }
+  for (const part of [make, bar.getByRole('combobox', { name: 'Sort by' }), bar.getByRole('button', { name: 'Actions for shop' })]) expect(Math.abs(await middle(part) - await middle(bar.getByRole('heading')))).toBeLessThan(3)
+  await page.screenshot({ path: 'test-results/db-bar-1440.png' })
+  for (const width of [1000, 390]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect(make).toBeInViewport()
+    expect(await bar.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    await page.screenshot({ path: `test-results/db-bar-${width}.png` })
+  }
+  await page.setViewportSize({ width: 1440, height: 800 })
+
+  // A filter works from the bar, and what it picked is listed over the rows.
+  await bar.getByRole('combobox', { name: 'Filter by Schema' }).click()
+  await page.getByRole('option', { name: /audit/ }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('list', { name: 'Active filters' })).toContainText('audit')
+  await page.screenshot({ path: 'test-results/db-bar-filter.png' })
+  // Another view has no such tools; coming back brings them again.
+  await bar.getByText('Code', { exact: true }).click()
+  await expect(make).toHaveCount(0)
+  await bar.getByText('Tables', { exact: true }).click()
+  await expect(make).toBeVisible()
 })

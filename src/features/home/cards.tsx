@@ -7,6 +7,7 @@ import { isClosed, progressOf } from '../../core/model/plan'
 import type { RepoSnapshot } from '../../core/github/repo'
 import type { Activity, Project, Task } from '../../core/model/schemas'
 import { ProjectMark } from '../../app/Shell'
+import { onPhone } from '../../app/surface'
 import { ago, plural } from '../../app/format'
 import { projectHref } from '../../app/hooks'
 import { href, setParams } from '../../app/router'
@@ -64,25 +65,28 @@ export function TodayCard({ today, due }: { today: Today | null; due: Due[] }) {
   )
 }
 
-/** Every active project with how far along it is. */
+/** A project with how far along it is. */
+export function ProjectItem({ project: p, tasks, repo }: { project: Project; tasks: Task[]; repo?: RepoSnapshot }) {
+  const own = tasks.filter(t => t.projectId === p.id), { percent } = progressOf(own)
+  const open = own.filter(t => !isClosed(t)), doing = open.filter(t => t.status === 'In Progress' || t.status === 'In Review').length
+  return (
+    <div className="row home-project">
+      <a className="row-open" href={href(projectHref(p))} aria-label={`Open ${p.name}${own.length ? `, ${percent}% done` : ''}`} />
+      <ProjectMark project={p} size="m" />
+      <div className="home-what"><span>{p.name}</span><span>{!own.length ? 'No tasks yet' : open.length ? [`${open.length} open`, doing > 0 && `${doing} in progress`].filter(Boolean).join(' · ') : 'All done'}</span></div>
+      {repo && <span className="home-end" title={`${plural(repo.openPulls, 'open pull request')}, ${plural(repo.openIssues, 'open issue')}`}>
+        <span className="link-mark"><GitPullRequest size={13} aria-hidden="true" />{repo.openPulls}<span className="visually-hidden"> open pull requests</span></span>
+        <span className="link-mark"><CircleDot size={13} aria-hidden="true" />{repo.openIssues}<span className="visually-hidden"> open issues</span></span></span>}
+      {own.length > 0 && <><b>{percent}%</b><span className="home-bar" aria-hidden="true"><span style={{ width: `${percent}%` }} /></span></>}
+    </div>
+  )
+}
+
+/** Every active project. */
 export function ProjectsCard({ projects, tasks, repos }: { projects: Project[]; tasks: Task[]; repos: RepoSnapshot[] }) {
   return (
     <ListCard title="Projects" all={{ label: 'All projects', href: href('projects') }}>
-      {projects.slice(0, 6).map(p => {
-        const own = tasks.filter(t => t.projectId === p.id), { percent } = progressOf(own), repo = p.repo && repos.find(r => r.repo.toLowerCase() === p.repo!.toLowerCase())
-        const open = own.filter(t => !isClosed(t)), doing = open.filter(t => t.status === 'In Progress' || t.status === 'In Review').length
-        return (
-          <div key={p.id} className="row home-project">
-            <a className="row-open" href={href(projectHref(p))} aria-label={`Open ${p.name}${own.length ? `, ${percent}% done` : ''}`} />
-            <ProjectMark project={p} size="m" />
-            <div className="home-what"><span>{p.name}</span><span>{!own.length ? 'No tasks yet' : open.length ? [`${open.length} open`, doing > 0 && `${doing} in progress`].filter(Boolean).join(' · ') : 'All done'}</span></div>
-            {repo && <span className="home-end" title={`${plural(repo.openPulls, 'open pull request')}, ${plural(repo.openIssues, 'open issue')}`}>
-              <span className="link-mark"><GitPullRequest size={13} aria-hidden="true" />{repo.openPulls}<span className="visually-hidden"> open pull requests</span></span>
-              <span className="link-mark"><CircleDot size={13} aria-hidden="true" />{repo.openIssues}<span className="visually-hidden"> open issues</span></span></span>}
-            {own.length > 0 && <><b>{percent}%</b><span className="home-bar" aria-hidden="true"><span style={{ width: `${percent}%` }} /></span></>}
-          </div>
-        )
-      })}
+      {projects.slice(0, 6).map(p => <ProjectItem key={p.id} project={p} tasks={tasks} repo={p.repo ? repos.find(r => r.repo.toLowerCase() === p.repo!.toLowerCase()) : undefined} />)}
     </ListCard>
   )
 }
@@ -95,7 +99,7 @@ export function ActivityCard({ projects }: { projects: Project[] }) {
   const recent = useLiveQuery(() => db.activity.orderBy('at').reverse().limit(60).toArray(), [])
   if (!recent?.length) return null
   return (
-    <ListCard title="Recent activity" all={{ label: 'All activity', href: href('activity') }}>
+    <ListCard title="Recent activity" all={onPhone() ? undefined : { label: 'All activity', href: href('activity') }}>
       {activityLines(recent, 5).map(line => {
         const { entry: a, titles } = line
         const by = a.via === 'agent' ? a.actor ?? 'Agent' : a.via === 'github' ? 'GitHub' : a.via === 'repo' || a.via === 'system' ? 'Backup' : null

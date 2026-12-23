@@ -12,10 +12,12 @@ import { SERVICES } from '../../core/google/config'
 import { useGoogle } from '../../app/google'
 import { useProjects } from '../../app/hooks'
 import { useUi } from '../../app/state'
+import { onPhone } from '../../app/surface'
 import { href } from '../../app/router'
 import { IconButton, Segmented, Select, Switch, TimeField } from '../../ui'
 import { SetGroup, SetNote, SetRow } from './parts'
 import { openSoundEditor } from './SoundEditor'
+import { openSoundImport } from './SoundImport'
 
 /*
  * One switch for everything and how it reaches you, then a card per source with two boxes per kind: listed in
@@ -44,19 +46,19 @@ export function NotificationSettings() {
           <Switch label="All notifications" checked={prefs.enabled} onChange={v => changePrefs({ enabled: v })} />
         </SetRow>
         <fieldset className="set-fieldset" disabled={off}>
-          <SetRow icon={<AppWindow size={16} />} title="Popups" hint={prefs.popups ? 'Your system’s notifications, even when DevFlow is closed.' : 'Off: everything is only listed in DevFlow.'}>
+          <SetRow icon={<AppWindow size={16} />} title="Popups" hint={prefs.popups ? `${onPhone() ? 'Android’s' : 'Your system’s'} notifications, even when DevFlow is closed.` : 'Off: everything is only listed in DevFlow.'}>
             <Switch label="Popups" checked={prefs.popups} onChange={v => changePrefs({ popups: v })} />
           </SetRow>
           <SoundRow prefs={prefs} off={off} />
-          <SetRow icon={<Puzzle size={16} />} title="Number on the toolbar icon" hint="Unread notifications, and agents waiting for you.">
+          {!onPhone() && <SetRow icon={<Puzzle size={16} />} title="Number on the toolbar icon" hint="Unread notifications, and agents waiting for you.">
             <Segmented size="s" label="What the toolbar icon counts" value={prefs.badge} onChange={v => changePrefs({ badge: v })}
               options={[{ value: 'all', label: 'All unread' }, { value: 'high', label: 'Important' }, { value: 'off', label: 'None' }]} />
-          </SetRow>
+          </SetRow>}
           <QuietRow prefs={prefs} />
         </fieldset>
       </SetGroup>
 
-      {SOURCES.map(source => <SourceCard key={source} source={source} prefs={prefs} connected={google?.services ?? []} />)}
+      {SOURCES.filter(s => !onPhone() || s !== 'google').map(source => <SourceCard key={source} source={source} prefs={prefs} connected={google?.services ?? []} />)}
 
       {projects.length > 0 && <fieldset className="set-fieldset" disabled={off}>
         <SetGroup title={<>Projects <span className="set-group-about">Mute one and nothing from it is sent or listed.</span></>}>
@@ -70,12 +72,12 @@ export function NotificationSettings() {
           })}
         </SetGroup>
       </fieldset>}
-      <SetNote>These settings are in your backup, so every computer you sign in on uses them. What was sent is kept on each computer for 30 days.</SetNote>
+      <SetNote>These settings are in your backup, so every {onPhone() ? 'device' : 'computer'} you sign in on uses them. What was sent is kept on each {onPhone() ? 'one' : 'computer'} for 30 days.</SetNote>
     </>
   )
 }
 
-const ADD = '__add'
+const ADD = '__add', ADD_MANY = '__add-many'
 
 /**
  * Every sound there is to pick, the same in the main Sound row and in each kind's: DevFlow's, then the person's own,
@@ -89,6 +91,7 @@ function soundOptions(mine: CustomSound[], use: (s: CustomSound) => void, playin
     ...SOUND_NAMES.map(n => ({ value: n as string, label: SOUND_LABEL[n], group: 'DevFlow', actions: n === 'system' ? undefined : [play(n, SOUND_LABEL[n])] })),
     ...mine.map(m => ({ value: `custom:${m.id}`, label: m.name, group: 'Your own', actions: [play(`custom:${m.id}`, m.name), { label: `Edit “${m.name}”`, icon: <Pencil size={13} />, run: () => openSoundEditor(m, use) }] })),
     { value: ADD, label: 'Add your own…', group: 'Your own' },
+    { value: ADD_MANY, label: 'Add many or a folder…', group: 'Your own' },
   ]
 }
 
@@ -122,13 +125,14 @@ function SoundRow({ prefs, off }: { prefs: NotifyPrefs; off: boolean }) {
   const options = soundOptions(mine, use, usePlaying())
   return (
     <SetRow className="set-sound" icon={<Volume2 size={16} />} title="Sound"
-      hint={system ? 'When a popup appears, if your system plays one.' : current ? 'Your own, from your backup.' : 'When a popup appears, instead of your system’s.'}>
-      {prefs.sound && <>
+      hint={onPhone() ? 'Android’s own. Change it in the phone’s settings.' : system ? 'When a popup appears, if your system plays one.' : current ? 'Your own, from your backup.' : 'When a popup appears, instead of your system’s.'}>
+      {prefs.sound && !onPhone() && <>
         <PlayButton id={value} label={system ? 'Your system decides this sound' : 'Play it'} disabled={muted} />
         <Select label="Which sound" value={value} options={options} disabled={muted}
           onChange={v => {
             if (!v) return
             if (v === ADD) return openSoundEditor(null, use)
+            if (v === ADD_MANY) return openSoundImport()
             changePrefs({ soundName: v as SoundId }); void playSound(v as SoundId)
           }} />
         {current && <IconButton small label="Edit your sound" disabled={muted} onClick={() => openSoundEditor(current, use)}><Pencil size={13} /></IconButton>}
@@ -221,7 +225,7 @@ function KindRow({ def, prefs, connected, mine }: { def: KindDef; prefs: NotifyP
   return (
     <SetRow title={def.label} className={missing ? 'set-row-missing' : undefined}
       hint={missing ? <><a href={href('settings/connections')}>Connect {SERVICES[def.needs!].label}</a> to get these.</> : def.hint}>
-      {!missing && sounding && <KindSound def={def} prefs={prefs} mine={mine} />}
+      {!missing && sounding && !onPhone() && <KindSound def={def} prefs={prefs} mine={mine} />}
       {!missing && <Segmented size="s" label={def.label} value={level} options={LEVELS} onChange={set} />}
     </SetRow>
   )
@@ -255,6 +259,7 @@ function KindSound({ def, prefs, mine }: { def: KindDef; prefs: NotifyPrefs; min
         onChange={v => {
           if (!v) return
           if (v === ADD) return openSoundEditor(null, use)
+          if (v === ADD_MANY) return openSoundImport()
           pick(v as SoundId | 'off' | typeof MAIN)
           if (v !== 'off') void playSound(v === MAIN ? prefs.soundName : v as SoundId)
         }} />

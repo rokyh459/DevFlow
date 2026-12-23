@@ -24,6 +24,9 @@ window.addEventListener('hashchange', () => {
 
 export const useRoute = () => useSyncExternalStore(fn => { listeners.add(fn); return () => listeners.delete(fn) }, () => current)
 
+/** Where it is now, outside a component. */
+export const routeNow = () => current
+
 export const href = (path: string, params?: Record<string, string | null | undefined>) => {
   const q = new URLSearchParams()
   for (const [k, v] of Object.entries(params ?? {})) if (v) q.set(k, v)
@@ -86,4 +89,12 @@ const previous = (): { hash: string; steps: number } | null => {
 
 /** The page "back" would open, as path parts ([projects, abc, board]), or null. Changes with the route. */
 export const useBack = () => { useRoute(); const p = previous(); return p && { path: pageOf(p.hash).split('/').map(decodeURIComponent) } }
+/** Takes params out of the address the way they came: by the step before this one if that is the same place without them. */
+export const dropParams = (keys: string[]) => {
+  const { path, params } = current, to = href(path.join('/'), Object.fromEntries([...params].filter(([k]) => !keys.includes(k))))
+  if (trail[step - 1] === to) history.back()
+  else location.replace(to)
+}
+/** One step back, as the browser's button does. False: this is where it started. */
+export const stepBack = () => { if (trail[step - 1] === undefined) return false; history.back(); return true }
 export const goBack = () => { const p = previous(); if (p) history.go(-p.steps) }

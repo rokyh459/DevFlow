@@ -5,6 +5,7 @@ import '../core/actions/account' // and changes to the person's own GitHub accou
 import '../core/actions/skillsRepo' // and to the connected skills repos
 import '../core/google/actions' // Google changes go through the same gate as repo changes
 import { BACKED_UP, onChange } from '../core/events'
+import { ASKED } from '../core/shortcuts/outside'
 import { refreshDue } from '../core/github/automation'
 import { syncDeadlines } from '../core/google/deadlines'
 import { syncRoutines } from '../core/google/routines'
@@ -17,8 +18,7 @@ import { ACTIVE_KEY, activeWorkspaceId, LIST_KEY, listWorkspaces } from '../core
 import { currentWorkspace, forgetDatabase, homeWorkspace, keyWorkspace, setHomeWorkspace, withWorkspace } from '../core/workspace/scope'
 import { REOPEN_KEY } from '../core/reopen'
 import { isBackingUp, runBackup } from '../core/sync/backup'
-import { getSyncMinutes, nextSyncAt, noteChange, SYNC_KEY, syncState } from '../core/sync/schedule'
-import { db } from '../database/db'
+import { noteChange, SYNC_KEY } from '../core/sync/schedule'
 import { clearOldTrash } from '../core/storage/trash'
 import { captureParts } from '../core/model/capture'
 import { armTimer, finishTimer, isTimerAlarm } from '../core/notify/sources/routine'
@@ -26,10 +26,13 @@ import { announceApprovals } from './approvals'
 import { checkNotifications, checkRunsSoon, handleNotificationClicks } from './notifications'
 import { DbFailure, connectBridge, dbRequest, reconnectBridge } from './mcpBridge'
 import { connectLink, whenTaken } from './link'
+import { inEach, later } from './each'
+import { appsBackup, backUp, backUpIfDue, backUpWaiting, backupState, canBackUp, changed, planBackup } from './backups'
 import { openPage } from './pages'
 import { askPeer } from '../core/link/ask'
 
 const TICK = 'devflow-tick'
+const sendWaiting = async () => { await ready; await backUpWaiting() }
 
 // The desktop app's sign-ins first, if it is installed: it may have renewed a token this side still has the old one of.
 const ready = bootstrap().then(connectLink)
@@ -44,54 +47,7 @@ void getLocal<string | null>(REOPEN_KEY, null).then(async page => { if (page !==
  * checks its repos. `withWorkspace` runs a piece of work in one workspace; `inEach` in each of them in turn.
  */
 const inHome = <T>(fn: () => Promise<T>) => withWorkspace(homeWorkspace(), fn)
-async function inEach(fn: () => Promise<unknown>) {
-  for (const w of await listWorkspaces()) await withWorkspace(w.id, fn).catch(e => console.warn(`[DevFlow] ${w.name}:`, (e as Error).message))
-}
-/** A timer that, when it goes off, works in the workspace it was set in. */
-const timers = new Map<string, ReturnType<typeof setTimeout>>()
-function later(name: string, delay: number | null, fn: () => Promise<unknown>) {
-  const ws = currentWorkspace()
-  const key = `${name}:${ws}`
-  const old = timers.get(key)
-  if (old) clearTimeout(old)
-  timers.delete(key)
-  if (delay === null) return
-  timers.set(key, setTimeout(async () => {
-    timers.delete(key)
-    if (!(await listWorkspaces()).some(w => w.id === ws)) return // deleted meanwhile
-    void withWorkspace(ws, fn).catch(e => console.warn(`[DevFlow] ${name}:`, (e as Error).message)) }, delay))
-}
 
-/* ── Backup: when schedule.ts says. The tick below starts what a stopped worker's timer didn't. ── */
-
-const canBackUp = async () => !!(await getAuth()) && !!(await db.backup.get('backup'))
-/** While the desktop app runs it backs up for both, what is made here too: null when it doesn't. */
-const appsBackup = () => askPeer('backupState', {}, currentWorkspace())
-const backupState = async () => ({ running: isBackingUp(), waiting: !!(await syncState()).waiting, nextAt: (await canBackUp()) ? await nextBackup() : null })
-async function backUp() {
-  if (isBackingUp() || !(await canBackUp()) || await appsBackup()) return
-  await runBackup().catch(e => console.warn('[DevFlow] backup:', (e as Error).message))
-  await planBackup()
-}
-/** For when DevFlow or Chrome closes: what waits goes now, whatever the period says. */
-const backUpWaiting = async () => { await ready; await inEach(async () => { if ((await syncState()).waiting) await backUp() }) }
-async function nextBackup() {
-  const [state, minutes, config] = await Promise.all([syncState(), getSyncMinutes(), db.backup.get('backup')])
-  const time = (iso?: string | null) => (iso ? Date.parse(iso) : null)
-  return nextSyncAt({ ...state, minutes, pushedAt: time(config?.lastPushedAt), syncedAt: time(config?.lastSyncAt) })
-}
-/** A timer for a backup due within the minute; a later one is the tick's. */
-async function planBackup() {
-  const wait = (await nextBackup()) - Date.now()
-  later('backup', wait < 60_000 ? Math.max(0, wait) : null, backUpIfDue)
-}
-/** Looked at again: the period or the last change may be another by now. */
-async function backUpIfDue() {
-  if (isBackingUp() || !(await canBackUp())) return
-  if ((await nextBackup()) <= Date.now()) await backUp()
-  else await planBackup()
-}
-const changed = () => noteChange().then(planBackup)
 /* ── The DevFlow calendar: shortly after a dated record changes, and every 5 minutes for moves made in Google. ── */
 /** The backup first when dates have to change: computers share this calendar, so each needs the others' changes before it touches it. */
 async function deadlinesInStep() {
@@ -183,12 +139,12 @@ chrome.alarms.create(TICK, { periodInMinutes: 1 })
 // Chrome opened: send what its closing cut off, and take in what other computers did.
 chrome.runtime.onStartup.addListener(async () => { await ready; await inEach(backUp); await tick() })
 // Chrome closing. It may not leave the time; what isn't sent goes when it opens again.
-chrome.windows.onRemoved.addListener(async () => { if (!(await chrome.windows.getAll()).length) await backUpWaiting() })
+chrome.windows.onRemoved.addListener(async () => { if (!(await chrome.windows.getAll()).length) await sendWaiting() })
 /** A DevFlow page went away. After a moment, so a page only reloading is back and a doc saved on the way out counts. */
 function pageLeft() {
   setTimeout(async () => {
     const pages = await chrome.runtime.getContexts({ contextTypes: ['TAB', 'SIDE_PANEL'] as chrome.runtime.ContextType[] })
-    if (!pages.some(p => p.documentUrl?.startsWith(chrome.runtime.getURL('index.html')))) await backUpWaiting()
+    if (!pages.some(p => p.documentUrl?.startsWith(chrome.runtime.getURL('index.html')))) await sendWaiting()
   }, 2000)
 }
 
@@ -238,6 +194,12 @@ async function addFromMenu(info: chrome.contextMenus.OnClickData, tab?: chrome.t
 
 chrome.commands.onCommand.addListener(command => {
   if (command === 'quick-capture') chrome.action.openPopup().catch(() => {})
+  if (command === 'new-task') {
+    const ask = (on: string) => chrome.storage.session.set({ [ASKED]: { on, run: 'new.task', at: Date.now() } })
+    // Asked first: Chrome only opens the popup while it still counts as pressing the keys.
+    void ask('popup')
+    chrome.action.openPopup().catch(async () => { await ask('tab'); await openPage('home') })
+  }
 })
 
 /* ── Messages from DevFlow's own pages ── */

@@ -4,6 +4,7 @@ import { db, redis, type DbServer, type RedisKey, type RedisReply, type RedisVal
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { Page } from '../../app/Shell'
 import { href, setParams, useRoute } from '../../app/router'
+import { useCommands } from '../../app/shortcuts'
 import { useUi } from '../../app/state'
 import { fileSize, plural } from '../../app/format'
 import { Button, EmptyState, Ghost, IconButton, Input, Menu, Pill, SearchField, Segmented, Select, TextArea, cx, type Tone } from '../../ui'
@@ -11,6 +12,7 @@ import { openCredentials } from './Credentials'
 import { Reveal, Tree, TreeGhost } from './Pane'
 import { useHoldSnapshot } from '../../app/snapshot'
 import { openServerForm } from './ServerForm'
+import { Unreachable } from './Unreachable'
 import { Facts, lasted } from './ServerTabs'
 import { change, refreshDb, useDbTick, useLoad, Opening } from './shared'
 import { addCommand, patternOf, words } from './text'
@@ -57,7 +59,7 @@ export function RedisPage({ server }: { server: DbServer }) {
           items={[{ value: 'edit', label: 'Edit connection', icon: <Pencil size={14} /> }, { value: 'disconnect', label: 'Disconnect', icon: <Unplug size={14} /> }, ...(server.readOnly ? [] : ['divider' as const, { value: 'flush', label: `Empty db${index}…`, icon: <Eraser size={14} />, danger: true }])]}
           trigger={p => <IconButton small label="Server actions" {...p}><MoreHorizontal size={15} /></IconButton>} />
       </>}>
-      {info.error ? <EmptyState art="missing" title="Can’t connect to this cache" actions={<><Button variant="primary" icon={<Pencil size={14} />} onClick={() => openServerForm({ server })}>Edit connection</Button><Button icon={<RefreshCw size={14} />} loading={info.loading} onClick={info.reload}>Try again</Button></>}>{info.error.message}</EmptyState>
+      {info.error ? <Unreachable server={server} title="Can’t connect to this cache" error={info.error.message} loading={info.loading} reload={info.reload} />
         : view === 'console' ? <Console key={index} server={server} index={index} />
           : view === 'server' ? <ServerView server={server} />
             : <Keys key={sure ? index : 'unknown'} server={server} index={index} sure={sure} elsewhere={full.filter(i => i !== index).map(i => [i, info.data!.keys[i]])} run={run} open={params.get('key')} />}
@@ -106,6 +108,7 @@ function Keys({ server, index, sure, elsewhere, run, open }: { server: DbServer;
       setParams({ key })
     },
   })
+  useCommands({ 'data.add': !server.readOnly && add, 'data.refresh': refreshDb })
   const removeAll = () => confirmAction(`Delete ${plural(keys.length, 'key')}?`, `The keys listed now are deleted${cursor ? ', not the ones still to be loaded' : ''}. There is no undo.`, 'Delete keys', async () => { if (await run(chunks(keys.map(k => k.key), 500).map(some => ['UNLINK', ...some]), `Deleted ${plural(keys.length, 'key')}`)) setParams({ key: null }) })
   return (
     <div className="dbx-frame"><div className="dbx dbx-keys">

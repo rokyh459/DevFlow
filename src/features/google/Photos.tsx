@@ -1,16 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, FolderKanban, Image, MapPin, Plus, Trash2, Upload, Video } from 'lucide-react'
+import { ArrowUpRight, Download, FolderKanban, Image, MapPin, Plus, Trash2, Upload, Video } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../database/db'
 import { base64ToBytes } from '../../core/github/client'
 import { isLive } from '../../core/model/plan'
 import type { Doc } from '../../core/model/schemas'
-import { act, copyLocation, placeHref, useProjects } from '../../app/hooks'
+import { act, actMany, copyLocation, placeHref, useProjects } from '../../app/hooks'
+import { downloadPhotos } from '../../app/downloads'
+import { pictureFormats } from '../../app/formats'
 import { day, plural } from '../../app/format'
 import { STAND_IN } from '../../app/samples'
 import { href } from '../../app/router'
 import { Page } from '../../app/Shell'
-import { Button, ButtonLink, EmptyState, Ghost, IconButton, Select, useGhosted } from '../../ui'
+import { Button, ButtonLink, EmptyState, Ghost, IconButton, Menu, Select, useGhosted, useTicks } from '../../ui'
 import { loadFromGoogle } from '../../core/google/files'
 import { fromPhotos, useAddPhotos } from '../docs/Docs'
 import { projectOptions } from '../../app/options'
@@ -30,6 +32,11 @@ export function PhotosPage() {
   const [busy, setBusy] = useState(false)
   const [limit, setLimit] = useState(STEP)
   const shown = all?.filter(d => !only || (only === 'none' ? !d.projectId : d.projectId === only))
+  const listRef = useRef<HTMLUListElement>(null)
+  const ticks = useTicks<Doc>({ items: shown ?? [], loading: !shown, idOf: d => d.id, noun: ['photo', 'photos'], anchor: listRef, actions: rows => [
+    { id: 'download', label: 'Download', icon: <Download size={15} />, formats: pictureFormats(rows), run: async (some, clear, as) => { if (await downloadPhotos(some, as)) clear() } },
+    { id: 'trash', label: 'Move to Trash', icon: <Trash2 size={15} />, danger: true, run: async (some, clear) => { if (await actMany('doc.delete', some.map(d => ({ id: d.id })), n => `Moved ${plural(n, 'photo')} to Trash`)) clear() } },
+  ] })
   const into = only && only !== 'none' ? only : null
   const name = projects?.find(p => p.id === into)?.name
   const pick = async () => { setBusy(true); await fromPhotos(into); setBusy(false) }
@@ -45,15 +52,20 @@ export function PhotosPage() {
       <Ghost on={!shown}>{shown && !shown.length ? (
         <EmptyState art="docs" title={only ? 'No photos here yet' : 'No photos in DevFlow yet'}>Google lets apps have only the photos you pick, not your whole library. Pick some in Google’s window, and they show up here{name ? ` and in ${name}’s docs` : ''}.</EmptyState>
       ) : <>
-        <p className="faint g-note">Photos and videos you brought into DevFlow. Google doesn’t let apps list the rest of your library.</p>
-        <ul className="g-photos">{(shown ?? PHOTOS).slice(0, limit).map(d => <Photo key={d.id} doc={d} project={projects?.find(p => p.id === d.projectId)?.name ?? 'Unsorted'} />)}</ul>
+        <div className="g-photo-bar"><p className="faint g-note">Photos and videos you brought into DevFlow. Google doesn’t let apps list the rest of your library.</p>
+          {!!shown?.length && (pictureFormats(shown).length
+            ? <Menu label="Download all photos" placement="bottom-end" items={pictureFormats(shown)} onPick={as => void downloadPhotos(shown, as)} trigger={p => <Button size="s" variant="ghost" icon={<Download size={14} />} {...p}>Download all</Button>} />
+            : <Button size="s" variant="ghost" icon={<Download size={14} />} onClick={() => void downloadPhotos(shown)}>Download all</Button>)}</div>
+        {ticks.all}
+        <ul ref={listRef} className="g-photos">{(shown ?? PHOTOS).slice(0, limit).map(d => <Photo key={d.id} doc={d} project={projects?.find(p => p.id === d.projectId)?.name ?? 'Unsorted'} box={ticks.box(d)} />)}</ul>
         {shown && shown.length > limit && <div className="g-more"><Button size="s" onClick={() => setLimit(limit + STEP)}>Show {plural(Math.min(STEP, shown.length - limit), 'more')}</Button></div>}
       </>}</Ghost>
+      {ticks.dock}
     </Page>
   )
 }
 
-function Photo({ doc, project }: { doc: Doc; project: string }) {
+function Photo({ doc, project, box: tick }: { doc: Doc; project: string; /** The box that ticks it. */ box: React.ReactNode }) {
   const box = useRef<HTMLLIElement>(null)
   const [near, setNear] = useState(false), ghosted = useGhosted()
   const [url, setUrl] = useState<string | null>(null)
@@ -81,7 +93,10 @@ function Photo({ doc, project }: { doc: Doc; project: string }) {
         <span className="g-photo">{url ? video ? <video src={url} muted preload="metadata" /> : <img src={url} alt={doc.title} /> : <Image size={20} />}{video && <Video size={15} className="g-photo-kind" aria-label="Video" />}</span>
         <span className="g-name">{doc.title}</span><span className="faint">{project} · {day(doc.createdAt.slice(0, 10))}</span>
       </a>
+      {tick}
       <span className="g-photo-acts">
+        {pictureFormats([doc]).length ? <Menu label={`Download “${doc.title}” as`} placement="bottom-end" items={pictureFormats([doc])} onPick={as => void downloadPhotos([doc], as)} trigger={p => <IconButton small label={`Download “${doc.title}”`} {...p}><Download size={14} /></IconButton>} />
+          : <IconButton small label={`Download “${doc.title}”`} onClick={() => void downloadPhotos([doc])}><Download size={14} /></IconButton>}
         <IconButton small label={`Copy location of “${doc.title}” for AI`} onClick={() => void copyLocation('doc', doc.id)}><MapPin size={14} /></IconButton>
         <IconButton small label={`Move “${doc.title}” to Trash`} onClick={() => act('doc.delete', { id: doc.id })}><Trash2 size={14} /></IconButton>
       </span>

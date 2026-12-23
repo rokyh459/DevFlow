@@ -5,6 +5,8 @@ import { db } from '../../database/db'
 import { activeClaim, isClosed, isReady, rankReady } from '../../core/model/plan'
 import { openStats, taskFlow, tasksBehind } from '../../core/model/stats'
 import { Page } from '../../app/Shell'
+import { onPhone } from '../../app/surface'
+import { BackgroundAsk } from '../../app/Phone'
 import { ago, dueLabel, plural, useAuth } from '../../app/format'
 import { projectHref, useProjects, useRecords, useTasks } from '../../app/hooks'
 import { href } from '../../app/router'
@@ -37,13 +39,16 @@ export function Home() {
   const read = useLiveQuery(() => db.repoCache.toArray(), []), repos = ghosted ? REPOS : read
   useFreshRepos(projects, repos)
   const today = useToday(useDeadlineCalendarId())
-  if (!projects || !tasks || !milestones || !phases || !repos || !auth) return <Page title="Home" icon={HomeIcon} actions={<CreateButtons projects={projects ?? []} />}><Ghost><Home /></Ghost></Page>
+  // The phone starts empty and gets everything from the backup: until that is in, nothing here is known to be missing.
+  const arriving = useLiveQuery(async () => onPhone() && !(await db.backup.get('backup'))?.lastSyncAt, [])
+  if (!projects || !tasks || !milestones || !phases || !repos || !auth || (arriving !== false && onPhone() && !ghosted)) return <Page title={onPhone() ? 'Overview' : 'Home'} icon={HomeIcon} actions={!onPhone() && <CreateButtons projects={projects ?? []} />}><Ghost><Home /></Ghost></Page>
   if (!projects.length) {
     return (
-      <Page title="Home" icon={HomeIcon}>
+      <Page title={onPhone() ? 'Overview' : 'Home'} icon={HomeIcon}>
+        {onPhone() && <BackgroundAsk />}
         <RoutineCard />
-        <EmptyState art="projects" title="Start with a project" actions={<><Button variant="primary" icon={<Plus size={14} />} onClick={newProject}>New project</Button><ButtonLink href={href('settings/agents')}>Connect an agent</ButtonLink></>}>
-          Pick one of your GitHub repos, or begin without one. Then plan it as a roadmap and work through the tasks.
+        <EmptyState art="projects" title={onPhone() ? 'No projects yet' : 'Start with a project'} actions={!onPhone() && <><Button variant="primary" icon={<Plus size={14} />} onClick={newProject}>New project</Button><ButtonLink href={href('settings/agents')}>Connect an agent</ButtonLink></>}>
+          {onPhone() ? 'Projects you make on your computer show here after the next sync.' : 'Pick one of your GitHub repos, or begin without one. Then plan it as a roadmap and work through the tasks.'}
         </EmptyState>
       </Page>
     )
@@ -78,6 +83,7 @@ export function Home() {
 
   const body = (
     <>
+      {onPhone() && !ghosted && <BackgroundAsk />}
       {mine.length > 0 ? <>
         <div className="home-stats-box"><div className="home-stats">
           <StatCard label="Finished in 7 days" value={week} onClick={show('Finished in 7 days', behind.finished)} hint={trend} />
@@ -86,8 +92,8 @@ export function Home() {
           <StatCard label="Due in 7 days" value={stats.dueSoon} onClick={show('Due in 7 days', behind.soon)} hint={stats.late ? <button type="button" className="home-late" onClick={() => openTasks('Late', behind.late)}>{plural(stats.late, 'task')} late</button> : 'Nothing is late'} />
         </div></div>
       </> : (
-        <EmptyState compact art="tasks" title="No tasks yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={() => newTask(projects)}>New task</Button>}>
-          Add the first one, or plan a project’s roadmap. The charts fill in as work gets done.</EmptyState>
+        <EmptyState compact art="tasks" title="No tasks yet" actions={!onPhone() && <Button variant="primary" icon={<Plus size={14} />} onClick={() => newTask(projects)}>New task</Button>}>
+          {onPhone() ? 'Tasks you add on your computer show here after the next sync.' : 'Add the first one, or plan a project’s roadmap. The charts fill in as work gets done.'}</EmptyState>
       )}
       <div className="home-grid">
         <div className="stack">
@@ -114,5 +120,5 @@ export function Home() {
     </>
   )
   if (ghosted) return body
-  return <Page title="Home" icon={HomeIcon} actions={<CreateButtons projects={projects} />}><Ghost on={false}>{body}</Ghost></Page>
+  return <Page title={onPhone() ? 'Overview' : 'Home'} icon={HomeIcon} actions={!onPhone() && <CreateButtons projects={projects} />}><Ghost on={false}>{body}</Ghost></Page>
 }

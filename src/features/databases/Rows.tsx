@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Download, FileUp, Filter, KeyRound, MoreHori
 import { db, type DbRows, type DbServer, type FilterOp, type RowFilter, type TableRef } from '../../core/databases/client'
 import { confirmAction } from '../../app/FormDialog'
 import { href, useRoute } from '../../app/router'
+import { useCommands } from '../../app/shortcuts'
 import { useUi } from '../../app/state'
 import { download, plural } from '../../app/format'
 import { Button, EmptyState, Ghost, IconButton, Input, Menu, Select, cx } from '../../ui'
@@ -69,6 +70,7 @@ export function RowsView({ server, database, t, estimate, editable }: { server: 
     openRowForm({ server, database, t, columns: structure.data.columns, values: copy ? null : valuesOf(i), key: !copy && canEdit ? keyOf(i) : null, cut: copy ? [] : cut, from: copy ? valuesOf(i) : undefined })
   }
   const add = () => openRowForm({ server, database, t, columns: structure.data!.columns, values: null, key: null, cut: [] })
+  useCommands({ 'data.add': editable && !server.readOnly && !!structure.data && add })
   const remove = () => {
     const keysOf = [...selected].map(keyOf)
     confirmAction(`Delete ${plural(keysOf.length, 'row')}?`, 'They are deleted from the table, for good. There is no undo.', 'Delete', async () => { if (await change(() => db.delete(server, database, t, keysOf), `Deleted ${plural(keysOf.length, 'row')}`)) reset() })

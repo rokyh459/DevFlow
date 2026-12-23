@@ -5,13 +5,16 @@ import { commits as readCommits, file as readFile, folderCommits, readKey, tree 
 import type { RepoSnapshot } from '../../core/github/repo'
 import type { Project } from '../../core/model/schemas'
 import { highlightCode } from '../../core/docs/highlight'
+import { base64ToBytes, github, splitRepo } from '../../core/github/client'
+import type { Commit } from '../../core/github/repo'
+import { downloadFiles } from '../../app/downloads'
 import { ago, plural } from '../../app/format'
 import { repoAct } from '../../app/hooks'
 import { confirmAction } from '../../app/FormDialog'
 import { setParam, setParams, useRoute } from '../../app/router'
 import { Thumb } from '../../app/Thumb'
 import { repoPicture } from './RepoPicture'
-import { PanelIcon, Avatar, Button, ButtonLink, Checkbox, Dropdown, Ghost, ScrollArea, EmptyState, Field, IconButton, Input, Segmented, TextArea, WindowForm, openWindow, useGhosted } from '../../ui'
+import { PanelIcon, Avatar, Button, ButtonLink, Checkbox, Dropdown, Ghost, ScrollArea, EmptyState, Field, IconButton, Input, Segmented, TextArea, WindowForm, openWindow, useGhosted, useTicks } from '../../ui'
 import { COMMITS } from '../../app/samples'
 import { RenderedMarkdown, renderMarkdown } from './Readme'
 import { FILE, lastOf, treeAround } from './samples'
@@ -63,6 +66,7 @@ export function Code({ project, snap }: { project: Project; snap: RepoSnapshot }
           <Dropdown<string> size="s" className="gh-find-file" label="Go to a file" placeholder="Go to file" value={null} searchable searchPlaceholder="Find a file by name…" icon={<Search size={14} />}
             emptyText="No file has that name" options={files} onChange={p => p && go(p)} />
           {snap.canPush && isBranch && (!here || here.type === 'tree') && <Button small icon={<FilePlus size={14} />} onClick={() => editFile(project, snap, ref, { folder: path })}>New file</Button>}
+          {!isFile && items.length > 0 && <IconButton small label={path ? 'Download this folder' : 'Download the code as .zip'} onClick={() => (path ? void saveFolder(snap, items, path, !!tree.data?.truncated) : saveRepo(snap, ref))}><Download size={14} /></IconButton>}
           <IconButton small label="Open on GitHub" onClick={() => window.open(`${snap.url}/${here?.type === 'blob' ? 'blob' : 'tree'}/${encodeURIComponent(ref)}/${path.split('/').map(encodeURIComponent).join('/')}`, '_blank', 'noopener')}><ExternalLink size={14} /></IconButton>
         </div>
       </div>
@@ -79,6 +83,20 @@ export function Code({ project, snap }: { project: Project; snap: RepoSnapshot }
     </div>
   )
 }
+
+const bytesOf = async (repo: string, sha: string) => base64ToBytes(await (await github()).getBlob(splitRepo(repo), sha, true))
+const saveFile = (snap: RepoSnapshot, path: string, sha: string) => downloadFiles(nameOf(path), () => [{ path: nameOf(path), read: () => bytesOf(snap.repo, sha) }])
+/** GitHub packs a whole branch itself. */
+const saveRepo = (snap: RepoSnapshot, ref: string) => { window.open(`${snap.url}/archive/${ref.split('/').map(encodeURIComponent).join('/')}.zip`, '_blank', 'noopener') }
+/** GitHub packs no folder by itself, so its files are read one by one; each is a request, of which there are 5,000 an hour. */
+const MAX_FILES = 1000
+const saveFolder = (snap: RepoSnapshot, items: TreeItem[], folder: string, truncated: boolean) => savePicked(snap, items, folder, i => i.path.startsWith(`${folder}/`), nameOf(folder), truncated)
+/** What `wanted` says yes to, with its folders as they are inside `folder`. */
+const savePicked = (snap: RepoSnapshot, items: TreeItem[], folder: string, wanted: (i: TreeItem) => boolean, name: string, truncated: boolean) => downloadFiles(name, () => {
+  const files = items.filter(i => i.type === 'blob' && wanted(i))
+  if (truncated || files.length > MAX_FILES) throw new Error('there are too many files. Download the whole code from the top folder instead.')
+  return files.map(f => ({ path: folder ? f.path.slice(folder.length + 1) : f.path, size: f.size ?? 0, read: () => bytesOf(snap.repo, f.sha) }))
+}, { zip: true })
 
 /** A file's kind, by its name: the icon and colour it is listed with. */
 function fileKind(path: string): { Icon: typeof File; tone: string } {
@@ -150,11 +168,17 @@ function Folder_({ items, path, truncated, snap, refName, onOpen }: { items: Tre
     }
     return out
   }, [items, path])
+  const ticks = useTicks<TreeItem>({ items: inside, idOf: i => i.path, noun: ['item', 'items'], actions: () => [{ id: 'download', label: 'Download', icon: <Download size={15} />, run: async (some, clear) => {
+    const [one] = some, single = some.length === 1 && one.type === 'blob'
+    if (await (single ? saveFile(snap, one.path, one.sha) : savePicked(snap, items, some.length === 1 ? one.path : path, i => some.some(s => i.path === s.path || i.path.startsWith(`${s.path}/`)), some.length === 1 ? nameOf(one.path) : nameOf(path) || snap.repo.split('/')[1], truncated))) clear()
+  } }] })
+  useEffect(() => ticks.clear(), [path, refName]) // eslint-disable-line react-hooks/exhaustive-deps
   const last = useRead(readKey(snap.repo, 'folder-commits', refName, path, snap.at), () => folderCommits(snap.repo, refName, path, inside.map(i => i.path)), lastOf(inside.map(i => i.path)))
   const readme = inside.find(i => i.type === 'blob' && README.test(nameOf(i.path)))
   const waiting = !last.data && !last.error, head = waiting ? lastOf([]).head : last.data?.head
   return <>
     {truncated && <p className="notice amber">The repo is too big to list in one go: some files may be missing here. Open them on GitHub.</p>}
+    {ticks.all}
     <div className="gh-files">
       <div className="gh-files-head">
         <Ghost on={waiting}>{head ? <>
@@ -167,7 +191,7 @@ function Folder_({ items, path, truncated, snap, refName, onOpen }: { items: Tre
           <Button small variant="ghost" icon={<History size={13} />} onClick={() => setParams({ show: 'commits' })}>{plural(last.data?.total ?? snap.details?.totalCommits ?? 100, 'commit')}</Button>
         </> : <span className="faint">{plural(inside.length, 'item')}</span>}</Ghost>
       </div>
-      {path && <div className="gh-file"><button type="button" className="row-open" aria-label="Up a folder" onClick={() => onOpen(parent(path))} /><Folder size={16} className="gh-folder" aria-hidden="true" /><span className="gh-file-name">..</span></div>}
+      {path && <div className="gh-file"><button type="button" className="row-open" aria-label="Up a folder" onClick={() => onOpen(parent(path))} /><span /><Folder size={16} className="gh-folder" aria-hidden="true" /><span className="gh-file-name">..</span></div>}
       {inside.map(i => {
         const c = last.data?.byPath[i.path]
         const kind = i.type === 'tree' ? null : fileKind(i.path)
@@ -175,6 +199,7 @@ function Folder_({ items, path, truncated, snap, refName, onOpen }: { items: Tre
         return (
           <div key={i.path} className="gh-file">
             <button type="button" className="row-open" aria-label={`Open ${nameOf(i.path)}`} onClick={() => onOpen(i.path)} />
+            {ticks.box(i)}
             {kind ? <Thumb picture={repoPicture(snap.repo, i)} icon={<kind.Icon size={16} className={`gh-file-icon ${kind.tone}`} />} /> : <Folder size={16} className="gh-folder" aria-hidden="true" />}
             <span className="gh-file-name">{nameOf(i.path)}</span>
             <span className="gh-file-commit">{c ? <button type="button" onClick={() => setParam('commit', c.sha)}>{c.message}</button> : !last.data && !last.error ? <span className="gh-ph" style={{ width: `${35 + ((i.path.length * 37) % 45)}%` }} /> : null}</span>
@@ -184,6 +209,7 @@ function Folder_({ items, path, truncated, snap, refName, onOpen }: { items: Tre
         )
       })}
     </div>
+    {ticks.dock}
     {readme && <ReadmeOf snap={snap} refName={refName} path={readme.path} />}
   </>
 }
@@ -221,7 +247,8 @@ function FileView({ project, snap, refName, path, editable, treeToggle }: { proj
         <span className="page-spacer" />
         {md && data.text !== null && <Segmented size="s" label="Show" value={mode} onChange={setMode} options={[{ value: 'preview', label: 'Preview' }, { value: 'code', label: 'Code' }]} />}
         <Button small variant="ghost" icon={<History size={13} />} aria-pressed={history} onClick={() => setHistory(h => !h)}>History</Button>
-        <ButtonLink size="s" variant="ghost" href={raw} target="_blank" rel="noreferrer" icon={<Download size={13} />}>Raw</ButtonLink>
+        <ButtonLink size="s" variant="ghost" href={raw} target="_blank" rel="noreferrer" icon={<ExternalLink size={13} />}>Raw</ButtonLink>
+        <IconButton small label="Download" onClick={() => void saveFile(snap, path, data.sha)}><Download size={14} /></IconButton>
         {data.text !== null && <IconButton small label="Copy the text" onClick={() => void copy(data.text!, 'the file')}><Copy size={14} /></IconButton>}
         {editable && data.text !== null && <IconButton small label="Edit" onClick={() => editFile(project, snap, refName, { file: data })}><Pencil size={14} /></IconButton>}
         {editable && <IconButton small label="Delete the file" onClick={() => deleteFile(project, refName, path)}><Trash2 size={14} /></IconButton>}
@@ -229,7 +256,7 @@ function FileView({ project, snap, refName, path, editable, treeToggle }: { proj
       {history && <FileHistory snap={snap} refName={refName} path={path} />}
       {data.text === null ? (IMAGE.test(path) && data.base64
         ? <div className="gh-image"><img src={`data:${mime(path)};base64,${data.base64}`} alt={nameOf(path)} /></div>
-        : <p className="gh-binary muted">A binary file, not shown here. <a href={raw} target="_blank" rel="noreferrer">Download it</a></p>)
+        : <p className="gh-binary muted">A binary file, not shown here. <button type="button" className="link-btn" onClick={() => void saveFile(snap, path, data.sha)}>Download it</button></p>)
         : IMAGE.test(path) && /\.svg$/i.test(path) && mode === 'preview' ? <div className="gh-image"><img src={`data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(data.text)))}`} alt={nameOf(path)} /></div>
           : md && mode === 'preview' ? <RenderedMarkdown repo={snap.repo} refName={refName} path={path} isPrivate={snap.private} fallback={data.text} className="gh-readme-body" />
             : <CodeLines text={data.text} path={path} />}
@@ -258,20 +285,22 @@ export function CodeLines({ text, path }: { text: string; path: string }) {
 
 function FileHistory({ snap, refName, path }: { snap: RepoSnapshot; refName: string; path: string }) {
   const pages = usePages(readKey(snap.repo, 'history', refName, path, snap.at), page => readCommits(snap.repo, refName, page, path), COMMITS.slice(0, 3))
+  const ticks = useTicks<Commit>({ items: pages.loaded ? pages.items : [], idOf: c => c.sha, noun: ['commit', 'commits'], name: `History of ${nameOf(path)}`, table: { Commit: c => c.sha, Message: c => c.message, Author: c => c.author ?? '', Date: c => new Date(c.date) } })
   if (pages.error) return <p className="notice amber">{pages.error}</p>
   if (!pages.loaded) return <Ghost><FileHistory snap={snap} refName={refName} path={path} /></Ghost>
   return (
-    <Ghost on={false}><div className="gh-history rows">
+    <Ghost on={false}><div className="stack">{ticks.all}<div className="gh-history rows">
       {pages.items.map(c => (
         <div key={c.sha} className="row gh-row">
           <button type="button" className="row-open" aria-label={`Open commit ${c.sha.slice(0, 7)}`} onClick={() => setParam('commit', c.sha)} />
+          {ticks.box(c)}
           <Author commit={c} />
           <div className="gh-main"><span className="row-title">{c.message.split('\n')[0]}</span><span className="faint">{c.author} · {ago(c.date)}</span></div>
           <div className="row-meta"><span className="key">{c.sha.slice(0, 7)}</span></div>
         </div>
       ))}
       {pages.more && <Button small variant="ghost" loading={pages.busy} onClick={pages.loadMore}>Load more</Button>}
-    </div></Ghost>
+    </div>{ticks.dock}</div></Ghost>
   )
 }
 

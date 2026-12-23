@@ -6,7 +6,7 @@ import { commits as readCommits, readKey } from '../../core/github/reads'
 import { ago } from '../../app/format'
 import { COMMITS } from '../../app/samples'
 import { setParam } from '../../app/router'
-import { Button, Ghost } from '../../ui'
+import { Button, Ghost, useTicks } from '../../ui'
 import { Author, ChecksMark, DiffCount } from './rows'
 import { usePages } from './useRead'
 
@@ -21,20 +21,23 @@ export function CommitGraph({ snap, branch, details }: { snap: RepoSnapshot; bra
   const pages = usePages(readKey(snap.repo, 'commits', branch, snap.at), page => readCommits(snap.repo, branch, page), COMMITS)
   const { rows, lanes } = useMemo(() => layoutGraph(pages.items), [pages.items])
   const width = PAD * 2 + (lanes - 1) * LANE
+  const ticks = useTicks<Commit>({ items: pages.loaded ? pages.items : [], idOf: c => c.sha, noun: ['commit', 'commits'], name: `Commits on ${branch}`, table: { Commit: c => c.sha, Message: c => c.message, Author: c => c.author ?? '', Date: c => new Date(c.date) } })
   if (pages.error && !pages.items.length) return <p className="notice amber">{pages.error} <button type="button" className="link-btn" onClick={pages.retry}>Try again</button></p>
   if (!pages.loaded) return <Ghost><CommitGraph snap={snap} branch={branch} details={details} /></Ghost>
   if (!pages.items.length) return <p className="faint">No commits on {branch}.</p>
   return (
     <Ghost on={false}><div className="stack">
+      {ticks.all}
       <ol className="graph" aria-label={`Commits on ${branch}`}>
-        {pages.items.map((c, i) => <GraphRowItem key={c.sha} commit={c} row={rows[i]} width={width} details={details} />)}
+        {pages.items.map((c, i) => <GraphRowItem key={c.sha} box={ticks.box(c)} commit={c} row={rows[i]} width={width} details={details} />)}
       </ol>
       {(pages.more || pages.error) && <Button small loading={pages.busy} onClick={pages.error ? pages.retry : pages.loadMore}>{pages.error ? 'Try again' : 'Older commits'}</Button>}
+      {ticks.dock}
     </div></Ghost>
   )
 }
 
-function GraphRowItem({ commit: c, row, width, details }: { commit: Commit; row: ReturnType<typeof layoutGraph>['rows'][number]; width: number; details?: RepoDetails | null }) {
+function GraphRowItem({ commit: c, row, width, details, box }: { box: React.ReactNode; commit: Commit; row: ReturnType<typeof layoutGraph>['rows'][number]; width: number; details?: RepoDetails | null }) {
   const more = details?.commits[c.sha]
   const [subject] = c.message.split('\n')
   const line = (e: Edge, half: 'top' | 'bottom') => {
@@ -44,6 +47,7 @@ function GraphRowItem({ commit: c, row, width, details }: { commit: Commit; row:
   return (
     <li className="graph-row">
       <button type="button" className="row-open" aria-label={`Open commit ${c.sha.slice(0, 7)}: ${subject}`} onClick={() => setParam('commit', c.sha)} />
+      {box}
       <svg className="graph-lines" width={width} height={ROW} aria-hidden="true">
         {row.top.map(e => line(e, 'top'))}
         {row.bottom.map(e => line(e, 'bottom'))}

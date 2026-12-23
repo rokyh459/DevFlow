@@ -1,0 +1,38 @@
+/* Keycaps of one shortcut. */
+.keys { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.keys .kbd { justify-content: center; min-width: 1.25rem; height: 1.25rem; }
+.keys-then { padding: 0 2px; font: var(--t-meta); font-size: 0.6875rem; color: var(--text-faint); }
+
+/* What the next key does: a sheet at the bottom, out of the way of what is being looked at. */
+.next-keys {
+  position: fixed; z-index: 80; left: 50%; bottom: var(--s-6); translate: -50% 0; display: flex; flex-direction: column; width: min(46rem, calc(100vw - 2 * var(--s-4))); max-height: min(34rem, calc(100vh - 2 * var(--s-6)));
+  border: 1px solid var(--border); border-radius: var(--r-card); background: var(--bg-float); box-shadow: var(--shadow-float); overflow: hidden;
+  opacity: 0; transform: translateY(10px) scale(0.985); transform-origin: bottom; pointer-events: none; visibility: hidden;
+  transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-3) var(--ease-float), visibility 0s var(--dur-2);
+}
+.next-keys[data-few] { width: min(18rem, calc(100vw - 2 * var(--s-4))); }
+.next-keys[data-open] { opacity: 1; transform: none; pointer-events: auto; visibility: visible; transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-3) var(--ease-float), visibility 0s; }
+@starting-style { .next-keys[data-open] { opacity: 0; transform: translateY(10px) scale(0.985); } }
+.next-keys header { display: flex; align-items: center; justify-content: space-between; gap: var(--s-6); flex: none; padding: var(--s-3) var(--s-4) var(--s-1); }
+.next-keys h2 { font: var(--t-strong); }
+.next-keys header p { display: flex; align-items: center; gap: 6px; margin: 0; font: var(--t-meta); color: var(--text-faint); }
+.next-keys ul { columns: 13rem; column-gap: var(--s-3); min-height: 0; margin: 0; padding: var(--s-1) var(--s-2) var(--s-2); list-style: none; overflow-y: auto; }
+.next-keys li { break-inside: avoid; }
+.next-keys li button { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); width: 100%; min-height: 2rem; padding: 2px var(--s-2); border: 0; border-radius: var(--r-control); background: none; color: var(--text); font: var(--t-body); text-align: left; cursor: pointer; }
+.next-keys li .kbd { color: var(--text-muted); }
+.next-keys li [data-at] { background: var(--bg-selected); }
+@media (hover: hover) { .next-keys li button:hover:not([data-at]) { background: var(--bg-hover); } }
+@media (pointer: coarse) { .next-keys li button { min-height: 2.75rem; } }
+@media (prefers-reduced-motion: reduce) { .next-keys, .next-keys[data-open] { transform: none; } }
+
+/* The window with all of them: as many columns as fit. */
+.shortcuts-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-4); margin-bottom: var(--s-5); }
+.shortcuts-top p { margin: 0; color: var(--text-muted); }
+.shortcuts-in { columns: 20rem; column-gap: var(--s-8, 2rem); }
+.shortcuts section { display: grid; gap: var(--s-1); margin-bottom: var(--s-6); }
+.shortcuts h3 { margin: 0; break-after: avoid; font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
+.shortcuts dl { margin: 0; }
+.shortcuts dl > div { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 1.875rem; break-inside: avoid; }
+.shortcuts dt { min-width: 0; color: var(--text-muted); }
+.shortcuts dd { display: flex; flex: none; gap: var(--s-2); margin: 0; }
+.shortcuts dd > .keys + .keys::before { content: 'or'; margin-right: var(--s-1); font: var(--t-meta); color: var(--text-faint); }

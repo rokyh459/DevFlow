@@ -88,6 +88,7 @@ can undo what you do. Edit these files only when the tools aren't available.
 - \`skills.json\` lists the skills repos the person connected. Only they connect one, so leave it as it is.
 - \`google.json\` says which Google calendar and Drive folders are DevFlow's. Leave it as it is.
 - \`notifications.json\` holds the person's notification settings. Change it only when they ask; leave out what you don't change.
+- \`shortcuts.json\` holds the keyboard shortcuts the person changed. Leave it as it is unless they ask.
 - \`sounds/\` holds notification sounds the person added: \`<id>.json\` (name, the part that plays in seconds, volume) and the audio file \`<id>.<ext>\` beside it. Leave them alone unless asked.
 - \`README.md\`, \`AGENTS.md\`, \`devflow.json\`, \`schema/\` and \`activity/\` are generated. Don't edit them.
 `

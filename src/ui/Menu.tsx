@@ -1,17 +1,19 @@
-import React, { useEffect, useRef, useState, type ReactNode } from 'react'
+import React, { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { autoUpdate, flip, offset, shift, size, useFloating, type Placement } from '@floating-ui/react-dom'
-import { Check } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Portal, cx, useOutsidePress, usePlaceAgain, usePresence } from './core'
 
 export type MenuHeading = { heading: string }
-export interface MenuItem<T = string> { value: T; label: ReactNode; icon?: ReactNode; checked?: boolean; danger?: boolean; disabled?: boolean; hint?: ReactNode }
+export interface MenuItem<T = string> { value: T; label: ReactNode; icon?: ReactNode; checked?: boolean; danger?: boolean; disabled?: boolean; hint?: ReactNode; /** More to choose from: they take the menu's place, with a way back. */ items?: MenuEntry<T>[] }
+export type MenuEntry<T = string> = MenuItem<T> | MenuHeading | 'divider'
 
 /**
  * A menu of actions anchored to a trigger (the ARIA menu button pattern).
  * Opens with click, Enter, Space or ↓ (↑ starts at the end); ↓ ↑ Home End move, typing jumps to an item,
- * Escape or Tab closes and focus returns to the trigger.
+ * Escape or Tab closes and focus returns to the trigger. An item with `items` opens them in place (also with →; ← or
+ * Escape goes back), which works the same on a phone.
  */
-export function Menu<T>({ trigger, items, onPick, label, placement = 'bottom-start' }: {
+export function Menu<T>({ trigger, items: all, onPick, label, placement = 'bottom-start' }: {
   trigger: (props: {
     onClick: (e: React.MouseEvent) => void
     onKeyDown: (e: React.KeyboardEvent) => void
@@ -19,14 +21,19 @@ export function Menu<T>({ trigger, items, onPick, label, placement = 'bottom-sta
     'aria-expanded': boolean
     'aria-haspopup': 'menu'
   }) => ReactNode
-  items: (MenuItem<T> | MenuHeading | 'divider')[]
+  items: MenuEntry<T>[]
   onPick: (value: T) => void
   label: string
   placement?: Placement
 }) {
+  const own = useId()
   const [open, setOpen] = useState<false | 'first' | 'last'>(false)
   // Opened with the mouse: the focused item is only highlighted, without the keyboard ring, until a key is used.
   const [byPointer, setByPointer] = useState(false)
+  /** The item whose own choices are shown now, by its place. */
+  const [inside, setInside] = useState<number | null>(null), left = useRef<number | null>(null)
+  const parent = inside === null ? null : all[inside] as MenuItem<T>
+  const items = parent?.items ?? all
   const triggerEl = useRef<HTMLElement | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const { refs, floatingStyles, placement: final, isPositioned, update } = useFloating({
@@ -38,6 +45,10 @@ export function Menu<T>({ trigger, items, onPick, label, placement = 'bottom-sta
   })
   const { mounted, state } = usePresence(!!open, 140)
   usePlaceAgain(!!open, isPositioned, update)
+  const enter = (n: number | null) => { left.current = n === null ? inside : null; setInside(n) }
+  // Its choices stay while it fades out; the next time it starts from the top.
+  useEffect(() => { if (!mounted) { setInside(null); left.current = null } }, [mounted])
+  const start = (at: 'first' | 'last', pointer: boolean) => { setInside(null); left.current = null; setByPointer(pointer); setOpen(at) }
   const close = (focus = true) => { setOpen(false); if (focus) triggerEl.current?.focus({ preventScroll: true }) }
   useOutsidePress(!!open, [triggerEl, menuRef], () => close(false))
 
@@ -45,9 +56,11 @@ export function Menu<T>({ trigger, items, onPick, label, placement = 'bottom-sta
   useEffect(() => {
     if (!open || state !== 'open' || !isPositioned) return
     const list = buttons()
+    if (left.current !== null) { const back = menuRef.current?.querySelector<HTMLButtonElement>(`[data-n="${left.current}"]`); left.current = null; back?.focus({ preventScroll: true }); return }
+    if (parent) { list[1]?.focus({ preventScroll: true }); return }
     const checked = list.find(b => b.getAttribute('aria-checked') === 'true')
     ;(open === 'last' ? list[list.length - 1] : checked ?? list[0])?.focus({ preventScroll: true })
-  }, [open, state, isPositioned])
+  }, [open, state, isPositioned, inside])
 
   const typed = useRef({ text: '', at: 0 })
   const onKey = (e: React.KeyboardEvent) => {
@@ -60,6 +73,8 @@ export function Menu<T>({ trigger, items, onPick, label, placement = 'bottom-sta
     else if (e.key === 'ArrowUp') go(i - 1)
     else if (e.key === 'Home') go(0)
     else if (e.key === 'End') go(list.length - 1)
+    else if (parent && (e.key === 'Escape' || e.key === 'ArrowLeft')) { e.preventDefault(); e.stopPropagation(); enter(null) }
+    else if (e.key === 'ArrowRight' && list[i]?.getAttribute('aria-haspopup')) { e.preventDefault(); list[i].click() }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close() }
     else if (e.key === 'Tab') { e.preventDefault(); close() }
     else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) {
@@ -70,16 +85,18 @@ export function Menu<T>({ trigger, items, onPick, label, placement = 'bottom-sta
     }
   }
 
+  /** The heading it stands under: “Word” can be in a menu twice. */
+  const under = (i: number) => { for (; i >= 0; i--) { const x = items[i]; if (x !== 'divider' && 'heading' in x) return `${own}-${i}` } }
   const hasChecks = items.some(i => i !== 'divider' && !('heading' in i) && i.checked !== undefined)
   return (
     <>
       {trigger({
         ref: el => { triggerEl.current = el; refs.setReference(el) },
-        onClick: e => { e.stopPropagation(); if (open) return close(false); setByPointer(e.detail > 0); setOpen('first') },
+        onClick: e => { e.stopPropagation(); if (open) return close(false); start('first', e.detail > 0) },
         onKeyDown: e => {
           if (open) return
-          if (e.key === 'ArrowDown') { e.preventDefault(); setByPointer(false); setOpen('first') }
-          if (e.key === 'ArrowUp') { e.preventDefault(); setByPointer(false); setOpen('last') }
+          if (e.key === 'ArrowDown') { e.preventDefault(); start('first', false) }
+          if (e.key === 'ArrowUp') { e.preventDefault(); start('last', false) }
         },
         'aria-expanded': !!open,
         'aria-haspopup': 'menu',
@@ -89,15 +106,17 @@ export function Menu<T>({ trigger, items, onPick, label, placement = 'bottom-sta
           <div ref={el => { menuRef.current = el; refs.setFloating(el) }} className="menu popover" role="menu" aria-label={label}
             data-state={open ? 'open' : 'closed'} data-side={final.split('-')[0]} data-align={final.split('-')[1]} data-pointer={byPointer || undefined} data-placed={isPositioned || !open || undefined} style={floatingStyles} onKeyDown={onKey}>
             <div className="menu-scroll" role="presentation">
-            {items.map((item, i) => item === 'divider' ? <div key={i} role="separator" className="menu-sep" /> : 'heading' in item ? <div key={i} role="presentation" className="menu-heading">{item.heading}</div> : (
-              <button key={i} type="button" tabIndex={-1}
+            {parent && <><button type="button" tabIndex={-1} role="menuitem" className="menu-item menu-back" onClick={() => enter(null)}><span className="menu-icon" aria-hidden="true"><ChevronLeft size={14} /></span><span className="menu-label">{parent.label}</span></button><div role="separator" className="menu-sep" /></>}
+            {items.map((item, i) => item === 'divider' ? <div key={i} role="separator" className="menu-sep" /> : 'heading' in item ? <div key={i} id={`${own}-${i}`} role="presentation" className="menu-heading">{item.heading}</div> : (
+              <button key={`${inside}:${i}`} type="button" tabIndex={-1} data-n={i} aria-haspopup={item.items ? 'menu' : undefined} aria-describedby={under(i)}
                 role={item.checked !== undefined ? 'menuitemradio' : 'menuitem'} aria-checked={item.checked !== undefined ? item.checked : undefined}
                 aria-disabled={item.disabled || undefined}
                 className={cx('menu-item', item.danger && 'danger')}
-                onClick={() => { if (item.disabled) return; close(); onPick(item.value) }}>
+                onClick={() => { if (item.disabled) return; if (item.items) return enter(i); close(); onPick(item.value) }}>
                 {item.icon && <span className="menu-icon" aria-hidden="true">{item.icon}</span>}
                 <span className="menu-label">{item.label}</span>
                 {item.hint && <span className="menu-hint">{item.hint}</span>}
+                {item.items && <span className="menu-more" aria-hidden="true"><ChevronRight size={14} /></span>}
                 {hasChecks && <span className="menu-tick" aria-hidden="true">{item.checked && <Check size={14} />}</span>}
               </button>
             ))}

@@ -209,11 +209,11 @@ type CellRow = { n: number; cells: string[] }
 function Cells({ rows, label }: { rows: string[][]; label: string }) {
   const data = useMemo(() => rows.map((cells, i): CellRow => ({ n: i + 1, cells })).filter(r => r.cells.some(Boolean)), [rows])
   const columns = useMemo<TableColumn<CellRow>[]>(() => [
-    { id: 'n', header: '#', width: '3.5rem', hideable: false, cell: r => <span className="faint num">{r.n}</span> },
+    { id: 'n', header: '#', width: '3.5rem', hideable: false, exportValue: r => r.n, cell: r => <span className="faint num">{r.n}</span> },
     ...(rows[0] ?? []).map((_, i) => ({ id: String(i), header: columnName(i), card: i ? undefined : 'title' as const, // the table gives A its readable width, not the row numbers
       cell: (r: CellRow) => r.cells[i], searchValue: (r: CellRow) => r.cells[i] })),
   ], [rows])
-  return <DataTable data={data} columns={columns} getRowId={r => String(r.n)} label={label} selectable={false} cards={false} defaultState={{ pageSize: 50 }} pageSizes={[50, 100, 250]} empty={{ title: 'This sheet is empty' }} />
+  return <DataTable data={data} columns={columns} getRowId={r => String(r.n)} label={label} cards={false} defaultState={{ pageSize: 50 }} pageSizes={[50, 100, 250]} empty={{ title: 'This sheet is empty' }} />
 }
 
 /** Comma-separated values, with quoted fields. */
@@ -240,5 +240,5 @@ function Csv({ text, separator, label }: { text: string; separator: string; labe
     sortValue: (r: string[]) => { const v = r[i] ?? ''; return v !== '' && !Number.isNaN(Number(v)) ? Number(v) : v }, searchValue: (r: string[]) => r[i] ?? '',
   })), [head.join('\0')])
   const ids = useMemo(() => new Map(rows.map((r, i) => [r, String(i)])), [rows])
-  return <DataTable data={rows} columns={columns} getRowId={r => ids.get(r)!} label={label} selectable={false} cards={false} defaultState={{ pageSize: 50 }} pageSizes={[50, 100, 250]} />
+  return <DataTable data={rows} columns={columns} getRowId={r => ids.get(r)!} label={label} cards={false} defaultState={{ pageSize: 50 }} pageSizes={[50, 100, 250]} />
 }

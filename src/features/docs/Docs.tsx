@@ -8,6 +8,7 @@ import { compressMedia, isMediaFile } from '../../core/media/compress'
 import { driveDownload, photosAdd } from '../../core/google/api'
 import { bytesOf, getFileStore, moveFile, trashDriveCopy, uploadToDrive, type FileStore } from '../../core/google/files'
 import { pickFromPhotos } from '../../core/google/photos'
+import { canSave } from '../../core/google/save'
 import { kindOf } from '../google/Files'
 import { pickFromDrive } from '../google/PickDrive'
 import { connectServices, useGoogle } from '../../app/google'
@@ -15,6 +16,8 @@ import { openForm } from '../../app/FormDialog'
 import { addsPhotos, getGoogle, type GoogleAccount, type GoogleError } from '../../core/google/auth'
 import { type Doc, type Project } from '../../core/model/schemas'
 import { act, copyLocation, inScope, placeHref, type Scope, useBusy, useProjects, useRecords } from '../../app/hooks'
+import { downloadPlaced, downloadRecords } from '../../app/downloads'
+import { pickedFormat, recordDownload } from '../../app/formats'
 import { ago, fileSize, personOf, useAuth } from '../../app/format'
 import { listedDocs } from '../../core/docs/embedded'
 import { href, navigate } from '../../app/router'
@@ -146,7 +149,8 @@ export function ProjectDocs({ project, scope = 'all' }: { project: Project | nul
         {!folders?.inside.length && <EmptyState art="docs" title={here ? `Nothing in ${here.name} yet` : 'No docs yet'}>{here ? 'Name a doc above or drop a file here and it goes in this folder. Its notes are on the Notes tab.' : project ? 'Plans, specs and decisions, all in one format. Name one above, drop a file here, or ask your agent for one.' : scope === 'project' ? 'The docs in your projects show up here.' : 'Name one above or drop a file here. It belongs to no project until you put it in one.'}</EmptyState>}
       </> : (
         <DataTable label="Docs" noun={['doc', 'docs']} data={rows} columns={columns} filters={filters} getRowId={d => d.id} searchPlaceholder={here ? `Find a doc in ${here.name}…` : 'Find a doc…'} persistKey={pageViewKey('docs', projectId)} pageKey={scope}
-          selectable="toggle" savable bulkActions={some => itemBulkActions('doc', some, { project, folders, projects: projects ?? [] })} cardIcon={iconOf} defaultState={{ pageSize: 25 }} top={<>{add}{grid}</>} onRowOpen={d => navigate(openHref(d, !project))} rowDrag={project && folders?.all.length ? d => ({ type: DRAG_DOC, value: d.id }) : undefined} rowActions={d => <DocActions doc={d} project={project} folders={project ? folders : undefined} />} />
+          downloadAll={project && folders ? as => void downloadPlaced(here?.name ?? `${project.name} docs`, { type: 'doc', items: all ?? [] }, folders.all, here ?? null, as) : undefined}
+          savable bulkActions={some => itemBulkActions('doc', some, { project, folders, projects: projects ?? [] })} cardIcon={iconOf} defaultState={{ pageSize: 25 }} top={<>{add}{grid}</>} onRowOpen={d => navigate(openHref(d, !project))} rowDrag={project && folders?.all.length ? d => ({ type: DRAG_DOC, value: d.id }) : undefined} rowActions={d => <DocActions doc={d} project={project} folders={project ? folders : undefined} />} />
       )}</Ghost>}
     </div>
   )
@@ -206,6 +210,9 @@ async function move(doc: Doc, to: FileStore) {
   } catch (e) { toast({ text: `${doc.title} wasn’t moved: ${(e as Error).message}`, tone: 'error' }) }
 }
 
+/** A linked Google form or map has no file to save. */
+export const canDownload = (doc: Doc) => !doc.file?.linked || canSave({ mimeType: doc.file.mime })
+
 function DocActions({ doc, project, folders }: { doc: Doc; project?: Project | null; folders?: FolderView }) {
   const google = useGoogle()
   const more = (v: string) => {
@@ -215,6 +222,7 @@ function DocActions({ doc, project, folders }: { doc: Doc; project?: Project | n
     if (v === 'edit') navigate(placeHref(doc.projectId, 'docs', doc.id), { edit: '1' })
     else if (v === 'copy') navigator.clipboard.writeText(doc.title).then(() => useUi.getState().toast({ text: 'Copied the title' }))
     else if (v === 'locate') copyLocation('doc', doc.id)
+    else if (pickedFormat(v) !== null) void downloadRecords({ type: 'doc', items: [doc] }, pickedFormat(v)!)
     else act('doc.delete', { id: doc.id })
   }
   return <>
@@ -222,6 +230,7 @@ function DocActions({ doc, project, folders }: { doc: Doc; project?: Project | n
       ...(doc.format === 'file' ? [] : [{ value: 'edit', label: 'Edit', icon: <Pencil size={14} /> }]),
       { value: 'copy', label: 'Copy title', icon: <Copy size={14} /> },
       { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> },
+      ...(canDownload(doc) ? [recordDownload({ type: 'doc', items: [doc] })] : []),
       ...(project && folders?.all.length ? [folderItem] : []),
       ...placeItems(doc, google),
       'divider',

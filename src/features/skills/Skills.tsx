@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpCircle, Bot, ExternalLink, File, FilePlus2, FileText, FolderKanban, GitBranch, GitMerge, GitPullRequest, GraduationCap, LayoutGrid, List, MoreHorizontal, Pencil, Plug, Plus, Trash2, Unplug } from 'lucide-react'
-import { github, splitRepo } from '../../core/github/client'
+import { ArrowUpCircle, Bot, Download, ExternalLink, File, FilePlus2, FileText, FolderKanban, GitBranch, GitMerge, GitPullRequest, GraduationCap, LayoutGrid, List, MoreHorizontal, Pencil, Plug, Plus, Trash2, Unplug } from 'lucide-react'
+import { base64ToBytes, github, splitRepo } from '../../core/github/client'
 import { asText, type Copy } from '../../core/skills/copies'
 import { useWhen } from '../../core/skills/layout'
 import type { Library, Skill } from '../../core/skills/library'
@@ -10,6 +10,7 @@ import { Page, ProjectMark, Section } from '../../app/Shell'
 import { STAND_IN } from '../../app/samples'
 import { act, projectHref, repoAct, useBusy } from '../../app/hooks'
 import { confirmAction } from '../../app/FormDialog'
+import { downloadFiles } from '../../app/downloads'
 import { day, fileSize, plural } from '../../app/format'
 import { href, navigate, setParam, useRoute } from '../../app/router'
 import { useUi } from '../../app/state'
@@ -68,9 +69,9 @@ function AllSkills({ data }: { data: Data }) {
     return all
   }, [entries, ids])
   /** Each repo with its skills; one without any still shows, unless something is being looked for. */
-  const groups = (Item: typeof SkillRow, className: string) => (rows: Entry[], { narrowed }: { narrowed: boolean }) => (
+  const groups = (Item: typeof SkillRow, className: string) => (rows: Entry[], { narrowed, tick }: { narrowed: boolean; tick: (e: Entry) => React.ReactNode }) => (
     <div className="skill-repos">{(shelf ? libraries : [SAMPLE]).map(l => ({ l, rows: rows.filter(e => e.library === l) })).filter(g => g.rows.length || !narrowed).map(g => (
-      <RepoSkills key={g.l.repo} library={g.l} count={g.rows.length}>{g.rows.length > 0 && <div className={className}>{g.rows.map(e => <Item key={e.skill.name} entry={e} />)}</div>}</RepoSkills>
+      <RepoSkills key={g.l.repo} library={g.l} count={g.rows.length}>{g.rows.length > 0 && <div className={className}>{g.rows.map(e => <Item key={e.skill.name} entry={e} tick={tick(e)} />)}</div>}</RepoSkills>
     ))}</div>
   )
   const behind = (copies ?? []).map(c => ({ ...c, copies: c.copies.filter(x => x.state === 'behind' && !pull(c.project, x.skill)) })).filter(c => c.copies.length)
@@ -90,7 +91,7 @@ function AllSkills({ data }: { data: Data }) {
       ) : shelf && !entries.length ? libraries.map(l => <RepoSkills key={l.repo} library={l} count={0} />)
         : <DataTable label="Skills" noun={['skill', 'skills']} data={entries} columns={COLUMNS} getRowId={e => `${e.library.repo}:${e.skill.name}`} filters={filters}
           searchPlaceholder="Find a skill…" loading={!shelf && !error} error={shelf ? null : error} onReload={() => void reload(projects.filter(p => data.pullsOf(p).length))} reloading={busy && !!shelf} persistKey="skills" savable
-          selectable={false} cards={false} onRowOpen={e => navigate(skillPath(e.library.repo, e.skill.name))} defaultView="list" views={[
+          cards={false} bulkActions={() => [{ id: 'download', label: 'Download', icon: <Download size={15} />, run: async (some, clear) => { if (await saveEntries(some)) clear() } }]} onRowOpen={e => navigate(skillPath(e.library.repo, e.skill.name))} defaultView="list" views={[
             { id: 'list', label: 'List', icon: <List size={14} />, render: groups(SkillRow, 'rows') },
             { id: 'grid', label: 'Cards', icon: <LayoutGrid size={14} />, render: groups(SkillCard, 'skill-grid') },
           ]} />}
@@ -136,11 +137,23 @@ function RepoError({ repo, error, branch }: { repo: string; error: string; branc
     <div className="notice-actions"><Button small onClick={readAgain}>Try again</Button>{branch && <Button small onClick={() => act('skills.connect', { repo, branch: null })}>Use the default branch</Button>}<Button small variant="ghost" onClick={() => disconnect(repo)}>Disconnect</Button></div></div></div>
 }
 
+/** Each skill in a folder of its name, ready to put where an agent looks for skills. */
+const saveSkills = (library: Library, skills: Skill[]) => downloadFiles(skills.length === 1 ? skills[0].name : library.repo.split('/')[1], () => skills.flatMap(s => s.files.map(f => ({
+  path: `${s.name}/${f.path}`, size: f.size ?? 0, read: async () => base64ToBytes(await (await github()).getBlob(splitRepo(library.repo), f.sha, true)),
+}))), { zip: true })
+
+/** Skills of one repo or of several. */
+const saveEntries = async (some: Entry[]) => {
+  let ok = true
+  for (const library of new Set(some.map(e => e.library))) ok = await saveSkills(library, some.filter(e => e.library === library).map(e => e.skill)) && ok
+  return ok
+}
+
 function RepoSkills({ library, count, children }: { library: Library; count: number; children?: React.ReactNode }) {
   return (
     <Section title={<span className="skill-repo">{library.repo}</span>} count={count} actions={<><BranchPick library={library} />
-      <Menu label={`Actions for ${library.repo}`} placement="bottom-end" onPick={(v: string) => (v === 'open' ? window.open(web(library.repo), '_blank', 'noopener') : v === 'new' ? newSkill([library]) : void disconnect(library.repo))}
-        items={[...(library.canPush ? [{ value: 'new', label: 'New skill here', icon: <Plus size={14} /> }] : []), { value: 'open', label: 'Open on GitHub', icon: <ExternalLink size={14} /> }, 'divider', { value: 'off', label: 'Disconnect', icon: <Unplug size={14} />, danger: true }]}
+      <Menu label={`Actions for ${library.repo}`} placement="bottom-end" onPick={(v: string) => (v === 'open' ? window.open(web(library.repo), '_blank', 'noopener') : v === 'new' ? newSkill([library]) : v === 'download' ? void saveSkills(library, library.skills) : void disconnect(library.repo))}
+        items={[...(library.canPush ? [{ value: 'new', label: 'New skill here', icon: <Plus size={14} /> }] : []), { value: 'open', label: 'Open on GitHub', icon: <ExternalLink size={14} /> }, ...(library.skills.length ? [{ value: 'download', label: 'Download the skills', icon: <Download size={14} /> }] : []), 'divider', { value: 'off', label: 'Disconnect', icon: <Unplug size={14} />, danger: true }]}
         trigger={p => <IconButton small label={`Actions for ${library.repo}`} {...p}><MoreHorizontal size={15} /></IconButton>} /></>}>
       {children || <p className="faint">No skills here yet.{library.canPush && <> <button type="button" className="link-btn" onClick={() => newSkill([library])}>Create the first one</button></>}</p>}
       {library.problems.length > 0 && <details className="skill-problems"><summary>{plural(library.problems.length, 'SKILL.md', 'SKILL.md files')} can’t be used</summary>
@@ -161,11 +174,12 @@ function Standing({ entry: { states, used } }: { entry: Entry }) {
 }
 const Files = ({ skill }: { skill: Skill }) => <span className="skill-fact"><File size={13} aria-hidden="true" />{plural(skill.files.length, 'file')}</span>
 
-function SkillRow({ entry }: { entry: Entry }) {
+function SkillRow({ entry, tick }: { entry: Entry; tick?: React.ReactNode }) {
   const { library, skill, when } = entry
   return (
     <div className="row skill-row">
       <a className="row-open" href={href(skillPath(library.repo, skill.name))} aria-label={skill.name} />
+      {tick}
       <span className="skill-mark"><GraduationCap size={17} aria-hidden="true" /></span>
       <div className="skill-main"><strong>{skill.name}</strong><p>{when}</p></div>
       <div className="skill-facts"><Standing entry={entry} /><Files skill={skill} /></div>
@@ -173,11 +187,11 @@ function SkillRow({ entry }: { entry: Entry }) {
   )
 }
 
-function SkillCard({ entry }: { entry: Entry }) {
+function SkillCard({ entry, tick }: { entry: Entry; tick?: React.ReactNode }) {
   const { library, skill, when } = entry
   return (
     <article className="item-card skill-card">
-      <header><span className="skill-mark"><GraduationCap size={17} aria-hidden="true" /></span><h3><a className="stretched" href={href(skillPath(library.repo, skill.name))}>{skill.name}</a></h3></header>
+      <header>{tick}<span className="skill-mark"><GraduationCap size={17} aria-hidden="true" /></span><h3><a className="stretched" href={href(skillPath(library.repo, skill.name))}>{skill.name}</a></h3></header>
       <p>{when}</p>
       <footer className="skill-facts"><Files skill={skill} /><Standing entry={entry} /></footer>
     </article>
@@ -231,6 +245,7 @@ function Detail({ library, skill, data }: { library: Library; skill: Skill; data
           {unread.length > 0 && <p className="faint" title={unread.map(u => `${u.project.name}: ${u.error}`).join('\n')}>{plural(unread.length, 'project')} couldn’t be read: {unread.map(u => u.project.name).join(', ')}.</p>}
         </Section>
         <Section title="Files" count={skill.files.length} actions={<span className="skill-tools">
+          <IconButton small label="Download the skill" onClick={() => void saveSkills(library, [skill])}><Download size={14} /></IconButton>
           <IconButton small label="Open the folder on GitHub" onClick={() => window.open(`${web(library.repo)}/tree/${encodeURIComponent(library.branch)}/${skill.dir}`, '_blank', 'noopener')}><ExternalLink size={14} /></IconButton>
           {library.canPush && <IconButton small label="New file" onClick={() => editSkillFile(library, skill, null)}><FilePlus2 size={14} /></IconButton>}</span>}>
           <FileTree unfolded repo={library.repo} items={tree} path={path} onOpen={p => setParam('file', p === 'SKILL.md' ? null : p)} />

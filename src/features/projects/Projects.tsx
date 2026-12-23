@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Bot, Flag, FolderKanban, Github, Plus } from 'lucide-react'
+import { Bot, Download, Flag, FolderKanban, Github, Plus } from 'lucide-react'
 import { activeClaim, isClosed, progressOf } from '../../core/model/plan'
 import { StatusLabel } from '../statuses/status'
 import { PROJECT_STATUS } from '../../core/model/schemas'
@@ -8,7 +8,10 @@ import { day, todayIso } from '../../app/format'
 import { projectHref, useProjects, useRecords, useTasks } from '../../app/hooks'
 import { href } from '../../app/router'
 import { STAND_IN, TASKS } from '../../app/samples'
-import { cx, Button, EmptyState, Ghost, Pill, Segmented } from '../../ui'
+import { cx, Button, EmptyState, Ghost, Pill, Segmented, useTicks } from '../../ui'
+import { downloadProjects } from '../../app/downloads'
+import { zipFormats } from '../../app/formats'
+import { openDownload } from '../../app/DownloadForm'
 import { newProject } from './NewProject'
 
 export const Progress = ({ percent, label }: { percent: number; label?: string }) => (
@@ -22,11 +25,14 @@ export function Projects() {
   const [show, setShow] = useState<'open' | 'all'>('open')
   const list = projects?.filter(p => show === 'all' || p.status !== 'Done').sort((a, b) => PROJECT_STATUS.indexOf(a.status === 'Idea' ? 'Paused' : a.status) - PROJECT_STATUS.indexOf(b.status === 'Idea' ? 'Paused' : b.status) || a.order - b.order)
   const finished = projects?.filter(p => p.status === 'Done').length ?? 0
+  const ticks = useTicks({ items: tasks && list || [], loading: !tasks || !list, idOf: p => p.id, noun: ['project', 'projects'], actions: () => [
+    { id: 'download', label: 'Download', icon: <Download size={15} />, formats: zipFormats(), run: async (some, clear, as) => { if (await downloadProjects(some.length === 1 ? some[0].name : `Projects ${todayIso()}`, some.map(p => p.id), ['tasks', 'notes', 'docs', 'snippets'], as)) clear() } },
+  ], table: { Name: p => p.name, Status: p => p.status, Goal: p => p.goal, Repository: p => p.repo ?? '', Due: p => p.targetDate ?? '', Tasks: p => tasks?.list.filter(t => t.projectId === p.id && t.status !== 'Cancelled').length ?? 0, Done: p => tasks?.list.filter(t => t.projectId === p.id && t.status === 'Done').length ?? 0 } })
   return (
-    <Page title="Projects" icon={FolderKanban} count={list?.length} actions={<Button variant="primary" icon={<Plus size={14} />} onClick={newProject}>New project</Button>}
+    <Page title="Projects" icon={FolderKanban} count={list?.length} actions={<>{!!projects?.length && <Button icon={<Download size={14} />} onClick={() => void openDownload()}>Download…</Button>}<Button variant="primary" icon={<Plus size={14} />} onClick={newProject}>New project</Button></>}
       views={finished > 0 && <Segmented size="s" label="Show" value={show} onChange={setShow} options={[{ value: 'open', label: 'Open' }, { value: 'all', label: 'All' }]} />}>
       <Ghost on={!list || !tasks}>{!list || !tasks || list.length ? (
-        <div className="project-grid">
+        <div className="stack">{ticks.all}<div className="project-grid">
           {(tasks && list || STAND_IN.project).map(p => {
             const mine = (tasks && list ? tasks.list : TASKS).filter(t => t.projectId === p.id && t.status !== 'Cancelled')
             const progress = progressOf(mine)
@@ -39,7 +45,7 @@ export function Projects() {
             const share = (n: number) => `${(n / mine.length) * 100}%`
             return (
               <article key={p.id} className="item-card project-card">
-                <header><ProjectMark project={p} size="m" />
+                <header>{ticks.box(p)}<ProjectMark project={p} size="m" />
                   <div><h2><a className="stretched" href={href(projectHref(p))}>{p.name}</a></h2>
                     <p className="project-repo">{p.repo ? <><Github size={12} aria-hidden="true" />{p.repo}</> : 'No GitHub repo yet'}</p></div>
                   {(p.status !== 'Active' || p.customStatus) && <Pill outline><StatusLabel record={p} /></Pill>}</header>
@@ -64,7 +70,7 @@ export function Projects() {
               </article>
             )
           })}
-        </div>
+        </div>{ticks.dock}</div>
       ) : <EmptyState art="projects" title="No projects yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={newProject}>New project</Button>}>
         A project holds a roadmap, its tasks, notes and docs, and follows its GitHub repo.</EmptyState>}</Ghost>
     </Page>

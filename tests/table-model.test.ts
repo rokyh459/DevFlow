@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  applyFilters, applySearch, applySort, countOptions, isDefaultState, nextSort, pageWindow, toCsv, toJson,
+  applyFilters, applySearch, applySort, countOptions, isDefaultState, nextSort, pageWindow, tableRows,
   EMPTY_STATE, type TableColumn, type TableFilter, type TableOptionFilter,
 } from '../src/ui/table-model'
+import { tableFile } from '../src/core/export/table'
 
 interface Row { id: string; name: string; status: string; tags: string[]; points: number | null; due: string | null }
 const rows: Row[] = [
@@ -65,8 +66,8 @@ describe('table model', () => {
 
   it('exports CSV safely and JSON by heading', () => {
     const tricky: Row[] = [{ id: 'x', name: '=SUM(A1), "quoted"', status: 'open', tags: [], points: 2, due: null }]
-    expect(toCsv(tricky, columns)).toBe('Name,Points,Status\r\n"\'=SUM(A1), ""quoted""",2,open')
-    expect(JSON.parse(toJson(tricky, columns))).toEqual([{ Name: '=SUM(A1), "quoted"', Points: 2, Status: 'open' }])
+    expect(tableFile('t', tableRows(tricky, columns), 'csv').read()).toBe('\uFEFFName,Points,Status\r\n"\'=SUM(A1), ""quoted""",2,open')
+    expect(JSON.parse(tableFile('t', tableRows(tricky, columns), 'json').read() as string)).toEqual([{ Name: '=SUM(A1), "quoted"', Points: 2, Status: 'open' }])
   })
 
   it('knows when the query is back to where it started', () => {

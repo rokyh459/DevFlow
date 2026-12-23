@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React from 'react'
 import { Search as Glass } from 'lucide-react'
 import { closeWindow, findWindow, openWindow, WindowPanel } from '../../ui/Windows'
 
@@ -17,20 +17,8 @@ export function openSearch() {
   if (there) requestAnimationFrame(() => { field()?.focus(); field()?.select() })
 }
 
-/** ⌘K opens it, and closes it from its own field; “/” opens it where nothing is being typed. */
-export function useSearchKeys() {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
-        e.preventDefault()
-        if (field() && document.activeElement === field()) closeWindow(ID)
-        else openSearch()
-        return
-      }
-      const typing = (e.composedPath()[0] as HTMLElement).closest?.('input, textarea, select, [contenteditable]')
-      if (!typing && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && e.key === '/') { e.preventDefault(); openSearch() }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+/** Opens it, or closes it when the keys are pressed again in its own field. */
+export function toggleSearch() {
+  if (field() && document.activeElement === field()) closeWindow(ID)
+  else openSearch()
 }

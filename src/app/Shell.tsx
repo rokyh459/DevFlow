@@ -15,10 +15,12 @@ import { Crash } from './Crash'
 import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_SNAP, useNavLayout, useSidebar } from './sidebar'
 import { SidebarNav, editSidebar, type NavEntries } from './SidebarNav'
 import { openSearch } from '../features/search/open'
+import { useKeys } from './shortcuts'
 import { useUi } from './state'
 import { useGoogle } from './google'
 import { ProjectMark } from './options'
-import { inPopup } from './surface'
+import { inPopup, onPhone } from './surface'
+import { PhoneLead, PhoneSettings, PhoneTabs } from './Phone'
 import { PopupHead, usePopupScroll } from './PopupFrame'
 import { shared } from '../database/shared'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
@@ -32,10 +34,10 @@ export function Shell({ children }: { children: ReactNode }) {
   // The popup opens fresh every time, so its sidebar (behind the menu button) is built once the popup is quiet, not
   // before the page shows. Asked for sooner, it is built closed and opens a frame later: built already open, it would
   // be there at once instead of sliding in.
-  const [built, setBuilt] = useState(!inPopup())
+  const [built, setBuilt] = useState(!inPopup() && !onPhone())
   const [navOpen, setOpen] = useState(asked)
   useEffect(() => {
-    if (built) return
+    if (built || onPhone()) return
     const id = requestIdleCallback(() => setBuilt(true), { timeout: 2000 })
     return () => cancelIdleCallback(id)
   }, [built])
@@ -90,18 +92,6 @@ export function Shell({ children }: { children: ReactNode }) {
     return () => { cancelAnimationFrame(frame); el.removeEventListener('scroll', soon); size.disconnect() }
   }, [])
 
-  // "[" collapses or expands the sidebar (when not typing).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '[' || e.metaKey || e.ctrlKey || e.altKey) return
-      if ((e.composedPath()[0] as HTMLElement).closest?.('input, textarea, select, [contenteditable="true"]')) return
-      e.preventDefault()
-      useSidebar.getState().toggle()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-
   return (
     <div className={['shell', navOpen && 'nav-open'].filter(Boolean).join(' ')}>
       {built && <Sidebar />}
@@ -113,7 +103,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className={page === firstPage.current ? undefined : 'page-enter'} key={page}><Crash place={page}>{children}</Crash></div>
         </ScrollArea>
       </div>
-      <div className="scrim" onClick={() => setNav(false)} />
+      {onPhone() ? <PhoneTabs /> : <div className="scrim" onClick={() => setNav(false)} />}
     </div>
   )
 }
@@ -164,6 +154,7 @@ function Sidebar() {
   const auth = useAuth()
   const section = route.path[0] ?? 'home'
   const google = useGoogle()
+  const searchKeys = useKeys('search')
   const openId = section === 'projects' ? route.path[1] : undefined
   // The rail is only for wide screens; in the drawer the sidebar always shows labels.
   const drawer = useMedia('(max-width: 56rem)')
@@ -186,9 +177,9 @@ function Sidebar() {
         <CollapseButton rail={rail} />
       </div>
 
-      <Tooltip content="Search or run a command" side="right" shortcut="⌘K" labelOnly disabled={!rail}>
+      <Tooltip content="Search or run a command" side="right" shortcut={searchKeys} labelOnly disabled={!rail}>
         <button type="button" className="search-trigger" onClick={openSearch} aria-label="Search and run commands">
-          <Search size={16} /><span className="nav-text">Search or run…</span><Kbd>⌘K</Kbd>
+          <Search size={16} /><span className="nav-text">Search or run…</span>{searchKeys && <Kbd>{searchKeys}</Kbd>}
         </button>
       </Tooltip>
 
@@ -235,7 +226,7 @@ export function NotificationBell({ rail, size = 15, onOpen }: { rail?: boolean; 
 
 function CollapseButton({ rail }: { rail: boolean }) {
   return (
-    <Tooltip content={rail ? 'Expand sidebar' : 'Collapse sidebar'} side="right" shortcut="[" labelOnly>
+    <Tooltip content={rail ? 'Expand sidebar' : 'Collapse sidebar'} side="right" shortcut={useKeys('sidebar')} labelOnly>
       <IconButton small className="collapse-btn" label={rail ? 'Expand sidebar' : 'Collapse sidebar'} tooltip={false}
         aria-expanded={!rail} onClick={() => useSidebar.getState().toggle()}>
         <PanelIcon open={!rail} size={rail ? 18 : undefined} />
@@ -361,9 +352,9 @@ export function Page({ title, icon: Icon, subtitle, crumbs, actions, views, coun
     <div className={`page ${narrow ? 'narrow' : ''}`}>
       <div className="page-top sticky-head">
         <header className="page-head" data-tabs={tabs ? true : undefined}>
-          <IconButton small label="Open navigation" className="menu-toggle" onClick={() => setNav(true)}><MenuIcon size={16} /></IconButton>
-          <BackButton />
-          {crumbs ? (
+          {onPhone() ? <PhoneLead /> : <IconButton small label="Open navigation" className="menu-toggle" onClick={() => setNav(true)}><MenuIcon size={16} /></IconButton>}
+          {!onPhone() && <BackButton />}
+          {crumbs && !onPhone() ? (
             <nav className="page-path" aria-label="Breadcrumbs">
               {crumbs.map(c => <React.Fragment key={c.href}><a href={c.href}>{c.label}</a><ChevronRight size={14} aria-hidden="true" /></React.Fragment>)}
             </nav>
@@ -374,6 +365,7 @@ export function Page({ title, icon: Icon, subtitle, crumbs, actions, views, coun
           {views && <><span className="page-sep" aria-hidden="true" /><div className="page-views">{views}</div></>}
           <span className="page-spacer" />
           {actions && <div className="page-actions">{actions}</div>}
+          {onPhone() && <PhoneSettings />}
           {subtitle && <div className="page-sub">{subtitle}</div>}
         </header>
         {tabs}

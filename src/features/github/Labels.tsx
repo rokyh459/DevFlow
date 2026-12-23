@@ -7,7 +7,7 @@ import { ago, plural } from '../../app/format'
 import { repoAct } from '../../app/hooks'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { setParams } from '../../app/router'
-import { Button, EmptyState, Ghost, IconButton, Menu, Pill, Segmented } from '../../ui'
+import { Button, EmptyState, Ghost, IconButton, Menu, Pill, Segmented, useTicks } from '../../ui'
 import { LABELS, MILESTONES } from './samples'
 import { useRead } from './useRead'
 
@@ -58,6 +58,8 @@ export function Labels({ project, snap }: { project: Project; snap: RepoSnapshot
   const add = tab === 'labels'
     ? <Button small icon={<Plus size={14} />} onClick={() => labelForm()}>New label</Button>
     : <Button small icon={<Plus size={14} />} onClick={() => milestoneForm()}>New milestone</Button>
+  const labelTicks = useTicks({ items: labels.data ?? [], loading: !labels.data, idOf: l => l.name, noun: ['label', 'labels'], name: `${snap.repo.split('/')[1]} labels`, table: { Name: l => l.name, Colour: l => `#${l.color}`, Description: l => l.description ?? '', 'Open issues': l => counts.get(l.name) ?? 0 } })
+  const milestoneTicks = useTicks({ items: milestones.data ?? [], loading: !milestones.data, idOf: m => String(m.number), noun: ['milestone', 'milestones'], name: `${snap.repo.split('/')[1]} milestones`, table: { Title: m => m.title, State: m => m.state, Due: m => m.due?.slice(0, 10) ?? '', Open: m => m.open, Closed: m => m.closed, Link: m => m.url } })
   return (
     <div className="stack">
       <div className="toolbar">
@@ -70,9 +72,10 @@ export function Labels({ project, snap }: { project: Project; snap: RepoSnapshot
       </div>
       {tab === 'labels' ? (
         labels.error ? <p className="notice amber">{labels.error}</p> : <Ghost on={!labels.data}>{labels.data && !labels.data.length ? <EmptyState art="repo" title="No labels" actions={snap.canPush && add}>Labels sort issues by kind: bug, feature, question.</EmptyState> : (
-          <div className="rows">{(labels.data ?? LABELS).map(l => (
+          <div className="stack">{labelTicks.all}<div className="rows">{(labels.data ?? LABELS).map(l => (
             <div key={l.name} className="row gh-row">
               <button type="button" className="row-open" aria-label={`Open issues labelled ${l.name}`} onClick={() => setParams({ show: 'issues' })} />
+              {labelTicks.box(l)}
               <span className="gh-label gh-label-big" style={{ ['--label' as string]: `#${l.color}` }}><i className="gh-label-dot" style={{ background: `#${l.color}` }} /><span className="fade-end">{l.name}</span></span>
               <div className="gh-main"><span className="faint">{l.description}</span></div>
               <div className="row-meta">{counts.get(l.name) ? <span className="muted">{plural(counts.get(l.name)!, 'open issue')}</span> : null}</div>
@@ -80,15 +83,16 @@ export function Labels({ project, snap }: { project: Project; snap: RepoSnapshot
                 : confirmAction(`Delete label ${l.name}?`, 'Every issue and pull request with it loses it.', 'Delete label', async () => { if (await repoAct('label.delete', { ...base, name: l.name })) labels.reload() })}
                 items={[{ value: 'edit', label: 'Edit…', icon: <Pencil size={14} /> }, { value: 'delete', label: 'Delete…', icon: <Trash2 size={14} />, danger: true }]}
                 trigger={p => <IconButton small label={`More for ${l.name}`} {...p}><MoreHorizontal size={16} /></IconButton>} />}
-            </div>))}</div>
+            </div>))}</div>{labelTicks.dock}</div>
         )}</Ghost>
       ) : (
         milestones.error ? <p className="notice amber">{milestones.error}</p> : <Ghost on={!milestones.data}>{milestones.data && !milestones.data.length ? <EmptyState art="repo" title="No milestones" actions={snap.canPush && add}>A milestone groups issues toward a goal, with a due date and its progress.</EmptyState> : (
-          <div className="rows">{[...(milestones.data ?? MILESTONES)].sort((a, b) => Number(a.state === 'closed') - Number(b.state === 'closed')).map(m => {
+          <div className="stack">{milestoneTicks.all}<div className="rows">{[...(milestones.data ?? MILESTONES)].sort((a, b) => Number(a.state === 'closed') - Number(b.state === 'closed')).map(m => {
             const total = m.open + m.closed, pct = total ? Math.round((m.closed / total) * 100) : 0
             const late = m.state === 'open' && m.due && Date.parse(m.due) < Date.now()
             return (
               <div key={m.number} className="row gh-row gh-milestone">
+                {milestoneTicks.box(m)}
                 <Flag size={16} className={m.state === 'open' ? 'gh-open' : 'gh-done'} />
                 <div className="gh-main">
                   <span className="row-title">{m.title}</span>
@@ -111,7 +115,7 @@ export function Labels({ project, snap }: { project: Project; snap: RepoSnapshot
                 ]} trigger={p => <IconButton small label={`More for ${m.title}`} {...p}><MoreHorizontal size={16} /></IconButton>} />
               </div>
             )
-          })}</div>
+          })}</div>{milestoneTicks.dock}</div>
         )}</Ghost>
       )}
       <p className="faint">Checked {ago(snap.at)}.</p>

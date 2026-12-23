@@ -10,6 +10,7 @@ import { Button, Ghost, IconButton, WindowPanel } from '../../ui'
 import { Heatmap } from '../github/Heatmap'
 import { useRoutineData, type RoutineData } from './data'
 import { openHabit } from './forms'
+import { onPhone } from '../../app/surface'
 import { HabitMark, HabitRow } from './HabitRow'
 import { dayText } from './shared'
 
@@ -53,7 +54,7 @@ function History({ data, id }: { data: RoutineData; id: string }) {
       <header>
         <HabitMark habit={h} color={routine?.color} />
         <div className="routine-text"><h2>{h.title}</h2><p className="routine-meta">{[routine?.title, targetText(h), scheduleText(ruleOn(h, routine, today).schedule, prefs.weekStart)].filter(Boolean).join(' · ')}</p></div>
-        <Button small icon={<Pencil size={13} />} onClick={() => openHabit(h)}>Edit</Button>
+        {!onPhone() && <Button small icon={<Pencil size={13} />} onClick={() => openHabit(h)}>Edit</Button>}
       </header>
       <dl className="heat-stats">{stats.map(({ icon: Icon, tone, label, value, hint }) => <div key={label}><span className="home-sign" data-tone={tone}><Icon size={16} aria-hidden="true" /></span><dt>{label}</dt><dd><b>{value}</b><span>{hint}</span></dd></div>)}</dl>
       <section aria-label="Month">

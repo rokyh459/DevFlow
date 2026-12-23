@@ -2,7 +2,7 @@ import React, { useEffect } from 'react'
 import { CircleDot, ExternalLink, Flag, GitPullRequest, Github, MoreHorizontal, RefreshCw, Unplug, Workflow } from 'lucide-react'
 import { isClosed, isReady, progressOf, rankReady, weightOf } from '../../core/model/plan'
 import { refreshRepo } from '../../core/github/automation'
-import { StatusSelect } from '../statuses/status'
+import { StatusLabel, StatusSelect } from '../statuses/status'
 import type { Project, Task } from '../../core/model/schemas'
 import { EditableText } from '../../app/EditableText'
 import { ago, dueLabel, plural } from '../../app/format'
@@ -85,7 +85,7 @@ export function Overview({ project }: { project: Project }) {
 type Update = (patch: Partial<Project>) => unknown
 
 /** How much is done, in one bar, with the two things that go with it: the project's status and its date. */
-function Standing({ project, tasks, update }: { project: Project; tasks: Task[]; update: Update }) {
+export function Standing({ project, tasks, update }: { project: Project; tasks: Task[]; /** Without it, only to read. */ update?: Update }) {
   const { percent, done, total } = progressOf(tasks)
   const ids = new Set(tasks.map(t => t.id))
   const top = tasks.filter(t => t.status !== 'Cancelled' && (!t.parentId || !ids.has(t.parentId)))
@@ -96,10 +96,10 @@ function Standing({ project, tasks, update }: { project: Project; tasks: Task[];
     <Card className="standing">
       <header>
         <p><strong>{percent}%</strong> done</p>
-        <div className="standing-set">
+        {update ? <div className="standing-set">
           <StatusSelect record={project} of="project" size="s" variant="ghost" onChange={update} />
           <DateField size="s" variant="ghost" label="Target date" placeholder="Target date" value={project.targetDate} onChange={targetDate => update({ targetDate })} />
-        </div>
+        </div> : <StatusLabel record={project} />}
       </header>
       {total > 0 && <>
         <div className="project-bar" role="img" aria-label={`${done} done, ${doing.length} in progress, ${todo} to do`}>
@@ -131,7 +131,7 @@ function RepoCard({ project, repo, snap: read, update }: { project: Project; rep
       <Ghost on={!read}><div className="rows">
         <ListItem sign={<GitPullRequest size={16} />} tone={failing ? 'red' : undefined} title={plural(snap.openPulls, 'pull request')} sub={failing ? 'Checks failing' : undefined} label="Open the pull requests" to={href(projectHref(project, 'github'), { show: 'pulls' })} />
         <ListItem sign={<CircleDot size={16} />} title={plural(snap.openIssues, 'open issue')} label="Open the issues" to={href(projectHref(project, 'github'), { show: 'issues' })} />
-        {commit && <ListItem sign={<Avatar login={commit.author && !commit.author.includes(' ') ? commit.author : null} />} title={commit.message.split('\n')[0]} sub={`${commit.author} · ${ago(commit.date)}`} label="Open the latest commit on GitHub" to={commit.url} />}
+        {commit && <ListItem sign={<Avatar login={commit.author && !commit.author.includes(' ') ? commit.author : null} name={commit.author ?? 'Someone'} />} title={commit.message.split('\n')[0]} sub={`${commit.author} · ${ago(commit.date)}`} label="Open the latest commit on GitHub" to={commit.url} />}
       </div></Ghost>
     </Card>
   )

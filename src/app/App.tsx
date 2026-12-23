@@ -5,8 +5,7 @@ import { accountChanged } from '../core/sync/engine'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Shell } from './Shell'
 import { navigate, useRoute } from './router'
-import { useSearchKeys } from '../features/search/open'
-import { useShortcuts } from './shortcuts'
+import { Shortcuts } from './shortcuts'
 import { OpenLink, useLinkClicks } from './links'
 import { projectKeys } from '../core/model/links'
 import { NAV, navPath } from './nav'
@@ -18,7 +17,8 @@ import { useAuth } from './format'
 import { useRecord } from './hooks'
 import { releaseSnapshotWhenSettled, useHoldSnapshot } from './snapshot'
 import { useNotificationToasts } from '../features/notifications/Notifications'
-import { inPopup, inTab } from './surface'
+import { inPopup, inTab, onPhone } from './surface'
+import { onThePhone, OnTheComputer } from './Phone'
 import { Button } from '../ui'
 import logo from '../image/logo-48.png'
 
@@ -31,6 +31,9 @@ const SignIn = React.lazy(() => import('../features/onboarding/SignIn').then(m =
 const AccountChanged = React.lazy(() => import('../features/onboarding/AccountChanged').then(m => ({ default: m.AccountChanged })))
 const DetailWindows = React.lazy(() => import('./DetailWindows').then(m => ({ default: m.DetailWindows })))
 const ProjectPage = React.lazy(() => import('../features/projects/ProjectPage').then(m => ({ default: m.ProjectPage })))
+const ProjectReading = React.lazy(() => import('../features/projects/Reading').then(m => ({ default: m.ProjectReading })))
+const ProjectsReading = React.lazy(() => import('../features/projects/Reading').then(m => ({ default: m.ProjectsReading })))
+const UnsortedReading = React.lazy(() => import('../features/projects/Reading').then(m => ({ default: m.UnsortedReading })))
 const Snippets = React.lazy(() => import('../features/snippets/Snippets').then(m => ({ default: m.Snippets })))
 const Skills = React.lazy(() => import('../features/skills/Skills').then(m => ({ default: m.Skills })))
 const RoutinePages = React.lazy(() => import('../features/routine/Pages').then(m => ({ default: m.RoutinePages })))
@@ -60,7 +63,6 @@ export function App() {
   // Signed in but the first backup hasn't been set up yet: sign-in isn't finished.
   const backup = useLiveQuery(async () => (opened ? (await db.backup.get('backup')) ?? null : undefined), [opened])
   useNotificationToasts()
-  useShortcuts()
   useLinkClicks()
   // Which keys in a text are tasks (“REL-7”).
   const keys = useLiveQuery(async () => (opened ? (await db.projects.toArray()).filter(p => !p.deletedAt).map(p => p.key) : undefined), [opened])
@@ -78,7 +80,7 @@ export function App() {
   if ((!auth || !backup) && inPopup()) return <PopupSignIn />
   if (!auth || !backup) return <><SigningIn /><React.Suspense fallback={<HoldSnapshot />}><SignIn auth={auth} /></React.Suspense><Corner /></>
   if (accountChanged(backup, auth.login) && !inPopup()) return <><SigningIn /><React.Suspense fallback={<HoldSnapshot />}><AccountChanged auth={auth} backup={backup} /></React.Suspense><Corner /></>
-  return <><SignedIn /><Routed /></>
+  return <><SignedIn /><Routed /><Shortcuts on /></>
 }
 
 /** Sign-in is showing: kept for theme-init.js, so a reload starts from the plain page and not from the sidebar's frame. */
@@ -100,10 +102,9 @@ function Routed() {
   const project = useRecord('project', projectId)
   useEffect(() => { if (!route.path.length) navigate('home') }, [route.path.length])
   const later = useIdle()
-  useSearchKeys()
 
   const Current = PAGES[section] ?? Home
-  const page = <React.Suspense fallback={<HoldSnapshot />}>{projectId ? <ProjectPage key={projectId} id={projectId} /> : <Current />}</React.Suspense>
+  const page = onPhone() && !onThePhone(route.path) ? <OnTheComputer /> : <React.Suspense fallback={<HoldSnapshot />}>{onPhone() && PHONE_PAGES[section] ? <PhonePage section={section} projectId={projectId} /> : projectId ? <ProjectPage key={projectId} id={projectId} /> : <Current />}</React.Suspense>
   useEffect(() => {
     const label = project?.name ?? NAV.find(n => n.path === navPath(route.path))?.label ?? section.charAt(0).toUpperCase() + section.slice(1)
     document.title = `${label} · DevFlow`
@@ -117,6 +118,12 @@ function Routed() {
       <Corner />
     </>
   )
+}
+
+const PHONE_PAGES: Record<string, React.ComponentType> = { projects: ProjectsReading, inbox: UnsortedReading }
+function PhonePage({ section, projectId }: { section: string; projectId?: string }) {
+  const List = PHONE_PAGES[section]
+  return projectId ? <ProjectReading key={projectId} id={projectId} /> : <List />
 }
 
 function PopupSignIn() {

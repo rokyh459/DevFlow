@@ -2,6 +2,7 @@ import { openOffscreen } from '../drawing/offscreen'
 import { z } from 'zod'
 import { db } from '../../database/db'
 import { emitChange } from '../events'
+import { newId } from '../model/ids'
 import { base64ToBytes, bytesToBase64 } from '../github/client'
 
 /*
@@ -80,6 +81,48 @@ const MIME_EXT: Record<string, typeof SOUND_EXTS[number]> = {
 export function extOf(file: { type: string; name?: string }) {
   const byName = file.name?.split('.').pop()?.toLowerCase()
   return MIME_EXT[file.type] ?? ((SOUND_EXTS as readonly string[]).includes(byName ?? '') ? byName as typeof SOUND_EXTS[number] : 'mp3')
+}
+
+/* ── Many at once ── */
+/** Whether a file from a folder is a sound: by its type, else its name. Hidden files (macOS leaves "._name.mp3") are not. */
+export const isSoundFile = (f: { type: string; name: string }) =>
+  !f.name.startsWith('.') && (f.type.startsWith('audio/') || (SOUND_EXTS as readonly string[]).includes(f.name.split('.').pop()!.toLowerCase()))
+export const soundNameOf = (file: string) => file.replace(/\.[^.]+$/, '').trim().slice(0, 40).trim() || 'My sound'
+
+export interface SoundImport { added: CustomSound[]; /** Here already, the very same file. */ same: number; failed: { name: string; why: string }[] }
+
+/** How long a file plays. Not through `decode`, which keeps what it decoded: a folder of files would fill the memory. */
+const lengthOf = async (file: Blob) => (await (await audioContext()).decodeAudioData(await file.arrayBuffer())).duration
+
+/**
+ * Adds files one after another, each under its file's name, playing from its beginning for as long as a sound can.
+ * A file that can't be added doesn't stop the others. Stopped by `signal`, what was added stays.
+ */
+export async function importSounds(files: File[], { signal, onStep, length = lengthOf }: { signal?: AbortSignal; onStep?: (done: number, name: string) => void; length?: (f: Blob) => Promise<number> } = {}): Promise<SoundImport> {
+  const out: SoundImport = { added: [], same: 0, failed: [] }
+  const have = await customSounds()
+  for (const [i, file] of files.entries()) {
+    if (signal?.aborted) break
+    onStep?.(i, file.name)
+    const fail = (why: string) => out.failed.push({ name: file.name, why })
+    if (file.size > MAX_FILE) { fail('Over 10 MB'); continue }
+    let duration: number
+    try { duration = await length(file) } catch { fail('Can’t be played'); continue }
+    if (!(duration > 0)) { fail('Has no sound in it'); continue }
+    try {
+      const name = soundNameOf(file.name), alike = have.filter(s => s.name === name && Math.abs(s.duration - duration) < 0.01)
+      if (alike.length) {
+        const data = bytesToBase64(new Uint8Array(await file.arrayBuffer()))
+        if ((await Promise.all(alike.map(s => soundData(s.id)))).includes(data)) { out.same++; continue }
+      }
+      if (signal?.aborted) break
+      const s: CustomSound = { id: newId(), name, mime: (file.type || 'audio/mpeg').slice(0, 60), ext: extOf(file), start: 0, end: Math.min(duration, MAX_CLIP), volume: 0.8, duration, updatedAt: new Date().toISOString() }
+      await saveCustomSound(s, file)
+      have.push(s)
+      out.added.push(s)
+    } catch (e) { fail((e as Error).name === 'QuotaExceededError' ? 'No room left on this computer' : 'Couldn’t be saved') }
+  }
+  return out
 }
 
 /* ── In the backup ── */

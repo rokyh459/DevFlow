@@ -1,15 +1,16 @@
 import React, { useState } from 'react'
-import { ChevronDown, Loader2, X } from 'lucide-react'
+import { ChevronDown, Download as DownloadIcon, Loader2, X } from 'lucide-react'
 import { Button, IconButton } from '../ui'
 import { fileSize, plural } from './format'
 import { undo } from './hooks'
+import { useDownloads } from './downloads'
 import { useUi } from './state'
 import { TimerPill } from '../features/routine/Focus'
 import { useUploads, type Upload, type UploadStep } from './uploads'
 
 /** The bottom right corner, over every page: what just happened, under it the files on their way, then the focus timer. */
 export function Corner() {
-  return <div className="corner"><Toasts /><Uploads /><TimerPill /></div>
+  return <div className="corner"><Toasts /><Uploads /><Downloads /><TimerPill /></div>
 }
 
 function Toasts() {
@@ -51,6 +52,31 @@ function Uploads() {
       <div className="uploads-body" data-open={open || undefined} ref={el => { if (el) el.inert = !open }}>
         <div><ul className="uploads-list">{rows.map(u => <UploadRow key={u.id} u={u} />)}</ul></div>
       </div>
+    </section>
+  )
+}
+
+/** What is being downloaded, once it takes longer than a moment. */
+function Downloads() {
+  const list = useDownloads(s => s.list)
+  if (!list.length) return null
+  return (
+    <section className="uploads" aria-label="Downloads">
+      <header className="uploads-head"><DownloadIcon size={15} className="faint" aria-hidden="true" /><strong>{list.length === 1 ? 'Downloading' : `${list.length} downloads`}</strong></header>
+      <ul className="uploads-list">{list.map(d => {
+        const known = d.total !== null && d.total > 1 && !d.packing
+        return (
+          <li key={d.id} className="upload-row">
+            <div className="upload-main">
+              <span className="upload-name" title={d.name}>{d.name}</span>
+              <span className="upload-step num">{d.packing ? 'Packing the .zip' : d.total === null ? 'Finding the files' : known ? `${d.done} of ${plural(d.total, 'file')}` : 'Getting the file'}</span>
+            </div>
+            <IconButton small label={`Stop downloading ${d.name}`} onClick={() => d.abort.abort()}><X size={13} /></IconButton>
+            <span className="upload-bar" data-unknown={!known || undefined} style={{ '--p': known ? `${Math.round((d.done / d.total!) * 100)}%` : '0%' } as React.CSSProperties}
+              role="progressbar" aria-label={`Downloading ${d.name}`} aria-valuenow={known ? d.done : undefined} aria-valuemin={0} aria-valuemax={known ? d.total! : undefined} />
+          </li>
+        )
+      })}</ul>
     </section>
   )
 }

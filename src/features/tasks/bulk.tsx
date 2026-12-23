@@ -1,7 +1,9 @@
 import React from 'react'
-import { FolderKanban, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { Download, FolderKanban, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { SIZE, type Project, type Task } from '../../core/model/schemas'
 import { openForm } from '../../app/FormDialog'
+import { downloadRecords } from '../../app/downloads'
+import { recordFormats } from '../../app/formats'
 import { plural } from '../../app/format'
 import { actMany } from '../../app/hooks'
 import { priorityOptions, projectOptions } from '../../app/options'
@@ -58,6 +60,7 @@ export function taskBulkActions({ rows, projects, choices, byId, labels }: { row
         clear()
       },
     }) } satisfies BulkAction<Task>] : []),
+    { id: 'download', label: 'Download', icon: <Download size={15} />, formats: recordFormats({ type: 'task', items: rows }), run: async (tasks, clear, as) => { if (await downloadRecords({ type: 'task', items: tasks }, as)) clear() } },
     { id: 'trash', label: 'Move to Trash', icon: <Trash2 size={15} />, danger: true, run: async (tasks, clear) => {
       if (await actMany('task.delete', topOnes(tasks, byId).map(t => ({ id: t.id })), n => `Moved ${plural(n, 'task')} to Trash`)) clear()
     } },

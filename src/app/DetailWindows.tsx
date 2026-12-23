@@ -10,8 +10,9 @@ import { MailDetail } from '../features/google/Mail'
 import { NoteDetail } from '../features/notes/NoteDetail'
 import { MilestoneDetail } from '../features/roadmap/MilestoneDetail'
 import { TaskDetail } from '../features/tasks/TaskDetail'
-import { setParams, useRoute, type Route } from './router'
+import { dropParams, setParams, useRoute, type Route } from './router'
 import { useMedia } from './hooks'
+import { onPhone } from './surface'
 
 /**
  * The windows that have an address: a task, a milestone, an issue, a pull request, an event or a mail at the side of any
@@ -25,6 +26,8 @@ function detailOf({ path, params: p }: Route): Detail | undefined {
   const projectId = path[0] === 'projects' ? path[1] : undefined
   const task = of('task'), milestone = of('milestone'), pr = of('pr'), number = pr ?? of('issue'), event = of('event'), mail = of('mail')
   if (task) return { id: `task:${task}`, icon: <ListTodo size={16} />, address: { task }, content: <TaskDetail id={task} /> }
+  // The phone has a task to read; the others are windows to work in.
+  if (onPhone()) return
   if (milestone) return { id: `milestone:${milestone}`, icon: <Flag size={16} />, address: { milestone }, content: <MilestoneDetail id={milestone} /> }
   // A repo's numbers only mean something on its project's pages.
   if (projectId && number) return {
@@ -79,6 +82,8 @@ export function DetailWindows() {
       // Another page, with nothing of its own to show: it comes along.
       else if (onPage) { before.current = { id: open.id, page }; setParams(open.address!, true) }
     }
+    // On the phone every window covers the page.
+    if (onPhone() && page !== was.page) useWindows.getState().list.forEach(w => { if (w.place === 'float' && !w.minimized && !w.closing) leave(w.id) })
     if (detail) openDetail({ projectId: PROJECT_SCOPED.test(detail.id) ? projectOf(route) : undefined, address: detail.address })
   }, [id, page])
 
@@ -88,6 +93,8 @@ export function DetailWindows() {
     if (now?.address) {
       if (!PROJECT_SCOPED.test(now.id) || page.startsWith(`projects/${now.id.split(':')[1]}`)) setParams({ ...NOTHING, ...now.address })
     } else if (detail) {
+      // The phone's Back would open it again if closing it were a step of its own.
+      if (onPhone()) return dropParams(Object.keys(detail.address))
       // Closed: whatever was under it in the address shows again. Minimized or popped out: nothing does.
       setParams(now || findWindow(detail.id) ? NOTHING : { ...Object.fromEntries(Object.keys(detail.address).map(k => [k, null])) })
     }
@@ -107,6 +114,7 @@ function useNoteWindow(route: Route) {
   useLayoutEffect(() => {
     const was = before.current
     before.current = { id, page }
+    if (id && onPhone()) return
     if (id) openNote({ id: note!, editing: route.params.get('noteEdit') === '1' })
     // Back took it out of the address. Another page only drops the address: the window stays.
     else if (was.id && was.page === page && findWindow(was.id)?.minimized === false) leave(was.id)

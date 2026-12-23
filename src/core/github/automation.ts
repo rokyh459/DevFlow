@@ -102,6 +102,10 @@ defineAction({
   },
 })
 
+/** Whether a read repo moves its tasks. Not on the phone: a computer does that, and the phone gets it with the backup. */
+let follows = true
+export const setFollowsGitHub = (on: boolean) => { follows = on }
+
 const inFlight = new Map<string, Promise<RepoSnapshot>>()
 
 /** Read a project's repo, remember it, and let its tasks follow. A failed read keeps what was known. */
@@ -124,7 +128,7 @@ export function refreshRepo(project: Project, client?: GitHub): Promise<RepoSnap
       const kept = await db.repoCache.get(snap.repo)
       await db.repoCache.put({ ...snap, details: kept?.details ?? null })
     })
-    const tasks = await db.tasks.where('projectId').equals(project.id).toArray()
+    const tasks = follows ? await db.tasks.where('projectId').equals(project.id).toArray() : []
     for (const move of planMoves(project, tasks, snap, previous)) {
       const { taskId, ...rest } = move
       await execute('github.apply', { id: taskId, ...rest }, { via: 'github', actor: 'GitHub' })

@@ -1,6 +1,8 @@
 import React from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { CalendarDays, CheckSquare, Mail, StickyNote, X } from 'lucide-react'
+import { CalendarDays, CheckSquare, Mail, StickyNote, X, Download } from 'lucide-react'
+import { downloadEvents, downloadMail } from '../../app/downloads'
+import { EVENT_FORMATS, mailFormats } from '../../app/formats'
 import { db } from '../../database/db'
 import { calendars, eventGet, threadSummary, type CalEvent, type MailThread } from '../../core/google/api'
 import { startOf } from '../../core/google/links'
@@ -11,7 +13,7 @@ import { googleAct, useGoogle, useGoogleData } from '../../app/google'
 import { act, placeHref, projectHref } from '../../app/hooks'
 import { Section } from '../../app/Shell'
 import { href, setParams } from '../../app/router'
-import { Avatar, ButtonLink, EmptyState, Ghost, IconButton } from '../../ui'
+import { Avatar, ButtonLink, EmptyState, Ghost, IconButton, useTicks } from '../../ui'
 import { isoDay, time } from './calendar-time'
 
 type LiveEvent = CalEvent & { color?: string; calendar?: string }
@@ -65,6 +67,19 @@ export function ProjectGoogle({ project }: { project: Project }) {
 /** The project's Google tab: every calendar event and conversation put in it, and what came of each. */
 export function ProjectGoogleTab({ project }: { project: Project }) {
   const g = useProjectGoogle(project)
+  const remove = (i: Item) => (i.ref.kind === 'mail' && g.onMail
+    ? googleAct('gmail.project', { threadIds: [i.ref.id], projectId: project.id, remove: true })
+    : act('project.google.unlink', { id: project.id, ref: { kind: i.ref.kind, id: i.ref.id } }))
+  const ticks = useTicks<Item>({ loading: [...g.coming, ...g.earlier, ...g.mail].some(i => i.loading), items: [...g.coming, ...g.earlier, ...g.mail].filter(i => !i.loading), idOf: i => `${i.ref.kind}:${i.ref.id}`, noun: ['item', 'items'], actions: rows => {
+    const mail = rows.filter(i => i.mail && !i.gone).map(i => i.ref.id), dates = rows.flatMap(i => (i.event && !i.gone ? [i.event] : []))
+    return [
+      ...(mail.length || dates.length ? [{ id: 'download', label: 'Download', icon: <Download size={15} />, formats: !dates.length ? mailFormats() : !mail.length ? EVENT_FORMATS : undefined, run: async (_: Item[], clear: () => void, as?: string) => {
+        const got = [!mail.length || await downloadMail(`${project.name} mail`, mail, as), !dates.length || await downloadEvents(dates, as)]
+        if (got.every(Boolean)) clear()
+      } }] : []),
+      { id: 'out', label: 'Take out of the project', icon: <X size={15} />, run: async (some: Item[], clear: () => void) => { for (const i of some) await remove(i); clear() } },
+    ]
+  } })
   if (!g.count) {
     return (
       <EmptyState art="link" title="Nothing from Google yet" actions={<>
@@ -75,25 +90,23 @@ export function ProjectGoogleTab({ project }: { project: Project }) {
       </EmptyState>
     )
   }
-  const remove = (i: Item) => (i.ref.kind === 'mail' && g.onMail
-    ? googleAct('gmail.project', { threadIds: [i.ref.id], projectId: project.id, remove: true })
-    : act('project.google.unlink', { id: project.id, ref: { kind: i.ref.kind, id: i.ref.id } }))
   const missing = [!g.onCal && g.coming.length + g.earlier.length > 0 && 'Calendar', !g.onMail && g.mail.length > 0 && 'Gmail'].filter(Boolean)
   const events = g.coming.length + g.earlier.length
   return (
     <div className="stack">
       {missing.length > 0 && <p className="notice">Connect {missing.join(' and ')} in <a href={href('settings/connections')}>Settings → Connections</a> to see these as Google has them now. Until then they show by their saved titles.</p>}
       {events > 0 && <Section title="Calendar" count={events}>
-        {g.coming.length > 0 && <ItemList project={project} items={g.coming} made={g.made} onRemove={remove} />}
-        {g.earlier.length > 0 && <><h3 className="gi-group">Earlier</h3><ItemList project={project} items={g.earlier} made={g.made} onRemove={remove} /></>}
+        {ticks.all}{g.coming.length > 0 && <ItemList box={ticks.box} project={project} items={g.coming} made={g.made} onRemove={remove} />}
+        {g.earlier.length > 0 && <><h3 className="gi-group">Earlier</h3><ItemList box={ticks.box} project={project} items={g.earlier} made={g.made} onRemove={remove} /></>}
       </Section>}
-      {g.mail.length > 0 && <Section title="Mail" count={g.mail.length}><ItemList project={project} items={g.mail} made={g.made} onRemove={remove} /></Section>}
+      {g.mail.length > 0 && <Section title="Mail" count={g.mail.length}>{!events && ticks.all}<ItemList box={ticks.box} project={project} items={g.mail} made={g.made} onRemove={remove} /></Section>}
+      {ticks.dock}
     </div>
   )
 }
 
-function ItemList({ items, project, made, onRemove }: { items: Item[]; project: Project; made: Made; onRemove?: (i: Item) => void }) {
-  return <Ghost on={items.every(i => i.loading)}><ul className="gi-list">{items.map(i => <GoogleItem key={i.ref.id} item={i} project={project} made={made.get(i.ref.id)} onRemove={onRemove && (() => void onRemove(i))} />)}</ul></Ghost>
+function ItemList({ items, project, made, onRemove, box }: { box?: (i: Item) => React.ReactNode; items: Item[]; project: Project; made: Made; onRemove?: (i: Item) => void }) {
+  return <Ghost on={items.every(i => i.loading)}><ul className="gi-list">{items.map(i => <GoogleItem key={i.ref.id} box={box?.(i)} item={i} project={project} made={made.get(i.ref.id)} onRemove={onRemove && (() => void onRemove(i))} />)}</ul></Ghost>
 }
 
 const MONTH = (d: Date) => d.toLocaleDateString(undefined, { month: 'short' })
@@ -112,7 +125,7 @@ function mailWhen(ms: number) {
 }
 
 /** One event or conversation: a date tile or the sender, what it is, and the tasks and notes that came of it. */
-function GoogleItem({ item: { ref, event, mail, gone }, project, made, onRemove }: { item: Item; project: Project; made?: { tasks: Task[]; notes: Note[] }; onRemove?: () => void }) {
+function GoogleItem({ item: { ref, event, mail, gone }, project, made, onRemove, box }: { box?: React.ReactNode; item: Item; project: Project; made?: { tasks: Task[]; notes: Note[] }; onRemove?: () => void }) {
   const title = event?.summary || mail?.subject || ref.title
   const sender = mail ? mail.people.find(p => p !== 'me') ?? mail.people[0] : undefined
   const start = event ? new Date(startOf(event)) : null
@@ -125,8 +138,9 @@ function GoogleItem({ item: { ref, event, mail, gone }, project, made, onRemove 
     : <button type="button" className="gi-open" onClick={() => setParams({ event: ref.id, cal: ref.calendarId ?? 'primary' })} aria-label={`Open ${title}`} />
   const tasks = made?.tasks ?? [], notes = made?.notes ?? []
   return (
-    <li className="gi" data-unread={mail?.unread || undefined} data-gone={gone || undefined} data-past={past || undefined}>
+    <li className="gi" data-unread={mail?.unread || undefined} data-box={!!box || undefined} data-gone={gone || undefined} data-past={past || undefined}>
       {open}
+      {box}
       <span className="gi-lead" aria-hidden="true">
         {ref.kind === 'event'
           ? <span className="gi-date" data-today={start && isoDay(start) === todayIso() ? true : undefined} style={{ '--cal': event?.color ?? 'var(--text-faint)' } as React.CSSProperties}>

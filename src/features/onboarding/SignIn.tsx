@@ -3,12 +3,12 @@ import { ArrowLeft, Check, Copy, ExternalLink, Github, LoaderCircle, Lock, Monit
 import { requestCode, signIn, waitForToken, type DeviceCode } from '../../core/github/auth'
 import { GITHUB_CLIENT_ID } from '../../core/github/config'
 import { backupNames, backupRepos, findBackups, joinBackup, newBackupRepo, setUpBackup, requestBackup, WORKSPACE_BRANCH, type BackupMeta } from '../../core/sync/backup'
-import { slugOf } from '../../core/workspace/registry'
 import { getAuth, getLocal, setAuth, setLocal, shareAuth, type GitHubAuth } from '../../core/session'
 import { RESTORE_KEY, restoreWorkspace, type Workspace } from '../../core/workspace/registry'
 import { currentWorkspace, DEFAULT_WORKSPACE, wsKey } from '../../core/workspace/scope'
 import { openWorkspace, useCurrentWorkspace, useWorkspaces } from '../../app/workspace'
 import { WorkspaceMark } from '../../app/WorkspaceMark'
+import { onPhone } from '../../app/surface'
 import { Button, Field, PasswordField } from '../../ui'
 import { useHoldSnapshot } from '../../app/snapshot'
 import logo from '../../image/logo-128.png'
@@ -16,6 +16,8 @@ import { TaskStory } from './TaskStory'
 import './signin.css'
 
 export const TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=repo&description=DevFlow'
+
+const listed = new Intl.ListFormat('en')
 
 /** The first screen: nothing else opens until DevFlow has an account and a place to back up to. */
 export function SignIn({ auth }: { auth: GitHubAuth | null }) {
@@ -35,7 +37,7 @@ export function SignIn({ auth }: { auth: GitHubAuth | null }) {
    * For a new workspace (not the first) on an account that has DevFlow backup repos: where it backs up, one of them
    * (on a branch of its own) or a new repo; and the backups no workspace here uses, to restore one instead.
    */
-  const [choice, setChoice] = useState<{ repos: { fullName: string; workspaces: string[] }[]; restorable: { fullName: string; branch: string; meta: BackupMeta }[] } | null>(null)
+  const [choice, setChoice] = useState<{ repos: { fullName: string; workspaces: string[]; own?: true }[]; restorable: { fullName: string; branch: string; meta: BackupMeta }[] } | null>(null)
   // Signed in: make or find the backup repo. App shows the rest as soon as that is stored.
   const again = useRef<() => Promise<void>>(async () => {})
   const prepare = async (how: { restore?: string; join?: string; fresh?: boolean } = {}) => {
@@ -68,7 +70,10 @@ export function SignIn({ auth }: { auth: GitHubAuth | null }) {
     try { await restoreWorkspace(currentWorkspace(), `${b.fullName}#${b.branch}`, b.meta.workspace ?? { id: DEFAULT_WORKSPACE, name: 'Personal' }) } catch (e) { setError((e as Error).message); setBusy(false) }
   }
   const pick = async (how: { join?: string; fresh?: boolean }) => { setBusy(true); await prepare(how); setBusy(false) }
-  const branchName = `${WORKSPACE_BRANCH}${ws ? slugOf(ws.name) : '…'}`
+  const name = ws?.name ?? 'this workspace'
+  /** The name a new repo would get: the first one the account's backup repos don't have. */
+  const taken = new Set([...choice?.repos ?? [], ...choice?.restorable ?? []].map(r => r.fullName.toLowerCase()))
+  const newRepoName = ws ? backupNames(ws).find(n => !taken.has(`${auth?.login}/${n}`.toLowerCase())) ?? backupNames(ws)[0] : 'a repo'
   /** Other workspaces here and their GitHub accounts: one can be used again without signing in. */
   const [others, setOthers] = useState<{ ws: Workspace; auth: GitHubAuth }[]>([])
   useEffect(() => {
@@ -112,22 +117,22 @@ export function SignIn({ auth }: { auth: GitHubAuth | null }) {
         <div className="signin-body" key={step} data-still={settled || undefined}>
           {auth && choice && !error ? (
             <>
-              <h1>Where should {ws?.name ?? 'this workspace'} back up?</h1>
+              <h1>Where should {name} be backed up?</h1>
               <p className="signin-lead">{choice.repos.length
-                ? <>@{auth.login} already has a DevFlow backup repo. {ws?.name ?? 'This workspace'} can share it on a branch of its own, <span className="mono">{branchName}</span>, without changing anything already in it. Or it can have a new repo.</>
-                : <>@{auth.login} has DevFlow backups that no workspace on this computer uses. Restore one to bring it here, or start fresh.</>}</p>
+                ? <>DevFlow keeps a copy of your work in a private GitHub repo. Use one you already have, or make a new one. Workspaces that share a repo are kept apart.</>
+                : <>@{auth.login} has backups of workspaces that aren’t on this computer. Start {name} in a new repo, or bring one of those back.</>}</p>
               <div className="signin-choices">
                 {choice.repos.map(r => (
                   <button key={r.fullName} type="button" className="signin-choice" disabled={busy} onClick={() => pick({ join: r.fullName })}>
-                    <strong>Use {r.fullName}</strong><span>On its own branch. {r.workspaces.join(', ')} {r.workspaces.length === 1 ? 'stays' : 'stay'} as {r.workspaces.length === 1 ? 'it is' : 'they are'}.</span>
+                    <strong>Use {r.fullName}</strong><span>{r.own ? `${name} was backed up here before. It carries on from that backup.` : `Already holds ${listed.format(r.workspaces)}. ${r.workspaces.length === 1 ? 'It' : 'They'} won’t change.`}</span>
                   </button>
                 ))}
                 <button type="button" className="signin-choice" disabled={busy} onClick={() => pick({ fresh: true })}>
-                  <strong>New private repo</strong><span>{ws ? backupNames(ws)[0] : 'devflow-backup-…'}, for {ws?.name ?? 'this workspace'} alone</span>
+                  <strong>New private repo</strong><span>Creates {newRepoName}, only for {name}</span>
                 </button>
               </div>
               {choice.restorable.length > 0 && <>
-                <p className="signin-or">Or restore a workspace backed up before, with its projects, tasks and notes</p>
+                <p className="signin-or">Or bring back a workspace you backed up before, with its projects, tasks and notes. It opens in place of {name}.</p>
                 <div className="signin-choices">
                   {choice.restorable.map(b => (
                     <button key={`${b.fullName}#${b.branch}`} type="button" className="signin-choice" disabled={busy} onClick={() => restore(b)}>
@@ -189,7 +194,7 @@ export function SignIn({ auth }: { auth: GitHubAuth | null }) {
               )}
               <ul className="signin-facts">
                 <li><Lock size={15} /><span>Your work is saved in <strong>a private repo of yours</strong>, {ws ? backupNames(ws)[0] : 'devflow-backup'}, which DevFlow creates.{many ? ' Each workspace has its own, even on the same account.' : ''}</span></li>
-                <li><MonitorCheck size={15} /><span>Your sign-in <strong>stays in this browser</strong>. DevFlow has no server.</span></li>
+                <li><MonitorCheck size={15} /><span>Your sign-in <strong>stays {onPhone() ? 'on this phone' : 'in this browser'}</strong>. DevFlow has no server.</span></li>
               </ul>
             </>
           )}

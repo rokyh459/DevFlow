@@ -10,7 +10,7 @@ button.handoff-about { cursor: pointer; }
 .handoff-brief dt { display: flex; align-items: center; gap: var(--s-2); height: calc(var(--fs-s) * 1.5); font: var(--t-meta); color: var(--text-muted); }
 .handoff-brief dt svg { flex: none; }
 .handoff-brief dd { min-width: 0; margin: 0; }
-.handoff-brief .markdown { max-width: 80ch; }
+.handoff-brief .markdown { max-width: none; }
 .handoff-next .markdown { font-weight: 500; }
 .handoff-watch dt svg { color: var(--amber); }
 .handoff-branch { max-width: 100%; margin: 0; padding: 0; border: 0; overflow: hidden; background: none; color: var(--text); font: var(--t-mono); line-height: calc(var(--fs-s) * 1.5); text-align: left; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; vertical-align: top; cursor: pointer; }
@@ -29,8 +29,9 @@ button.handoff-about { cursor: pointer; }
 .handoff > :not(.row-open) { position: relative; z-index: 1; pointer-events: none; }
 .handoff > :not(.row-open) :is(a, button, input) { pointer-events: auto; }
 .handoff-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); }
+.handoff-head > .dt-pick { margin-top: 1px; }
 .handoff-head > :last-child { margin: -4px -8px 0 0; }
-.handoff-meta { display: grid; justify-items: start; gap: 2px; min-width: 0; font: var(--t-meta); color: var(--text-muted); }
+.handoff-meta { flex: 1; display: grid; justify-items: start; gap: 2px; min-width: 0; font: var(--t-meta); color: var(--text-muted); }
 .handoff-state { display: flex; margin-top: calc(-1 * var(--s-2)); }
 .handoff .handoff-brief { gap: var(--s-3); }
 .handoff .handoff-brief > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }

@@ -7,6 +7,7 @@ import { blockFrom } from '../../core/routine/templates'
 import { isWeekend, laterBy, spanOf, stepsOf, timed } from '../../core/routine/times'
 import { partAt } from '../../core/routine/today'
 import { Page } from '../../app/Shell'
+import { onPhone } from '../../app/surface'
 import { openForm } from '../../app/FormDialog'
 import { act, useProjects, useRecords } from '../../app/hooks'
 import { useReorder } from '../tasks/useReorder'
@@ -65,8 +66,8 @@ function RowMenu({ type, row, paused, step, onTemplate }: { type: Type; row: Rou
 
 /** Before there is anything: how to begin. */
 export const RoutineEmpty = () => (
-  <EmptyState art="routine" title="Build your day" actions={<><Button variant="primary" icon={<LayoutTemplate size={14} />} onClick={() => openTemplates()}>Start from a template</Button><Button icon={<Plus size={14} />} onClick={() => openRoutine()}>New routine</Button><Button variant="ghost" onClick={() => openHabit()}>Add a single habit</Button></>}>
-    A routine is a few habits you do together, like your morning. Say on which days, and what counts as done.
+  <EmptyState art="routine" title={onPhone() ? 'No routine yet' : 'Build your day'} actions={!onPhone() && <><Button variant="primary" icon={<LayoutTemplate size={14} />} onClick={() => openTemplates()}>Start from a template</Button><Button icon={<Plus size={14} />} onClick={() => openRoutine()}>New routine</Button><Button variant="ghost" onClick={() => openHabit()}>Add a single habit</Button></>}>
+    {onPhone() ? 'Routines and habits you make on your computer show here after the next sync, to check off.' : 'A routine is a few habits you do together, like your morning. Say on which days, and what counts as done.'}
   </EmptyState>
 )
 

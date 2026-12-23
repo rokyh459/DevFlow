@@ -166,6 +166,48 @@ test('a note without lists is one task, made from the open note', async ({ app }
   await expect.poll(() => outline(app)).toEqual(['Only words > A step'])
 })
 
+test('every button at the foot of a note’s details fits in the panel', async ({ app }) => {
+  await write(app, '# Many', '\n', ...Array.from({ length: 25 }, (_, i) => [i ? `Step ${i}` : '- Step 0', '\n']).flat())
+  await save(app)
+  await app.locator('.note-open').click()
+  const foot = app.locator('.note-side > footer')
+  for (const width of [1280, 390]) {
+    await app.setViewportSize({ width, height: 844 })
+    const show = app.getByRole('button', { name: 'Show the details' })
+    if (await show.isVisible()) await show.click()
+    await expect(foot.getByRole('button', { name: 'Make 26 tasks' })).toBeVisible()
+    await expect.poll(() => foot.evaluate(f => {
+      const edge = f.closest('.note-side')!.getBoundingClientRect()
+      return [...f.querySelectorAll('button')].filter(b => { const r = b.getBoundingClientRect(); return r.right > edge.right || r.left < edge.left }).length
+    })).toBe(0)
+    await shot(app, `details-foot-${width}`)
+  }
+})
+
+test('a click beside the text of a long note writes on that line, and doesn’t scroll', async ({ app }) => {
+  await write(app, '# Many', '\n', ...Array.from({ length: 40 }, (_, i) => [i ? `Step ${i}` : '- Step 0', '\n']).flat())
+  await save(app)
+  await app.locator('.note-open').click()
+  const rich = app.locator('.note-editor .note-rich'), line = rich.locator('li', { hasText: /^Step 5$/ })
+  await expect(line).toBeVisible()
+  await rich.evaluate(e => { e.scrollTop = 40 })
+  const top = () => rich.evaluate(e => e.scrollTop)
+  const at = () => app.evaluate(() => { const s = getSelection()!; return [s.anchorNode?.textContent, s.anchorOffset] })
+  const area = (await rich.boundingBox())!, row = (await line.boundingBox())!
+  const y = row.y + row.height / 2
+  for (const [x, where] of [[area.x + 8, 0], [area.x + area.width - 24, 6]] as const) {
+    await app.mouse.click(x, y)
+    await expect.poll(at).toEqual(['Step 5', where])
+    await app.waitForTimeout(200) // a scroll would come a frame later
+    expect(await top()).toBe(40)
+  }
+  // Under the last line it still goes on at the end.
+  await rich.evaluate(e => { e.scrollTop = e.scrollHeight })
+  await app.mouse.click(area.x + 60, area.y + area.height - 5)
+  await app.keyboard.type('!')
+  await expect(rich.locator('.ProseMirror > :last-child')).toHaveText(/!$/)
+})
+
 for (const [look, scheme, width] of [['wide-dark', 'dark', 1280], ['narrow', 'light', 390], ['narrow-dark', 'dark', 390]] as const)
   test(`look: ${look}`, async ({ app }) => {
     test.skip(!process.env.NOTE_SHOTS, 'pictures only')
@@ -184,3 +226,23 @@ for (const [look, scheme, width] of [['wide-dark', 'dark', 1280], ['narrow', 'li
     await app.keyboard.press('Enter'); await app.keyboard.press('Enter'); await app.keyboard.type('/')
     await shot(app, `${look}-edit`)
   })
+
+test('an open note’s text takes the width there is, and a long title wraps', async ({ app }) => {
+  await app.setViewportSize({ width: 1600, height: 900 })
+  await write(app, '# One', '\n', 'Text')
+  await save(app)
+  await app.locator('.note-open').click()
+  const win = app.getByRole('dialog'), text = win.locator('.ProseMirror'), title = win.getByLabel('Title')
+  await win.getByRole('button', { name: 'Hide the details' }).click()
+  const spare = () => text.evaluate(t => { const box = t.closest('.note-rich')!, s = getComputedStyle(box); return Math.abs(Math.round(box.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - t.getBoundingClientRect().width)) })
+  await expect.poll(() => text.evaluate(t => t.getBoundingClientRect().width)).toBeGreaterThan(800)
+  expect(await spare()).toBe(0)
+  const one = (await title.boundingBox())!.height
+  await title.fill('A title that says a good deal more than fits on a single line of this window, so that it has to go on to the next one')
+  await expect.poll(async () => (await title.boundingBox())!.height).toBeGreaterThan(one + 20)
+  expect(await title.evaluate(t => t.scrollHeight - t.clientHeight)).toBeLessThanOrEqual(0)
+  // Enter leaves the title for the text, and adds no line to it.
+  await title.press('Enter')
+  await expect(text).toBeFocused()
+  await expect(title).not.toHaveValue(/\n/)
+})

@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Ban, FileCode2, KeyRound, MoreHorizontal, OctagonX, ShieldPlus, Trash2, TriangleAlert, UserPlus } from 'lucide-react'
+import { Ban, FileCode2, KeyRound, MoreHorizontal, OctagonX, ShieldPlus, Trash2, TriangleAlert, UserPlus, Download } from 'lucide-react'
+import { downloadFiles } from '../../app/downloads'
 import { db, type DbObject, type DbServer, type DbStatus, type DbUser } from '../../core/databases/client'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { useUi } from '../../app/state'
 import { fileSize, plural } from '../../app/format'
-import { Button, DataTable, EmptyState, Ghost, IconButton, Menu, Pill, SearchField, type TableColumn } from '../../ui'
+import { Button, DataTable, EmptyState, Ghost, IconButton, Menu, Pill, SearchField, type TableColumn, useTicks } from '../../ui'
 import { alter, change, useLoad } from './shared'
 
 const Trouble = ({ text }: { text: string }) => <p className="notice red" role="alert"><TriangleAlert size={15} /><span>{text}</span></p>
@@ -81,22 +82,26 @@ export function UsersView({ server }: { server: DbServer }) {
     ...(mysql ? [{ id: 'host', header: 'From', width: '9rem', card: 'meta' as const, sortValue: (u: DbUser) => u.host, cell: (u: DbUser) => <span className="muted">{u.host === '%' ? 'Anywhere' : u.host}</span> }] : []),
     { id: 'can', header: 'May', card: 'plain', sortValue: u => u.can.length, cell: u => <span className="db-pills">{u.can.length ? u.can.map(c => <Pill key={c} tone={c === 'Superuser' ? 'amber' : undefined} outline={c !== 'Superuser'}>{c}</Pill>) : <span className="faint">Only what it was given</span>}</span> },
   ], [mysql])
-  return <DataTable label="Users" noun={['user', 'users']} data={users.data ?? []} loading={users.loading && !users.data} error={users.error?.message} columns={columns} getRowId={u => `${u.name}@${u.host}`} selectable={false} searchable searchPlaceholder="Find a user…" persistKey="db-users" cards={false}
+  return <DataTable label="Users" noun={['user', 'users']} data={users.data ?? []} loading={users.loading && !users.data} error={users.error?.message} columns={columns} getRowId={u => `${u.name}@${u.host}`} searchable searchPlaceholder="Find a user…" persistKey="db-users" cards={false}
     actions={!server.readOnly && <Button size="s" icon={<UserPlus size={13} />} onClick={add}>New user</Button>}
     rowActions={server.readOnly ? undefined : u => <Menu label={`Actions for ${u.name}`} placement="bottom-end" onPick={(v: string) => pick(u, v)}
       items={[{ value: 'grant', label: 'Give access to a database…', icon: <ShieldPlus size={14} /> }, { value: 'password', label: 'Set password…', icon: <KeyRound size={14} /> }, 'divider', { value: 'drop', label: 'Drop user…', icon: <Trash2 size={14} />, danger: true, disabled: u.name === server.user }]}
       trigger={p => <IconButton small label={`Actions for ${u.name}`} {...p}><MoreHorizontal size={15} /></IconButton>} />} />
 }
 
+const idOf = (o: DbObject) => `${o.kind}.${o.schema}.${o.name}.${o.about}`
 const KINDS: [DbObject['kind'], string][] = [['function', 'Functions'], ['trigger', 'Triggers'], ['type', 'Enums'], ['sequence', 'Sequences'], ['event', 'Events'], ['extension', 'Extensions']]
 const OBJECTS: DbObject[] = Array.from({ length: 5 }, (_, i) => ({ kind: 'function', schema: null, name: 'name_of_function'.slice(i * 2) + i, about: 'returns something', definition: '' }))
 /** The code and types a database holds beside its tables. */
 export function ObjectsView({ server, database }: { server: DbServer; database: string }) {
   const objects = useLoad(`objects:${server.id}:${database}`, () => db.objects(server, database))
   const [find, setFind] = useState('')
+  const words = find.trim().toLowerCase()
+  const ticks = useTicks<DbObject>({ loading: !objects.data, items: (objects.data ?? []).filter(o => !words || o.name.toLowerCase().includes(words)), idOf: idOf, noun: ['item', 'items'], name: `${database} objects`, actions: rows => (rows.some(o => o.definition) ? [
+    { id: 'download', label: 'Download', icon: <Download size={15} />, formats: [{ value: 'sql', label: 'Their code', hint: '.sql' }], run: async (some, clear) => { const name = `${database} objects`; if (await downloadFiles(name, () => [{ path: `${name}.sql`, read: () => some.filter(o => o.definition).map(o => `-- ${o.kind} ${o.name}\n${o.definition}`).join('\n\n') }])) clear() } }] : []),
+  table: { Name: o => o.name, Schema: o => o.schema ?? '', Kind: o => o.kind, About: o => o.about ?? '', Code: o => o.definition ?? '' } })
   if (objects.error) return <Trouble text={objects.error.message} />
   if (objects.data && !objects.data.length) return <EmptyState compact art="tasks" title="No functions or triggers">Functions, triggers, enums and extensions made in this database are listed here with their code.</EmptyState>
-  const words = find.trim().toLowerCase()
   const drop = (o: DbObject) => confirmAction(`Drop “${o.name}”?`, 'It is deleted, for good. If something still uses it, the server refuses.', `Drop ${o.kind === 'type' ? 'enum' : o.kind}`, async () => {
     const problem = await alter(server, database, { action: 'dropObject', kind: o.kind, name: o.name, schema: o.schema, about: o.about }, `Dropped ${o.name}`)
     if (problem) useUi.getState().toast({ text: problem, tone: 'error' })
@@ -104,6 +109,7 @@ export function ObjectsView({ server, database }: { server: DbServer; database: 
   return (
     <div className="db-structure">
       <SearchField size="s" value={find} onChange={setFind} placeholder="Find by name…" aria-label="Find by name" />
+      {ticks.all}{ticks.dock}
       <Ghost on={!objects.data}>{KINDS.map(([kind, title]) => {
         const all = (objects.data ?? OBJECTS).filter(o => o.kind === kind && (!words || o.name.toLowerCase().includes(words)))
         if (!all.length) return null
@@ -112,6 +118,7 @@ export function ObjectsView({ server, database }: { server: DbServer; database: 
             <header><h3 className="label">{title}</h3><span className="faint">{plural(all.length, 'item')}</span></header>
             <ul className="db-objects">{all.map((o, i) => (
               <li key={`${o.schema}.${o.name}.${i}`}>
+                {ticks.box(o)}
                 <details><summary><FileCode2 size={14} aria-hidden="true" /><strong>{o.schema && o.schema !== 'public' ? `${o.schema}.` : ''}{o.name}</strong><span className="muted">{o.about}</span></summary>{o.definition && <pre className="db-code">{o.definition}</pre>}</details>
                 {!server.readOnly && <IconButton small label={`Drop ${o.name}`} onClick={() => drop(o)}><Trash2 size={13} /></IconButton>}
               </li>

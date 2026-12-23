@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Code2, Copy, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Code2, Copy, Download, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { highlightCode } from '../../core/docs/highlight'
 import type { Snippet } from '../../core/model/schemas'
 import { Page } from '../../app/Shell'
-import { act, useProjects, useRecords } from '../../app/hooks'
+import { act, actMany, useProjects, useRecords } from '../../app/hooks'
+import { plural } from '../../app/format'
+import { downloadRecords } from '../../app/downloads'
+import { pickedFormat, recordDownload, recordFormats } from '../../app/formats'
 import { useUi } from '../../app/state'
-import { Button, EmptyState, Field, Ghost, IconButton, Input, Menu, SearchField, Select, TagInput, TextArea, WindowForm, windowKind } from '../../ui'
+import { Button, EmptyState, Field, Ghost, IconButton, Input, Menu, SearchField, Select, TagInput, TextArea, WindowForm, windowKind, useTicks } from '../../ui'
 import { projectOptions } from '../../app/options'
 import { STAND_IN } from '../../app/samples'
 
@@ -41,8 +44,15 @@ export function Snippets() {
   const narrowed = !!(words || language || tag || projectId)
   const shown = snippets?.filter(s => (!language || s.language === language) && (!tag || s.tags.includes(tag)) && (!projectId || s.projectId === projectId)).filter(s => !words || `${s.title} ${s.language} ${s.tags.join(' ')} ${s.body}`.toLowerCase().includes(words)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   const copy = (s: Snippet) => navigator.clipboard.writeText(s.body).then(() => useUi.getState().toast({ text: `Copied “${s.title}”` }))
+  const ticks = useTicks<Snippet>({ items: shown ?? [], loading: !shown, idOf: s => s.id, noun: ['snippet', 'snippets'], actions: rows => [
+    { id: 'download', label: 'Download', icon: <Download size={15} />, formats: recordFormats({ type: 'snippet', items: rows }), run: async (some, clear, as) => { if (await downloadRecords({ type: 'snippet', items: some }, as)) clear() } },
+    { id: 'trash', label: 'Move to Trash', icon: <Trash2 size={15} />, danger: true, run: async (some, clear) => { if (await actMany('snippet.delete', some.map(s => ({ id: s.id })), n => `Moved ${plural(n, 'snippet')} to Trash`)) clear() } },
+  ], table: { Title: s => s.title, Language: s => s.language, Tags: s => s.tags.join(', '), Project: s => projects.find(p => p.id === s.projectId)?.name ?? '', Code: s => s.body } })
   return (
-    <Page title="Snippets" icon={Code2} count={snippets?.length} actions={<Button variant="primary" icon={<Plus size={14} />} onClick={() => openSnippet()}>New snippet</Button>}>
+    <Page title="Snippets" icon={Code2} count={snippets?.length} actions={<>
+      {!!shown?.length && <Menu label={narrowed ? 'Download the snippets shown' : 'Download all snippets'} placement="bottom-end" items={recordFormats({ type: 'snippet', items: shown })} onPick={as => void downloadRecords({ type: 'snippet', items: shown }, as)}
+        trigger={p => <Button icon={<Download size={14} />} {...p}>{narrowed ? `Download ${shown.length}` : 'Download all'}</Button>} />}
+      <Button variant="primary" icon={<Plus size={14} />} onClick={() => openSnippet()}>New snippet</Button></>}>
       {(!snippets || snippets.length > 0) && <div className="toolbar"><SearchField wrapperClassName="toolbar-search" value={search} onChange={setSearch} placeholder="Find code…" aria-label="Find a snippet" />
         {(languages.length > 1 || language) && <Select size="s" className="toolbar-pick" label="Language" prefix={language ? undefined : 'Language'} allowEmpty="Any" value={language} options={languages} onChange={setLanguage} />}
         {(tags.length > 0 || tag) && <Select size="s" className="toolbar-pick" label="Tag" prefix={tag ? undefined : 'Tag'} allowEmpty="Any" value={tag} options={tags} onChange={setTag} />}
@@ -50,21 +60,22 @@ export function Snippets() {
         {(language || tag || projectId) && <Button small variant="ghost" onClick={() => { setLanguage(null); setTag(null); setProjectId(null) }}>Clear</Button>}
       </div>}
       <Ghost on={!shown}>{!shown || shown.length ? (
-        <div className="snippet-grid">
+        <div className="stack">{ticks.all}<div className="snippet-grid">
           {(shown ?? STAND_IN.snippet).map(s => (
             <article key={s.id} className="item-card snippet-card">
               <header>
+                {ticks.box(s)}
                 <h3>{s.title}</h3>
                 <IconButton small label={`Copy ${s.title}`} onClick={() => copy(s)}><Copy size={14} /></IconButton>
-                <Menu label="Snippet actions" placement="bottom-end" onPick={(v: string) => (v === 'edit' ? openSnippet(s) : act('snippet.delete', { id: s.id }))}
-                  items={[{ value: 'edit', label: 'Edit', icon: <Pencil size={14} /> }, { value: 'trash', label: 'Move to Trash', icon: <Trash2 size={14} />, danger: true }]}
+                <Menu label="Snippet actions" placement="bottom-end" onPick={(v: string) => (v === 'edit' ? openSnippet(s) : pickedFormat(v) !== null ? void downloadRecords({ type: 'snippet', items: [s] }, pickedFormat(v)!) : act('snippet.delete', { id: s.id }))}
+                  items={[{ value: 'edit', label: 'Edit', icon: <Pencil size={14} /> }, recordDownload({ type: 'snippet', items: [s] }), { value: 'trash', label: 'Move to Trash', icon: <Trash2 size={14} />, danger: true }]}
                   trigger={p => <IconButton small label={`Actions for ${s.title}`} {...p}><MoreHorizontal size={15} /></IconButton>} />
               </header>
               <div className="snippet-code"><Code body={s.body} language={s.language} /></div>
               <p className="faint">{[s.language, ...s.tags, projects.find(p => p.id === s.projectId)?.name].filter(Boolean).join(' · ')}</p>
             </article>
           ))}
-        </div>
+        </div>{ticks.dock}</div>
       ) : narrowed ? <EmptyState art="search" title="No snippet matches">Search looks at titles, tags, languages and the code itself.</EmptyState>
         : <EmptyState art="snippets" title="No snippets yet">Keep commands and bits of code you look up again and again. Copying one takes a click.</EmptyState>}</Ghost>
     </Page>

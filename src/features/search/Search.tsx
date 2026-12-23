@@ -1,23 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Archive, ArrowRight, Code2, CornerDownLeft, FileText, FolderKanban, Github, ListTodo, Moon, PanelLeft, Plus, Search as Glass, Settings as Gear, StickyNote, Keyboard, Repeat, Timer } from 'lucide-react'
+import { CornerDownLeft, Github, Plus, Search as Glass } from 'lucide-react'
 import { excerpt, scoreOf, wordsOf } from '../../core/query'
 import { useAuth } from '../../app/format'
 import { useGoogle } from '../../app/google'
 import { act } from '../../app/hooks'
-import { APPROVALS, GITHUB, NAV, SETTINGS, SETTINGS_SECTIONS, UNSORTED } from '../../app/nav'
 import { navigate } from '../../app/router'
-import { editSidebar } from '../../app/SidebarNav'
-import { useUi } from '../../app/state'
-import { syncNow } from '../../app/syncNow'
 import { ScrollArea } from '../../ui'
 import { googleSources } from '../google/search'
-import { newDoc, newNote, newTask } from '../home/create'
-import { newProject } from '../projects/NewProject'
-import { openSnippet } from '../snippets/Snippets'
-import { openBlock } from '../routine/BlockForm'
-import { openFocus } from '../routine/Focus'
-import { openHabit, openRoutine } from '../routine/forms'
-import { openShortcuts } from '../../app/shortcuts'
+import { SETTINGS_SECTIONS } from '../../app/nav'
+import { CommandIcon } from '../../app/commandIcons'
+import { isHere, keysNow, runCommand, useBindings } from '../../app/shortcuts'
+import { COMMAND, COMMANDS } from '../../core/shortcuts/commands'
 import { parseQuickAdd } from '../tasks/quickAdd'
 import { githubSources } from './github'
 import { useLocal, type Entry } from './local'
@@ -27,6 +20,8 @@ import './search.css'
 /** Of one kind, while every kind is shown. */
 const FEW = 5, MANY = 60
 const LAST = 'Create'
+/** Shown before anything is typed, with those of the page; the others are found by their names. */
+const FIRST = ['new.task', 'new.note', 'new.doc', 'new.snippet', 'new.project', 'create', 'focus', 'sync', 'theme', 'shortcuts', 'edit-sidebar']
 const ORDER = ['Projects', 'Tasks', 'Docs', 'Notes', 'Milestones', 'Snippets', 'Habits', 'Routines', 'Journal', 'Issues', 'Pull requests', 'Folders', 'Phases', 'Commands', 'Go to', 'Notifications', 'Approvals', 'Workspaces', 'Releases', 'Branches', 'Commits']
 
 /** Finds anything: what is in this workspace by its name and its text, then GitHub and Google. Also runs commands. */
@@ -37,37 +32,21 @@ export function Search({ close }: { close: () => void }) {
   const [at, setAt] = useState<string | null>(null)
   const list = useRef<HTMLElement>(null)
   const google = useGoogle(), signedIn = !!useAuth()
-  const local = useLocal()
+  const local = useLocal(), bindings = useBindings(s => s.bindings)
   const term = q.trim(), words = useMemo(() => wordsOf(q), [q])
   const sources = useMemo(() => [...(signedIn ? githubSources(local?.projects ?? []) : []), ...googleSources(google)], [signedIn, google, local?.projects])
   const online = useOnline(sources, q)
 
-  const commands = useMemo<Entry[]>(() => {
-    const projects = local?.projects.filter(p => p.status !== 'Done') ?? []
-    const c = (id: string, label: string, icon: React.ReactNode, open: () => void, body = ''): Entry => ({ id, label, icon, open, body, group: 'Commands' })
-    const pages = [...NAV.filter(n => !n.path.startsWith('google/') || google?.services.some(x => n.path === `google/${x}`))
-      .map(n => (UNSORTED.includes(n) ? { ...n, label: `all ${n.label.toLowerCase()}` } : GITHUB.includes(n) ? { ...n, label: `GitHub ${n.label.toLowerCase()}` } : n)),
-    APPROVALS, { path: 'notifications', label: 'Notifications' }, { path: 'activity', label: 'Activity' }, { path: 'trash', label: 'Trash' }, SETTINGS]
-    return [
-      c('new-task', 'New task…', <ListTodo size={15} />, () => newTask(projects), 'create add'), c('new-note', 'New note…', <StickyNote size={15} />, () => newNote(projects), 'create add write'),
-      c('new-doc', 'New doc…', <FileText size={15} />, () => newDoc(projects), 'create add write document'), c('new-snippet', 'New snippet…', <Code2 size={15} />, () => openSnippet(), 'create add code'),
-      c('new-habit', 'New habit…', <Repeat size={15} />, () => openHabit(), 'create add routine daily'), c('new-routine', 'New routine…', <Repeat size={15} />, () => openRoutine(), 'create add habits daily'),
-      c('plan-time', 'Plan time…', <Timer size={15} />, () => openBlock(), 'block day schedule timeline today'),
-      c('focus', 'Start the focus timer…', <Timer size={15} />, () => void openFocus(), 'pomodoro countdown concentrate'),
-      c('new-project', 'New project…', <FolderKanban size={15} />, newProject, 'create add'), c('backup', 'Sync now', <Archive size={15} />, () => void syncNow(), 'backup back up save github'),
-      c('theme', 'Switch light and dark', <Moon size={15} />, () => useUi.getState().setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'), 'theme mode appearance'),
-      c('shortcuts', 'Keyboard shortcuts', <Keyboard size={15} />, openShortcuts, 'keys help hotkeys'),
-      c('edit-sidebar', 'Edit sidebar', <PanelLeft size={15} />, () => editSidebar(), 'groups order names'),
-      ...pages.map((n): Entry => ({ id: `go-${n.path}`, label: `Go to ${n.label}`, icon: <ArrowRight size={15} />, group: 'Go to', open: () => navigate(n.path) })),
-      ...SETTINGS_SECTIONS.map((n): Entry => ({ id: `set-${n.id}`, label: `Settings: ${n.label}`, body: n.find, icon: <Gear size={15} />, group: 'Go to', open: () => navigate(`settings/${n.id}`) })),
-    ]
-  }, [local?.projects, google])
+  const commands = useMemo<Entry[]>(() => COMMANDS.filter(c => c.id !== 'search' && isHere(c) && (!c.id.startsWith('go.google/') || google?.services.some(x => c.id === `go.google/${x}`))).map(c => ({
+    id: c.id, icon: <CommandIcon id={c.id} />, body: c.group === 'Settings' ? SETTINGS_SECTIONS.find(x => c.id === `settings.${x.id}`)?.find : c.find, mark: keysNow(c.id), open: () => void runCommand(c.id), group: c.group === 'Go to' || c.group === 'Settings' ? 'Go to' : 'Commands',
+    label: c.group === 'Go to' ? `Go to ${c.label}` : c.group === 'Settings' ? `Settings: ${c.label.replace(/ settings$/, '')}` : c.label,
+  })), [google, bindings])
 
   const groups = useMemo<{ name: string; items: Found[] }[]>(() => {
     if (!term) return [
       { name: 'Recent', items: [...(local?.entries ?? [])].filter(e => e.at).sort((a, b) => b.at!.localeCompare(a.at!)).slice(0, FEW) },
-      { name: 'Commands', items: commands.filter(c => c.group === 'Commands') },
-      { name: 'Go to', items: commands.filter(c => c.id.startsWith('go-')) },
+      { name: 'Commands', items: [...commands.filter(c => COMMAND.get(c.id)!.scope !== 'app'), ...FIRST.flatMap(id => commands.filter(c => c.id === id))] },
+      { name: 'Go to', items: commands.filter(c => c.id.startsWith('go.')) },
     ]
     const hits = [...(local?.entries ?? []), ...commands].map(e => ({ e, score: scoreOf(words, { title: e.label, keys: e.keys, body: `${e.body ?? ''} ${e.hint ?? ''}` }) })).filter(h => h.score > 0)
       .sort((a, b) => b.score - a.score || (b.e.at ?? '').localeCompare(a.e.at ?? ''))

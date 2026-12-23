@@ -1,4 +1,5 @@
 import { bytesToBase64 } from '../github/client'
+import type { Person } from './ics'
 import { dropToken, forgetPhotosAdd, getGoogle, googleToken, GoogleError, seesWholeDrive } from './auth'
 import { adoptOldIds, googleIds, rememberGoogleId, shortHash } from './ids'
 import type { GoogleService } from './config'
@@ -51,6 +52,16 @@ async function call<T = any>(service: GoogleService, url: string, init: RequestI
   if (init.raw) return res as unknown as T
   const text = await res.text() // some answers are empty (a delete)
   return (text ? JSON.parse(text) : undefined) as T
+}
+/** For many requests in a row: when Google says it is too much, waits a little longer each time and asks again. */
+export async function patient<T>(ask: () => Promise<T>): Promise<T> {
+  for (let wait = 1000; ; wait *= 2) {
+    try { return await ask() } catch (e) {
+      const { status = 0, message } = e as GoogleError
+      if (wait > 16_000 || !(status === 429 || status >= 500 || (status === 403 && /rate|quota/i.test(message)))) throw e
+      await new Promise(r => setTimeout(r, wait + Math.random() * 500))
+    }
+  }
 }
 const q = (params: Record<string, string | number | boolean | undefined>) =>
   new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString()
@@ -447,10 +458,36 @@ export async function contactsSearch(text: string, limit = 10): Promise<Contact[
   return out.slice(0, limit)
 }
 
+interface FullPerson { names?: { displayName?: string; givenName?: string; familyName?: string }[]; emailAddresses?: { value?: string }[]; phoneNumbers?: { value?: string }[]; organizations?: { name?: string; title?: string }[]; addresses?: { formattedValue?: string }[]; birthdays?: { date?: { year?: number; month?: number; day?: number } }[]; biographies?: { value?: string }[]; urls?: { value?: string }[] }
+function toPerson(p: FullPerson): Person {
+  const of = (list?: { value?: string }[]) => [...new Set((list ?? []).flatMap(x => x.value ?? []))], n = p.names?.[0], born = p.birthdays?.map(b => b.date).find(d => d?.year && d.month && d.day)
+  return { name: n?.displayName ?? '', given: n?.givenName, family: n?.familyName, emails: of(p.emailAddresses), phones: of(p.phoneNumbers), company: p.organizations?.[0]?.name, role: p.organizations?.[0]?.title,
+    addresses: (p.addresses ?? []).flatMap(a => a.formattedValue ?? []), birthday: born && [born.year, String(born.month).padStart(2, '0'), String(born.day).padStart(2, '0')].join('-'), note: p.biographies?.[0]?.value, links: of(p.urls) }
+}
+/** Every saved contact, and everyone else Google remembers from mail. */
+export async function allContacts(signal?: AbortSignal): Promise<{ saved: Person[]; others: Person[] }> {
+  const all = async (path: string, params: Record<string, string>, key: 'connections' | 'otherContacts') => {
+    const out: Person[] = []
+    let page: string | undefined
+    do {
+      signal?.throwIfAborted()
+      const r = await patient(() => call<{ connections?: FullPerson[]; otherContacts?: FullPerson[]; nextPageToken?: string }>('contacts', `${PEOPLE}/${path}?${q({ ...params, pageSize: 1000, pageToken: page })}`))
+      out.push(...(r[key] ?? []).map(toPerson))
+      page = r.nextPageToken
+    } while (page)
+    return out.sort((a, b) => (a.name || a.emails[0] || '').localeCompare(b.name || b.emails[0] || ''))
+  }
+  const [saved, others] = await Promise.all([
+    all('people/me/connections', { personFields: 'names,emailAddresses,phoneNumbers,organizations,addresses,birthdays,biographies,urls' }, 'connections'),
+    all('otherContacts', { readMask: 'names,emailAddresses,phoneNumbers' }, 'otherContacts'),
+  ])
+  return { saved, others }
+}
+
 /* ── Calendar ── */
 
 const CAL = 'https://www.googleapis.com/calendar/v3'
-export interface CalEvent { id: string; updated?: string; extendedProperties?: { private?: Record<string, string> }; summary?: string; description?: string; location?: string; start: { date?: string; dateTime?: string; timeZone?: string }; end: { date?: string; dateTime?: string; timeZone?: string }; htmlLink?: string; attendees?: { email: string; displayName?: string; self?: boolean; organizer?: boolean; responseStatus?: string }[]; status?: string; hangoutLink?: string; recurringEventId?: string; organizer?: { email?: string; displayName?: string; self?: boolean }; guestsCanModify?: boolean; conferenceData?: { createRequest?: { requestId: string; conferenceSolutionKey: { type: 'hangoutsMeet' } } } | null }
+export interface CalEvent { id: string; iCalUID?: string; recurrence?: string[]; originalStartTime?: { date?: string; dateTime?: string; timeZone?: string }; updated?: string; extendedProperties?: { private?: Record<string, string> }; summary?: string; description?: string; location?: string; start: { date?: string; dateTime?: string; timeZone?: string }; end: { date?: string; dateTime?: string; timeZone?: string }; htmlLink?: string; attendees?: { email: string; displayName?: string; self?: boolean; organizer?: boolean; responseStatus?: string }[]; status?: string; hangoutLink?: string; recurringEventId?: string; organizer?: { email?: string; displayName?: string; self?: boolean }; guestsCanModify?: boolean; conferenceData?: { createRequest?: { requestId: string; conferenceSolutionKey: { type: 'hangoutsMeet' } } } | null }
 /** Asks Google for a new Meet link on an event. */
 export const newMeet = (): Pick<CalEvent, 'conferenceData'> => ({ conferenceData: { createRequest: { requestId: crypto.randomUUID(), conferenceSolutionKey: { type: 'hangoutsMeet' } } } })
 /** Without this Google leaves an event's video link as it was. */
@@ -467,6 +504,18 @@ export async function allEvents(calendarId: string, from: string, to: string): P
     out.push(...(r.items ?? []))
     page = r.nextPageToken
   } while (page && out.length < 2000)
+  return out
+}
+/** All there is in a calendar: what repeats comes once with its rule, then the days of it that were changed or taken out. */
+export async function allCalendarEvents(calendarId: string, signal?: AbortSignal): Promise<CalEvent[]> {
+  const out: CalEvent[] = []
+  let page: string | undefined
+  do {
+    signal?.throwIfAborted()
+    const r = await patient(() => call<{ items?: CalEvent[]; nextPageToken?: string }>('calendar', `${CAL}/calendars/${encodeURIComponent(calendarId)}/events?${q({ singleEvents: false, maxResults: 2500, pageToken: page })}`))
+    out.push(...(r.items ?? []))
+    page = r.nextPageToken
+  } while (page)
   return out
 }
 export const events = (calendarId: string, opts: { from: string; to: string; text?: string; limit?: number }) =>
@@ -573,6 +622,16 @@ export async function mailThread(id: string): Promise<Mail[]> {
   const t = await call<{ messages?: any[] }>('gmail', `${GM}/threads/${id}?format=full`)
   return (t.messages ?? []).map(m => ({ ...toMail(m, true), ...readable(m) }))
 }
+/* ── For downloads ── */
+export async function threadIds(opts: { label?: string; text?: string; page?: string }): Promise<{ ids: string[]; next?: string }> {
+  const r = await patient(() => call<{ threads?: { id: string }[]; nextPageToken?: string }>('gmail', `${GM}/threads?${q({ q: opts.text, labelIds: opts.label, maxResults: 500, pageToken: opts.page, includeSpamTrash: opts.label === 'SPAM' || opts.label === 'TRASH' || undefined })}`))
+  return { ids: (r.threads ?? []).map(t => t.id), next: r.nextPageToken }
+}
+export const threadMessages = async (id: string) => ((await patient(() => call<{ messages?: any[] }>('gmail', `${GM}/threads/${id}?format=metadata&metadataHeaders=Subject`))).messages ?? [])
+  .map(m => ({ id: m.id as string, subject: header(m, 'Subject'), at: Number(m.internalDate ?? 0), size: Number(m.sizeEstimate ?? 0), draft: !!m.labelIds?.includes('DRAFT') }))
+/** A message just as it was sent, attachments and all: what an .eml file is. */
+export const mailRaw = async (id: string) => Uint8Array.from(b64url((await patient(() => call<{ raw: string }>('gmail', `${GM}/messages/${id}?format=raw`))).raw), c => c.charCodeAt(0))
+
 /* ── For notifications: what is new since last time ── */
 
 export const mailProfile = () => call<{ historyId: string }>('gmail', `${GM}/profile`)

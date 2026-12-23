@@ -8,6 +8,8 @@ import { readHandoff } from '../../core/model/handoff'
 import { tasksIn } from '../../core/notes/tasks'
 import { taskKey } from '../../core/model/plan'
 import { act, copyLocation, useProjects } from '../../app/hooks'
+import { downloadRecords } from '../../app/downloads'
+import { pickedFormat, recordDownload } from '../../app/formats'
 import { ago, useAuth } from '../../app/format'
 import { setParam, setParams } from '../../app/router'
 import { ProjectMark } from '../../app/Shell'
@@ -70,6 +72,7 @@ export function NoteMenu({ note, project, folders }: { note: Note; /** With thes
     else if (v === 'done' || v === 'reopen') act('handoff.done', { id: note.id, done: v === 'done' })
     else if (v === 'locate') copyLocation('note', note.id)
     else if (v === 'history') openVersions('note', note)
+    else if (pickedFormat(v) !== null) void downloadRecords({ type: 'note', items: [note] }, pickedFormat(v)!)
     else if (v === 'trash') act('note.delete', { id: note.id })
     else act('note.update', { id: note.id, kind: v }, { quiet: true })
   }
@@ -78,6 +81,7 @@ export function NoteMenu({ note, project, folders }: { note: Note; /** With thes
       { value: 'edit', label: 'Edit', icon: <Pencil size={14} /> },
       ...(tasks ? [{ value: 'tasks', label: 'Make tasks…', icon: <ListTodo size={14} /> }] : []),
       { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> },
+      recordDownload({ type: 'note', items: [note] }),
       ...(note.kind !== 'handoff' ? [{ value: 'history', label: 'Earlier versions', icon: <History size={14} /> }] : []),
       ...(project && folders?.all.length && note.kind !== 'handoff' ? [moveItem] : []),
       ...(note.kind === 'handoff' ? [{ value: note.doneAt ? 'reopen' : 'done', label: note.doneAt ? 'Open it again' : 'Mark as done', icon: note.doneAt ? <RotateCcw size={14} /> : <Check size={14} /> }] : [
@@ -103,7 +107,7 @@ function NoteThumb({ body }: { body: string }) {
 }
 
 /** A note in a list, read from the top: what it is about, what kind and how old, a few lines, then where it belongs. A click opens all of it in a window (NoteDetail). */
-export function NoteItem({ note, task, project, showProject, folders, tick }: { /** The box that ticks it, while several are being selected. */ tick?: React.ReactNode; note: Note; task?: Task | null; project?: Project; /** Say which project it is in: the list has several. */ showProject?: boolean; folders?: FolderView }) {
+export function NoteItem({ note, task, project, showProject, folders, tick }: { /** The box that ticks it. */ tick?: React.ReactNode; note: Note; task?: Task | null; project?: Project; /** Say which project it is in: the list has several. */ showProject?: boolean; folders?: FolderView }) {
   const Kind = KIND[note.kind]
   const { heading, text } = useMemo(() => previewOf(note), [note])
   const tasks = useMemo(() => hasTasks(note), [note])
@@ -114,10 +118,10 @@ export function NoteItem({ note, task, project, showProject, folders, tick }: { 
   const what = [heading && Kind.label, note.doneAt && 'Done', by && `by ${by}`].filter(Boolean).join(' ')
   const loose = !note.projectId && !note.taskId
   return (
-    <article className="item-card note" data-kind={note.kind} draggable={(!tick && !!folders?.all.length) || undefined} onDragStart={folders?.all.length ? e => { e.dataTransfer.setData(DRAG_NOTE, note.id); e.dataTransfer.effectAllowed = 'move' } : undefined}>
-      {tick}
+    <article className="item-card note" data-kind={note.kind} draggable={!!folders?.all.length || undefined} onDragStart={folders?.all.length ? e => { e.dataTransfer.setData(DRAG_NOTE, note.id); e.dataTransfer.effectAllowed = 'move' } : undefined}>
       <button type="button" className="note-open" aria-label={`Open ${heading ?? (text.slice(0, 60) || 'this note')}`} onClick={() => setParam('note', note.id)} />
       <header>
+        {tick}
         <span className={`dt-card-tile ${Kind.tone}`} aria-hidden="true"><Kind.icon size={16} /></span>
         <div className="note-titles">
           <h3 className="fade-end" title={heading ?? undefined}>{heading ?? Kind.label}</h3>

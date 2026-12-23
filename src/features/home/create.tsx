@@ -5,7 +5,8 @@ import { DOC_TEMPLATE, type Doc, type Project } from '../../core/model/schemas'
 import { openForm } from '../../app/FormDialog'
 import { act, placeHref, useMedia } from '../../app/hooks'
 import { navigate } from '../../app/router'
-import { Button, Menu } from '../../ui'
+import { keysNow, useBindings } from '../../app/shortcuts'
+import { Button, Menu, Tooltip } from '../../ui'
 import { newProject } from '../projects/NewProject'
 import { openNewNote } from '../notes/NewNote'
 import { openSnippet } from '../snippets/Snippets'
@@ -37,10 +38,10 @@ export const newTask = (projects: Project[], at?: string) => openForm({
 
 export const newNote = openNewNote
 
-export const newDoc = (projects: Project[]) => openForm({
+export const newDoc = (projects: Project[], at?: string) => openForm({
   title: 'New doc', icon: <FileText size={16} />, submitLabel: 'Create and write',
   fields: [
-    { key: 'title', label: 'Title', required: true }, projectField(projects, true),
+    { key: 'title', label: 'Title', required: true }, projectField(projects, true, at),
     { key: 'template', label: 'Template', type: 'select', required: true, half: true, initial: 'blank', options: DOC_TEMPLATE.map(t => ({ value: t, label: TEMPLATES[t].label, description: TEMPLATES[t].use, icon: React.createElement(TEMPLATE_ICON[t], { size: 14 }) })) },
   ],
   onSubmit: async v => {
@@ -61,14 +62,15 @@ export function CreateButtons({ projects }: { projects: Project[] }) {
     { value: 'snippet', label: 'Snippet', icon: <Code2 size={14} />, run: () => openSnippet() },
     { value: 'project', label: 'Project', icon: <FolderKanban size={14} />, run: newProject },
   ]
+  useBindings(s => s.bindings)
   return (
     <>
       {narrow ? (
-        <Menu label="Create" placement="bottom-end" items={kinds.map(({ value, label, icon }) => ({ value, icon, label: `New ${label.toLowerCase()}` }))} onPick={v => kinds.find(k => k.value === v)!.run()}
+        <Menu label="Create" placement="bottom-end" items={kinds.map(({ value, label, icon }) => ({ value, icon, hint: keysNow(`new.${value}`), label: `New ${label.toLowerCase()}` }))} onPick={v => kinds.find(k => k.value === v)!.run()}
           trigger={p => <Button variant="primary" icon={<Plus size={14} />} iconRight={<ChevronDown size={13} />} {...p}>New</Button>} />
       ) : <>
-        {kinds.slice(1).map(k => <Button key={k.value} icon={<Plus size={14} />} aria-label={`New ${k.value}`} onClick={k.run}>{k.label}</Button>)}
-        <Button variant="primary" icon={<Plus size={14} />} onClick={kinds[0].run}>New task</Button>
+        {kinds.slice(1).map(k => <Tooltip key={k.value} content={`New ${k.value}`} shortcut={keysNow(`new.${k.value}`)} labelOnly side="bottom"><Button icon={<Plus size={14} />} aria-label={`New ${k.value}`} onClick={k.run}>{k.label}</Button></Tooltip>)}
+        <Tooltip content="New task" shortcut={keysNow('new.task')} labelOnly side="bottom"><Button variant="primary" icon={<Plus size={14} />} onClick={kinds[0].run}>New task</Button></Tooltip>
       </>}
     </>
   )

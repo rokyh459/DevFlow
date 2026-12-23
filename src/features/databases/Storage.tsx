@@ -2,20 +2,26 @@ import React, { useMemo, useRef, useState } from 'react'
 import { Archive, ChevronRight, Copy, Download, FolderInput, FolderPlus, Globe, KeyRound, Link2, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Scale, Trash2, Unplug, Upload, X } from 'lucide-react'
 import { base64, db, s3, type DbServer, type S3Object } from '../../core/databases/client'
 import { endpoint } from '../../core/databases/url'
+import { Bundle, safeName } from '../../core/export/bundle'
+import { base64ToBytes } from '../../core/github/client'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { Page } from '../../app/Shell'
 import { href, navigate, setParams, useRoute } from '../../app/router'
+import { useCommands } from '../../app/shortcuts'
 import { useUi } from '../../app/state'
+import { dropped } from '../../app/dropped'
 import { Thumb, type Picture } from '../../app/Thumb'
 import { MAX_PICTURE, isPicture, pictureType } from '../../core/media/thumb'
+import { downloadFiles } from '../../app/downloads'
 import { ago, fileSize, plural } from '../../app/format'
-import { Button, DataTable, EmptyState, Ghost, IconButton, Menu, SearchField, WindowPanel, cx, openWindow, type TableColumn } from '../../ui'
+import { Button, DataTable, Ghost, IconButton, Menu, SearchField, WindowPanel, cx, openWindow, type TableColumn } from '../../ui'
 import { typeOfFile } from '../../core/docs/fileKinds'
 import { FileContents, FileShape, MediaFile } from '../docs/DocView'
 import { openCredentials } from './Credentials'
 import { FOLDER, kindByName, kindOfFile } from './fileKind'
-import { PaneHead, Tree, TreeGhost } from './Pane'
+import { Pane, PaneHead, Tree, TreeGhost } from './Pane'
 import { openServerForm } from './ServerForm'
+import { Unreachable } from './Unreachable'
 import { change, refreshDb, useLoad } from './shared'
 
 /** S3 storage: buckets on the left, a bucket's folders and files on the right. Files go up in parts of 8 MB through the helper. */
@@ -37,6 +43,7 @@ export function StoragePage({ server }: { server: DbServer }) {
     title: 'New bucket', icon: <Archive size={16} />, submitLabel: 'Create', fields: [{ key: 'name', label: 'Name', required: true, placeholder: 'my-app-uploads', hint: '3 to 63 small letters, numbers and dashes.' }],
     onSubmit: async ({ name }) => { if (!/^[a-z\d][a-z\d.-]{1,61}[a-z\d]$/.test(name)) return 'Use 3 to 63 small letters, numbers and dashes, starting and ending with a letter or number.'; if (!(await change(() => s3.createBucket(server, name), `Created ${name}`))) return 'It wasn’t created.'; go(name) },
   })
+  useCommands({ 'data.database': writable && !server.bucket && create, 'data.refresh': refreshDb })
   const drop = (name: string) => openForm({
     title: `Delete “${name}”?`, icon: <Trash2 size={16} />, danger: true, submitLabel: 'Delete bucket', description: 'The bucket and every file in it are deleted, for good. There is no undo. Type its name to go on.', fields: [{ key: 'name', label: 'Name of the bucket', required: true, placeholder: name }],
     onSubmit: async v => { if (v.name !== name) return 'That isn’t the bucket’s name.'; if (!(await change(() => s3.deleteBucket(server, name, { empty: true }), `Deleted ${name}`))) return 'It wasn’t deleted.'; go(null) },
@@ -62,14 +69,14 @@ export function StoragePage({ server }: { server: DbServer }) {
             {shown?.map(b => <li key={b.name}><a className={cx('dbx-item', b.name === bucket && 'current')} aria-current={b.name === bucket ? 'page' : undefined} href={link(b.name)}><Archive size={14} aria-hidden="true" /><span className="dbx-name">{b.name}</span></a></li>)}
           </ul>}</Ghost>
         </Tree>
-        <section className="dbx-main" aria-label="Open bucket"><div className="dbx-pane">
-          {buckets.error ? <EmptyState art="missing" title="Can’t open this storage" actions={<><Button variant="primary" icon={<Pencil size={14} />} onClick={() => openServerForm({ server })}>Edit connection</Button><Button icon={<RefreshCw size={14} />} loading={buckets.loading} onClick={buckets.reload}>Try again</Button></>}>{buckets.error.message}</EmptyState>
+        <section className="dbx-main" aria-label="Open bucket"><Pane>
+          {buckets.error ? <Unreachable server={server} title="Can’t open this storage" error={buckets.error.message} loading={buckets.loading} reload={buckets.reload} />
             : bucket ? <Bucket key={bucket} server={server} bucket={bucket} prefix={prefix} drop={() => drop(bucket)} />
               : <><PaneHead icon={<Archive size={16} />} title="Buckets" />
-                <DataTable label="Buckets" noun={['bucket', 'buckets']} data={buckets.data ?? []} loading={buckets.loading && !buckets.data} columns={columns} getRowId={b => b.name} onRowOpen={b => go(b.name)} selectable={false} searchPlaceholder="Find a bucket…" persistKey="db-buckets" cards={false} defaultState={{ pageSize: 50 }} actions={button}
+                <DataTable label="Buckets" noun={['bucket', 'buckets']} data={buckets.data ?? []} loading={buckets.loading && !buckets.data} columns={columns} getRowId={b => b.name} onRowOpen={b => go(b.name)} searchPlaceholder="Find a bucket…" persistKey="db-buckets" cards={false} defaultState={{ pageSize: 50 }} actions={button}
                   rowActions={writable ? b => <Menu label={`Actions for ${b.name}`} placement="bottom-end" onPick={() => drop(b.name)} items={[{ value: 'drop', label: 'Delete bucket…', icon: <Trash2 size={14} />, danger: true }]} trigger={p => <IconButton small label={`Actions for ${b.name}`} {...p}><MoreHorizontal size={15} /></IconButton>} /> : undefined}
                   empty={{ art: 'repo', title: 'No buckets yet', body: 'A bucket holds files, like a drive. Make the first one.', action: button }} /></>}
-        </div></section>
+        </Pane></section>
       </div></div>
     </Page>
   )
@@ -148,13 +155,15 @@ function Bucket({ server, bucket, prefix, drop }: { server: DbServer; bucket: st
   const act = (what: string, e: Entry) => {
     const name = nameOf(e.key), end = e.folder ? '/' : ''
     if (what === 'open') { if (e.folder) enter(e.key); else openObject(server, bucket, e.key, types?.[e.key]) }
-    if (what === 'download') void openLink(server, bucket, e.key, true)
+    if (what === 'download') void save([e])
     if (what === 'share') share(server, bucket, e.key)
     if (what === 'usage') void s3.usage(server, bucket, { prefix: e.key }).then(u => tell(`${name}: ${fileSize(u.size)} in ${u.more ? 'over ' : ''}${plural(u.objects, 'file')}`), x => tell(x.message, 'error'))
     if (what === 'rename') openForm({ title: `Rename ${name}`, icon: <Pencil size={16} />, submitLabel: 'Rename', description: e.folder ? 'S3 has no folders to rename: every file in it is copied to the new name, then the old ones are deleted.' : undefined, fields: [{ key: 'to', label: 'New name', required: true, initial: name }], onSubmit: ({ to }) => moveTo(e.key, prefix + to.replace(/^\/+|\/+$/g, '') + end, true, `Renamed to ${to}`) })
     if (what === 'move' || what === 'copy') openForm({ title: `${what === 'move' ? 'Move' : 'Copy'} ${name}`, icon: what === 'move' ? <FolderInput size={16} /> : <Copy size={16} />, submitLabel: what === 'move' ? 'Move' : 'Copy', fields: [{ key: 'to', label: 'New path', required: true, initial: e.key.replace(/\/$/, ''), hint: `In ${bucket}. Folders are made as needed.` }], onSubmit: ({ to }) => moveTo(e.key, to.replace(/^\/+|\/+$/g, '') + end, what === 'move', `${what === 'move' ? 'Moved' : 'Copied'} ${name}`) })
     if (what === 'delete') remove([e])
   }
+  /** One file goes straight to the browser, whatever its size; more, and folders, become a .zip. */
+  const save = (some: Entry[]) => (some.length === 1 && !some[0].folder ? openLink(server, bucket, some[0].key, true).then(() => true) : saveObjects(server, bucket, some))
   const moveTo = async (from: string, to: string, move: boolean, said: string) => {
     if (from === to) return 'Choose another name.'
     if (entries.some(e => e.key === to)) return 'There is already something with this name.'
@@ -164,6 +173,7 @@ function Bucket({ server, bucket, prefix, drop }: { server: DbServer; bucket: st
   }
   const remove = (some: Entry[], clear?: () => void) => confirmAction(some.length === 1 ? `Delete “${nameOf(some[0].key)}”?` : `Delete ${plural(some.length, 'item')}?`, `${some.some(e => e.folder) ? 'Folders go with everything in them. ' : ''}They are deleted from the bucket, for good.`, 'Delete', async () => { if (await change(() => s3.remove(server, bucket, { keys: some.map(e => e.key) }), some.length === 1 ? `Deleted ${nameOf(some[0].key)}` : `Deleted ${plural(some.length, 'item')}`)) clear?.() })
   const newFolder = () => openForm({ title: 'New folder', icon: <FolderPlus size={16} />, submitLabel: 'Create', fields: [{ key: 'name', label: 'Name', required: true }], onSubmit: async ({ name }) => { const key = `${prefix}${name.replace(/^\/+|\/+$/g, '')}/`; if (!(await change(() => s3.put(server, bucket, { key, data: '' }), `Created ${name}`))) return 'It wasn’t created.' } })
+  useCommands({ 'data.folder': writable && newFolder, 'data.upload': writable && (() => picker.current?.click()) })
   const setAccess = (open: boolean) => {
     const go = () => change(() => s3.access(server, bucket, { open }), open ? 'Anyone can read this bucket now' : 'This bucket is private now')
     const own = access.data?.custom ? ' The bucket has a policy of its own, which this replaces.' : ''
@@ -179,7 +189,7 @@ function Bucket({ server, bucket, prefix, drop }: { server: DbServer; bucket: st
   ], [entries, types]) // eslint-disable-line react-hooks/exhaustive-deps
   const parts = prefix.split('/').filter(Boolean)
   return (
-    <div className={cx('dbx-pane db-drop', over && 'over')}
+    <Pane className={cx('db-drop', over && 'over')}
       onDragOver={e => { if (writable && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false) }}
       onDrop={e => { if (!writable || !e.dataTransfer.files.length) return; e.preventDefault(); setOver(false); void dropped(e.dataTransfer).then(upload) }}>
       <PaneHead icon={<Archive size={16} />} title={bucket} sub={access.data && <span className="db-access">{access.data.open ? <><Globe size={12} />Anyone can read</> : <><Lock size={12} />Private</>}</span>}
@@ -196,33 +206,40 @@ function Bucket({ server, bucket, prefix, drop }: { server: DbServer; bucket: st
       {search && <p className="db-rows-count">Names that start with “{search}” <Button size="s" variant="ghost" onClick={() => setSearch('')}>Show all</Button></p>}
       <DataTable label={`Files in ${prefix || bucket}`} noun={['item', 'items']} data={entries} loading={list.loading && !list.data} error={list.error?.message} columns={columns} getRowId={e => e.key} onRowOpen={e => act('open', e)}
         searchPlaceholder={next ? 'Find in what is loaded…' : 'Find here…'} persistKey="db-objects" cards={false} defaultState={{ pageSize: 50 }} pageKey={prefix}
-        selectable={writable} bulkActions={() => [{ id: 'delete', label: 'Delete', icon: <Trash2 size={14} />, danger: true, run: (some, clear) => remove(some, clear) }]}
+        downloadAll={() => void saveObjects(server, bucket, [], { name: nameOf(prefix) || bucket, prefix, search: search || undefined })}
+        bulkActions={() => [{ id: 'download', label: 'Download', icon: <Download size={14} />, run: async (some, clear) => { if (await save(some)) clear() } }, ...(writable ? [{ id: 'delete', label: 'Delete', icon: <Trash2 size={14} />, danger: true, run: (some: Entry[], clear: () => void) => remove(some, clear) }] : [])]}
         rowActions={e => <Menu label={`Actions for ${nameOf(e.key)}`} placement="bottom-end" onPick={(v: string) => act(v, e)}
-          items={[...(e.folder ? [{ value: 'usage', label: 'Measure', icon: <Scale size={14} /> }] : [{ value: 'download', label: 'Download', icon: <Download size={14} /> }, { value: 'share', label: 'Share link…', icon: <Link2 size={14} /> }]),
+          items={[...(e.folder ? [{ value: 'download', label: 'Download', icon: <Download size={14} /> }, { value: 'usage', label: 'Measure', icon: <Scale size={14} /> }] : [{ value: 'download', label: 'Download', icon: <Download size={14} /> }, { value: 'share', label: 'Share link…', icon: <Link2 size={14} /> }]),
             ...(writable ? ['divider' as const, { value: 'rename', label: 'Rename…', icon: <Pencil size={14} /> }, { value: 'move', label: 'Move…', icon: <FolderInput size={14} /> }, { value: 'copy', label: 'Copy…', icon: <Copy size={14} /> }, 'divider' as const, { value: 'delete', label: 'Delete…', icon: <Trash2 size={14} />, danger: true }] : [])]}
           trigger={p => <IconButton small label={`Actions for ${nameOf(e.key)}`} {...p}><MoreHorizontal size={15} /></IconButton>} />}
         empty={{ art: 'repo', title: prefix ? 'This folder is empty' : 'This bucket is empty', body: writable ? 'Drop files here, or choose them.' : 'Files your apps store show up here.', action: writable && <Button icon={<Upload size={14} />} onClick={() => picker.current?.click()}>Upload</Button> }} />
       {next && <div className="db-rows-bar"><Button size="s" variant="ghost" loading={busy} onClick={more}>Load more</Button><Button size="s" variant="ghost" onClick={() => openForm({ title: 'Find in the bucket', submitLabel: 'Find', fields: [{ key: 'q', label: 'Name starts with', required: true }], onSubmit: ({ q }) => setSearch(q) })}>Find by first letters…</Button></div>}
-    </div>
+    </Pane>
   )
 }
 
-
-/** Files dropped on the page, those inside folders too, with their path. */
-async function dropped(data: DataTransfer): Promise<{ file: File; path: string }[]> {
-  // Read before anything waits: the browser empties the list once the event is over.
-  const roots = [...data.items].map(i => i.webkitGetAsEntry?.()).filter(Boolean) as FileSystemEntry[], files = [...data.files]
-  if (!roots.some(r => r.isDirectory)) return files.map(file => ({ file, path: file.name }))
-  const out: { file: File; path: string }[] = []
-  const walk = async (entry: FileSystemEntry): Promise<void> => {
-    if (entry.isFile) { out.push({ file: await new Promise<File>((a, b) => (entry as FileSystemFileEntry).file(a, b)), path: entry.fullPath.slice(1) }); return }
-    const reader = (entry as FileSystemDirectoryEntry).createReader()
-    // It gives a hundred or so at a time, and an empty list at the end.
-    for (;;) { const some = await new Promise<FileSystemEntry[]>((a, b) => reader.readEntries(a, b)); if (!some.length) return; for (const e of some) await walk(e) }
+/** Each file of a .zip is read through the helper, which gives at most this much of one. */
+const MAX_ZIPPED = 50 * 1024 * 1024
+const saveObjects = (server: DbServer, bucket: string, some: Entry[], all?: { name: string; prefix: string; search?: string }) => downloadFiles(all?.name ?? (some.length === 1 ? nameOf(some[0].key) : bucket), async signal => {
+  const out = new Bundle()
+  const add = (dir: string, key: string, size: number | null) => out.add(dir, safeName(nameOf(key)), async () => {
+    if (size !== null && size > MAX_ZIPPED) throw new Error(`It is ${fileSize(size)}, too big for a .zip here. Download it by itself.`)
+    return base64ToBytes((await s3.read(server, bucket, { key, max: MAX_ZIPPED })).data)
+  }, undefined, size !== null && size <= MAX_ZIPPED ? size : 0)
+  const walk = async (dir: string, prefix: string, search?: string): Promise<void> => {
+    let token: string | null = null
+    do {
+      signal.throwIfAborted()
+      const page: { folders: string[]; objects: S3Object[]; next: string | null } = await s3.list(server, bucket, { prefix, search, token })
+      for (const o of page.objects) add(dir, o.key, o.size)
+      for (const f of page.folders) await walk(out.folder(dir, nameOf(f)), f)
+      token = page.next
+    } while (token)
   }
-  for (const r of roots) await walk(r)
-  return out
-}
+  if (all) await walk('', all.prefix, all.search)
+  for (const e of some) if (e.folder) await walk(out.folder('', nameOf(e.key)), e.key); else add('', e.key, e.size)
+  return out.files
+}, { zip: true })
 
 /** The browser fetches the file itself with a signed link, so its size doesn't matter. */
 async function openLink(server: DbServer, bucket: string, key: string, save: boolean) {

@@ -4,6 +4,7 @@ import { decide, inQuiet } from '../src/core/notify/gate'
 import { notify } from '../src/core/notify/notify'
 import { DEFAULT_PREFS, getPrefs, kindSound, prefsFile, readPrefs, takePrefs, type NotifyPrefs } from '../src/core/notify/prefs'
 import { applyPatch } from '../src/core/notify/actions'
+import { customSounds, importSounds, isSoundFile } from '../src/core/notify/sounds'
 import { repoNotices } from '../src/core/notify/sources/repoDiff'
 import { dueNotices } from '../src/core/notify/sources/due'
 import { runNotices } from '../src/core/notify/sources/runs'
@@ -164,6 +165,31 @@ describe('The popup sound', () => {
   })
   it('refuses a sound that doesn’t exist', async () => {
     await expect(execute('notify.prefs.update', { soundName: 'trumpet' })).rejects.toThrow()
+  })
+})
+
+describe('Many sounds at once', () => {
+  const file = (name: string, text: string, type = 'audio/mpeg') => new File([text], name, { type })
+  const length = async (f: Blob) => { const t = await f.text(); if (t === 'broken') throw new Error('no'); return t.length }
+  it('adds each under its file’s name, and goes on past one that can’t be played', async () => {
+    const r = await importSounds([file('Kick.mp3', 'abc'), file('bad.mp3', 'broken'), file('Long.wav', 'a'.repeat(30), 'audio/wav')], { length })
+    expect(r.added).toMatchObject([{ name: 'Kick', ext: 'mp3', start: 0, end: 3 }, { name: 'Long', ext: 'wav', end: 8, duration: 30 }])
+    expect(r.failed).toEqual([{ name: 'bad.mp3', why: 'Can’t be played' }])
+    expect((await customSounds()).map(s => s.name)).toEqual(['Kick', 'Long'])
+  })
+  it('skips the very same file, not another of the same name', async () => {
+    await importSounds([file('Kick.mp3', 'abc')], { length })
+    const r = await importSounds([file('Kick.mp3', 'abc'), file('Kick.mp3', 'xyz'), file('Kick.mp3', 'xyz')], { length })
+    expect([r.added.length, r.same]).toEqual([1, 2])
+  })
+  it('keeps what was added when stopped', async () => {
+    const stop = new AbortController()
+    const r = await importSounds([file('a.mp3', 'a'), file('b.mp3', 'bb')], { length, signal: stop.signal, onStep: i => { if (i === 1) stop.abort() } })
+    expect(r.added.map(s => s.name)).toEqual(['a'])
+  })
+  it('tells the sounds in a folder from the rest', () => {
+    const is = (name: string, type = '') => isSoundFile({ name, type })
+    expect([is('a.MP3'), is('a', 'audio/x-thing'), is('cover.jpg', 'image/jpeg'), is('._a.mp3', 'audio/mpeg'), is('notes')]).toEqual([true, true, false, false, false])
   })
 })
 

@@ -14,6 +14,7 @@
  * on top, then tools and filters on one line under it. Filters never wrap; they scroll sideways with faded
  * edges, so the bar keeps its shape. */
 .dt-toolbar { display: grid; gap: var(--s-2); min-width: 0; }
+.dt-toolbar:empty { display: none; }
 .dt-head { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
 .dt-head > .dt-lead { display: flex; align-items: center; flex: none; min-width: 0; }
 .dt-head > .dt-search { flex: 0 1 17rem; min-width: 12rem; }
@@ -28,6 +29,7 @@
   .dt-head > .dt-search { flex: 1 1 12rem; }
   .dt-filters { order: 9; flex-basis: 100%; margin-inline: -2px; }
 }
+@container dt (max-width: 48rem) { .dt-download.btn span { display: none; } }
 @container dt (max-width: 34rem) {
   .dt-head > .dt-lead { flex-basis: 100%; }
   .dt-head > .dt-lead > * { flex: 1; }
@@ -235,11 +237,10 @@
 .dt-card-li { display: grid; min-width: 0; }
 .dt-card { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3) var(--s-4); }
 .dt-card[data-icon] { padding-left: var(--s-3); }
-.dt-card[data-selected] { border-color: color-mix(in oklch, var(--accent) 55%, transparent); background: color-mix(in oklch, var(--accent) 8%, var(--bg-raised)); }
+.dt-card[data-selected] { border-color: color-mix(in oklch, var(--accent) 55%, transparent); background: color-mix(in oklab, var(--accent) 8%, var(--bg-raised)); }
 
 .dt-card-head { display: flex; align-items: center; gap: var(--s-3); min-width: 0; }
-.dt-card-lead { display: grid; flex: none; place-items: center; min-height: 2.5rem; }
-.dt-card-lead > * { grid-area: 1 / 1; }
+.dt-card-lead { display: flex; flex: none; align-items: center; gap: var(--s-3); min-height: 2.5rem; }
 .dt-card-tile {
   --tile: var(--text-muted);
   display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: var(--r-control);
@@ -249,13 +250,6 @@
 .dt-card-tile.amber { --tile: var(--amber); } .dt-card-tile.red { --tile: var(--red); } .dt-card-tile.violet { --tile: var(--violet); }
 .dt-card-tick { display: inline-flex; }
 .dt-card-tick .checkbox { margin-top: 0; }
-@media (hover: hover) {
-  .dt-card[data-icon] .dt-card-tick { opacity: 0; transition: opacity var(--dur-1); }
-  .dt-card[data-icon]:is(:hover, :focus-visible, :focus-within, [data-selected]) .dt-card-tick { opacity: 1; }
-  .dt-card:is(:hover, :focus-visible, :focus-within, [data-selected]) .dt-card-tile:not(:only-child) { opacity: 0; }
-}
-/* Nothing to point with: the two stand side by side. */
-@media (hover: none) { .dt-card[data-icon] .dt-card-lead { grid-auto-flow: column; gap: var(--s-3); } .dt-card-lead > * { grid-area: auto; } }
 
 .dt-card-titles { flex: 1; min-width: 0; min-height: 2.5rem; display: grid; align-content: center; gap: 1px; }
 .dt-card-title { font: var(--t-strong); line-height: 1.4; }
@@ -323,6 +317,9 @@
 @media (max-width: 40rem) {
   .dt-dock-btn span:not(.dt-dock-num) { display: none; }
   .dt-dock-count span:not(.dt-dock-num) { display: none; }
+  /* Seven buttons fit beside the count, each as wide as it needs. */
+  .dt-dock-btn { flex: none; padding-inline: var(--s-2); }
+  .dt-dock-count { padding-inline-end: var(--s-1); }
   /* The count and the rows-per-page share the first line; the page buttons, when there are any, get the next. */
   .dt-range-text { flex: 1 1 auto; }
   .dt-steps { flex: 1 1 100%; justify-content: center; }
@@ -357,19 +354,28 @@
 .dt-own { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); min-width: 0; padding-top: var(--s-2); }
 .dt-view-icon { display: inline-grid; }
 
-/* ── Selecting several in the screen's own rows and cards ── */
-/* The box covers the row or card it is in, so a click anywhere ticks it instead of opening it. */
-.dt-pick { flex: none; display: inline-flex; }
-:is(.row, .item-card) > .dt-pick, :is(.row, .item-card) .dt-pick :is(.check-row, .checkbox) { position: static; }
-:is(.row, .item-card) .dt-pick .checkbox { margin-top: 0; }
-:is(.row, .item-card) .dt-pick input { z-index: 5; width: 100%; height: 100%; pointer-events: auto; border-radius: inherit; }
-.row:has(> .dt-pick input:checked) { background: var(--bg-selected); }
-.item-card:has(.dt-pick input:checked) { border-color: var(--accent); }
-.item-card.item-card > .dt-pick { position: absolute; inset: 0; z-index: 6; justify-content: flex-end; align-items: flex-start; padding: var(--s-3); border-radius: inherit; }
-.item-card:has(> .dt-pick) :is(.note-more, .board-card-menu) { visibility: hidden; }
-.item-card > .dt-pick svg { background: var(--bg-raised); }
-.item-card > .dt-pick input:checked + svg { background: var(--accent); }
-.dt-picking[aria-pressed='true'], .dt-saved[data-on] { background: var(--accent-soft); color: var(--accent-text); }
+/* ── Tick boxes in the screen's own rows and cards ── */
+/* The box is above what opens the row, and is pressed a little beyond its edge: with a finger, a full 44px. */
+.dt-pick { position: relative; z-index: 3; flex: none; display: inline-flex; }
+.dt-pick .checkbox { margin-top: 0; }
+/* Cards and rows whose parts let the press through to what opens them. */
+.dt-pick :is(.checkbox, input) { pointer-events: auto; }
+.dt-pick .checkbox input, .dt-tick .checkbox input, .dt-card-tick .checkbox input { inset: -7px; width: calc(100% + 14px); height: calc(100% + 14px); }
+@media (pointer: coarse) { .dt-pick .checkbox input, .dt-tick .checkbox input, .dt-card-tick .checkbox input { inset: -13px; width: calc(100% + 26px); height: calc(100% + 26px); } }
+.row:has(> .dt-pick input:checked), .tick-row:has(> .dt-pick input:checked) > * { background: var(--bg-selected); }
+.tick-row:has(> .dt-pick input:checked) > .dt-pick { background: none; }
+.item-card:has(.dt-pick input:checked) { border-color: var(--accent); background: color-mix(in oklab, var(--accent) 8%, var(--bg-raised)); }
+/* A row that a component of its own draws: the box lies in the room kept for it at the start. */
+.tick-row { position: relative; min-width: 0; }
+.tick-row > .dt-pick { position: absolute; top: 50%; left: var(--s-3); translate: 0 -50%; }
+.tick-row > :not(.dt-pick) { padding-left: calc(var(--s-3) + 1.125rem + var(--s-3)); }
+/* “Select all”, in line with the boxes under it. */
+.dt-all { display: flex; padding: 0 var(--s-3); min-height: 1.75rem; align-items: center; }
+.dt-all .check-row { align-items: center; }
+.dt-all .checkbox { margin-top: 0; }
+.dt-all .check-label, .dt-all label { font: var(--t-meta); color: var(--text-muted); }
+@media (pointer: coarse) { .dt-all { min-height: 2.75rem; } }
+.dt-saved[data-on] { background: var(--accent-soft); color: var(--accent-text); }
 
 /* ── Saved filters ── */
 .dt-saved-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; max-height: 14rem; overflow-y: auto; }
@@ -379,3 +385,5 @@
 .dt-saved-list .dt-opt[aria-pressed='true'], .dt-saved-list .dt-opt[aria-pressed='true'] svg { color: var(--accent-text); }
 .dt-saved-new { display: flex; gap: var(--s-2); }
 .dt-saved-new .input { min-width: 0; flex: 1; height: var(--control-h-s); }
+/* How much further in a row's text starts with a box in front: the rules that wrap a narrow row add it. */
+:is(.row, .rm-row, .skill-row):has(> .dt-pick) { --box: calc(1.125rem + var(--s-3)); }

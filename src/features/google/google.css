@@ -435,3 +435,24 @@ a.gi-chip:hover { border-color: var(--border); color: var(--text); background: v
 .g-pick-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .g-pick-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .g-pick-note { margin: 0; color: var(--text-muted); font-size: 0.8125rem; }
+
+.g-mail-find { display: flex; align-items: center; gap: var(--s-1); }
+.g-mail-find > :first-child { flex: 1; min-width: 0; }
+.g-photo-bar { display: flex; align-items: center; gap: var(--s-1); }
+.g-photo-bar > p { flex: 1; margin-block: 0; }
+.g-photo-bar { margin-bottom: var(--s-3); }
+
+/* The box of a conversation in the room before its sender, of a photo on its corner, where it shows on any picture. */
+.g-thread:has(> .dt-pick) { padding-left: calc(var(--s-3) + 1.125rem + var(--s-3)); }
+.g-thread > .dt-pick:not(.g-thread-open) { position: absolute; top: calc(var(--s-3) + 0.125rem); left: var(--s-3); }
+.g-thread:has(> .dt-pick input:checked) { background: var(--bg-selected); }
+.g-photos .dt-pick { position: absolute; top: var(--s-2); left: var(--s-2); padding: 4px; border-radius: var(--r-xs); background: color-mix(in oklch, var(--bg-raised) 85%, transparent); }
+.g-photos li:has(.dt-pick input:checked) .g-photo { outline: 3px solid var(--accent); outline-offset: 2px; }
+.gi[data-box] { grid-template-columns: auto 2.75rem minmax(0, 1fr) auto auto; }
+.gi:has(> .dt-pick input:checked) { background: var(--bg-selected); }
+@media (max-width: 40rem) { .gi[data-box] { grid-template-columns: auto 2.5rem minmax(0, 1fr) auto; } }
+@media (max-width: 40rem) {
+  /* The calendar's colour after the box, as it is where there is room. */
+  .g-agenda .tick-row > .g-agenda-row { padding-left: calc(var(--s-3) + 1.125rem + var(--s-3) + 3px + var(--s-3)); }
+  .g-agenda .tick-row > .g-agenda-row::before { left: calc(var(--s-3) + 1.125rem + var(--s-3)); }
+}

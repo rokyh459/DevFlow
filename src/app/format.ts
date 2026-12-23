@@ -103,5 +103,6 @@ export function download(name: string, content: BlobPart, type: string) {
   a.href = URL.createObjectURL(new Blob([content], { type }))
   a.download = name
   a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  // Not at once: a big file is still being read by then.
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
 }

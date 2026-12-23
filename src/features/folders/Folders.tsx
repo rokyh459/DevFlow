@@ -5,6 +5,8 @@ import { act, useRecords } from '../../app/hooks'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { href, setParam, useRoute } from '../../app/router'
 import { IconButton, Menu } from '../../ui'
+import { downloadFolder } from '../../app/downloads'
+import { downloadItem, pickedFormat, zipFormats } from '../../app/formats'
 import { plural } from '../../app/format'
 import './folders.css'
 
@@ -170,9 +172,10 @@ function FolderMenu({ folder, project, all }: { folder: Folder; project: Project
       { value: 'rename', label: 'Rename…', icon: <Pencil size={14} /> },
       { value: 'move', label: 'Move to…', icon: <FolderInput size={14} /> },
       { value: 'sub', label: 'New folder inside…', icon: <FolderPlus size={14} /> },
+      downloadItem(zipFormats()),
       'divider',
       { value: 'trash', label: 'Move to Trash…', icon: <Trash2 size={14} />, danger: true },
-    ]} onPick={v => v === 'rename' ? renameFolder(folder) : v === 'sub' ? newFolder(project, folder)
+    ]} onPick={v => pickedFormat(v) !== null ? void downloadFolder(folder, pickedFormat(v)!) : v === 'rename' ? renameFolder(folder) : v === 'sub' ? newFolder(project, folder)
       : v === 'move' ? moveToFolder({ type: 'folder', id: folder.id, title: folder.name, folderId: folder.parentId }, project, all)
         : confirmAction(`Move “${folder.name}” to Trash?`, 'The folders, notes and docs in it go with it, and come back together if you restore it.', 'Move to Trash', () => act('folder.delete', { id: folder.id }))}
       trigger={p => <IconButton small label={`More for ${folder.name}`} {...p}><MoreHorizontal size={15} /></IconButton>} />

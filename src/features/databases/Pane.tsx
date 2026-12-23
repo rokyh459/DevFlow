@@ -1,6 +1,6 @@
-import React, { useEffect, useRef } from 'react'
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { File } from 'lucide-react'
-import { Ghost, ScrollArea } from '../../ui'
+import { Ghost, ScrollArea, TableBar, cx } from '../../ui'
 import { useHoldSnapshot } from '../../app/snapshot'
 
 /** While a part of the page that is loaded on its own arrives. */
@@ -27,15 +27,22 @@ export function Reveal({ at }: { at?: string | null }) {
   return <span ref={here} hidden />
 }
 
-/** What is open in a server's page: its name, the ways to look at it, and what can be done with it. */
+const SetBar = createContext<(el: HTMLElement | null) => void>(() => {})
+/** What is open in a server's page: a PaneHead and what it heads. A table in it puts its tools in that head, so there is one bar. */
+export function Pane({ className, children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
+  const [bar, setBar] = useState<HTMLElement | null>(null)
+  return <SetBar.Provider value={setBar}><TableBar.Provider value={bar}><div className={cx('dbx-pane', className)} {...rest}>{children}</div></TableBar.Provider></SetBar.Provider>
+}
+
+/** Its name and the ways to look at it, then the tools of what is shown and what can be done with it. Goes in a Pane. */
 export function PaneHead({ icon, title, sub, views, actions }: { icon: React.ReactNode; title: string; sub?: React.ReactNode; views?: React.ReactNode; actions?: React.ReactNode }) {
   return (
     <header className="dbx-head">
       <span className="dbx-head-icon" aria-hidden="true">{icon}</span>
       <h2>{title}</h2>
       {sub && <span className="dbx-head-sub">{sub}</span>}
-      <span className="page-spacer" />
-      {views}
+      {views && <div className="dbx-head-views">{views}</div>}
+      <div className="dbx-head-tools" ref={useContext(SetBar)} />
       {actions}
     </header>
   )

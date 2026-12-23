@@ -1,14 +1,16 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Bookmark, Braces, CalendarRange, CheckSquare, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsLeft,
-  ChevronsRight, ChevronsUpDown, Download, FileSpreadsheet, LayoutGrid, Rows2, Rows4, RotateCcw, RefreshCw, Rows3, SlidersHorizontal, X,
+  AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Bookmark, CalendarRange, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsLeft,
+  ChevronsRight, ChevronsUpDown, Download, Files, LayoutGrid, Rows2, Rows4, RotateCcw, RefreshCw, Rows3, SlidersHorizontal, X,
 } from 'lucide-react'
 import { RangeCalendar } from './Calendar'
 import { Art, type ArtName } from './Art'
 import { Button, IconButton } from './Button'
 import { cx, usePresence, useStableId } from './core'
 import { Dropdown } from './Dropdown'
+import { Menu, type MenuEntry } from './Menu'
+import { saveRows, tableFormats } from './table-files'
 import { Checkbox, SearchField, Segmented } from './fields'
 import { WindowPanel, openWindow, refreshWindow } from './Windows'
 import { Ghost, useGhosted } from './Ghost'
@@ -16,12 +18,18 @@ import { Popover } from './Popover'
 import { ScrollArea } from './ScrollArea'
 import { Tooltip } from './Tooltip'
 import {
-  applyFilters, applySearch, applySort, countOptions, download, EMPTY_STATE, isDateFilter, isDefaultState, isSortable, nextSort,
-  PAGE_SIZES, pageCountOf, pageWindow, readPrefs, toCsv, toJson, writePrefs,
+  applyFilters, applySearch, applySort, countOptions, EMPTY_STATE, isDateFilter, isDefaultState, isSortable, nextSort,
+  PAGE_SIZES, pageCountOf, pageWindow, readPrefs, tableRows, writePrefs,
   type SavedView, type TableColumn, type TableDensity, type TableFilter, type TableOptionFilter, type TablePrefs, type TableSort, type TableState, type TableView,
 } from './table-model'
 
 export * from './table-model'
+
+/**
+ * Where a table under it puts its toolbar, so a screen with a heading of its own has one bar and not two.
+ * Undefined: above its rows, as usual. Null: the heading isn't there yet.
+ */
+export const TableBar = createContext<HTMLElement | null | undefined>(undefined)
 
 export interface BulkAction<T> {
   id: string
@@ -30,7 +38,9 @@ export interface BulkAction<T> {
   danger?: boolean
   disabled?: boolean
   /** `clear` empties the selection, for an action that's done with it. */
-  run: (rows: T[], clear: () => void) => void
+  run: (rows: T[], clear: () => void, format?: string) => void
+  /** What it can be made into: pressing it asks which, and `run` gets the value. */
+  formats?: MenuEntry<string>[]
 }
 
 /** A way to show the rows that only one screen has (a board, a timeline). It gets what the search and filters leave. */
@@ -76,12 +86,15 @@ export interface DataTableProps<T> {
   rowDrag?: (row: T) => { type: string; value: string } | undefined
   /** The row's own buttons or menu, at the row's end and a card's top. */
   rowActions?: (row: T) => ReactNode
-  /**
-   * Tick rows (the default); a dock then offers the bulk actions and a download of them. 'toggle': only after “Select
-   * several” is pressed, for lists that are mostly read; a click on a row then ticks it.
-   */
-  selectable?: boolean | 'toggle'
+  /** Tick rows (the default), in every view; a dock then offers the bulk actions and a download of them. */
+  selectable?: boolean
   bulkActions?: (rows: T[]) => BulkAction<T>[]
+  /**
+   * Every list can be saved as a table; a 'download' among the bulk actions adds what it makes, and is offered for all
+   * rows at once too. This does that instead when no filter is on, for a list that isn't all here: more pages, or
+   * folders beside it. It says false for a format it leaves to the bulk action.
+   */
+  downloadAll?: (format?: string) => unknown
   /** The screen's own buttons, at the toolbar's end ("New issue"). */
   actions?: ReactNode
   /** Rows under headings, in the order each heading first appears on the page. */
@@ -106,7 +119,7 @@ export interface DataTableProps<T> {
   top?: ReactNode
   /** First in the toolbar, before the search: a switch that picks what the table holds. */
   lead?: ReactNode
-  /** Names the CSV/JSON download; without it the table offers none (the selection dock still can). */
+  /** Names the file of a table download; else the label does. */
   exportName?: string
   /** Remembers view, density and hidden columns in this browser under this key. */
   persistKey?: string
@@ -124,13 +137,12 @@ export interface DataTableProps<T> {
 }
 
 const plural = (n: number, noun: readonly [string, string]) => `${n.toLocaleString()} ${n === 1 ? noun[0] : noun[1]}`
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'rows'
 const INTERACTIVE = 'a, button, input, select, textarea, label, [role="checkbox"], [role="combobox"], [role="menuitem"]'
 
 /**
  * A table that searches, filters (with counts), sorts, pages, groups, expands rows, selects them (shift-click
- * for a range) with bulk actions, hides columns, switches density and between table and cards, exports CSV and
- * JSON, and shows loading, error, empty and no-match states. Everything runs on the rows it's given.
+ * for a range) with bulk actions, hides columns, switches density and between table and cards, downloads as Excel, CSV, JSON or
+ * Markdown, and shows loading, error, empty and no-match states. Everything runs on the rows it's given.
  *
  * Keyboard: ↑ ↓ move between rows, Enter opens one, Space ticks it; Escape clears the selection.
  */
@@ -142,12 +154,10 @@ export function DataTable<T>(props: DataTableProps<T>) {
 function KeyedTable<T>(props: DataTableProps<T>) {
   const {
     data, columns, getRowId, label, noun = ['row', 'rows'], filters = [], searchable = true, searchPlaceholder = 'Search…',
-    renderDetail, onRowOpen, rowDrag, rowActions, selectable: selecting = true, bulkActions, actions, groupBy, pageSizes = PAGE_SIZES,
+    renderDetail, onRowOpen, rowDrag, rowActions, selectable = true, bulkActions, downloadAll, actions, groupBy, pageSizes = PAGE_SIZES,
     defaultState, onStateChange, defaultView = 'table', cards = true, table = true, exportName, persistKey, loading: firstLoad, error, onReload, reloading,
     empty, maxHeight, className, renderCard, cardIcon, cardsClassName, views, top, lead: leadSlot, remoteSearch, more, pageKey, savable,
   } = props
-  const [picking, setPicking] = useState(false)
-  const selectable = selecting === 'toggle' ? picking : selecting
   const uid = useStableId()
 
   /* ── Query state ── */
@@ -208,6 +218,7 @@ function KeyedTable<T>(props: DataTableProps<T>) {
   const narrowed = !!state.search || Object.values(state.filters).some(v => v.some(Boolean))
   const reset = () => update({ ...initial, pageSize: state.pageSize, page: 1 })
 
+
   /* ── Selection ── */
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const sectionRef = useRef<HTMLElement>(null)
@@ -239,18 +250,24 @@ function KeyedTable<T>(props: DataTableProps<T>) {
     for (const id of pageIds) on ? next.add(id) : next.delete(id)
     setSelected(next)
   }
-  const clearSelection = () => { setSelected(new Set()); lastTicked.current = null; setPicking(false) }
+  const clearSelection = () => { setSelected(new Set()); lastTicked.current = null }
 
   /* ── Expanded rows ── */
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const toggleOpen = (id: string) => setExpanded(was => { const n = new Set(was); n.has(id) ? n.delete(id) : n.add(id); return n })
 
-  /* ── Export ── */
-  const name = exportName ?? slug(label)
-  const exportRows = (which: T[], suffix = '') => ({
-    csv: () => download(`${name}${suffix}.csv`, toCsv(which, visible), 'text/csv;charset=utf-8'),
-    json: () => download(`${name}${suffix}.json`, toJson(which, visible), 'application/json'),
-  })
+  /* ── Download ── */
+  /** The bulk actions with a download that has the table's own formats too. */
+  const actionsFor = (which: T[], some: boolean): BulkAction<T>[] => {
+    const list = bulkActions?.(which) ?? [], own = list.find(a => a.id === 'download')
+    const all: BulkAction<T> = {
+      id: 'download', label: 'Download', icon: <Download size={15} />, ...own,
+      formats: [...(own ? own.formats?.length ? own.formats : [{ value: '', label: 'Files as they are', icon: <Files size={14} /> }] : []), ...tableFormats(some ? 'The selected rows' : 'This list', own?.formats)],
+      run: (r, clear, format = '') => { if (format.startsWith('table:')) void saveRows(`${exportName ?? label}${some ? ' (selected)' : ''}`, tableRows(r, visible), format); else own?.run(r, clear, format || undefined) },
+    }
+    return own ? list.map(a => (a === own ? all : a)) : [...list, all]
+  }
+  const downloads = selectable && !firstLoad && !error && total > 0 ? actionsFor(rows, false).find(a => a.id === 'download') : undefined
 
   /* ── Saved searches ── */
   const saved = prefs.saved ?? []
@@ -270,7 +287,6 @@ function KeyedTable<T>(props: DataTableProps<T>) {
     } : {}),
     onClick: (e: React.MouseEvent<HTMLElement>) => {
       if ((e.target as Element).closest(INTERACTIVE) || window.getSelection()?.toString()) return
-      if (selecting === 'toggle' && picking) { shiftHeld.current = e.shiftKey; return tick(id, !selected.has(id)) }
       onRowOpen?.(row)
     },
     onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
@@ -289,7 +305,7 @@ function KeyedTable<T>(props: DataTableProps<T>) {
     onKeyDownCapture: (e: React.KeyboardEvent) => { shiftHeld.current = e.shiftKey },
   })
 
-  /** For the screen's own rows and cards: their box, which covers the row it is in, so a click anywhere ticks it. */
+  /** For the screen's own rows and cards: their box. */
   const tickOf = (row: T): ReactNode => {
     if (!selectable) return null
     const id = getRowId(row)
@@ -454,7 +470,6 @@ function KeyedTable<T>(props: DataTableProps<T>) {
         onFilter={(id, values) => update({ filters: { ...state.filters, [id]: values }, page: 1 })}
         onClearFilters={() => update({ filters: {}, page: 1 })}
         canReset={canReset} onReset={reset} onReload={onReload} reloading={reloading}
-        picking={selecting === 'toggle' && data.length > 0 ? picking : undefined} onPicking={on => (on ? setPicking(true) : clearSelection())}
         saved={savable && persistKey ? { list: saved, now: savedNow, canSave: canReset && !savedNow,
           open: v => update({ search: v.search, filters: v.filters, sort: v.sort, page: 1 }),
           save: name => setPref({ saved: [...saved.filter(v => v.name !== name), { name, search: state.search, filters: Object.fromEntries(Object.entries(state.filters).filter(([, v]) => v.some(Boolean))), sort: state.sort }] }),
@@ -465,10 +480,13 @@ function KeyedTable<T>(props: DataTableProps<T>) {
         columns={columns} hidden={prefs.hidden} onHidden={hidden => setPref({ hidden })}
         density={prefs.density} onDensity={density => setPref({ density })}
         expand={renderDetail && view === 'table' ? { all: () => setExpanded(new Set(pageIds)), none: () => setExpanded(new Set()), any: expanded.size > 0 } : undefined}
-        exports={exportName ? exportRows(rows) : undefined} total={total} noun={noun} actions={actions} lead={leadSlot}
+        actions={actions} lead={leadSlot}
         sortable={columns.filter(isSortable)} sort={state.sort} onSort={sort}
+        download={downloads && { label: narrowed ? `Download ${total.toLocaleString()}` : 'Download all', title: narrowed ? `Download the ${plural(total, noun)} shown` : `Download all ${noun[1]}`, formats: downloads.formats!,
+          run: f => { if (!downloadAll || narrowed || f.startsWith('table:') || downloadAll(f || undefined) === false) downloads.run(rows, () => {}, f) } }}
       />
       {top}
+      {selectable && view !== 'table' && !loading && !standIn && !error && total > 1 && <SelectAll count={selectedRows.length} total={total} noun={noun} onChange={on => (on ? setSelected(new Set(rows.map(getRowId))) : clearSelection())} />}
       {waited.current ? <Ghost on={standIn}>{body}</Ghost> : body}
       {(view === 'cards' || own?.paged) && !firstLoad && !error && total > 0 && (
         <Pager page={page} open={!!more} pageCount={pageCount} pageSize={state.pageSize} pageSizes={pageSizes} total={total} noun={noun} detached
@@ -477,8 +495,7 @@ function KeyedTable<T>(props: DataTableProps<T>) {
       {selectable && (
         <SelectionDock anchor={sectionRef} count={selectedRows.length} total={total} noun={noun}
           onSelectAll={selectedRows.length < total ? () => setSelected(new Set(rows.map(getRowId))) : undefined}
-          actions={bulkActions?.(selectedRows) ?? []} rows={selectedRows} onClear={clearSelection}
-          exports={exportRows(selectedRows, '-selected')} />
+          actions={selectedRows.length ? actionsFor(selectedRows, true) : []} rows={selectedRows} onClear={clearSelection} />
       )}
     </section>
   )
@@ -497,11 +514,9 @@ function Toolbar<T>(p: {
   columns: TableColumn<T>[]; hidden: string[]; onHidden: (hidden: string[]) => void
   density: TableDensity; onDensity: (d: TableDensity) => void
   expand?: { all: () => void; none: () => void; any: boolean }
-  exports?: { csv: () => void; json: () => void }
-  total: number; noun: readonly [string, string]; actions?: ReactNode; lead?: ReactNode
+  actions?: ReactNode; lead?: ReactNode
   sortable: TableColumn<T>[]; sort: TableSort | null; onSort: (s: TableSort | null) => void
-  /** Selecting several is on or off; undefined when this table doesn't offer it. */
-  picking?: boolean; onPicking: (on: boolean) => void
+  download?: { label: string; title: string; formats: MenuEntry<string>[]; run: (format: string) => void }
   saved?: SavedProps
 }) {
   // A typed search is applied a beat later, so a long list doesn't re-filter on every keystroke.
@@ -526,8 +541,8 @@ function Toolbar<T>(p: {
     }))
   })
 
-  return (
-    <div className="dt-toolbar">
+  const bar = useContext(TableBar)
+  const head = (
       <div className="dt-head">
         {p.lead && <div className="dt-lead">{p.lead}</div>}
         {p.searchable && (
@@ -555,9 +570,8 @@ function Toolbar<T>(p: {
             options={p.sortable.flatMap(c => [{ value: `${c.id}:asc`, label: `${c.header} ↑` }, { value: `${c.id}:desc`, label: `${c.header} ↓` }])} />
         )}
         {p.saved && (p.saved.canSave || p.saved.list.length > 0) && <SavedViews {...p.saved} />}
-        {p.picking !== undefined && (
-          <IconButton small variant="ghost" className="dt-picking" label={p.picking ? 'Stop selecting' : `Select several ${p.noun[1]}`} aria-pressed={p.picking} onClick={() => p.onPicking(!p.picking)}><CheckSquare size={15} /></IconButton>
-        )}
+        {p.download && <Menu label={p.download.title} placement="bottom-end" items={p.download.formats} onPick={p.download.run}
+          trigger={t => <Button size="s" variant="ghost" className="dt-download" icon={<Download size={15} />} aria-label={p.download!.title} title={p.download!.title} {...t}><span>{p.download!.label}</span></Button>} />}
         {p.onReload && (
           <IconButton small variant="ghost" label="Reload" onClick={p.onReload} aria-busy={p.reloading || undefined}>
             <RefreshCw size={15} className={cx(p.reloading && 'dt-spin')} />
@@ -571,6 +585,10 @@ function Toolbar<T>(p: {
         </div>
         {p.actions && <div className="dt-actions-slot">{p.actions}</div>}
       </div>
+  )
+  return (
+    <div className="dt-toolbar">
+      {bar === undefined ? head : bar && createPortal(head, bar)}
       {chips.length > 0 && (
         <ul className="dt-chips" aria-label="Active filters">
           {chips.map(c => (
@@ -643,7 +661,6 @@ function ViewOptions<T>(p: {
   columns: TableColumn<T>[]; hidden: string[]; onHidden: (h: string[]) => void
   density: TableDensity; onDensity: (d: TableDensity) => void
   expand?: { all: () => void; none: () => void; any: boolean }
-  exports?: { csv: () => void; json: () => void }; total: number; noun: readonly [string, string]
 }) {
   const hideable = p.columns.filter(c => c.hideable !== false)
   const shownCount = p.columns.length - p.hidden.length
@@ -677,16 +694,10 @@ function ViewOptions<T>(p: {
             </ScrollArea>
           </section>
         )}
-        {(p.expand || p.exports) && (
+        {p.expand && (
           <section className="dt-opts-sec dt-opts-actions">
-            {p.expand && <>
-              <button type="button" className="dt-opt" onClick={p.expand.all}><ChevronsUpDown size={15} />Expand all on page</button>
-              <button type="button" className="dt-opt" onClick={p.expand.none} disabled={!p.expand.any}><ChevronsDownUp size={15} />Collapse all</button>
-            </>}
-            {p.exports && <>
-              <button type="button" className="dt-opt" onClick={p.exports.csv} disabled={!p.total}><FileSpreadsheet size={15} />Download CSV<span className="dt-opt-hint">{p.total.toLocaleString()}</span></button>
-              <button type="button" className="dt-opt" onClick={p.exports.json} disabled={!p.total}><Braces size={15} />Download JSON<span className="dt-opt-hint">{p.total.toLocaleString()}</span></button>
-            </>}
+            <button type="button" className="dt-opt" onClick={p.expand.all}><ChevronsUpDown size={15} />Expand all on page</button>
+            <button type="button" className="dt-opt" onClick={p.expand.none} disabled={!p.expand.any}><ChevronsDownUp size={15} />Collapse all</button>
           </section>
         )}
       </div>
@@ -742,10 +753,10 @@ function RowCard<T>({ row, id, columns, selectable, selected, onTick, tickProps,
   return (
     <article className="item-card dt-card" data-row={id} data-selected={selected || undefined} data-clickable={clickable ? '' : undefined} data-icon={icon ? '' : undefined} {...handlers}>
       <div className="dt-card-head">
-        {/* The tick takes the tile's place when the card is pointed at, focused or ticked. */}
+        {/* The box first, then what kind of thing it is. */}
         {(icon || selectable) && <span className="dt-card-lead">
-          {icon && <span className={cx('dt-card-tile', icon.tone)} aria-hidden="true">{icon.icon}</span>}
           {selectable && <span className="dt-card-tick" {...tickProps}><Checkbox aria-label="Select" checked={selected} onChange={onTick} tabIndex={-1} /></span>}
+          {icon && <span className={cx('dt-card-tile', icon.tone)} aria-hidden="true">{icon.icon}</span>}
         </span>}
         <div className="dt-card-titles">
           <h3 className="dt-card-title fade-end">{title?.cell(row)}</h3>
@@ -852,10 +863,15 @@ const Step = ({ label, disabled, onClick, children }: { label: string; disabled:
 
 const somethingOpen = () => !!document.querySelector('[role="menu"], [role="dialog"]:not(.dt-dock), [role="listbox"], dialog[open]')
 
-/** While rows are ticked: a dock at the bottom of the screen, centred over the table, with the count and what to do. */
-function SelectionDock<T>({ anchor, count, total, noun, onSelectAll, actions, rows, onClear, exports }: {
+/** Above rows or cards, which have no heading to hold it: ticks every one there is, or none. */
+export function SelectAll({ count, total, noun, onChange }: { count: number; total: number; noun: readonly [string, string]; onChange: (on: boolean) => void }) {
+  return <div className="dt-all"><Checkbox label={total === 1 ? `Select the ${noun[0]}` : `Select all ${plural(total, noun)}`} checked={count === total} indeterminate={count > 0 && count < total} onChange={() => onChange(count < total)} /></div>
+}
+
+/** While rows are ticked: a bar at the bottom of the screen, centred over the list, with the count and what to do. A screen with a list of its own can show it too. */
+export function SelectionDock<T>({ anchor, count, total, noun, onSelectAll, actions, rows, onClear }: {
   anchor: React.RefObject<HTMLElement | null>; count: number; total: number; noun: readonly [string, string]; onSelectAll?: () => void
-  actions: BulkAction<T>[]; rows: T[]; onClear: () => void; exports: { csv: () => void; json: () => void }
+  actions: BulkAction<T>[]; rows: T[]; onClear: () => void
 }) {
   const open = count > 0
   const { mounted, state } = usePresence(open, 200)
@@ -887,7 +903,10 @@ function SelectionDock<T>({ anchor, count, total, noun, onSelectAll, actions, ro
   if (!mounted) return null
   const plain = shown.actions.filter(a => !a.danger)
   const danger = shown.actions.filter(a => a.danger)
-  const button = (a: BulkAction<T>) => (
+  const button = (a: BulkAction<T>) => a.formats?.length ? (
+    <Menu key={a.id} label={`${a.label} as`} placement="top" items={a.formats} onPick={f => a.run(shown.rows, onClear, f)}
+      trigger={t => <button type="button" className="dt-dock-btn" disabled={a.disabled} {...t}>{a.icon}<span>{a.label}</span></button>} />
+  ) : (
     <button key={a.id} type="button" className={cx('dt-dock-btn', a.danger && 'danger')} disabled={a.disabled} onClick={() => a.run(shown.rows, onClear)}>
       {a.icon}<span>{a.label}</span>
     </button>
@@ -903,8 +922,6 @@ function SelectionDock<T>({ anchor, count, total, noun, onSelectAll, actions, ro
         {onSelectAll && <button type="button" className="dt-dock-btn subtle" onClick={onSelectAll}>Select all {total.toLocaleString()}</button>}
         <span className="dt-dock-rule" aria-hidden="true" />
         {plain.map(button)}
-        <button type="button" className="dt-dock-btn" onClick={exports.csv}><Download size={15} /><span>CSV</span></button>
-        <button type="button" className="dt-dock-btn" onClick={exports.json}><Braces size={15} /><span>JSON</span></button>
         {danger.length > 0 && <span className="dt-dock-rule" aria-hidden="true" />}
         {danger.map(button)}
         <Tooltip content="Clear selection" shortcut="Esc" labelOnly>

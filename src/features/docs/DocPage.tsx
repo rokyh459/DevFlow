@@ -1,7 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, BookOpen, ChevronDown, Download, FileText, GitPullRequest, History, MapPin, MoreHorizontal, Pencil, Printer, RotateCcw, Trash2, TriangleAlert } from 'lucide-react'
-import { base64ToBytes, github } from '../../core/github/client'
-import { exportMarkdownDoc } from '../../core/docs/load'
+import { ArrowUpRight, BookOpen, ChevronDown, FileText, GitPullRequest, History, MapPin, MoreHorizontal, Pencil, Printer, RotateCcw, Trash2, TriangleAlert } from 'lucide-react'
+import { github } from '../../core/github/client'
 import { listedDocs } from '../../core/docs/embedded'
 import { docProblems } from '../../core/docs/validate'
 import { TEMPLATES } from '../../core/docs/templates'
@@ -10,7 +9,9 @@ import type { Doc, Project } from '../../core/model/schemas'
 import { DOC_ICONS, type DocIcon } from '../../core/docs/markdown'
 import { db } from '../../database/db'
 import { Page } from '../../app/Shell'
-import { ago, download, personOf, useAuth } from '../../app/format'
+import { downloadRecords } from '../../app/downloads'
+import { pickedFormat, recordDownload } from '../../app/formats'
+import { ago, personOf, useAuth } from '../../app/format'
 import { act, copyLocation, inScope, placeHref, projectHref, repoAct, useBusy, useRecord, useRecords, type Scope } from '../../app/hooks'
 import { PutInProject } from '../projects/PutInProject'
 import { confirmAction, openForm } from '../../app/FormDialog'
@@ -21,10 +22,9 @@ import { DocView, FileShape, FileView } from './DocView'
 import { openVersions } from './Versions'
 import { StoreMark } from './StoreMark'
 import { PageFrame, type PageFrameHandle } from './PageFrame'
-import { withKit } from '../../core/docs/pageKit'
 import { googleAct, useGoogle } from '../../app/google'
 import { driveFindMarked } from '../../core/google/api'
-import { moveToPhotos, moveDocFile, placeItems } from './Docs'
+import { canDownload, moveToPhotos, moveDocFile, placeItems } from './Docs'
 import { DocEditor, type SaveState } from './editor/DocEditor'
 
 /** Where the doc is shown: in its project, or with `scope` on the page of all docs, beside every doc that page lists. */
@@ -52,24 +52,13 @@ export function DocPage({ project, id, scope }: { project: Project | null; id: s
   if (editing && doc.format === 'page') return <Editor key={id} doc={doc} crumbs={crumbs} />
 
   const slug = doc.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'doc'
-  const asHtml = async () => (doc.format === 'page' ? withKit(doc.body) : exportMarkdownDoc(doc))
   const at = siblings?.findIndex(d => d.id === id) ?? -1
   const link = (d: Doc | undefined) => d && { title: d.title, href: href(docsHref(d.id)) }
   const pager = at >= 0 ? { prev: link(siblings![at - 1]), next: link(siblings![at + 1]) } : undefined
   const nav = siblings && { title: scope ? 'All docs' : project?.name ?? 'No project', heading: 'Docs', items: siblings.map(d => ({ ...link(d)!, current: d.id === id, icon: docIcon(d), doc: d })) }
   const meta = `${personOf(doc.updatedBy, me?.login)} · ${ago(doc.updatedAt)}`
-  const saveFile = async () => {
-    if (doc.format === 'file') { const row = await db.files.get(doc.id); if (row) download(doc.file!.name, base64ToBytes(row.data) as BlobPart, doc.file!.mime) }
-    else download(`${slug}.html`, await asHtml(), 'text/html')
-  }
-  const print = async () => {
-    if (doc.format === 'page') return page.current?.print()
-    const frame = document.createElement('iframe')
-    frame.style.cssText = 'position:fixed;width:0;height:0;border:0'
-    frame.src = URL.createObjectURL(new Blob([await asHtml()], { type: 'text/html' }))
-    frame.onload = () => { frame.contentWindow!.addEventListener('afterprint', () => { URL.revokeObjectURL(frame.src); frame.remove() }); frame.contentWindow!.print() }
-    document.body.append(frame)
-  }
+  // A web page prints as it looks here, out of its own frame.
+  const save = (as = '') => (as === 'pdf' && doc.format === 'page' ? page.current?.print() : void downloadRecords({ type: 'doc', items: [doc] }, as))
   const linked = !!doc.file?.linked
   const toGoogleDocs = async () => {
     // A second copy replaces the text of the first: say so before.
@@ -86,10 +75,9 @@ export function DocPage({ project, id, scope }: { project: Project | null; id: s
     if (v === 'to-drive' || v === 'to-github') { moveDocFile(doc, v === 'to-drive' ? 'drive' : 'github'); return }
     if (v === 'gdocs') void toGoogleDocs()
     else if (v === 'google') window.open(`https://drive.google.com/open?id=${doc.file!.driveId}`, '_blank', 'noopener')
-    else if (v === 'download') saveFile()
+    else if (pickedFormat(v) !== null) save(pickedFormat(v)!)
     else if (v === 'locate') copyLocation('doc', id)
-    else if (v === 'md') download(`${slug}.md`, `# ${doc.title}\n\n${doc.description ? `${doc.description}\n\n` : ''}${doc.body}`, 'text/markdown')
-    else if (v === 'print') print()
+    else if (v === 'print') save('pdf')
     else if (v === 'history') openVersions('doc', doc)
     else if (v === 'rename') openForm({
       title: 'Title and description', submitLabel: 'Save',
@@ -106,7 +94,7 @@ export function DocPage({ project, id, scope }: { project: Project | null; id: s
   const shown = (
     <div className="doc-enter" key={id}>
       {doc.format === 'md' ? <DocEditor key={id} doc={doc} onState={setSaving} />
-        : doc.format === 'file' ? <FileView doc={doc} onDownload={saveFile} />
+        : doc.format === 'file' ? <FileView doc={doc} onDownload={() => save()} />
         : <PageFrame ref={page} className="page-doc" html={doc.body} title={doc.title} />}
     </div>
   )
@@ -116,10 +104,10 @@ export function DocPage({ project, id, scope }: { project: Project | null; id: s
       {doc.format === 'page' && <Button icon={<Pencil size={13} />} onClick={() => setParam('edit', '1')}>Edit</Button>}
       <Menu label="Doc actions" placement="bottom-end" onPick={pick} items={[
         { value: 'rename', label: doc.format === 'md' ? 'Title and description' : 'Rename', icon: <Pencil size={14} /> },
-        linked ? { value: 'google', label: 'Open in Google', icon: <ArrowUpRight size={14} /> } : { value: 'download', label: doc.format === 'file' ? 'Download' : 'Download as HTML', icon: <Download size={14} /> },
-        ...(doc.format === 'md' ? [{ value: 'md', label: 'Download as Markdown', icon: <Download size={14} /> }] : []),
+        ...(linked ? [{ value: 'google', label: 'Open in Google', icon: <ArrowUpRight size={14} /> }] : []),
+        ...(canDownload(doc) ? [recordDownload({ type: 'doc', items: [doc] })] : []),
         ...(doc.format === 'md' && google?.services.includes('docs') ? [{ value: 'gdocs', label: 'Copy to Google Docs', icon: <FileText size={14} /> }] : []),
-        ...(doc.format !== 'file' ? [{ value: 'print', label: 'Print or save as PDF', icon: <Printer size={14} /> }, { value: 'history', label: 'Earlier versions', icon: <History size={14} /> }] : []),
+        ...(doc.format !== 'file' ? [{ value: 'print', label: 'Print', icon: <Printer size={14} /> }, { value: 'history', label: 'Earlier versions', icon: <History size={14} /> }] : []),
         ...(project?.repo && !linked ? [{ value: 'publish', label: 'Publish to the repo…', icon: <GitPullRequest size={14} /> }] : []),
         ...placeItems(doc, google),
         { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> },

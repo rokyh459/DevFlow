@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { onPhone } from '../../app/surface'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Archive, Check, ExternalLink, Github, ImageUp, Mail, Palette, Smile, Trash2, Type, X } from 'lucide-react'
 import { db } from '../../database/db'
@@ -36,14 +37,14 @@ export function WorkspacePanel() {
   const list = useWorkspaces() ?? []
   if (!ws) return null
   return (
-    <SetSection id="workspace" title="Workspace" description="Its projects, sign-ins and backup are its own. Switch or add one from the top of the sidebar.">
+    <SetSection id="workspace" title="Workspace" description={`Its projects, sign-ins and backup are its own. Switch or add one from ${onPhone() ? 'its mark at the top of a tab' : 'the top of the sidebar'}.`}>
       <Identity ws={ws} />
       <Accounts others={list.filter(w => w.id !== ws.id)} />
       <SetGroup title="Delete">
-        <SetRow icon={<Trash2 size={16} />} title={`Delete ${ws.name} from this computer`}
+        <SetRow icon={<Trash2 size={16} />} title={`Delete ${ws.name} from this ${onPhone() ? 'phone' : 'computer'}`}
           hint={list.length > 1 ? 'Its backup repo and what it made in Google stay, so you can restore it here or on another computer.' : 'This is the only workspace. Make another one first.'}>
           <Button size="s" variant="danger" disabled={list.length < 2} icon={<Trash2 size={13} />}
-            onClick={() => confirmAction(`Delete ${ws.name} here?`, `Its projects, tasks, notes, docs and sign-ins go from this computer. Its backup repo on GitHub and its calendar and folders in Google stay. Changes not backed up yet are lost.`, 'Delete workspace',
+            onClick={() => confirmAction(`Delete ${ws.name} here?`, `Its projects, tasks, notes, docs and sign-ins go from this ${onPhone() ? 'phone' : 'computer'}. Its backup repo on GitHub and its calendar and folders in Google stay. Changes not backed up yet are lost.`, 'Delete workspace',
               async () => { const next = list.find(w => w.id !== ws.id)!; await deleteWorkspace(ws.id); await openWorkspace(next.id) })}>Delete</Button>
         </SetRow>
       </SetGroup>

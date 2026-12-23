@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { credentials, fromContainer, imageKind } from '../src/db/discover.js'
+import { credentials, dockerState, fromContainer, imageKind } from '../src/db/discover.js'
 import { changeSql } from '../src/db/admin.js'
 import { handleDb, whereSql } from '../src/db/index.js'
 import { encodeCommand, parseReply } from '../src/db/redis.js'
@@ -62,4 +62,13 @@ test('a read-only connection refuses changes before the server is asked', async 
   await assert.rejects(handleDb({ op: 's3.delete', server: at('s3'), bucket: 'b', keys: ['k'] }), /read-only/)
   await assert.rejects(handleDb({ op: 'documents', server: at('mongodb'), action: 'aggregate', json: '[{"$out":"x"}]' }), /read-only/)
   await assert.rejects(handleDb({ op: 'constructor', server: at('s3') }), /Unknown database request/)
+})
+
+test('Docker that is installed but not running is told apart from no Docker', () => {
+  const failed = new Error('exit 1')
+  assert.equal(dockerState(null), 'on')
+  assert.equal(dockerState(failed, 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?'), 'off')
+  assert.equal(dockerState(failed, 'failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running'), 'off')
+  assert.equal(dockerState(failed, 'permission denied while trying to connect to the Docker daemon socket'), 'none')
+  assert.equal(dockerState(Object.assign(new Error('spawn docker ENOENT'), { code: 'ENOENT' })), 'none')
 })

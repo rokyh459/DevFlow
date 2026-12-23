@@ -476,3 +476,5 @@ button.habit-check:focus-visible { outline: 2px solid var(--focus); outline-offs
 .trend-band { position: absolute; inset-block: 0; }
 .trend-band > i { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); translate: -50% 50%; opacity: 0; }
 .trend-band > i[data-last], .trend-band:hover > i { opacity: 1; }
+
+.journal-list .tick-row > .dt-pick { top: calc(var(--s-2) + 0.5625rem); left: var(--s-2); translate: none; }

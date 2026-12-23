@@ -140,9 +140,9 @@
 .main .rows:not(.rows .rows) { container: rows / inline-size; }
 @container rows (max-width: 42rem) {
   .row:has(.task-options) { flex-wrap: wrap; row-gap: 0; padding-block: var(--s-2); }
-  .row:has(.task-options) .row-main { flex: 1 1 calc(100% - 2.5rem); }
-  .row:has(.task-options) .row-meta { flex: 1 1 auto; flex-wrap: wrap; padding-left: calc(1.125rem + var(--s-3)); }
-  .row:has(.task-options) .task-key { order: 1; min-width: 0; padding-left: calc(1.125rem + var(--s-3)); }
+  .row:has(.task-options) .row-main { flex: 1 1 calc(100% - 2.5rem - var(--box, 0px)); }
+  .row:has(.task-options) .row-meta { flex: 1 1 auto; flex-wrap: wrap; padding-left: calc(1.125rem + var(--s-3) + var(--box, 0px)); }
+  .row:has(.task-options) .task-key { order: 1; min-width: 0; padding-left: calc(1.125rem + var(--s-3) + var(--box, 0px)); }
   .row:has(.task-options) .task-key ~ .row-meta { order: 2; padding-left: 0; }
 }
 /* Narrow, a row shows only the choices that are made: empty Priority, Size and Due buttons on every row would be

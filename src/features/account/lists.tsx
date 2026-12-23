@@ -7,7 +7,7 @@ import { projectHref } from '../../app/hooks'
 import { confirmAction } from '../../app/FormDialog'
 import { navigate, setParam, useRoute } from '../../app/router'
 import { useUi } from '../../app/state'
-import { Avatar, Button, EmptyState, Ghost, IconButton, Menu, Pill, Segmented, type MenuItem, type TableColumn, type TableFilter } from '../../ui'
+import { Avatar, Button, EmptyState, Ghost, IconButton, Menu, Pill, Segmented, type MenuItem, type TableColumn, type TableFilter, TickRow, useTicks } from '../../ui'
 import { newProjectFrom } from '../projects/NewProject'
 import { GhList } from '../github/lists'
 import { ScopeNotice } from '../github/ScopeNotice'
@@ -145,10 +145,11 @@ export function Gists() {
 
 /* ── Short lists ── */
 
-function Short<T>({ id, sample, read, rows, none }: { id: string; sample: T[]; read: { data?: T[]; error?: string; reload: () => void }; rows: (items: T[]) => React.ReactNode; none: React.ReactNode }) {
+function Short<T>({ id, sample, read, rows, none, idOf, noun, table }: { idOf: (item: T) => string; noun: readonly [string, string]; table: Record<string, (item: T) => unknown>; id: string; sample: T[]; read: { data?: T[]; error?: string; reload: () => void }; rows: (items: T[]) => React.ReactNode; none: React.ReactNode }) {
   const seen = useSeen(id, read.data, sample), items = read.data ?? seen
+  const ticks = useTicks<T>({ items: read.data ?? [], loading: !read.data, idOf, noun, table })
   if (read.error && !read.data) return <Problem error={read.error} retry={read.reload} />
-  return <Ghost on={!read.data}>{items.length ? <div className="rows">{rows(items)}</div> : read.data && none}</Ghost>
+  return <Ghost on={!read.data}>{items.length ? <div className="stack">{ticks.all}<div className="rows">{items.map(x => <TickRow key={idOf(x)} box={ticks.box(x)}>{rows([x])}</TickRow>)}</div>{ticks.dock}</div> : read.data && none}</Ghost>
 }
 
 export function Boards() {
@@ -156,7 +157,7 @@ export function Boards() {
   return <>
     <ScopeNotice scope="project" />
     <div className="toolbar"><span className="page-spacer" /><Button small icon={<Plus size={14} />} onClick={newBoard}>New board</Button></div>
-    <Short id="boards" sample={BOARDS} read={r} none={<EmptyState art="timeline" title="No GitHub Projects">Boards you make on GitHub show up here.</EmptyState>} rows={list => list.map(b => (
+    <Short id="boards" idOf={b => b.url} noun={['project', 'projects']} table={{ Title: b => b.title, Items: b => b.items, Private: b => b.private, Updated: b => new Date(b.updatedAt), Link: b => b.url }} sample={BOARDS} read={r} none={<EmptyState art="timeline" title="No GitHub Projects">Boards you make on GitHub show up here.</EmptyState>} rows={list => list.map(b => (
       <Row key={b.url} icon={<SquareKanban size={16} className="gh" />} label={`Open ${b.title}`} onOpen={() => navigate(`github/projects/${encodeURIComponent(b.id)}`)} title={<>{b.title}{b.private && <Pill outline><Lock size={11} />Private</Pill>}{b.closed && <Pill>Closed</Pill>}</>} about={b.about}>
         <span>{plural(b.items, 'item')}</span><span className="acc-when">{ago(b.updatedAt)}</span>
       </Row>))} />
@@ -167,7 +168,7 @@ export function Packages() {
   const r = useAccount('packages', () => account.packages())
   return <>
     <ScopeNotice scope="read:packages" />
-    <Short id="packages" sample={PACKAGES} read={r} none={<EmptyState art="docs" title="No packages">Container images and npm, Maven, NuGet or Ruby packages you publish to GitHub show up here.</EmptyState>} rows={list => list.map(p => (
+    <Short id="packages" idOf={p => String(p.id)} noun={['package', 'packages']} table={{ Name: p => p.name, Type: p => p.type, Repository: p => p.repo ?? '', Versions: p => p.versions, Private: p => p.private, Updated: p => new Date(p.updatedAt), Link: p => p.url }} sample={PACKAGES} read={r} none={<EmptyState art="docs" title="No packages">Container images and npm, Maven, NuGet or Ruby packages you publish to GitHub show up here.</EmptyState>} rows={list => list.map(p => (
       <Row key={p.id} icon={<PackageIcon size={16} className="gh" />} label={`Open ${p.name} on GitHub`} onOpen={() => visit(p.url)} title={<>{p.name}{p.private && <Pill outline><Lock size={11} />Private</Pill>}</>} about={p.repo}>
         <span>{p.type}</span><span>{plural(p.versions, 'version')}</span><span className="acc-when">{ago(p.updatedAt)}</span>
       </Row>))} />
@@ -200,7 +201,7 @@ export function Organizations() {
             <Button small variant="primary" loading={busy === `${i.name}:true`} disabled={!!busy} onClick={() => answer(i.name, true)}>Accept</Button></>}
         </Row>))}</div>
     </section>}</Ghost>
-    <Short id="orgs" sample={ORGS} read={{ ...r, data: ready ? r.data : undefined }} none={<EmptyState art="projects" title={`GitHub shows DevFlow no organizations for @${auth?.login ?? ''}`} />} rows={list => list.map(o => (
+    <Short id="orgs" idOf={o => o.login} noun={['organization', 'organizations']} table={{ Name: o => o.login, Repositories: o => o.repos, Member: o => o.member, Link: o => o.url }} sample={ORGS} read={{ ...r, data: ready ? r.data : undefined }} none={<EmptyState art="projects" title={`GitHub shows DevFlow no organizations for @${auth?.login ?? ''}`} />} rows={list => list.map(o => (
       <Row key={o.login} icon={o.avatar ? <Avatar login={o.login} url={o.avatar} /> : <Building2 size={16} className="gh" />} label={`Open ${o.login} on GitHub`} onOpen={() => visit(o.url)} title={<>{o.login}{!o.member && <Pill outline>Repos only</Pill>}</>} about={o.description}>
         {o.repos > 0 && <span>{plural(o.repos, 'repository', 'repositories')}</span>}
       </Row>))} />
@@ -225,7 +226,7 @@ export function People() {
         { value: 'followers', label: <>Followers<Ghost on={!followers.data}><span className="tab-count">{followers.data?.length ?? 0}</span></Ghost></> }, { value: 'following', label: <>Following<Ghost on={!following.data}><span className="tab-count">{following.data?.length ?? 0}</span></Ghost></> }]} />
       <span className="page-spacer" /><Button small icon={<UserPlus size={14} />} onClick={followSomeone}>Follow someone</Button>
     </div>
-    <Short key={which} id={which} sample={PEOPLE} read={{ ...r, data: ready ? r.data : undefined }} none={<EmptyState art="projects" title={which === 'followers' ? 'No followers yet' : 'You follow nobody yet'} />} rows={list => list.map(p => (
+    <Short key={which} id={which} idOf={p => p.login} noun={['person', 'people']} table={{ Login: p => p.login, Link: p => p.url }} sample={PEOPLE} read={{ ...r, data: ready ? r.data : undefined }} none={<EmptyState art="projects" title={which === 'followers' ? 'No followers yet' : 'You follow nobody yet'} />} rows={list => list.map(p => (
       <Row key={p.login} icon={<Avatar login={p.login} url={p.avatar} />} label={`Open ${p.login} on GitHub`} onOpen={() => visit(p.url)} title={p.login}>
         {!following.error && (followed.has(p.login) ? <Button small variant="quiet" icon={<UserMinus size={13} />} loading={busy === p.login} onClick={() => follow(p.login, false)}>Unfollow</Button>
           : <Button small icon={<UserPlus size={13} />} loading={busy === p.login} onClick={() => follow(p.login, true)}>Follow back</Button>)}

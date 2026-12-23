@@ -90,6 +90,8 @@ export class FakeGoogle {
     const now = new Date().toISOString()
 
     /* Contacts */
+    if (p === '/v1/people/me/connections') return ok({ connections: [{ names: [{ displayName: 'Marisol Keane' }], emailAddresses: [{ value: 'marisol@norrland.example' }] }] })
+    if (p === '/v1/otherContacts') return ok({ otherContacts: [{ emailAddresses: [{ value: 'marta@example.com' }] }] })
     if (p === '/v1/people:searchContacts' || p === '/v1/otherContacts:search') {
       const word = url.searchParams.get('query')!.toLowerCase(), saved = p.includes('people:')
       const people = saved ? [['Marisol Keane', 'marisol@norrland.example'], ['Marek Novak', 'marek@example.com']] : [['', 'marta@example.com']]
@@ -214,7 +216,7 @@ export class FakeGoogle {
       if (!known) this.drafts.push(d)
       return ok({ id: d.id, message: { id } })
     }
-    if ((m = /^\/messages\/([^/]+)$/.exec(g))) { const x = this.mails.find(y => y.id === m![1]); return x ? ok(this.message(x, true)) : no() }
+    if ((m = /^\/messages\/([^/]+)$/.exec(g))) { const x = this.mails.find(y => y.id === m![1]); return !x ? no() : url.searchParams.get('format') === 'raw' ? ok({ id: x.id, raw: b64(`From: ${x.from}\r\nSubject: ${x.subject}\r\n\r\n${x.text}`) }) : ok(this.message(x, true)) }
     if (/\/attachments\//.test(g)) return ok({ data: b64('url\nhttps://norrland.example/hooks/1\n') })
     return no(501, `The fake has no ${method} ${p}`)
   }

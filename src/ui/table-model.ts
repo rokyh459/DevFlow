@@ -187,7 +187,15 @@ export function isDefaultState(s: TableState, initial: TableState) {
 
 /* ── Export ─────────────────────────────────────── */
 
-const exported = <T>(c: TableColumn<T>, row: T) => c.exportValue?.(row) ?? c.searchValue?.(row) ?? c.sortValue?.(row)
+/** What a cell says, for a file: words before the number or date it is sorted by, but a number or date when that is what it is. */
+const exported = <T>(c: TableColumn<T>, row: T): unknown => {
+  const own = c.exportValue?.(row)
+  if (own !== undefined) return own
+  const sort = c.sortValue?.(row), words = c.searchValue?.(row)
+  return sort instanceof Date || typeof sort === 'string' ? sort : words || (sort ?? words)
+}
+/** The rows for a file, the first with the names. */
+export const tableRows = <T>(rows: T[], columns: TableColumn<T>[]): unknown[][] => [columns.map(c => c.header), ...rows.map(r => columns.map(c => exported(c, r)))]
 
 export function csvCell(value: unknown): string {
   const text = value == null ? '' : value instanceof Date ? value.toISOString() : String(value)
@@ -196,24 +204,13 @@ export function csvCell(value: unknown): string {
   return /[",\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
 }
 
-export function toCsv<T>(rows: T[], columns: TableColumn<T>[]): string {
-  return [columns.map(c => csvCell(c.header)).join(','), ...rows.map(r => columns.map(c => csvCell(exported(c, r))).join(','))].join('\r\n')
-}
-
-export function toJson<T>(rows: T[], columns: TableColumn<T>[]): string {
-  return JSON.stringify(rows.map(r => Object.fromEntries(columns.map(c => {
-    const v = exported(c, r)
-    return [c.header, v instanceof Date ? v.toISOString() : v ?? null]
-  }))), null, 2)
-}
-
-export function download(name: string, text: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }))
+export function download(name: string, content: BlobPart, type: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }))
   const a = Object.assign(document.createElement('a'), { href: url, download: name })
   document.body.append(a)
   a.click()
   a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 /* ── Remembered per table: view, density, hidden columns ─────────────── */

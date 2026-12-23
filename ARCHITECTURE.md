@@ -484,6 +484,28 @@ through a link. The agent sees only what was done.
 Changes to a skills repo itself (`skill.edit`, `skill.create`, in `actions/skillsRepo.ts`) are commits to the connected branch, and always ask when
 an agent makes them.
 
+## Shortcuts
+
+`src/core/shortcuts/` is plain data and rules; `src/app/shortcuts.tsx` listens. `commands.ts` is the one list of what can be done
+by key, with its default keys and its scope (anywhere, or only while a page or a task is open). Search, the `?` window, tooltips
+and Settings read it, so a new command is a line there and a line in `src/app/commands.tsx`, or in the page's own `useCommands`.
+
+Keys are written `Mod+Shift+K`, two strokes as `C T` (`keys.ts`; Mod is ⌘ or Ctrl). `strokeOf` reads letters by where they are
+when Alt or another alphabet changes what they type. One listener on the window takes the first stroke, after everything else had
+its chance (`defaultPrevented`); while a second one is awaited, a listener in the capture phase takes it whatever has the focus.
+
+Two shortcuts conflict when they are the same or one starts the other, in scopes that can be open together (`conflicts` in
+`bindings.ts`). A page's key may equal one that works anywhere: the page wins. Settings never saves a conflict; one that comes with
+a sync or an update is settled by `resolve`: the person's choice beats a default, and Settings says who lost.
+
+Only what the person changed is kept: `shortcuts:keys` in kv, `shortcuts.json` in the backup, merged command by command. One put
+back to its default stays as `null`, since the merge can't see a missing key. Every workspace has a copy; the newest is given to
+the others (`shareShortcuts`, `newerShortcuts`).
+
+Keys outside DevFlow are `chrome.commands`. Chrome lets only the person change those, on its own page. The desktop app has them in
+`desktop/src-tauri/src/keys.rs`, kept per computer. `new-task` leaves a note in `storage.session` (`outside.ts`) that the popup,
+or a tab where no popup can open, picks up.
+
 ## ER diagrams
 
 A block of a Markdown doc: a ```` ```erd ```` fence. Its text is the only source of truth, in
@@ -552,6 +574,39 @@ While both run the app alone backs up and keeps the Google calendar in step (`ap
 the link brings never starts a backup in the extension. After a backup the app sends the git ids of what it sent
 (`adoptBackup`), so the extension goes on from that commit when the app isn't there. Messages over 300,000 characters go
 in parts: Chrome takes at most 1 MB from a program.
+
+## Android app
+
+`mobile/`: Tauri 2 around the same app, as a surface of its own (`mountApp('phone')`, `src/app/Phone.tsx`): three tabs, to look
+and check off. `mobile/web/chrome.ts` stands in for `chrome.*`, over a bridge to Kotlin (`Bridge.kt`) that only this app's
+origin and top page get. A second, hidden web view plays the service worker (`mobile/web/background.ts`, `Background.kt`); it
+has the page's origin, so its database and messages, and WorkManager starts it with the app closed. The phone doesn't move
+tasks for what happens on GitHub or write calendars: a computer does. Where it stands: `docs/mobile-app-handoff.md`.
+
+**Reminders** ring from Android's exact alarms, without a web view. `mobile/web/reminders.ts` asks the same functions the
+extension asks each minute what they will say in the coming 7 days (`core/notify/ahead.ts`), and gives `Reminders.kt` finished
+notifications. It keeps them, arms the next one, and arms again after a restart. What rang is put in the list afterwards
+(`told` in `notify()`).
+
+## Downloads
+
+`src/core/export/` turns records into files (`OutFile`: a path, and a `read` called when its turn comes): `records.ts` writes the
+texts in each `RecordFormat` (`+`: all in one file) and brings the files a text shows, `bundle.ts` gives names every system takes and keeps two of one name apart.
+`src/core/google/save.ts` says what a Drive file is saved as; `src/core/export/google.ts` does mail (.eml), calendars and contacts
+(`src/core/google/ics.ts`) and whole services. A `DataTable` whose bulk actions have one called `download` shows **Download all** by itself. Every screen saves through `downloadFiles` (`src/app/downloads.ts`):
+one file as it is, several as a .zip, with the progress, stopping, and what couldn't be read. Something new to download only has to
+say what its files are.
+
+**Formats.** `texts.ts` makes the reader's HTML of a text; `blocks.ts` takes that apart into `Block`s, from which `docx.ts` writes Word
+and `toPlain` plain text, so whatever the reader can show goes into both. Pictures and diagrams are drawn first (`pictures.ts`).
+`table.ts` writes any table as Excel, CSV, JSON or Markdown; both writers make the files themselves, with jszip. PDF is the web page
+in the browser's print window (`downloadPdf`), because Chrome gives an extension no other way. `src/app/formats.tsx` is the one place that says
+which formats are offered, with their names and order; menus take their items from it (`recordFormats`, `downloadItem`) and read the
+pick with `pickedFormat`.
+
+**Boxes.** A `DataTable` with `bulkActions` shows a box on every row in every view; a view of its own gets it as `tick` and has to
+place it. Lists that aren't a `DataTable` use `useTicks` (`src/ui/ticks.tsx`): the box of a row, the one for all, the bar and the
+table formats. The box goes in the header of a card, or in a `TickRow` around a row that is a button.
 
 ## Hot reload
 

@@ -11,12 +11,15 @@ import { branchName } from '../../core/model/ids'
 import { customStatusOf } from '../../core/model/status'
 import { StatusSelect, useStatuses } from '../statuses/status'
 import { SIZE, type Project, type Task, type TaskLink } from '../../core/model/schemas'
-import { Button, Checkbox, Dropdown, IconButton, Menu, Select, TagInput, TaskCheck, WindowForm, WindowPanel, openWindow, useWindow } from '../../ui'
+import { Button, Checkbox, Dropdown, IconButton, Menu, Select, TagInput, TaskCheck, WindowForm, WindowPanel, openWindow, useWindow, useWindows } from '../../ui'
 import { Markdown } from '../../ui/Markdown'
 import { act, copyLocation, projectHref, repoAct, useBusy, useProjects, useRecord, useRecords, useSnapshot, useTasks } from '../../app/hooks'
+import { downloadRecords } from '../../app/downloads'
+import { pickedFormat, recordDownload } from '../../app/formats'
 import { ago } from '../../app/format'
 import { href, navigate, setParam, useRoute } from '../../app/router'
 import { EditableText } from '../../app/EditableText'
+import { useCommands } from '../../app/shortcuts'
 import { useUi } from '../../app/state'
 import { NoteItem, NoteComposer } from '../notes/NoteItem'
 import { NoteText } from '../notes/NoteText'
@@ -29,6 +32,8 @@ import { RepeatSelect } from './Repeat'
 import { QuickAdd, TaskRow, toggleDone } from './TaskRow'
 import './detail.css'
 import { DetailShape } from './DetailShape'
+import { TaskReading } from './TaskReading'
+import { onPhone } from '../../app/surface'
 import { priorityOptions, projectOptions } from '../../app/options'
 import { hasDraft } from '../../app/popupDrafts'
 
@@ -37,7 +42,7 @@ export function TaskDetail({ id }: { id: string }) {
   const project = useRecord('project', task?.projectId)
   if (task === undefined || project === undefined) return <DetailShape label="Task details" />
   if (!task) return <WindowPanel label="Task details"><p className="muted">This task doesn’t exist. It may have been deleted on another device.</p></WindowPanel>
-  return <TaskBody task={task} project={project} />
+  return onPhone() ? <TaskReading task={task} project={project} /> : <TaskBody task={task} project={project} />
 }
 
 function TaskBody({ task, project }: { task: Task; project: Project | null }) {
@@ -52,6 +57,13 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
   const handoffs = notes.filter(n => n.kind === 'handoff'), written = notes.filter(n => n.kind !== 'handoff')
   const [busy, run] = useBusy()
   const snap = useSnapshot(project?.repo)
+  // Of several that are open, the keys are for the one in front.
+  const win = `task:${task.id}`, front = useWindows(s => s.list.filter(w => w.id.startsWith('task:') && !w.minimized && !w.closing).sort((a, b) => b.z - a.z)[0]?.id === win)
+  const press = (key: string) => () => { const el = document.querySelector<HTMLElement>(`[data-window="${win}"] ${key === 'title' ? '.detail-title' : `[data-key="${key}"] button`}`); el?.focus(); if (el instanceof HTMLTextAreaElement) el.select(); else el?.click() }
+  useCommands({
+    'task.done': () => toggleDone(task), 'task.status': press('status'), 'task.priority': press('priority'), 'task.size': press('size'), 'task.due': press('due'), 'task.edit': press('title'),
+    'task.plan': !isClosed(task) && (() => more('plan')), 'task.focus': !isClosed(task) && (() => more('focus')), 'task.locate': () => more('locate'), 'task.trash': !task.deletedAt && (() => more('trash')),
+  }, front && !!all)
   if (!all) return <DetailShape label="Task details" />
   const update = (patch: Partial<Task>) => act('task.update', { id: task.id, ...patch }, { quiet: true })
   const key = taskKey(task, project)
@@ -64,12 +76,13 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
   const hasIssue = task.links.some(l => l.kind === 'issue' && l.repo.toLowerCase() === project?.repo?.toLowerCase())
   const copy = (text: string) => navigator.clipboard.writeText(text).then(() => useUi.getState().toast({ text: `Copied ${text}` }))
 
-  const more = (v: string) => {
+  function more(v: string) {
     if (v === 'copy-key') copy(key)
     else if (v === 'copy-branch') copy(branch)
     else if (v === 'plan') openBlock({ taskId: task.id, title: task.title })
     else if (v === 'focus') void openFocus({ taskId: task.id, title: task.title })
     else if (v === 'locate') copyLocation('task', task.id)
+    else if (pickedFormat(v) !== null) void downloadRecords({ type: 'task', items: [task] }, pickedFormat(v)!)
     else if (v === 'branch') run(() => repoAct('branch.create', { projectId: project!.id, taskId: task.id }))
     else if (v === 'publish') openWindow(close => <PublishForm id={task.id} onClose={close} />, { id: `publish-${task.id}`, icon: <CircleDot size={16} /> })
     else if (v === 'trash') act('task.delete', { id: task.id }).then(ok => { if (ok) close() })
@@ -91,6 +104,7 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
         ...(project ? [{ value: 'copy-key', label: 'Copy key', icon: <Copy size={14} />, hint: key }, { value: 'copy-branch', label: 'Copy branch name', icon: <GitBranch size={14} /> }] : []),
         ...(isClosed(task) ? [] : [{ value: 'plan', label: 'Plan time for it…', icon: <CalendarClock size={14} /> }, { value: 'focus', label: 'Focus on it…', icon: <Timer size={14} /> }]),
         { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> },
+        recordDownload({ type: 'task', items: [task] }),
         ...(project?.repo ? ['divider' as const, { value: 'branch', label: 'Create the branch on GitHub', icon: <GitBranch size={14} />, disabled: busy || task.links.some(l => l.kind === 'branch') },
           { value: 'publish', label: hasIssue ? 'Has an issue' : 'Open an issue from this…', icon: <CircleDot size={14} />, disabled: hasIssue }] : []),
         'divider',
@@ -111,13 +125,13 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
       {/* What's set on nearly every task, large enough to hit; what it belongs to, quieter under it. */}
       <dl className="facts">
         <div><dt>Status</dt>
-        <dd><StatusSelect record={task} of="task" onChange={update} /></dd></div>
+        <dd data-key="status"><StatusSelect record={task} of="task" onChange={update} /></dd></div>
         <div><dt>Priority</dt>
-        <dd><Select label="Priority" placeholder="Not set" value={task.priority === 'None' ? null : task.priority} options={priorityOptions()} onChange={v => v && update({ priority: v })} /></dd></div>
+        <dd data-key="priority"><Select label="Priority" placeholder="Not set" value={task.priority === 'None' ? null : task.priority} options={priorityOptions()} onChange={v => v && update({ priority: v })} /></dd></div>
         <div><dt>Size</dt>
-        <dd><Select label="Size" value={task.size} allowEmpty="Not set" options={SIZE.map(s => ({ value: s, label: s, description: { XS: 'Under an hour', S: 'Half a day', M: 'A day or two', L: 'Most of a week', XL: 'Too big: split it' }[s] }))} onChange={v => update({ size: v })} /></dd></div>
+        <dd data-key="size"><Select label="Size" value={task.size} allowEmpty="Not set" options={SIZE.map(s => ({ value: s, label: s, description: { XS: 'Under an hour', S: 'Half a day', M: 'A day or two', L: 'Most of a week', XL: 'Too big: split it' }[s] }))} onChange={v => update({ size: v })} /></dd></div>
         <div><dt>Due</dt>
-        <dd><DayPicker label="Due date" value={task.dueDate} onChange={dueDate => update(dueDate ? { dueDate } : { dueDate: null, dueTime: null })}
+        <dd data-key="due"><DayPicker label="Due date" value={task.dueDate} onChange={dueDate => update(dueDate ? { dueDate } : { dueDate: null, dueTime: null })}
           time={task.dueTime} onTimeChange={(dueTime, dueDate) => update({ dueDate, dueTime })} /></dd></div>
       </dl>
       <dl className="props">

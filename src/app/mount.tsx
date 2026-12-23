@@ -15,7 +15,7 @@ import { followWorkspaceSwitch } from './workspace'
 const ROUTE_KEY = 'devflow-popup-route'
 
 /**
- * One app on every surface: the full tab (and the side panel, which loads the same page) and the toolbar popup.
+ * One app on every surface: the full tab (and the side panel, which loads the same page), the toolbar popup and the phone.
  * The popup has no saved windows (it is gone the moment it loses focus); it starts where it was left, painted from
  * its own snapshot, and puts back what was being typed.
  */

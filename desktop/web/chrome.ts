@@ -12,20 +12,9 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
+import { event, fetchSignInWith, reportErrors, runtimeMessages, sendLinksOut } from '../../src/platform/parts'
 
 declare const __APP_VERSION__: string
-
-type Fn = (...args: any[]) => any
-/** chrome's `event` objects: addListener, removeListener, hasListener, and a way for us to fire them. */
-function event<L extends Fn>() {
-  const listeners = new Set<L>()
-  return {
-    addListener: (fn: L) => { listeners.add(fn) },
-    removeListener: (fn: L) => { listeners.delete(fn) },
-    hasListener: (fn: L) => listeners.has(fn),
-    fire: (...args: Parameters<L>) => [...listeners].map(fn => { try { return fn(...args) } catch (e) { console.error(e); return undefined } }),
-  }
-}
 
 const self = getCurrentWebviewWindow()
 const label = self.label
@@ -58,38 +47,7 @@ listen<{ area: Area; changes: Changes }>('storage-changed', e => { storageChange
 
 /* ── runtime messages, between this app's windows ── */
 
-interface Envelope { kind: 'message' | 'answer' | 'none'; id: string; from: string; message?: unknown; answer?: unknown }
-const channel = new BroadcastChannel('devflow-runtime')
-const onMessage = event<(message: any, sender: { id: string; url: string }, reply: (a: unknown) => void) => boolean | void>()
-const waiting = new Map<string, (a: unknown) => void>()
-
-channel.onmessage = ({ data }: MessageEvent<Envelope>) => {
-  if (data.kind !== 'message') {
-    const done = waiting.get(data.id)
-    if (done) { waiting.delete(data.id); done(data.kind === 'answer' ? data.answer : undefined) }
-    return
-  }
-  let answered = false
-  const reply = (answer: unknown) => {
-    if (answered) return
-    answered = true
-    channel.postMessage({ kind: 'answer', id: data.id, from: label, answer } satisfies Envelope)
-  }
-  const kept = onMessage.fire(data.message, { id: ID, url: location.href }, reply).some(r => r === true)
-  // The background window stands for the service worker: when it has nothing to say, the sender stops waiting,
-  // as Chrome resolves with nothing when no listener keeps the channel open.
-  if (!kept && !answered && isBackground) channel.postMessage({ kind: 'none', id: data.id, from: label } satisfies Envelope)
-}
-
-function sendMessage(message: unknown): Promise<any> {
-  const id = crypto.randomUUID()
-  return new Promise(resolve => {
-    waiting.set(id, resolve)
-    channel.postMessage({ kind: 'message', id, from: label, message: JSON.parse(JSON.stringify(message ?? null)) } satisfies Envelope)
-    // The background window is always there; if it isn't yet, nobody would ever answer.
-    if (isBackground) setTimeout(() => { if (waiting.delete(id)) resolve(undefined) }, 60_000)
-  })
-}
+const { sendMessage, onMessage } = runtimeMessages({ id: ID, label, background: isBackground })
 
 /* ── tabs and windows: the main window is DevFlow's one tab ── */
 
@@ -167,6 +125,16 @@ const onInstalled = event<(d: { reason: string }) => void>()
 const onCommand = event<(command: string) => void>()
 listen<string>('command', e => onCommand.fire(e.payload))
 
+/** The keys that work in any program, by command: this computer's own. Chrome has a page for them; here Settings changes them. */
+const KEYS = '__desktop_keys'
+const outsideKeys = async (): Promise<Record<string, string>> => ({ 'quick-capture': 'Alt+Shift+D', 'new-task': '', ...((await shim.storage.local.get(KEYS))[KEYS] as Record<string, string> | undefined) })
+/** DevFlow writes Mod for ⌘ and Ctrl, the system CmdOrCtrl. */
+const register = (name: string, shortcut: string) => invoke<void>('set_shortcut', { name, keys: shortcut.replace('Mod+', 'CmdOrCtrl+') })
+async function setOutside({ name, shortcut = '' }: { name: string; shortcut?: string }) {
+  await register(name, shortcut)
+  await shim.storage.local.set({ [KEYS]: { ...(await outsideKeys()), [name]: shortcut } })
+}
+
 /* ── the helper that reaches databases (src-tauri/src/helper.rs), as a port like chrome.runtime.connectNative's ── */
 
 let lastError: { message: string } | undefined
@@ -221,7 +189,7 @@ const shim = {
   action,
   alarms,
   identity,
-  commands: { onCommand },
+  commands: { onCommand, getAll: async () => Object.entries(await outsideKeys()).map(([name, shortcut]) => ({ name, shortcut })), update: setOutside },
   // Nothing to ask: the app may reach every host.
   permissions: { request: () => Promise.resolve(true), contains: () => Promise.resolve(true), remove: () => Promise.resolve(true) },
   // No right-click menu or side panel outside Chrome.
@@ -241,60 +209,22 @@ if (!('requestIdleCallback' in globalThis)) {
   g.cancelIdleCallback = (id: number) => clearTimeout(id)
 }
 document.documentElement.dataset.platform = 'desktop'
-/*
- * New tabs: a web view opens none. window.open and links that leave the page (target=_blank, or another site) go to the
- * person's browser; DevFlow's own pages to the main window. Downloads (blob: and data:) and same-page links stay.
- */
-const leaves = (url: URL) => /^https?:|^mailto:/.test(url.protocol) && url.origin !== location.origin
-window.open = ((url?: string | URL) => {
-  if (url) void openUrl(new URL(String(url), location.href).toString())
-  return null
-}) as typeof window.open
-document.addEventListener('click', e => {
-  if (e.defaultPrevented || e.button !== 0) return
-  // Docs are shown in shadow roots: the target is their host there, the path still has the link.
-  const a = e.composedPath().find((n): n is HTMLAnchorElement => n instanceof HTMLAnchorElement && n.hasAttribute('href')) ?? null
-  if (!a || a.hasAttribute('download')) return
-  const url = new URL(a.href, location.href)
-  if (url.protocol === 'blob:' || url.protocol === 'data:') return
-  if (!leaves(url) && a.target !== '_blank') return
-  e.preventDefault()
-  void openUrl(url.toString())
-})
+// DevFlow's own pages go to the main window, the rest to the person's browser.
+sendLinksOut(openUrl)
 // The popup closes itself with window.close(); a web view ignores that for a window it didn't open.
 if (label === 'quick') window.close = () => { void self.hide() }
 
-/*
- * github.com's sign-in endpoints don't answer pages from other sites (no CORS); the extension may reach them by its
- * host permission. Here they go through the Rust side.
- */
-const pageFetch = globalThis.fetch.bind(globalThis)
-const NO_CORS = [/^https:\/\/github\.com\/login\//]
-globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
-  const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
-  return NO_CORS.some(r => r.test(url)) ? tauriFetch(input, init) : pageFetch(input, init)
-}
+// The extension may reach github.com's sign-in by its host permission; here it goes through the Rust side.
+fetchSignInWith(tauriFetch)
 
 /** For the background entry: the events Chrome fires when the worker starts. */
 export async function fireStartEvents() {
+  for (const [name, shortcut] of Object.entries(await outsideKeys())) await register(name, shortcut).catch(e => console.warn(`${shortcut}: ${e}`))
   const first = !(await invoke<boolean>('storage_has', { area: 'local', key: '__desktop_installed' }))
   if (first) await shim.storage.local.set({ __desktop_installed: true })
   onInstalled.fire({ reason: first ? 'install' : 'update' })
   onStartup.fire()
 }
 
-/* Errors and warnings go to the terminal the app runs in as well. */
-{
-  const send = (level: string, args: unknown[]) => {
-    const message = args.map(a => (a instanceof Error ? `${a.message}\n${a.stack ?? ''}` : typeof a === 'string' ? a : (() => { try { return JSON.stringify(a) } catch { return String(a) } })())).join(' ')
-    // Kept for the desktop tests too (desktop/e2e), which read them after each screen.
-    ;((globalThis as unknown as { __devflowErrors?: string[] }).__devflowErrors ??= []).push(`${level}: ${message.slice(0, 1000)}`)
-    void invoke('log', { level, message: message.slice(0, 4000) }).catch(() => {})
-  }
-  for (const level of ['error', 'warn'] as const) {
-    const original = console[level].bind(console)
-    console[level] = (...args: unknown[]) => { original(...args); send(level, args) }
-  }
-  addEventListener('error', e => send('uncaught', [e.error ?? e.message]))
-  addEventListener('unhandledrejection', e => send('unhandled', [e.reason]))
-}
+// In the terminal the app runs in as well.
+reportErrors((level, message) => void invoke('log', { level, message }).catch(() => {}))

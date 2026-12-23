@@ -86,13 +86,16 @@
   color: var(--text-muted); text-decoration: none; font: var(--t-body); transition: background-color var(--dur-1), color var(--dur-1);
 }
 .dbx-item:hover { background: var(--bg-hover); color: var(--text); text-decoration: none; }
-.dbx-list > li > .dbx-item[aria-expanded='true'] { color: var(--text); font-weight: 500; }
+.dbx-item.chosen { color: var(--text); font-weight: 500; }
 .dbx-item:focus-visible { outline-offset: -2px; }
-.dbx-item.current, .dbx-list > li > .dbx-item.current { background: var(--accent-soft); color: var(--accent-text); font-weight: 500; }
+.dbx-item.current { background: var(--accent-soft); color: var(--accent-text); font-weight: 500; }
 .dbx-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .dbx-item > svg { flex: none; }
-.dbx-chev { color: var(--text-faint); transition: rotate var(--dur-2) var(--ease-out); }
-.dbx-chev.open { rotate: 90deg; }
+/* A database and, over its end, the button that folds what it holds. */
+.dbx-row { position: relative; }
+.dbx-row > .dbx-item { padding-right: 2.25rem; }
+.dbx-row > .fold-toggle { position: absolute; top: 1px; right: var(--s-1); }
+.dbx-row > .dbx-new { position: absolute; top: 1px; right: var(--s-1); width: 1.75rem; height: 1.75rem; min-height: 0; }
 .dbx-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
 .dbx-count { font: var(--t-mono); font-size: 0.6875rem; color: var(--text-faint); font-variant-numeric: tabular-nums; }
 .dbx-none { padding: var(--s-1) var(--s-2); font: var(--t-meta); color: var(--text-faint); }
@@ -102,6 +105,12 @@
 .dbx-main { min-width: 0; }
 .dbx-pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); min-width: 0; }
 .dbx-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); min-height: var(--control-h); }
+/* One bar: the name and its views, then the tools of the table under it. What doesn't fit goes to a second line, whole. */
+.dbx-head-views { flex: none; margin-left: var(--s-3); }
+.dbx-head-tools { flex: 1 1 auto; min-width: 0; }
+.dbx-head-tools > .dt-head { flex-wrap: wrap; justify-content: flex-end; }
+.dbx-head-tools .dt-filters { flex: 0 1 auto; order: 0; margin: 0; }
+.dbx-head-tools .dt-tools { margin-left: 0; }
 .dbx-head-icon { display: grid; place-items: center; color: var(--text-muted); }
 .dbx-head h2 { min-width: 0; font: var(--t-title); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dbx-head-sub { display: inline-flex; align-items: center; gap: var(--s-2); font: var(--t-meta); color: var(--text-muted); }
@@ -192,7 +201,11 @@ button.db-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 .db-source { min-width: 0; } .db-source span { overflow: hidden; text-overflow: ellipsis; }
 
 /* ── Credentials ── */
-.db-form-switch { grid-column: 1 / -1; } .db-form-switch.half { grid-column: span 1; align-self: end; }
+/* A connection: what to paste, then the server, the sign-in and what DevFlow calls it, each a group. */
+.db-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); }
+.db-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; align-items: start; }
+.db-form legend { padding: 0; margin-bottom: var(--s-4); font: var(--t-meta); font-weight: 600; color: var(--text-muted); }
+.db-form-address { display: grid; grid-template-columns: minmax(0, 1fr) 7rem; gap: var(--s-4); align-items: start; }
 .db-cred { display: grid; gap: var(--s-5); }
 .db-cred section { display: grid; gap: var(--s-1); }
 .db-cred section > header { display: flex; align-items: center; justify-content: space-between; min-height: var(--control-h-s); }
@@ -248,7 +261,7 @@ button.db-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 .db-objects summary .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-meta); }
 
 /* ── Schema forms ── */
-.mono-text, .db-form-switch code { font: var(--t-mono); font-size: 0.8125rem; }
+.mono-text { font: var(--t-mono); font-size: 0.8125rem; }
 .db-will { grid-column: 1 / -1; display: grid; gap: var(--s-1); }
 .db-pick-columns { grid-column: 1 / -1; margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .db-pick-columns legend { margin-bottom: var(--s-2); }
@@ -319,3 +332,6 @@ button.db-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 .db-object { grid-template-columns: minmax(0, 1fr); }
 /* The viewers of a doc's page, in a window: as high as leaves the details in reach. */
 .db-object :is(.pdf, .page-frame.page-doc) { height: min(68dvh, 52rem); min-height: 20rem; } .db-object :is(.img-stage, .mp-video) { --room: 60dvh; justify-self: center; } .db-object .file-text { max-height: 60dvh; } .db-object .file-bone { height: 40dvh; } .db-object .file-bone.page { width: min(26rem, 100%); height: auto; }
+
+.db-objects li > .dt-pick { margin-top: 0.5625rem; }
+.db-card header > .dt-pick { margin-top: 0.4375rem; }

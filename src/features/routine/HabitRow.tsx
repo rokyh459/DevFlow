@@ -5,6 +5,7 @@ import type { Item } from '../../core/routine/today'
 import type { Standing } from '../../core/routine/streak'
 import { openForm } from '../../app/FormDialog'
 import { act } from '../../app/hooks'
+import { onPhone } from '../../app/surface'
 import { plural } from '../../app/format'
 import { IconButton, Input, Menu, Pill } from '../../ui'
 import { timerAct } from './Focus'
@@ -128,9 +129,9 @@ export function HabitRow({ item: i, standing, plain }: { item: Item; standing?: 
           { value: 'note', label: i.entry?.note ? 'Edit note…' : 'Add a note…', icon: <StickyNote size={14} /> },
           ...(i.rule.measure === 'amount' || i.rule.measure === 'timer' ? [{ value: 'exact', label: 'Type an amount…', icon: <Hash size={14} /> }] : []),
           ...(i.entry && (h.checkedBy === 'me' || !isAuto(i.entry)) ? [{ value: 'clear', label: h.checkedBy === 'me' ? 'Clear this day' : `Let ${SOURCES[h.checkedBy].by} check it again`, icon: <RotateCcw size={14} /> }] : []),
-          'divider',
+          ...(plain && onPhone() ? [] : ['divider' as const]),
           ...(plain ? [] : [{ value: 'history', label: 'History', icon: <History size={14} /> }]),
-          { value: 'edit', label: 'Edit habit', icon: <Pencil size={14} /> },
+          ...(onPhone() ? [] : [{ value: 'edit', label: 'Edit habit', icon: <Pencil size={14} /> }]),
         ]} trigger={p => <IconButton small label={`Actions for ${h.title}`} {...p}><MoreHorizontal size={15} /></IconButton>} />
       </div>
     </div>

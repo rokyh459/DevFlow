@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Archive, Bell, Boxes, Bot, ChevronRight, CircleDot, Download, ExternalLink, FileWarning, MonitorSmartphone, Github, HardDrive, History, LogOut, Palette, PanelLeft, Plug, RefreshCw, Settings as SettingsIcon, SunMoon, Timer, Trash2, TriangleAlert, X, Upload } from 'lucide-react'
+import { Archive, Bell, Boxes, Bot, ChevronRight, CircleDot, Download, ExternalLink, FileWarning, MonitorSmartphone, Smartphone, Github, HardDrive, History, LogOut, Palette, PanelLeft, Plug, RefreshCw, Settings as SettingsIcon, SunMoon, Timer, Trash2, TriangleAlert, X, Upload } from 'lucide-react'
 import { db, type Conflict } from '../../database/db'
 import { ENTITY_META, ENTITY_TYPES, type EntityRecord } from '../../core/model/schemas'
 import { getRepoAction, listGrants, setGrants, type Grant } from '../../core/actions/repoActions'
@@ -9,8 +9,10 @@ import { WORKSPACE_BRANCH } from '../../core/sync/backup'
 import { getSyncMinutes, setSyncMinutes, SYNC_CHOICES } from '../../core/sync/schedule'
 import { inTime, syncNow } from '../../app/syncNow'
 import { setAuth } from '../../core/session'
-import { SETTINGS_SECTIONS } from '../../app/nav'
+import { PHONE_SETTINGS, SETTINGS_SECTIONS } from '../../app/nav'
+import { onPhone } from '../../app/surface'
 import { Page, useBackup } from '../../app/Shell'
+import { openDownload } from '../../app/DownloadForm'
 import { ago, download, plural, useAuth, useLinkNow, useNow, useSharedWith } from '../../app/format'
 import { act, useBusy, useMedia, useProjects } from '../../app/hooks'
 import { useUi, type Theme } from '../../app/state'
@@ -27,13 +29,16 @@ import { NotificationSettings } from './Notifications'
 import { Storage } from './Storage'
 import { RecentBackups, WaitingList } from './BackupLists'
 import { changeBackupRepo } from './changeBackupRepo'
+import { ShortcutsPanel } from './Shortcuts'
 import { SetGroup, SetNote, SetRow, SetSection } from './parts'
 import { WorkspacePanel } from './Workspace'
 import { RoutinePanel } from './Routine'
+import { ThisPhonePanel } from './ThisPhone'
 
+const PHONE_SECTION = { id: 'phone', label: 'On this phone', icon: Smartphone }
 const PANELS: Record<typeof SETTINGS_SECTIONS[number]['id'], () => React.ReactNode> = {
   workspace: WorkspacePanel, account: AccountPanel, connections: ConnectionsPanel, notifications: NotificationsPanel, routine: RoutinePanel, backup: BackupPanel, storage: StoragePanel,
-  agents: AgentsPanel, statuses: StatusesPanel, appearance: AppearancePanel, data: DataPanel,
+  agents: AgentsPanel, statuses: StatusesPanel, appearance: AppearancePanel, shortcuts: ShortcutsPanel, data: DataPanel,
 }
 
 /** One section at a time: #/settings/backup and the like, the list of sections beside it. */
@@ -53,10 +58,13 @@ export function Settings() {
     box?.scrollTo({ top: 0 })
   }, [current])
 
+  if (onPhone() && part === PHONE_SECTION.id) return (
+    <Page title={PHONE_SECTION.label} crumbs={[{ label: 'Settings', href: href('settings') }]}><div className="set-main set-alone" ref={main}><ThisPhonePanel /></div></Page>
+  )
   if (phone && !chosen) return (
     <Page title="Settings" icon={SettingsIcon}>
       <nav className="set-list" aria-label="Settings sections">
-        {SETTINGS_SECTIONS.map(({ id, label, icon: Icon }) => (
+        {[...(onPhone() ? [PHONE_SECTION] : []), ...SETTINGS_SECTIONS.filter(x => !onPhone() || PHONE_SETTINGS.includes(x.id))].map(({ id, label, icon: Icon }) => (
           <a key={id} href={href(`settings/${id}`)}><span className="set-icon" aria-hidden="true"><Icon size={16} /></span><span className="set-list-label">{label}</span><ChevronRight size={16} className="set-list-go" aria-hidden="true" /></a>
         ))}
       </nav>
@@ -88,10 +96,10 @@ function AccountPanel() {
   const { waiting } = useBackup()
   if (!auth) return null
   return (
-    <SetSection id="account" title="GitHub" description={shared ? `Your sign-in stays on this computer, shared with ${shared}, and is never backed up.` : 'Your sign-in stays in this browser and is never backed up.'}>
+    <SetSection id="account" title="GitHub" description={shared ? `Your sign-in stays on this computer, shared with ${shared}, and is never backed up.` : `Your sign-in stays ${onPhone() ? 'on this phone' : 'in this browser'} and is never backed up.`}>
       <SetGroup>
         <SetRow icon={<Avatar login={auth.login} url={auth.avatarUrl} />} title={auth.name || auth.login} hint={`@${auth.login} · ${auth.method === 'oauth' ? 'signed in with GitHub' : 'with a token you pasted'}`}>
-          <Button size="s" icon={<LogOut size={13} />} onClick={() => confirmAction('Sign out?', `${shared ? `This signs out ${shared} too. ` : ''}Backup stops and agents can’t use DevFlow until you sign in again. Everything stays on this computer and in the backup repo.${waiting ? ' Some changes aren’t backed up yet: they are sent once you sign in again.' : ''} To use another account beside this one, make a workspace for it instead.`, 'Sign out', () => setAuth(null))}>Sign out</Button>
+          <Button size="s" icon={<LogOut size={13} />} onClick={() => confirmAction('Sign out?', `${shared ? `This signs out ${shared} too. ` : ''}Backup stops and agents can’t use DevFlow until you sign in again. Everything stays on this ${onPhone() ? 'phone' : 'computer'} and in the backup repo.${waiting ? ' Some changes aren’t backed up yet: they are sent once you sign in again.' : ''} To use another account beside this one, make a workspace for it instead.`, 'Sign out', () => setAuth(null))}>Sign out</Button>
         </SetRow>
       </SetGroup>
       {auth.method === 'oauth' && <SetNote>Missing a repo of an organisation? An owner may have to <a href="https://github.com/settings/applications" target="_blank" rel="noreferrer">approve DevFlow</a> for it first.</SetNote>}
@@ -108,7 +116,7 @@ function ConnectionsPanel() {
 }
 
 function NotificationsPanel() {
-  return <SetSection id="notifications" title="Notifications" description="What DevFlow tells you about, from itself, GitHub and Google, and how: a popup, or only in the list behind the bell.">
+  return <SetSection id="notifications" title="Notifications" description={onPhone() ? 'What DevFlow tells you about, and how: a popup, or only listed under Notifications.' : 'What DevFlow tells you about, from itself, GitHub and Google, and how: a popup, or only in the list behind the bell.'}>
     <NotificationSettings />
   </SetSection>
 }
@@ -128,14 +136,14 @@ function BackupPanel() {
   return (
     <SetSection id="backup" title="Backup" description="Everything in DevFlow, as readable files in a private repo of yours. Sign in on another computer and it’s all there.">
       {config.paused === 'public' && <div className="notice red"><TriangleAlert size={15} /><div><strong>The backup repo is public, so nothing more is sent to it.</strong> Make it private under <a href={`${url}/settings`} target="_blank" rel="noreferrer">the repo’s settings</a>, then back up again. What was sent before may have been seen.</div></div>}
-      {config.lastError && !config.paused && <div className="notice red"><TriangleAlert size={15} /><div><strong>The last backup failed.</strong> {config.lastError} Nothing on this computer is lost.<div className="notice-actions"><Button size="s" disabled={busy || running} onClick={() => run(syncNow)}>Try again</Button><Button size="s" variant="ghost" disabled={busy || running} onClick={() => run(changeBackupRepo)}>Change repo</Button></div></div></div>}
+      {config.lastError && !config.paused && <div className="notice red"><TriangleAlert size={15} /><div><strong>The last backup failed.</strong> {config.lastError} Nothing on this {onPhone() ? 'phone' : 'computer'} is lost.<div className="notice-actions"><Button size="s" disabled={busy || running} onClick={() => run(syncNow)}>Try again</Button><Button size="s" variant="ghost" disabled={busy || running} onClick={() => run(changeBackupRepo)}>Change repo</Button></div></div></div>}
       <SetGroup>
         <SetRow icon={<Archive size={16} />} title={<a className="set-link mono" href={shared ? `${url}/tree/${config.branch}` : url} target="_blank" rel="noreferrer">{config.owner}/{config.repo}<ExternalLink size={12} /></a>}
           hint={`${shared ? `On its own branch, ${config.branch}. ` : ''}${config.lastSyncAt ? `Backed up ${ago(config.lastSyncAt)}. ${waiting ? `Changes are waiting${nextAt === null ? '' : `, next sync ${inTime(nextAt)}`}.` : 'Nothing is waiting.'}` : 'Not backed up yet.'}`}>
           <Button size="s" variant="ghost" disabled={busy || running} onClick={() => run(changeBackupRepo)}>Change</Button>
           <Button size="s" icon={<RefreshCw size={13} className={busy || running ? 'spin' : ''} />} disabled={busy || running} onClick={() => run(syncNow)}>Sync now</Button>
         </SetRow>
-        {minutes !== null && <SetRow icon={<Timer size={16} />} title="Sync every" hint="Only when something changed. Also when Chrome opens, and when you close DevFlow or Chrome.">
+        {minutes !== null && <SetRow icon={<Timer size={16} />} title="Sync every" hint={onPhone() ? 'Only when something changed. Also when you open and leave the app. While it is closed Android decides, about every 15 minutes at most.' : 'Only when something changed. Also when Chrome opens, and when you close DevFlow or Chrome.'}>
           <Select size="s" searchable={false} label="Sync every" value={String(minutes)} options={SYNC_CHOICES.map(m => ({ value: String(m), label: m === 0 ? 'Every change' : m < 60 ? `${m} minutes` : m === 1440 ? 'Day' : plural(m / 60, 'hour') }))}
             onChange={v => { if (v === null) return; setMinutes(Number(v)); void setSyncMinutes(Number(v)) }} />
         </SetRow>}
@@ -217,14 +225,14 @@ function AppearancePanel() {
   const theme = useUi(s => s.theme)
   const setTheme = useUi(s => s.setTheme)
   return (
-    <SetSection id="appearance" title="Appearance" description="How DevFlow looks in this browser.">
+    <SetSection id="appearance" title="Appearance" description={onPhone() ? 'How DevFlow looks on this phone.' : 'How DevFlow looks in this browser.'}>
       <SetGroup>
         <SetRow icon={<SunMoon size={16} />} title="Theme" hint="Follows your system unless you choose.">
           <Segmented<Theme> size="s" label="Theme" value={theme} onChange={setTheme} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'System' }]} />
         </SetRow>
-        <SetRow icon={<PanelLeft size={16} />} title="Sidebar" hint="Groups, order, names and what’s hidden.">
+        {!onPhone() && <SetRow icon={<PanelLeft size={16} />} title="Sidebar" hint="Groups, order, names and what’s hidden.">
           <Button size="s" onClick={() => editSidebar()}>Edit sidebar</Button>
-        </SetRow>
+        </SetRow>}
       </SetGroup>
     </SetSection>
   )
@@ -256,7 +264,8 @@ function DataPanel() {
         <SetRow icon={<History size={16} />} title="Activity" hint="Every change, by you, agents and GitHub, with Undo."><ButtonLink size="s" href={href('activity')}>Open</ButtonLink></SetRow>
         <SetRow icon={<Trash2 size={16} />} title="Trash" hint={days ? `Deleted things are gone for good after ${days} days.` : 'Deleted things stay until you empty it.'}>
           <Select size="s" className="toolbar-pick" label="Empty Trash by itself" value={String(days)} options={TRASH_CHOICES.map(d => ({ value: String(d), label: d ? `Clear after ${d} days` : 'Keep until emptied' }))} onChange={v => { const d = Number(v ?? 0); setPicked(d); void setTrashDays(d) }} /><ButtonLink size="s" href={href('trash')}>Open</ButtonLink></SetRow>
-        <SetRow icon={<Download size={16} />} title="Export" hint="Everything in one JSON file."><Button size="s" onClick={exportJson}>Export</Button></SetRow>
+        <SetRow icon={<Download size={16} />} title="Download files" hint="Projects, notes, docs and more, as files you can open anywhere."><Button size="s" onClick={() => void openDownload()}>Download…</Button></SetRow>
+        <SetRow icon={<Archive size={16} />} title="Export" hint="Everything in one JSON file, to import again later."><Button size="s" onClick={exportJson}>Export</Button></SetRow>
         <SetRow icon={<Upload size={16} />} title="Import" hint="Adds what an exported file has and this workspace doesn’t.">
           <Button size="s" onClick={() => picker.current?.click()}>Import</Button>
           <input ref={picker} type="file" accept="application/json,.json" hidden aria-label="Exported file" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importJson(f) }} />

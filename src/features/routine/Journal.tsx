@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Angry, ArrowRight, CalendarCheck, Check, CircleCheck, Timer, BatteryFull, BatteryLow, BatteryMedium, BatteryWarning, ChevronLeft, ChevronRight, Frown, Laugh, Lock, Meh, NotebookPen, Smile, Zap, type LucideIcon } from 'lucide-react'
+import { Angry, ArrowRight, CalendarCheck, Check, CircleCheck, Timer, BatteryFull, BatteryLow, BatteryMedium, BatteryWarning, ChevronLeft, ChevronRight, Frown, Laugh, Lock, Meh, NotebookPen, Smile, Zap, type LucideIcon, Download } from 'lucide-react'
+import { downloadJournal } from '../../app/downloads'
+import { journalFormats } from '../../app/formats'
 import type { Journal } from '../../core/model/schemas'
 import { daysBetween, lastOfMonth, periodStart, plusDays } from '../../core/routine/day'
 import { WEEKDAYS } from '../../core/routine/schedule'
@@ -8,9 +10,9 @@ import { dayView } from '../../core/routine/today'
 import { openOn } from '../../core/routine/plan'
 import { plural } from '../../app/format'
 import { act, useRecords, useTasks } from '../../app/hooks'
-import { href, setParams, useRoute } from '../../app/router'
+import { href, routeNow, setParams, useRoute } from '../../app/router'
 import { Page } from '../../app/Shell'
-import { Button, ButtonLink, Card, CardHeader, DateField, Ghost, IconButton, Input, Segmented, TextArea } from '../../ui'
+import { Button, ButtonLink, Card, CardHeader, DateField, Ghost, IconButton, Input, Segmented, TextArea, openWindow, useWindow, WindowPanel, TickRow, useTicks } from '../../ui'
 import { NoteText } from '../notes/NoteText'
 import { Carry } from './Carry'
 import { useRoutineData, type RoutineData } from './data'
@@ -57,6 +59,19 @@ export default function JournalPage() {
       )}
     </Page>
   )
+}
+
+/** Today's page in a window, over whatever is open. On that very page it only goes to where one writes: two of it would write over each other. */
+export function openJournal() {
+  const { path, params } = routeNow(), field = path[0] === 'routine' && path[1] === 'journal' && !params.get('day') && !params.get('kind') ? document.querySelector<HTMLElement>('.page .journal-ask :is(textarea, [contenteditable="true"])') : null
+  if (field) { field.scrollIntoView({ block: 'center' }); field.focus(); return }
+  openWindow(<JournalToday />, { id: 'journal:today', icon: <NotebookPen size={16} /> })
+}
+function JournalToday() {
+  const data = useRoutineData(), journals = useRecords('journal'), { path, params } = useRoute(), { close } = useWindow()
+  const there = path[0] === 'routine' && path[1] === 'journal' && !params.get('day') && !params.get('kind')
+  useEffect(() => { if (there) close() }, [there])
+  return <WindowPanel label="Today’s journal" width={620} className="journal-win">{!data || !journals ? <Ghost><p>Reading today’s page</p></Ghost> : !there && <Entry key={data.today} data={data} journals={journals} kind="day" date={data.today} />}</WindowPanel>
 }
 
 type Draft = Pick<Journal, 'mood' | 'energy' | 'answers' | 'body'>
@@ -198,19 +213,23 @@ function Earlier({ journals, kind, date, onOpen }: { journals: Journal[]; kind: 
   const [q, setQ] = useState(''), [many, setMany] = useState(FEW)
   const written = useMemo(() => journals.filter(isWritten).sort((a, b) => b.date.localeCompare(a.date) || a.kind.localeCompare(b.kind)), [journals])
   const words = q.toLowerCase().split(/\s+/).filter(Boolean), found = written.filter(j => { const t = `${textOf(j)} ${nameOf(j.kind, j.date)}`.toLowerCase(); return words.every(w => t.includes(w)) })
+  const ticks = useTicks<Journal>({ items: found, idOf: j => j.id, noun: ['entry', 'entries'], actions: rows => [
+    { id: 'download', label: 'Download', icon: <Download size={15} />, formats: journalFormats(rows.length), run: async (some, clear, as) => { if (await downloadJournal(some, as)) clear() } }] })
   // The one being written is above already.
   if (!written.some(j => j.kind !== kind || j.date !== date)) return null
   return (
     <Card className="journal-list" aria-label="Entries">
       <CardHeader title={<>Entries<span className="home-count">{written.length}</span></>} actions={<Input size="s" type="search" aria-label="Search the journal" placeholder="Search the journal" value={q} onChange={e => { setQ(e.target.value); setMany(FEW) }} />} />
+      {ticks.all}
       {found.length ? <ul>{found.slice(0, many).map((j, i, list) => {
         const Icon = j.mood ? MOODS[j.mood - 1].icon : NotebookPen, month = monthOf(j.date), body = plain(j.body), text = [body, ...j.answers.map(a => a.answer)].filter(Boolean)
-        return <li key={j.id}>{(!i || monthOf(list[i - 1].date) !== month) && <h3>{month}</h3>}<button type="button" aria-current={(j.kind === kind && j.date === date) || undefined} onClick={() => { onOpen(j); document.querySelector('.journal')?.scrollIntoView({ block: 'start' }) }}>
+        return <li key={j.id}>{(!i || monthOf(list[i - 1].date) !== month) && <h3>{month}</h3>}<TickRow box={ticks.box(j)}><button type="button" aria-current={(j.kind === kind && j.date === date) || undefined} onClick={() => { onOpen(j); document.querySelector('.journal')?.scrollIntoView({ block: 'start' }) }}>
           <span className="home-sign" style={j.mood ? { '--sign': TONES[j.mood - 1] } as React.CSSProperties : undefined}><Icon size={16} aria-hidden="true" /></span>
           <span className="routine-text"><b>{j.kind === 'week' ? `Week of ${dayText(j.date)}` : dayText(j.date)}{j.mood && <small>{MOODS[j.mood - 1].label}</small>}</b><span className="journal-excerpt">{text.join(' ').slice(0, 260) || 'Only how it was'}</span></span>
-        </button></li>
+        </button></TickRow></li>
       })}</ul> : <p className="muted">No entry has all of these words.</p>}
       {found.length > many && <Button small variant="ghost" onClick={() => setMany(many + 20)}>Show {Math.min(20, found.length - many)} more</Button>}
+      {ticks.dock}
     </Card>
   )
 }

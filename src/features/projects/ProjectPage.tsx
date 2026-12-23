@@ -2,6 +2,9 @@ import React, { useRef } from 'react'
 import { MoreHorizontal, Pencil, RefreshCw, RotateCcw, Sheet, Trash2, Bell, BellOff } from 'lucide-react'
 import { googleAct, useGoogle } from '../../app/google'
 import { ProjectGoogleTab } from '../google/ProjectGoogle'
+import { useCommands } from '../../app/shortcuts'
+import { downloadProjects } from '../../app/downloads'
+import { downloadItem, pickedFormat, zipFormats } from '../../app/formats'
 import { useUi } from '../../app/state'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../database/db'
@@ -56,6 +59,12 @@ export function ProjectPage({ id }: { id: string }) {
   const counts: Record<string, number | undefined> = { tasks: open, handoff: handoffs, notes, docs, data: data || undefined, google: linked || undefined }
   // The Google tab is there once Google is connected, or while the project still holds something from it.
   const tabs = TABS.filter(([path]) => path !== 'google' || !!google || linked > 0)
+  const shown = !waiting && project && !project.deletedAt ? project : null
+  useCommands({
+    ...Object.fromEntries(tabs.map(([path]) => [`project.${path || 'overview'}`, () => navigate(projectHref(id, path))])),
+    'project.edit': shown && (() => editProject(shown)),
+    'project.refresh': shown?.repo ? async () => { await refreshRepo(shown); useUi.getState().toast({ text: `Read ${shown.repo} again` }) } : null,
+  }, !!shown)
   if (!project || project.deletedAt) {
     return (
       <Page title="Project" crumbs={[{ label: 'Projects', href: href('projects') }]}>
@@ -107,10 +116,11 @@ function ProjectActions({ project }: { project: Project }) {
       <Menu label="Project actions" placement="bottom-end" items={[
         { value: 'edit', label: 'Edit project…', icon: <Pencil size={14} /> },
         ...(google?.services.includes('docs') ? [{ value: 'sheets', label: 'Export to Google Sheets', icon: <Sheet size={14} /> }] : []),
+        downloadItem(zipFormats(), 'Download project'),
         { value: 'mute', label: muted ? 'Unmute notifications' : 'Mute notifications', icon: muted ? <Bell size={14} /> : <BellOff size={14} /> },
         'divider',
         { value: 'trash', label: 'Move project to Trash…', icon: <Trash2 size={14} />, danger: true }]}
-        onPick={v => v === 'mute' ? void changePrefs({ muteProject: { id: project.id, muted: !muted } }) : v === 'edit' ? editProject(project) : v === 'sheets' ? void exportSheet(project) : confirmAction(`Move ${project.name} to Trash?`, 'Its roadmap, tasks, notes and docs go with it, and come back if you restore it. Nothing changes on GitHub.', 'Move to Trash',
+        onPick={v => v === 'mute' ? void changePrefs({ muteProject: { id: project.id, muted: !muted } }) : v === 'edit' ? editProject(project) : pickedFormat(v) !== null ? void downloadProjects(project.name, [project.id], ['tasks', 'notes', 'docs', 'snippets'], pickedFormat(v)!) : v === 'sheets' ? void exportSheet(project) : confirmAction(`Move ${project.name} to Trash?`, 'Its roadmap, tasks, notes and docs go with it, and come back if you restore it. Nothing changes on GitHub.', 'Move to Trash',
           async () => { if (await act('project.delete', { id: project.id })) navigate('projects') })}
         trigger={p => <IconButton small label="Project actions" {...p}><MoreHorizontal size={16} /></IconButton>} />
     </>

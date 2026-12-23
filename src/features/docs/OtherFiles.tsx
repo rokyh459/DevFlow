@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Download } from 'lucide-react'
+import { downloadFiles } from '../../app/downloads'
 import { fileSize, plural } from '../../app/format'
 import { gunzip, hexOf, looksEncrypted, readSlides, zipFiles, type ZipFile } from '../../core/docs/fileKinds'
 import { Button, DataTable, Ghost, type TableColumn } from '../../ui'
@@ -32,10 +34,14 @@ const ZIP_COLUMNS: TableColumn<ZipFile>[] = [
   { id: 'path', header: 'Name', hideable: false, card: 'title', sortValue: f => f.path, searchValue: f => f.path, cell: f => f.path },
   { id: 'size', header: 'Size', width: '7rem', align: 'end', card: 'meta', sortValue: f => f.size, cell: f => (f.size === null ? '' : fileSize(f.size)) },
 ]
+const saveInside = (bytes: Uint8Array, name: string, some: ZipFile[]) => downloadFiles(some.length === 1 ? some[0].path.split('/').at(-1)! : name.replace(/\.[^.]+$/, ''), async () => {
+  const { default: Zip } = await import('jszip'), zip = await Zip.loadAsync(bytes)
+  return some.map(f => ({ path: some.length === 1 ? f.path.split('/').at(-1)! : f.path, size: f.size ?? 0, read: () => zip.file(f.path)!.async('uint8array') }))
+})
 export function ZipView({ bytes, label, children }: { bytes: Uint8Array; label: string; children?: ReactNode }) {
   const { data, failed } = useRead(() => zipFiles(bytes), bytes)
   if (failed) return <NotAsNamed what="an archive" bytes={bytes} />
-  return <div className="stack">{children}<DataTable label={`Files in ${label}`} noun={['file', 'files']} data={data ?? []} loading={!data} columns={ZIP_COLUMNS} getRowId={f => f.path} selectable={false} cards={false} defaultState={{ pageSize: 50 }} /></div>
+  return <div className="stack">{children}<DataTable label={`Files in ${label}`} noun={['file', 'files']} data={data ?? []} loading={!data} columns={ZIP_COLUMNS} getRowId={f => f.path} bulkActions={() => [{ id: 'download', label: 'Download', icon: <Download size={15} />, run: async (some, clear) => { if (await saveInside(bytes, label, some)) clear() } }]} cards={false} defaultState={{ pageSize: 50 }} /></div>
 }
 
 let fonts = 0

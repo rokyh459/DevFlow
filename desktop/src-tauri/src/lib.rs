@@ -4,6 +4,7 @@
 mod helper;
 mod identity;
 mod link;
+mod keys;
 mod notify;
 mod storage;
 mod windows;
@@ -14,7 +15,7 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, Manager,
 };
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::ShortcutState;
 
 /// Quit from the tray: the background window first sends what waits for the backup, as the extension does when
 /// Chrome closes, then the app goes.
@@ -32,7 +33,7 @@ fn quit(app: &AppHandle) {
 
 fn tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open DevFlow", true, None::<&str>)?;
-    let capture = MenuItem::with_id(app, "quick", "Quick capture", true, Some("Alt+Shift+D"))?;
+    let capture = MenuItem::with_id(app, "quick", "Quick capture", true, Some(keys::CAPTURE))?;
     let quit_item = MenuItem::with_id(app, "quit", "Quit DevFlow", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &capture, &PredefinedMenuItem::separator(app)?, &quit_item])?;
     TrayIconBuilder::with_id(notify::TRAY)
@@ -52,6 +53,7 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
             }
         })
         .build(app)?;
+    app.state::<keys::Keys>().show_in(capture);
     Ok(())
 }
 
@@ -70,7 +72,6 @@ pub fn run() {
             None => return,
         }
     }
-    let capture = Shortcut::new(Some(Modifiers::ALT | Modifiers::SHIFT), Code::KeyD);
     let mut builder = tauri::Builder::default();
     // A second start shows the one already running. A test profile runs beside the real app.
     if windows::profile().is_none() {
@@ -83,9 +84,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(move |app, shortcut, e| {
-                    if shortcut == &capture && e.state() == ShortcutState::Pressed {
-                        let _ = windows::quick(app);
+                .with_handler(|app, shortcut, e| {
+                    if e.state() == ShortcutState::Pressed {
+                        keys::pressed(app, shortcut);
                     }
                 })
                 .build(),
@@ -97,6 +98,7 @@ pub fn run() {
             app.manage(identity::Identity::new(dir));
             app.manage(link::Link::default());
             app.manage(helper::Helper::default());
+            app.manage(keys::Keys::default());
             if windows::profile().is_none() {
                 link::register(app.handle());
                 helper::register(app.handle());
@@ -108,12 +110,11 @@ pub fn run() {
                 windows::main(handle, None)?;
             }
             tray(handle)?;
-            if let Err(e) = app.global_shortcut().register(capture) {
-                log::warn!("Alt+Shift+D is taken: {e}");
-            }
+            keys::start(handle);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            keys::set_shortcut,
             storage::storage_get,
             storage::storage_has,
             storage::storage_set,

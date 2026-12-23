@@ -37,7 +37,7 @@ export const useUi = create<UiState>((set, get) => ({
   toast: t => {
     const id = ++toastId
     set({ toasts: [...get().toasts.slice(-2), { ...t, id }] })
-    setTimeout(() => get().dismiss(id), t.undo || t.tone === 'error' ? 7000 : 3500)
+    setTimeout(() => get().dismiss(id), t.undo || t.action || t.tone === 'error' ? 7000 : 3500)
   },
   dismiss: id => set({ toasts: get().toasts.filter(t => t.id !== id) }),
 }))

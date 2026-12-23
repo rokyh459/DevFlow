@@ -1,7 +1,7 @@
 {
   "name": "devflow",
   "private": true,
-  "version": "0.46.0",
+  "version": "0.55.0",
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev-extension.mjs",
@@ -21,6 +21,9 @@
     "desktop:dev": "tauri dev",
     "desktop:build": "node scripts/build-desktop.mjs",
     "desktop:e2e:build": "VITE_GITHUB_API=http://127.0.0.1:4599 VITE_GITHUB_WEB=http://127.0.0.1:4599 VITE_GITHUB_CLIENT_ID=e2e npm run desktop:web:build && cd desktop/src-tauri && CARGO_TARGET_DIR=target-e2e cargo build --features tauri/custom-protocol",
+    "mobile:web:build": "vite build --config mobile/vite.config.ts",
+    "mobile:build": "cd mobile && tauri android build --apk --target aarch64 armv7",
+    "mobile:debug": "cd mobile && tauri android build --apk --debug --target aarch64",
     "desktop:e2e": "npm run desktop:e2e:build && vitest run --config desktop/e2e/vitest.config.ts"
   },
   "dependencies": {

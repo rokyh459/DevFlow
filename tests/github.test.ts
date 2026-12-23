@@ -79,6 +79,22 @@ it('signs in with a code', async () => {
   expect(await getAuth()).toMatchObject({ login: 'octo', token: 'gho_x', method: 'oauth' })
 })
 
+it('keeps waiting for a code through a lost connection, and doesn’t lose the token to one', async () => {
+  let n = 0, users = 0
+  const f: typeof fetch = async (url, init) => {
+    if (String(url).includes('access_token')) {
+      if (++n === 1) throw new TypeError('Failed to fetch')
+      return n === 2 ? new Response('', { status: 502 }) : new Response(JSON.stringify({ access_token: 'gho_y' }))
+    }
+    if (String(url).endsWith('/user') && !users++) throw new TypeError('Failed to fetch')
+    return ctx.gh.fetch(url, init)
+  }
+  const code = { deviceCode: 'd', userCode: 'u', verificationUri: '', expiresAt: Date.now() + 1e6, interval: 5 }
+  await waitForToken(code, new AbortController().signal, f, async () => {})
+  expect([n, users > 1]).toEqual([3, true])
+  expect(await getAuth()).toMatchObject({ token: 'gho_y' })
+})
+
 it('renews a sign-in that is about to run out, and keeps the rest of it', async () => {
   const gh = (url: any, init: any) => ctx.gh.fetch(url, init)
   await signIn('gho_old', 'oauth', gh, renewal({ refresh_token: 'ghr_1', expires_in: 60 }))

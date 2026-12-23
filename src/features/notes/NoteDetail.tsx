@@ -1,14 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, CheckSquare, CircleCheck, Copy, FolderKanban, History, ListTodo, MapPin, Pin, Shapes, Trash2, UserRound, WholeWord } from 'lucide-react'
+import { CalendarDays, CheckSquare, CircleCheck, Copy, Download, FolderKanban, History, ListTodo, MapPin, Pin, Shapes, Trash2, UserRound, WholeWord } from 'lucide-react'
 import { readHandoff } from '../../core/model/handoff'
 import { countTasks, tasksOf } from '../../core/notes/tasks'
 import { taskKey } from '../../core/model/plan'
 import type { Note } from '../../core/model/schemas'
+import { downloadRecords } from '../../app/downloads'
+import { recordFormats } from '../../app/formats'
 import { ago, personOf, useAuth } from '../../app/format'
-import { act, copyLocation, projectHref, useRecord } from '../../app/hooks'
+import { act, copyLocation, projectHref, useProjects, useRecord } from '../../app/hooks'
 import { href, setParam, useRoute } from '../../app/router'
 import { useUi } from '../../app/state'
-import { Button, IconButton, PanelIcon, ScrollArea, Select, Switch, WindowPanel, useWindow } from '../../ui'
+import { Button, IconButton, Menu, PanelIcon, ScrollArea, Select, Switch, WindowPanel, useWindow } from '../../ui'
 import { PutInProject } from '../projects/PutInProject'
 import { HandoffBrief } from '../handoffs/HandoffBrief'
 import { KIND, NOTE_KINDS } from './NoteItem'
@@ -41,6 +43,7 @@ function NoteWindow({ note, startEditing }: { note: Note; startEditing: boolean 
   const toggleSide = () => setSideOpen(o => { localStorage.setItem(SIDE_KEY, o ? 'closed' : 'open'); return !o })
   const task = useRecord('task', note.taskId)
   const project = useRecord('project', note.projectId)
+  const anyProject = !!useProjects()?.length
   const handoff = note.kind === 'handoff'
   const title = handoff ? task?.title ?? 'The whole project' : note.title
   const brief = handoff ? readHandoff(note.body) : null
@@ -72,7 +75,7 @@ function NoteWindow({ note, startEditing }: { note: Note; startEditing: boolean 
               <dt><Shapes size={14} />Kind</dt>
               <dd>{handoff ? <span className="prop-text">{Kind.label}</span> : <Select label="Kind of note" value={note.kind} onChange={k => k && update({ kind: k as Note['kind'] })}
                 options={NOTE_KINDS.map(k => ({ value: k, label: KIND[k].label, icon: React.createElement(KIND[k].icon, { size: 14 }) }))} />}</dd>
-              {(project || !note.taskId) && <><dt><FolderKanban size={14} />Project</dt>
+              {(project || (anyProject && !note.taskId)) && <><dt><FolderKanban size={14} />Project</dt>
                 <dd>{project ? <a className="prop-text" href={href(projectHref(project))}>{project.name}</a> : <PutInProject type="note" id={note.id} title={title || 'this note'} />}</dd></>}
               {task && <><dt><CheckSquare size={14} />Task</dt>
                 <dd><button type="button" className="prop-text link-btn" onClick={() => setParam('task', task.id)}>{task.number ? `${taskKey(task, project)} ` : ''}{task.title}</button></dd></>}
@@ -87,10 +90,11 @@ function NoteWindow({ note, startEditing }: { note: Note; startEditing: boolean 
               <Switch label="Pinned" checked={note.pinned} onChange={pinned => update({ pinned })} /></div>}
           </ScrollArea>
           <footer>
-            {tasks > 0 && <Button small icon={<ListTodo size={13} />} onClick={() => makeNoteTasks({ id: note.id })}>Make {tasks === 1 ? 'a task' : `${tasks} tasks`}</Button>}
+            {tasks > 0 && <Button small className="note-side-make" icon={<ListTodo size={13} />} onClick={() => makeNoteTasks({ id: note.id })}>Make {tasks === 1 ? 'a task' : `${tasks} tasks`}</Button>}
             <Button small icon={<Copy size={13} />} onClick={copy}>Copy</Button>
             <span className="page-spacer" />
             {!handoff && <IconButton small label="Earlier versions" onClick={() => openVersions('note', note)}><History size={14} /></IconButton>}
+            <Menu label="Download as" placement="top-end" items={recordFormats({ type: 'note', items: [note] })} onPick={as => void downloadRecords({ type: 'note', items: [note] }, as)} trigger={p => <IconButton small label="Download" {...p}><Download size={14} /></IconButton>} />
             <IconButton small label="Copy location for AI" onClick={() => copyLocation('note', note.id)}><MapPin size={14} /></IconButton>
             <IconButton small label="Move to Trash" onClick={async () => { if (await act('note.delete', { id: note.id })) close() }}><Trash2 size={14} /></IconButton>
           </footer>
@@ -134,7 +138,10 @@ function NoteForm({ note, titled, focus }: { note: Note; titled: boolean; focus:
   }, [note.title, note.body])
   return (
     <div className="note-editor" onBlur={flush}>
-      {titled && <input value={title} onChange={e => { setTitle(e.target.value); later() }} placeholder="Title" aria-label="Title" autoFocus={focus && !title} />}
+      {/* One line of text that wraps when it is long: Enter goes on to the note. */}
+      {titled && <textarea className="note-title" rows={1} value={title} placeholder="Title" aria-label="Title" autoFocus={focus && !title}
+        onChange={e => { setTitle(e.target.value.replace(/\s*\n\s*/g, ' ')); later() }}
+        onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.metaKey && !e.ctrlKey) { e.preventDefault(); e.currentTarget.parentElement?.querySelector<HTMLElement>('.ProseMirror, .note-stand-in')?.focus() } }} />}
       <NoteText autoFocus={focus && (!titled || !!title)} place={{ projectId: note.projectId ?? null, folderId: note.folderId ?? null }} noteId={note.id} value={body} onChange={b => { setBody(b); later() }} />
     </div>
   )

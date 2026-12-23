@@ -1,14 +1,18 @@
 import React, { useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, ChevronRight, Download, File, FileImage, FileInput, FolderKanban, FileSpreadsheet, FileText, FileVideo, Folder, FolderInput, FolderPlus, HardDrive, MapPin, MoreHorizontal, Pencil, Plus, Presentation, RotateCcw, Star, TextCursorInput, Trash2, Upload, type LucideIcon } from 'lucide-react'
-import { DRIVE_TYPE, OFFICE_TYPE, driveBrowse, driveDownload, driveExport, drivePath, driveUpload, type DriveFile, type DriveView } from '../../core/google/api'
+import { ClipboardList, ArrowUpRight, ChevronRight, Download, File, FileImage, FileInput, FolderKanban, FileSpreadsheet, FileText, FileVideo, Folder, FolderInput, FolderPlus, HardDrive, MapPin, MoreHorizontal, Pencil, Plus, Presentation, RotateCcw, Star, TextCursorInput, Trash2, Upload, type LucideIcon } from 'lucide-react'
+import { DRIVE_TYPE, OFFICE_TYPE, driveBrowse, driveExport, drivePath, driveUpload, type DriveFile, type DriveView } from '../../core/google/api'
+import { canSave, FORM } from '../../core/google/save'
 import { seesWholeDrive, type GoogleAccount } from '../../core/google/auth'
 import type { GoogleService } from '../../core/google/config'
 import { confirmAction, openForm } from '../../app/FormDialog'
-import { ago, download, fileSize } from '../../app/format'
+import { downloadDrive, downloadDriveList } from '../../app/downloads'
+import { downloadItem, driveFormats, pickedFormat } from '../../app/formats'
+import { ago, fileSize, todayIso } from '../../app/format'
 import { googleAct, touch, useGoogleData, useGooglePages } from '../../app/google'
 import { GOOGLE } from '../../app/nav'
 import { href, navigate, setParam, useRoute } from '../../app/router'
 import { Page } from '../../app/Shell'
+import { useCommands } from '../../app/shortcuts'
 import { useUi } from '../../app/state'
 import { Sending } from '../../app/uploads'
 import { Button, DataTable, Ghost, IconButton, Menu, Segmented, TabNav, WindowForm, openWindow, type BulkAction, type CardTone, type TableColumn } from '../../ui'
@@ -23,7 +27,6 @@ import type { Doc } from '../../core/model/schemas'
 type Service = 'drive' | 'docs'
 const MAX_UPLOAD = 100 * 1024 * 1024
 export const isFolder = (f: DriveFile) => f.mimeType === DRIVE_TYPE.folder
-const isGoogleFile = (f: DriveFile) => f.mimeType.startsWith('application/vnd.google-apps.')
 
 /** Google's own small copy of a picture. Its address runs out after a few hours: then the icon stands in. */
 function DriveThumb({ file, icon }: { file: DriveFile; icon: React.ReactNode }) {
@@ -38,6 +41,7 @@ export function kindOf(f: Pick<DriveFile, 'mimeType' | 'name'>): { label: string
   if (m === DRIVE_TYPE.doc) return { label: 'Google Doc', icon: FileText, tone: 'blue' }
   if (m === DRIVE_TYPE.sheet) return { label: 'Google Sheet', icon: FileSpreadsheet, tone: 'green' }
   if (m === DRIVE_TYPE.slides) return { label: 'Google Slides', icon: Presentation, tone: 'amber' }
+  if (m === FORM) return { label: 'Google Form', icon: ClipboardList, tone: 'violet' }
   if (m.startsWith('application/vnd.google-apps.')) return { label: 'Google file', icon: File }
   if (OFFICE_TYPE.doc.includes(m)) return { label: 'Word document', icon: FileText, tone: 'blue' }
   if (OFFICE_TYPE.sheet.includes(m)) return { label: 'Excel sheet', icon: FileSpreadsheet, tone: 'green' }
@@ -74,6 +78,22 @@ export function Files({ service, google }: { service: Service; google: GoogleAcc
   return <FileList service={service} google={google} folder={path[2] ?? 'root'} view={(service === 'docs' ? 'recent' : (params.get('view') as DriveView | null) ?? 'folder')} text={params.get('q') ?? ''} />
 }
 
+/** A new folder, Google Doc or Sheet, by its name; a doc opens once it is made. */
+export function newGoogleFile(what: 'folder' | 'sheet' | 'doc', service: GoogleService = 'docs', here = 'root') {
+  const [title, action] = what === 'folder' ? ['New folder', 'drive.folder'] : what === 'sheet' ? ['New Google Sheet', 'sheets.create'] : ['New Google Doc', 'docs.create']
+  openForm({
+    title, submitLabel: 'Create', fields: [{ key: 'name', label: 'Name', required: true }],
+    onSubmit: async ({ name }) => {
+      const made = await googleAct(action, what === 'folder' ? { name, folderId: here } : { title: name }, { quiet: true })
+      if (!made) return 'It wasn’t created.'
+      if (what === 'folder') return
+      const id = made.documentId ?? made.spreadsheetId
+      if (here !== 'root') await googleAct('drive.move', { fileId: id, folderId: here }, { quiet: true })
+      navigate(`google/${service}/file/${id}`)
+    },
+  })
+}
+
 const openFile = (service: GoogleService, f: DriveFile) => (isFolder(f) ? navigate(`google/drive/${f.id}`) : navigate(`google/${service}/file/${f.id}`))
 
 function FileList({ service, google, folder, view, text }: { service: Service; google: GoogleAccount; folder: string; view: DriveView; text: string }) {
@@ -81,7 +101,8 @@ function FileList({ service, google, folder, view, text }: { service: Service; g
   const whole = seesWholeDrive(google)
   const [type, setType] = useState<keyof typeof DOC_TYPES>('all')
   const types = service === 'docs' ? DOC_TYPES[type] : undefined
-  const list = useGooglePages<DriveFile>('files', `${whole}:${service}:${view}:${folder}:${type}:${text}`, page => driveBrowse(service, { view, folder, text, types, page }).then(r => ({ items: r.files, next: r.nextPageToken })))
+  const pageOf = (page?: string) => driveBrowse(service, { view, folder, text, types, page }).then(r => ({ items: r.files, next: r.nextPageToken }))
+  const list = useGooglePages<DriveFile>('files', `${whole}:${service}:${view}:${folder}:${type}:${text}`, pageOf)
   const inFolder = view === 'folder' && folder !== 'root'
   const trail = useGoogleData('files', inFolder ? `path:${folder}` : null, () => drivePath(service, folder))
   const [over, setOver] = useState(false)
@@ -103,19 +124,9 @@ function FileList({ service, google, folder, view, text }: { service: Service; g
   }
   const create = (what: string) => {
     if (what === 'upload') { upload.current?.click(); return }
-    const [title, action] = what === 'folder' ? ['New folder', 'drive.folder'] : what === 'sheet' ? ['New Google Sheet', 'sheets.create'] : ['New Google Doc', 'docs.create']
-    openForm({
-      title, submitLabel: 'Create', fields: [{ key: 'name', label: 'Name', required: true }],
-      onSubmit: async ({ name }) => {
-        const made = await googleAct(action, what === 'folder' ? { name, folderId: here } : { title: name }, { quiet: true })
-        if (!made) return 'It wasn’t created.'
-        if (what === 'folder') return
-        const id = made.documentId ?? made.spreadsheetId
-        if (here !== 'root') await googleAct('drive.move', { fileId: id, folderId: here }, { quiet: true })
-        navigate(`google/${service}/file/${id}`)
-      },
-    })
+    newGoogleFile(what as 'folder' | 'sheet' | 'doc', service, here)
   }
+  useCommands(service === 'drive' ? { 'files.folder': () => create('folder'), 'files.upload': () => create('upload') } : {})
   const docsOn = google.services.includes('docs')
   const items = [
     ...(service === 'drive' ? [{ value: 'upload', label: 'Upload files', icon: <Upload size={14} /> }, { value: 'folder', label: 'Folder', icon: <FolderPlus size={14} /> }] : []),
@@ -142,6 +153,7 @@ function FileList({ service, google, folder, view, text }: { service: Service; g
   const bulk = (rows: DriveFile[]): BulkAction<DriveFile>[] => (view === 'trash'
     ? [{ id: 'restore', label: 'Take out of the trash', icon: <RotateCcw size={14} />, run: (r, clear) => { void each(r, 'drive.restore', f => ({ fileId: f.id }), 'Restored'); clear() } }]
     : [
+      { id: 'download', label: 'Download', icon: <Download size={14} />, formats: driveFormats(rows), run: async (r, clear, as) => { if (await downloadDrive(service, r, as)) clear() } },
       { id: 'move', label: 'Move', icon: <FolderInput size={14} />, run: (r, clear) => { moveFiles(r, service); clear() } },
       { id: 'trash', label: 'Move to trash', icon: <Trash2 size={14} />, danger: true, disabled: rows.some(f => f.capabilities?.canTrash === false), run: (r, clear) => { void each(r, 'drive.trash', f => ({ fileId: f.id }), 'Moved to the trash:'); clear() } },
     ])
@@ -178,7 +190,8 @@ function FileList({ service, google, folder, view, text }: { service: Service; g
           <DataTable label={nav.label} noun={['file', 'files']} data={list.items ?? DRIVE} loading={!list.items} columns={columns} getRowId={f => f.id} persistKey={`google-${service}`} cardIcon={f => { const k = kindOf(f); return { icon: <k.icon size={18} />, tone: k.tone } }}
             remoteSearch={{ value: text, onSearch: t => setParam('q', t || null) }} searchPlaceholder={service === 'docs' ? 'Search your documents…' : 'Search Drive…'}
             more={list.more && { load: list.more, loading: list.loading, failed: !!list.error }} pageKey={`${view}:${folder}:${type}:${text}`}
-            pageSizes={[50, 100]} defaultState={{ pageSize: 50 }} bulkActions={bulk} onRowOpen={f => openFile(service, f)}
+            pageSizes={[50, 100]} defaultState={{ pageSize: 50 }} bulkActions={bulk} downloadAll={as => void downloadDriveList(`${inFolder ? crumbs[crumbs.length - 1]?.name ?? 'Folder' : text ? `Drive ${text}` : service === 'docs' ? 'Google Docs' : view === 'folder' ? 'My Drive' : `Drive ${view}`} ${todayIso()}`, service, pageOf, as)}
+            onRowOpen={f => openFile(service, f)}
             rowActions={f => <FileMenu file={f} places={places.get(f.id)} service={service} onMove={() => moveFiles([f], service)} />}
             empty={{ art: text ? 'search' : view === 'trash' ? 'trash' : 'docs', title: empty.title, body: empty.body }} />
         )}
@@ -187,10 +200,7 @@ function FileList({ service, google, folder, view, text }: { service: Service; g
   )
 }
 
-export async function saveDriveFile(service: GoogleService, f: DriveFile) {
-  try { download(f.name, await driveDownload(f.id, service) as BlobPart, f.mimeType) }
-  catch (e) { useUi.getState().toast({ text: `${f.name} couldn’t be downloaded: ${(e as Error).message}`, tone: 'error' }) }
-}
+export const saveDriveFile = (service: GoogleService, f: DriveFile, as?: string) => downloadDrive(service, [f], as)
 export const renameFile = (f: DriveFile) => openForm({
   title: `Rename ${isFolder(f) ? 'folder' : 'file'}`, submitLabel: 'Rename', fields: [{ key: 'name', label: 'Name', required: true, initial: f.name }],
   onSubmit: async ({ name }) => { if (name !== f.name && !await googleAct('drive.rename', { fileId: f.id, name }, { quiet: true })) return 'It wasn’t renamed.' },
@@ -206,7 +216,7 @@ export function FileMenu({ file: f, places = [], service, markdown, onMove, onGo
   const pick = (v: string) => {
     if (v === 'google') window.open(f.webViewLink, '_blank', 'noopener')
     else if (v === 'edit' || v === 'markdown') navigate(`google/${service}/file/${f.id}`, v === 'markdown' ? { edit: v } : undefined)
-    else if (v === 'download') void saveDriveFile(service, f)
+    else if (pickedFormat(v) !== null) void saveDriveFile(service, f, pickedFormat(v)!)
     else if (v === 'locate') void copyGoogleLocation({ kind: 'file', id: f.id, name: f.name, mime: f.mimeType, url: f.webViewLink })
     else if (v === 'rename') renameFile(f)
     else if (v === 'move') onMove()
@@ -242,7 +252,7 @@ export function FileMenu({ file: f, places = [], service, markdown, onMove, onGo
         ...(editorUrl(f) && mayEdit(f) ? [{ value: 'edit', label: 'Edit', icon: <Pencil size={14} /> }] : []),
         ...(markdown ? [{ value: 'markdown', label: 'Edit as Markdown', icon: <FileText size={14} /> }] : []),
         { value: 'google', label: 'Open in Google', icon: <ArrowUpRight size={14} />, disabled: !f.webViewLink },
-        ...(isGoogleFile(f) ? [] : [{ value: 'download', label: 'Download', icon: <Download size={14} /> }]),
+        ...(canSave(f) ? [downloadItem(driveFormats([f]))] : []),
         { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> },
         'divider',
         ...(isFolder(f) ? [] : placed.length ? placed.map(p => ({ value: `doc:${p.docId}`, label: `Open in ${p.project!.name}`, icon: <FolderKanban size={14} /> })) : [{ value: 'project', label: 'Add to project…', icon: <FolderKanban size={14} /> }]),

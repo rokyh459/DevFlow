@@ -109,7 +109,7 @@ const ops = {
   pickSqliteFile: () => pickSqliteFile(),
   ping: async () => ({ version: VERSION, engines: [...Object.keys(DIALECTS), 's3'] }),
   secretKey: async () => secretKey(),
-  discover: async () => ({ servers: await discover() }),
+  discover: () => discover(),
   docker: async m => docker(m.action, m.container),
 
   async test({ server }) {

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "DevFlow",
   "description": "Plan projects around their GitHub repos: roadmaps, tasks, notes and docs, backed up to your own private repo. AI agents can work in it too.",
-  "version": "0.46.0",
+  "version": "0.55.0",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",
@@ -52,6 +52,9 @@
         "mac": "Alt+Shift+D"
       },
       "description": "Open DevFlow to capture something"
+    },
+    "new-task": {
+      "description": "Open DevFlow with a new task"
     }
   },
   "content_security_policy": {

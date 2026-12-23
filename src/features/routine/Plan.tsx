@@ -9,6 +9,7 @@ import { dueLabel, plural, useNow } from '../../app/format'
 import { useGoogle, useGoogleData } from '../../app/google'
 import { act, useProjects, useRecords, useTasks } from '../../app/hooks'
 import { setParams } from '../../app/router'
+import { onPhone } from '../../app/surface'
 import { Card, Button, IconButton, Pill, ScrollArea, TaskCheck, timeText } from '../../ui'
 import { sideBySide } from '../google/calendar-time'
 import { useDeadlineCalendarId } from '../google/links-ui'
@@ -16,7 +17,7 @@ import { eventsBetween, type Meeting } from '../google/Today'
 import { toggleDone } from '../tasks/TaskRow'
 import { openBlock } from './BlockForm'
 import type { RoutineData } from './data'
-import { openHabit } from './forms'
+import { openHabit, openHistory } from './forms'
 import { lengthText } from './shared'
 
 const FEW = 3, MANY = 12, MIME = 'application/x-devflow-plan'
@@ -55,13 +56,14 @@ function useWorthDoing(date: string, planned: ReadonlySet<string>) {
 }
 
 const openItem = (i: PlanItem, date: string, dayEnds: string, habits: RoutineData['habits']) => {
+  if (onPhone()) return i.task ? setParams({ task: i.task.id }) : i.kind === 'habit' ? openHistory(i.id) : undefined
   if (i.kind === 'habit') { const h = habits.find(x => x.id === i.id); return h && openHabit(h) }
   openBlock({ date, title: i.title, start: i.start === null ? null : timeAtPlace(i.start, dayEnds), minutes: i.minutes, done: i.done, moved: i.moved, ...(i.kind === 'routine' ? { routineId: i.id } : { id: i.id, ...(i.task ? { taskId: i.task.id } : {}) }) })
 }
 
 /** A day's plan: how full it is, what has no time yet, tasks worth doing, and the hours with everything on them. */
 export function DayPlan({ data, date, shown: open }: { data: RoutineData; date: string; /** Where only one of habits and plan fits: this one is there. */ shown: boolean }) {
-  const { prefs, today, habits } = data, { dayEnds } = prefs, past = date < today
+  const { prefs, today, habits } = data, { dayEnds } = prefs, past = date < today, look = onPhone()
   const tasks = useTasks(), events = usePlanEvents(date, 1, dayEnds, prefs.plan.events)
   const [all, setAll] = useState(false)
   const items = useMemo(() => planOf(data, tasks?.byId ?? new Map(), date, prefs), [data, tasks, date, prefs])
@@ -93,21 +95,21 @@ export function DayPlan({ data, date, shown: open }: { data: RoutineData; date: 
     <Card className="plan" aria-label="Plan">
       <header className="plan-head">
         <h2>Plan</h2><p data-over={left < 0 || undefined}>{left < 0 ? <><b>{lengthText(-left)} too much</b> for the hours {date === today ? 'left' : 'you have'}</> : <><b>{minutes ? `${lengthText(minutes)} planned` : 'Nothing planned'}</b> · {past || over ? past ? 'the day is over' : 'the hours you plan are over' : `${lengthText(left)} ${date === today ? 'left today' : 'free'}`}</>}</p>
-        {!past && <Button small icon={<Plus size={14} />} onClick={() => openBlock({ date })}>Plan time</Button>}
+        {!past && !look && <Button small icon={<Plus size={14} />} onClick={() => openBlock({ date })}>Plan time</Button>}
       </header>
       <div className="plan-strip" aria-hidden="true">
         <div>{since > from && <i data-over style={{ left: 0, width: place(since) }} />}{spans.filter(s => s.start < to && s.start + s.minutes > from).map(s => <i key={s.key} style={{ ...tone(items.find(i => i.key === s.key)?.color), left: place(s.start), width: `calc(${place(s.start + s.minutes)} - ${place(s.start)})` }} />)}{since > from && since < to && <i data-now style={{ left: place(since) }} />}</div>
         <p><span>{timeText(prefs.plan.from)}</span><span>{timeText(prefs.plan.to)}</span></p>
       </div>
       {loose.length > 0 && <div className="plan-tray" role="group" aria-label="Without a time"><h3>No time yet</h3><ul>{loose.map(i => (
-        <li key={i.key} data-done={i.done || undefined} {...(past || i.done ? {} : drag({ id: i.id }, i.minutes, i.title))}>
+        <li key={i.key} data-done={i.done || undefined} {...(past || look || i.done ? {} : drag({ id: i.id }, i.minutes, i.title))}>
           {i.task ? <TaskCheck status={i.task.status} title={i.title} onToggle={() => toggleDone(i.task!)} />
             : <TaskCheck status={i.done ? 'Done' : 'Todo'} title={i.title} onToggle={() => act('day.plan', { date, id: i.id, outcome: i.done ? null : 'done' }, { quiet: true })} />}
           <button type="button" className="plan-name" onClick={() => openItem(i, date, dayEnds, habits)}>{i.title}</button>
           <span className="routine-meta">{lengthText(i.minutes)}</span>
-          {!past && !i.done && <Button small variant="ghost" aria-label={`Give ${i.title} the next free time`} onClick={() => void fit({ id: i.id }, i.minutes)}>Find time</Button>}
+          {!past && !look && !i.done && <Button small variant="ghost" aria-label={`Give ${i.title} the next free time`} onClick={() => void fit({ id: i.id }, i.minutes)}>Find time</Button>}
         </li>))}</ul></div>}
-      {!past && worth.length > 0 && <div className="plan-tray" role="group" aria-label="Worth doing"><h3>Worth doing<span>Drag to an hour, or add</span></h3><ul>{worth.slice(0, all ? MANY : FEW).map(({ task: t, project }) => (
+      {!past && !look && worth.length > 0 && <div className="plan-tray" role="group" aria-label="Worth doing"><h3>Worth doing<span>Drag to an hour, or add</span></h3><ul>{worth.slice(0, all ? MANY : FEW).map(({ task: t, project }) => (
         <li key={t.id} {...drag({ taskId: t.id }, lengthOf(t), t.title)}>
           <span className="home-sign" data-tone={t.dueDate && t.dueDate < today ? 'red' : undefined} aria-hidden="true">{t.dueDate && t.dueDate <= date ? <CalendarClock size={16} /> : <ListTodo size={16} />}</span>
           <button type="button" className="plan-task" onClick={() => setParams({ task: t.id })}><span>{t.title}</span><span>{[project && t.number ? taskKey(t, project) : '', project?.name, lengthText(lengthOf(t))].filter(Boolean).join(' · ')}</span></button>
@@ -117,8 +119,8 @@ export function DayPlan({ data, date, shown: open }: { data: RoutineData; date: 
         {worth.length > FEW && <Button small variant="ghost" onClick={() => setAll(!all)}>{all ? 'Fewer' : `Show ${worth.length - FEW} more`}</Button>}</div>}
       {events.error && <p className="plan-trouble">Google Calendar couldn’t be read, so its events are missing. <button type="button" className="link-btn" onClick={events.reload}>Try again</button></p>}
       {allDay.length > 0 && <ul className="plan-allday" aria-label="All day">{allDay.map(e => <li key={`${e.calendarId}|${e.id}`}><button type="button" style={tone(e.color)} onClick={() => openEvent(e)}>{e.summary || '(no title)'}</button></li>)}</ul>}
-      <div className="plan-hours"><h3>{date === today ? 'Your hours' : 'Hours'}</h3><span>{past ? `${plural(items.length, 'thing')} planned` : 'Click an hour to plan it'}</span></div>
-      <Line key={date} date={date} data={data} items={items} events={timed} spans={spans} locked={past} shown={open} onPut={put} />
+      <div className="plan-hours"><h3>{date === today ? 'Your hours' : 'Hours'}</h3><span>{past || look ? `${plural(items.length, 'thing')} planned` : 'Click an hour to plan it'}</span></div>
+      <Line key={date} date={date} data={data} items={items} events={timed} spans={spans} locked={past || look} shown={open} onPut={put} />
     </Card>
   )
 }

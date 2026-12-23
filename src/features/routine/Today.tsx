@@ -7,7 +7,9 @@ import { daysFrom, monthDays, plusMonths, startOfWeek } from '../google/calendar
 import { plural } from '../../app/format'
 import { useMedia } from '../../app/hooks'
 import { Page } from '../../app/Shell'
+import { onPhone } from '../../app/surface'
 import { href, setParam, setParams, useRoute } from '../../app/router'
+import { useCommands } from '../../app/shortcuts'
 import { Button, ButtonLink, Card, DateField, EmptyState, Ghost, IconButton, Pill, Segmented, useGhosted } from '../../ui'
 import { useRoutineData, type RoutineData } from './data'
 import { Dates } from './Dates'
@@ -44,6 +46,8 @@ export function Today() {
   const ahead = !!today && date > today, show = ahead ? 'plan' : picked
   const choose = (v: 'list' | 'plan') => { setPicked(v); try { localStorage.setItem(VIEW_KEY, v) } catch { /* full */ } }
 
+  useCommands({ 'routine.today': () => go(today!), 'routine.day': () => setParam('view', null), 'routine.week': () => setParam('view', 'week'), 'routine.month': () => setParam('view', 'month') }, !!data)
+
   // ← → change the day and ↑ ↓ go from one habit to the next, unless something else has the keyboard.
   useEffect(() => {
     if (!data) return
@@ -71,11 +75,11 @@ export function Today() {
         <IconButton small label={`The ${scale} after`} onClick={() => step(1)}><ChevronRight size={15} /></IconButton>
         {!here && <Button small variant="ghost" onClick={() => go(today)}>{scale === 'day' ? 'Today' : `This ${scale}`}</Button>}
       </span></>}
-      actions={<><Button icon={<Timer size={14} />} onClick={() => void openFocus()}>Focus</Button>{!none && <ButtonLink href={href('routine/routines')} icon={<Repeat size={14} />}>Routines</ButtonLink>}</>}>
+      actions={!onPhone() && <><Button icon={<Timer size={14} />} onClick={() => void openFocus()}>Focus</Button>{!none && <ButtonLink href={href('routine/routines')} icon={<Repeat size={14} />}>Routines</ButtonLink>}</>}>
       {data && scale !== 'day' ? <div className="day-wrap">{none ? <RoutineEmpty /> : <Dates data={data} dates={dates} month={scale === 'month' ? date.slice(0, 7) : undefined} narrow={narrow} onOpen={openDay} />}</div> : <div ref={page} className="day-wrap">
         {data && !none && <Summary data={data} date={date} onGo={go} />}
-        {data && date === today && <Unfinished data={data} />}
-        {data && !none && <DayChanges data={data} date={date} />}
+        {data && date === today && !onPhone() && <Unfinished data={data} />}
+        {data && !none && !onPhone() && <DayChanges data={data} date={date} />}
         {!ahead && <div className="day-view"><Segmented size="s" label="Show" value={show} onChange={choose} options={[{ value: 'list', label: 'Habits' }, { value: 'plan', label: 'Plan' }]} /></div>}
         <div className="day-cols" data-view={show} data-only={ahead || undefined}>
           {!ahead && <div className="day-main"><Ghost on={!data}>{none ? <RoutineEmpty /> : <DayList date={date} />}</Ghost></div>}
@@ -146,7 +150,7 @@ function DayParts({ data, date }: { data: RoutineData; date: string }) {
                       <div className="routine-text"><h3>{r?.title ?? (alone ? label : 'On their own')}{alone && nowPill}</h3><p className="routine-meta">{r ? [r.time && rangeText(r.time, minutes ? laterBy(r.time, minutes) : null), minutes > 0 && lengthText(minutes)].filter(Boolean).join(' · ') : 'Habits that aren’t part of a routine'}</p></div>
                       {asked.length > 0 && <span className="day-left" data-done={!open || undefined}>{open ? `${asked.length - open} of ${asked.length}` : <><Check size={14} aria-hidden="true" />Done</>}</span>}
                       {r && date === today && items.some(i => i.state === 'left' && !i.spare) && <ButtonLink small href={href(`routine/run/${r.id}`)} icon={<Play size={13} />} aria-label={`${run?.routineId === r.id && run.date === date ? 'Resume' : 'Start'} ${r.title}`}>{run?.routineId === r.id && run.date === date ? 'Resume' : 'Start'}</ButtonLink>}
-                      {r && <RoutineDayButton routine={r} date={date} today={today} />}
+                      {r && !onPhone() && <RoutineDayButton routine={r} date={date} today={today} />}
                     </header>
                     {items.length > 0 && <div className="rows">{items.map(i => <HabitRow key={i.habit.id} item={i} standing={standings.get(i.habit.id)} />)}</div>}
                   </section>
@@ -156,7 +160,7 @@ function DayParts({ data, date }: { data: RoutineData; date: string }) {
           </section>
         )
       })}
-      {paused.length > 0 && <p className="day-paused">Paused: {paused.map(p => p.title).join(', ')}. <a href={href('routine/routines')}>Resume in Routines</a></p>}
+      {paused.length > 0 && <p className="day-paused">Paused: {paused.map(p => p.title).join(', ')}. {!onPhone() && <a href={href('routine/routines')}>Resume in Routines</a>}</p>}
     </div>
   )
 }

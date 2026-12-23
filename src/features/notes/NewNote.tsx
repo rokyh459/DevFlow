@@ -7,11 +7,11 @@ import { Button, Field, Input, openWindow, Select, WindowForm } from '../../ui'
 import { NoteText } from './NoteText'
 
 /** A new note in a window, written in the same editor as everywhere: headings, lists, tables, pictures and files. */
-export const openNewNote = (projects: Project[]) => openWindow(close => <NewNote projects={projects} close={close} />, { icon: <StickyNote size={16} /> })
+export const openNewNote = (projects: Project[], at?: string) => openWindow(close => <NewNote projects={projects} at={at} close={close} />, { icon: <StickyNote size={16} /> })
 
-function NewNote({ projects, close }: { projects: Project[]; close: () => void }) {
+function NewNote({ projects, at, close }: { projects: Project[]; at?: string; close: () => void }) {
   const [title, setTitle] = useState(''), [body, setBody] = useState('')
-  const [projectId, setProjectId] = useState<string | null>(projects.length === 1 ? projects[0].id : null)
+  const [projectId, setProjectId] = useState<string | null>(projects.find(p => p.id === at)?.id ?? (projects.length === 1 ? projects[0].id : null))
   const [busy, run] = useBusy()
   const ready = !!(title.trim() || body.trim())
   return (

@@ -235,6 +235,15 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 .snd-replace { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .snd-tip { font: var(--t-meta); color: var(--text-faint); }
 .snd-delete { margin-right: auto; }
+/* Many sounds at once (SoundImport.tsx): files or a folder, how far it is, and what came of it. */
+.snd-import { display: grid; gap: var(--s-4); }
+.snd-import .dropzone { flex-wrap: wrap; }
+.snd-import-now { display: grid; gap: var(--s-2); }
+.snd-import-now p { display: flex; justify-content: space-between; gap: var(--s-3); font-variant-numeric: tabular-nums; }
+.snd-import-now .file-name { color: var(--text-muted); font: var(--t-meta); }
+.snd-import-failed { display: grid; gap: var(--s-2); }
+.snd-import-failed .file-list { max-height: 14rem; overflow-y: auto; }
+.snd-import-failed .file-list li { padding-right: var(--s-3); }
 .set-sound .set-control .icon-btn, .set-sound .set-control .btn.icon { flex: none; }
 .quiet-hours { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
 .quiet-hours .time-field { width: 8.5rem; flex: none; }
@@ -1161,12 +1170,6 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 button.home-late { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
 button.home-late:hover { text-decoration: underline; text-underline-offset: 3px; }
 .trash-note { margin: 0; font: var(--t-meta); }
-.shortcuts section { display: grid; gap: var(--s-2); }
-.shortcuts h3 { margin: 0; font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
-.shortcuts dl { margin: 0; display: grid; }
-.shortcuts dl > div { display: grid; grid-template-columns: 7rem minmax(0, 1fr); align-items: center; gap: var(--s-3); min-height: 2rem; }
-.shortcuts dt { display: flex; gap: var(--s-1); }
-.shortcuts dd { margin: 0; color: var(--text-muted); }
 .new-note-text { grid-column: 1 / -1; display: grid; gap: var(--s-2); }
 .new-note-text .textarea { min-height: 14rem; height: auto; max-height: 50vh; overflow-y: auto; padding: var(--s-3); }
 
@@ -1182,3 +1185,12 @@ button.home-late:hover { text-decoration: underline; text-underline-offset: 3px;
 .snippet-card pre[data-all] { max-height: 26rem; overflow: auto; }
 .snippet-card pre[data-all] code { mask-image: none; width: max-content; }
 .toolbar-pick { width: auto; flex: none; max-width: 12rem; }
+
+/* Boxes that tick a row or card, level with the first line beside them. */
+.feed li:has(> .dt-pick input:checked) { background: var(--bg-selected); }
+.note header > .dt-pick { align-self: flex-start; margin-top: 0.5625rem; }
+.project-card header > .dt-pick { margin-top: 0.4375rem; }
+.board-card-top { gap: var(--s-2); }
+.board-card-top > .dt-pick + .key { margin-right: auto; }
+.snippet-card header { gap: var(--s-1); }
+.snippet-card header > .dt-pick { margin-right: var(--s-2); }

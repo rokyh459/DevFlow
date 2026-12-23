@@ -1,14 +1,14 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
-import { connectFound, db, loadScan, loadServers, saveServers, SCAN_KEY, type DbServer, type FoundServer, type ScanSettings } from '../../core/databases/client'
+import { connectFound, db, loadScan, loadServers, saveServers, SCAN_KEY, type DbServer, type DockerState, type FoundServer, type ScanSettings } from '../../core/databases/client'
 import { useUi } from '../../app/state'
-import { refreshDb } from './shared'
+import { change, refreshDb } from './shared'
 
 /**
  * Looking for what runs on this computer, for all three pages at once: when one of them opens, every 20 seconds while
  * it is on screen, and when asked. What is found and running is connected without asking, unless that is turned off.
  */
-interface Scan { found: FoundServer[] | null; error: string | null; /** Someone asked for this one: the scans in between don't show. */ asked: boolean; settings: ScanSettings | null }
+interface Scan { found: FoundServer[] | null; docker?: DockerState; error: string | null; /** Someone asked for this one: the scans in between don't show. */ asked: boolean; settings: ScanSettings | null }
 export const useScan = create<Scan>(() => ({ found: null, error: null, asked: false, settings: null }))
 let busy = false
 /** The last answer, in the browser's memory: a scan takes seconds, and a reload must not start from nothing. */
@@ -17,12 +17,14 @@ const EVERY = 20_000
 /** The sign-ins already tried on a port and refused, so a scan doesn't knock again every 20 seconds. */
 const refused = new Set<string>()
 
+const runs = (found: FoundServer[], container: string) => found.some(f => f.container === container && f.running)
+
 export async function scanNow(asked = true) {
   if (asked) useScan.setState({ asked })
   if (busy) return
   busy = true
   try {
-    const found = await db.discover(), settings = await loadScan(), servers = await loadServers()
+    const { servers: found, docker } = await db.discover(), before = useScan.getState().found, settings = await loadScan(), servers = await loadServers()
     const opens = async (s: Omit<DbServer, 'id' | 'createdAt'>) => {
       const key = `${s.engine}:${s.port}`
       if (refused.has(key)) return false
@@ -33,9 +35,11 @@ export async function scanNow(asked = true) {
     }
     const { added, moved } = await connectFound(servers, found, settings, opens)
     const count = added.length || moved.length ? await saveServers(added, moved) : 0
-    useScan.setState({ found, settings, error: null })
+    useScan.setState({ found, docker, settings, error: null })
     void chrome.storage?.session?.set({ [FOUND]: found })
-    if (moved.length) refreshDb()
+    // A container that was started or stopped somewhere else: what is on the page is read again.
+    const turned = before && servers.some(s => s.container && runs(before, s.container) !== runs(found, s.container))
+    if (moved.length || turned) refreshDb()
     if (count) useUi.getState().toast({ text: `Connected ${added.slice(0, 2).map(s => s.name).join(', ')}${count > 2 ? ` and ${count - 2} more` : ''}` })
   } catch (e) { useScan.setState({ error: (e as Error).message }) } finally { busy = false; useScan.setState({ asked: false }) }
 }
@@ -59,3 +63,25 @@ export function useScanning(on: boolean) {
 }
 /** A server that refused the usual sign-in may take it after it was started again. */
 export const forgetRefused = () => refused.clear()
+
+/** What is wrong with the container a server runs in: it is stopped, Docker itself is off, or Docker has no such container. Null when it runs, or that isn't known. */
+export function useContainer(server: DbServer): 'stopped' | 'off' | 'gone' | null {
+  const { found, docker } = useScan()
+  if (!server.container || !found) return null
+  const it = found.find(f => f.container === server.container)
+  if (it) return it.running ? null : 'stopped'
+  return docker === 'off' ? 'off' : docker === 'on' ? 'gone' : null
+}
+
+/** Starts a server's container and waits, for up to 15 seconds, until what is in it takes connections. */
+export async function startContainer(server: DbServer) {
+  if (!await change(() => db.docker('start', server.container!), `Started ${server.container}`)) return
+  for (let i = 0; i < 15; i++) {
+    const wait = await db.test(server).then(() => false, (e: Error) => /nothing is listening|no answer|starting up|closed|reset/i.test(e.message))
+    if (!wait) break
+    await new Promise(done => setTimeout(done, 1000))
+  }
+  forgetRefused()
+  await scanNow()
+  refreshDb()
+}

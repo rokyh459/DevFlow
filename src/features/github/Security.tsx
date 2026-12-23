@@ -8,7 +8,7 @@ import { ago } from '../../app/format'
 import { repoAct } from '../../app/hooks'
 import { openForm } from '../../app/FormDialog'
 import { setParam, useRoute } from '../../app/router'
-import { Button, EmptyState, Ghost, IconButton, Menu, Pill, Segmented, type Tone } from '../../ui'
+import { Button, EmptyState, Ghost, IconButton, Menu, Pill, Segmented, type Tone, useTicks } from '../../ui'
 import { ALERTS } from './samples'
 import { ScopeNotice } from './ScopeNotice'
 import { useRead } from './useRead'
@@ -35,6 +35,7 @@ export function Security({ project, snap }: { project: Project; snap: RepoSnapsh
     ],
     onSubmit: async v => { if (!(await repoAct('alert.close', { projectId: project.id, kind: a.kind, number: a.number, reason: v.reason, ...(v.comment ? { comment: v.comment } : {}) }))) return 'GitHub didn’t accept it.'; r.reload() },
   })
+  const ticks = useTicks<Alert>({ items: r.data ? list : [], loading: !r.data, idOf: a => `${a.kind}${a.number}`, noun: ['alert', 'alerts'], name: `${project.name} alerts`, table: { Alert: a => a.title, Kind: a => KIND[a.kind].name, Severity: a => a.severity, What: a => a.what ?? '', Where: a => a.where ?? '', 'Fixed in': a => a.fixedIn ?? '', Found: a => new Date(a.at), State: a => (a.open ? 'open' : a.closedAs ?? 'closed'), Link: a => a.url } })
   if (r.error) return <p className="notice amber">{r.error}</p>
   return (
     <div className="stack">
@@ -46,11 +47,12 @@ export function Security({ project, snap }: { project: Project; snap: RepoSnapsh
       </div>
       <Ghost on={!r.data}>{!list.length ? r.data && <EmptyState art="approvals" title={off.length === 3 ? 'Security alerts are off' : closed ? 'Nothing was closed' : 'No open alerts'}>
         {off.length === 3 ? 'GitHub can watch the dependencies, the code and leaked secrets of this repo.' : closed ? 'Fixed and dismissed alerts show up here.' : `GitHub looked at ${(Object.keys(KIND) as AlertKind[]).filter(k => !off.includes(k)).map(k => KIND[k].name.toLowerCase()).join(', ')}.`}</EmptyState> : (
-        <div className="rows">{list.map(a => {
+        <div className="stack">{ticks.all}<div className="rows">{list.map(a => {
           const Icon = KIND[a.kind].icon
           return (
             <div key={`${a.kind}${a.number}`} className="row gh-row">
               <button type="button" className="row-open" aria-label={`Open ${a.title} on GitHub`} onClick={() => window.open(a.url, '_blank', 'noopener')} />
+              {ticks.box(a)}
               <Icon size={16} className="gh" />
               <div className="gh-main"><span className="row-title">{a.title}</span><span className="faint">{[KIND[a.kind].name, a.what, a.where].filter(Boolean).join(' · ')}</span></div>
               <div className="row-meta">
@@ -68,7 +70,7 @@ export function Security({ project, snap }: { project: Project; snap: RepoSnapsh
               ]} trigger={p => <IconButton small label={`More for alert ${a.number}`} {...p}><MoreHorizontal size={16} /></IconButton>} />
               </div>
             </div>)
-        })}</div>)}
+        })}</div>{ticks.dock}</div>)}
         {r.data && off.length > 0 && off.length < 3 && <p className="faint">Not on for this repo: {off.map(k => KIND[k].name.toLowerCase()).join(', ')}.</p>}
       </Ghost>
     </div>

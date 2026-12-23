@@ -10,6 +10,7 @@ import { endsAt, getTimer, TIMER_KEY, type Timer } from '../../routine/timer'
 import { isWeekend, timed } from '../../routine/times'
 import { dayView, movedTo, type Item } from '../../routine/today'
 import { currentWorkspace } from '../../workspace/scope'
+import { ahead, type Ahead } from '../ahead'
 import { notify, type NotifyInput } from '../notify'
 
 /*
@@ -96,6 +97,17 @@ export async function routineSource(now = new Date()): Promise<NotifyInput[]> {
   const data = { routines, habits, days: new Map(rows.map(d => [d.date, d])) }
   const streak = streakNotice(data, prefs, now)
   return [...routineNotices(data, prefs, later, now), ...(streak ? [streak] : []), ...reviews]
+}
+
+/** All of the above for a while to come, as things are now. */
+export async function routineAhead(from: number, to: number): Promise<Ahead[]> {
+  const live = (r: { deletedAt: string | null }) => !r.deletedAt
+  const [routines, habits, rows, journals, prefs, later] = await Promise.all([db.routines.filter(live).toArray(), db.habits.filter(live).toArray(), db.days.toArray(), db.journals.filter(live).toArray(), getRoutinePrefs(), getKV<Later[]>(LATER_KEY, [])])
+  const data = { routines, habits, days: new Map(rows.map(d => [d.date, d])) }, written = journals.filter(isWritten), any = routines.length + habits.length > 0
+  return ahead(now => {
+    const streak = any ? streakNotice(data, prefs, now) : null
+    return [...(any ? routineNotices(data, prefs, later, now) : []), ...(streak ? [streak] : []), ...reviewNotices(written, prefs, now)]
+  }, from, to, WITHIN)
 }
 
 /** Tell about it again in a while. */
