@@ -1,0 +1,70 @@
+# Types, unit tests and the helper's tests on every push and pull request. The browser tests take longer: they run on
+# pull requests to main, and by hand (Actions → Tests → Run workflow), which is worth doing before a release.
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Types, run: npm run typecheck }
+          - { name: Unit tests, run: npm test }
+          - { name: Helper tests, run: npm run test:mcp }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            packages/devflow-chrome-mcp/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix packages/devflow-chrome-mcp
+      - run: ${{ matrix.run }}
+
+  browser:
+    name: Browser tests (${{ matrix.shard }}/4)
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            packages/devflow-chrome-mcp/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix packages/devflow-chrome-mcp
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build:e2e
+      - run: npx playwright test --shard=${{ matrix.shard }}/4
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-tests-${{ matrix.shard }}
+          path: test-results/
+          if-no-files-found: ignore

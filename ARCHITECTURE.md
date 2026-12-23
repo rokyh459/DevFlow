@@ -626,3 +626,7 @@ for DevFlow (dev). Each ID's `https://<id>.chromiumapp.org/` is a redirect URI o
 `tests/fakeGitHub.ts` plays GitHub. Unit tests plug it into `fetch`; the end-to-end tests put a local server in front of
 it and use a separate build (`npm run build:e2e`, into `dist-e2e-extension/`). `e2e/mcp.spec.ts` installs the real helper
 into a throwaway profile. `SHOTS=1 OUT=<folder> npx playwright test screens` renders every screen in both themes.
+
+On GitHub, `.github/workflows/tests.yml` runs the types, the unit tests and the helper's tests on every push, and the
+browser tests on pull requests to `main` or by hand. The built extension isn't in git: `extension.yml` builds a published
+release from its tag and attaches it as a .zip.

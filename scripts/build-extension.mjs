@@ -24,10 +24,12 @@ console.log(`Chrome extension package created at ${out}/ (load it unpacked)`)
 /**
  * Every release build gets a new version, by the kind of change: `npm run build:extension -- patch` (the default:
  * fixes), `minor` (new features) or `major` (breaking changes). Kept in package.json, its lock and the manifest.
+ * `none` keeps the version: a release is built again from its tag (.github/workflows/extension.yml).
  */
 async function bumpVersion(kind) {
+  if (kind === 'none') return JSON.parse(await readFile('package.json', 'utf8')).version
   const at = ['major', 'minor', 'patch'].indexOf(kind)
-  if (at < 0) throw new Error(`Unknown change type "${kind}": use major, minor or patch.`)
+  if (at < 0) throw new Error(`Unknown change type "${kind}": use major, minor, patch or none.`)
   const pkg = JSON.parse(await readFile('package.json', 'utf8'))
   const parts = pkg.version.split('.').map(Number)
   parts[at]++

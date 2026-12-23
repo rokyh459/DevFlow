@@ -89,6 +89,7 @@ A Chrome extension that holds a project's roadmap, tasks, notes and docs, and mo
 git clone https://github.com/rokyh459/dev-flow-chrome-extenction.git
 cd dev-flow-chrome-extenction
 npm install
+npm ci --prefix packages/devflow-chrome-mcp    # the build carries the helper
 npm run build:extension    # then chrome://extensions, Developer mode, Load unpacked, dist-extension/
 npm run mcp:install        # connects your AI agents
 ```
