@@ -71,7 +71,8 @@ test('the keys of a project and of an open task', async ({ app }) => {
   await expect(win(app, 'New task')).toBeHidden()
   await app.getByRole('button', { name: 'Open Light the engine' }).click()
   const task = app.locator('[data-window^="task:"]')
-  await expect(task).toBeVisible()
+  // Its keys work once its details are there.
+  await expect(task.locator('[data-key="priority"] button')).toBeVisible()
   await app.keyboard.press('p')
   await expect(app.getByRole('option', { name: 'Urgent' })).toBeVisible()
   await app.keyboard.press('Escape')

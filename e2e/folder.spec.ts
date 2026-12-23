@@ -98,6 +98,8 @@ test('scripts are started, read along with and stopped, also after DevFlow is lo
   await shot(page, 'services')
 
   await page.reload()
+  // Until the page has filled in, a picture of it as it was lies on top.
+  await expect(page.locator('#snapshot')).toHaveCount(0)
   await expect(dev).toContainText('Running')
   await page.getByRole('button', { name: 'Stop dev' }).click()
   await expect(dev).toContainText('Stopped')

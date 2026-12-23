@@ -126,6 +126,7 @@ test('a repo’s security alerts, discussions and settings', async ({ app, githu
   await app.locator('.win-form').getByRole('button', { name: 'Invite' }).click()
   await expect(app.locator('.gh-settings')).toContainText('Invited')
   await section('Variables')
+  await expect(app.locator('.win-form')).toHaveCount(0) // the invitation's window has closed
   await app.getByRole('button', { name: 'Add variable' }).click()
   await app.locator('.win-form').getByRole('textbox', { name: 'Name' }).fill('node version')
   await app.getByLabel('Value').fill('22')

@@ -131,7 +131,10 @@ test('notes: the full editor from Home, links with [[, task keys, several at onc
   await other.goto(url.href)
   await expect(other.locator(`[data-window="task:${id}"]`)).toBeVisible()
   await other.close()
-  // Several notes at once.
+  // Several notes at once. Windows come back after a reload, and would lie over the list.
+  await app.locator(`[data-window="task:${id}"]`).getByRole('button', { name: 'Close', exact: true }).click()
+  await app.locator('.win', { has: open }).getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(app.locator('.win')).toHaveCount(0)
   await app.reload()
   await app.goto(new URL('#/inbox/notes', app.url()).href)
   await app.locator('.note-rich [aria-label="Note"]').first().click()
@@ -204,8 +207,11 @@ test('Home: what needs you is first, and its numbers open the tasks behind them'
   await expect(page.locator('.home-heat .heat i').first()).toBeVisible()
   await expect(page.locator('#snapshot')).toHaveCount(0)
   const top = async (s: string) => (await page.locator(s).first().boundingBox())!.y
-  expect(await top('.home-list')).toBeLessThan(await top('.home-chart'))
-  expect(await top('.home-chart')).toBeLessThan(await top('.home-heat'))
+  // A card has no place for a moment while it is drawn again.
+  await expect(async () => {
+    expect(await top('.home-list')).toBeLessThan(await top('.home-chart'))
+    expect(await top('.home-chart')).toBeLessThan(await top('.home-heat'))
+  }).toPass({ timeout: 10_000 })
   const card = page.locator('.home-stats .stat-card', { hasText: 'Ready to start' }), many = Number(await card.locator('.stat-value').textContent())
   await card.getByRole('button', { name: 'Ready to start' }).click()
   await expect(page.getByRole('dialog', { name: 'Ready to start' }).getByTestId('task-row')).toHaveCount(many)

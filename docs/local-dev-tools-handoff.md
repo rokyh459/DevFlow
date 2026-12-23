@@ -47,7 +47,7 @@ Never tried for real:
 
 - A bug report from a real right-click. Tests can't open Chrome's menu, so the picture and Chrome's question for site access were not seen working.
 - Compose containers: only the parsing is tested, not a running project.
-- The browser tests on GitHub Actions: they run on a pull request to `main`. The types, unit and helper tests pass there.
+- The browser tests on GitHub Actions: they run on a pull request to `main`. The first full run there (23 December 2026) had 6 failures, all from tests that didn't wait for a window, the page's snapshot or a task's details. They are fixed and pass on the development computer; the run on GitHub has not been repeated. The types, unit and helper tests pass there.
 - The desktop app with these changes.
 
 The helper's version is still 0.8.0. A helper that is already installed updates itself from the extension. A new install with `npx` gets what is on npm, so publish the helper before releasing.
