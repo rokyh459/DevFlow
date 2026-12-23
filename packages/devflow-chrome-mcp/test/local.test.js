@@ -90,6 +90,29 @@ test('what isn’t pushed, also on a branch that never was', async () => {
   assert.deepEqual(g.unpushed.map(c => c.subject), ['third', 'second'])
 })
 
+test('goes to a branch that is there, also one only on the remote, and never over changes', async () => {
+  const from = repo('origin-repo'); commit(from, 'a', '1', 'first'); git(from, 'switch', '-qc', 'far/away'); commit(from, 'a', 'far', 'far'); git(from, 'switch', '-q', 'main')
+  const at = path.join(top, 'cloned'); git(top, 'clone', '-q', from, at); git(at, 'branch', 'near')
+  await ask('link', { path: at })
+  const { branches } = await ask('branches', { folder: at })
+  assert.deepEqual(branches.map(b => [b.name, b.remote]).sort(), [['far/away', 'origin/far/away'], ['main', null], ['near', null]])
+  // Changes come along, when that branch has the same file.
+  writeFileSync(path.join(at, 'a'), 'mine')
+  assert.deepEqual(await ask('switch', { folder: at, name: 'near' }), { branch: 'near' })
+  await assert.rejects(ask('switch', { folder: at, name: 'far/away' }), /far\/away has another version of a\. Commit or stash/)
+  assert.equal(readFileSync(path.join(at, 'a'), 'utf8'), 'mine')
+  assert.deepEqual((await ask('branches', { folder: at })).branches.map(b => b.name).includes('far/away'), true)
+  git(at, 'checkout', '-q', '--', 'a')
+  await ask('switch', { folder: at, name: 'far/away' })
+  assert.equal((await ask('status', { folder: at })).git.upstream, 'origin/far/away')
+  // One another worktree has, one that isn't there, and what is no name.
+  const tree = await ask('worktree', { folder: at, name: 'main' })
+  assert.equal((await ask('branches', { folder: at })).branches.find(b => b.name === 'main').at, tree.path)
+  await assert.rejects(ask('switch', { folder: at, name: 'main' }), /is open in/)
+  await assert.rejects(ask('switch', { folder: at, name: 'nope' }), /no branch nope/)
+  await assert.rejects(ask('switch', { folder: at, name: '--orphan' }), /can’t be a branch name/)
+})
+
 test('a branch and a worktree are made once, then found; nothing else gets in by the name', async () => {
   const at = repo('shop')
   commit(at, 'a', '1', 'first')

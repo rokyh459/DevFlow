@@ -1,5 +1,5 @@
 import { allowed, browse, link, unlink } from './folders.js'
-import { branch, diff, githubOf, rootOf, status, worktree, worktrees } from './git.js'
+import { branch, branches, diff, githubOf, rootOf, status, switchTo, worktree, worktrees } from './git.js'
 import { apps, open } from './apps.js'
 import { env } from './env.js'
 import { sendHttp } from './http.js'
@@ -30,6 +30,8 @@ const ops = {
   diff: async m => diff(await place(m.folder, m.at)),
   apps: () => apps(),
   open: async m => open(await place(m.folder, m.at), m),
+  branches: m => branches(allowed(m.folder)),
+  switch: m => switchTo(allowed(m.folder), m.name),
   branch: m => branch(allowed(m.folder), m.name),
   worktree: m => worktree(allowed(m.folder), m.name),
   scripts: async m => ({ scripts: await runs.scripts(allowed(m.folder)) }),
