@@ -10,3 +10,7 @@ dist-dev-extension/
 desktop/e2e/shots/
 dist-desktop/
 dist-helper/
+dist-mobile/
+mobile/src-tauri/target/
+/dist/
+/dist-extension/
