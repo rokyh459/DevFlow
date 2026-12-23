@@ -267,7 +267,7 @@ if (approval) {
   $('[data-deny]', approval).addEventListener('click', () => answer(false))
 }
 
-/* ── Downloads: which computer is this, and the email step */
+/* ── Downloads: which device is this, and the email step */
 const PICKS = {
   extension: { title: 'Add DevFlow to Chrome', sub: 'The extension, for Chrome, Edge, Brave and Arc.', icon: 'chrome' },
   windows: { title: 'DevFlow for Windows', sub: 'The installer, for Windows 10 and 11.', icon: 'windows' },
@@ -275,23 +275,26 @@ const PICKS = {
   'linux-appimage': { title: 'DevFlow for Linux', sub: 'The AppImage, which runs on most Linux systems.', icon: 'linux' },
   'linux-deb': { title: 'DevFlow for Linux', sub: 'The .deb package, for Debian and Ubuntu.', icon: 'linux' },
   'linux-rpm': { title: 'DevFlow for Linux', sub: 'The .rpm package, for Fedora and openSUSE.', icon: 'linux' },
+  android: { title: 'DevFlow for Android', sub: 'The app as an APK file, for Android 9 or later.', icon: 'android' },
 }
 const OS_ICONS = {
   chrome: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 9h7.5M9.4 13.5 5.6 6.9M14.6 13.5l-3.8 6.5"/></svg>',
   windows: '<svg class="i" viewBox="0 0 24 24"><path d="M4 5.5 11 4.5v7H4zM13 4.2 20 3v8.5h-7zM4 12.5h7v7l-7-1zM13 12.5h7V21l-7-1.2z"/></svg>',
   linux: '<svg class="i" viewBox="0 0 24 24"><path d="M12 3c-2.2 0-3.5 1.8-3.5 4.2 0 1.6-.6 2.6-1.6 4C5.6 13 4.5 15 5 17.2c.4 1.7 2 2.8 3.8 2.8h6.4c1.8 0 3.4-1.1 3.8-2.8.5-2.2-.6-4.2-1.9-6-1-1.4-1.6-2.4-1.6-4C15.5 4.8 14.2 3 12 3z"/><path d="M10 8.5h.01M14 8.5h.01M10.5 11h3"/></svg>',
+  android: '<svg class="i" viewBox="0 0 24 24"><rect x="6.5" y="3" width="11" height="18" rx="2.5"/><path d="M10.5 18h3"/></svg>',
 }
 
-// The desktop app is for Windows and Linux; anything else (a Mac, a phone, ChromeOS) gets the extension.
+// The desktop app is for Windows and Linux, the phone app for Android; anything else (a Mac, an iPhone, ChromeOS)
+// gets the extension. Android is asked first: some of its browsers call their platform Linux.
 const platform = (navigator.userAgentData?.platform || navigator.platform || navigator.userAgent).toLowerCase()
-const os = /win/.test(platform) ? 'windows' : /linux|x11/.test(platform) && !/android/.test(platform) ? 'linux' : 'chrome'
-const autoPick = { windows: 'windows', linux: 'linux-appimage', chrome: 'extension' }[os]
-$$('[data-auto-label]').forEach((el) => (el.textContent = { windows: 'Download for Windows', linux: 'Download for Linux', chrome: 'Add to Chrome' }[os]))
-if (os === 'chrome') $('[data-chrome-secondary]')?.remove()
+const os = /android/i.test(navigator.userAgent) ? 'android' : /win/.test(platform) ? 'windows' : /linux|x11/.test(platform) ? 'linux' : 'chrome'
+const autoPick = { windows: 'windows', linux: 'linux-appimage', android: 'android', chrome: 'extension' }[os]
+$$('[data-auto-label]').forEach((el) => (el.textContent = { windows: 'Download for Windows', linux: 'Download for Linux', android: 'Download for Android', chrome: 'Add to Chrome' }[os]))
+if (os === 'chrome' || os === 'android') $('[data-chrome-secondary]')?.remove()
 const yours = $(`.get-row[data-os="${os}"]`)
 if (yours) {
   yours.classList.add('is-yours')
-  $('h3', yours).insertAdjacentHTML('beforeend', '<span class="yours">Your computer</span>')
+  $('h3', yours).insertAdjacentHTML('beforeend', `<span class="yours">${os === 'android' ? 'Your phone' : 'Your computer'}</span>`)
   yours.parentElement.prepend(yours)
 }
 
@@ -413,6 +416,7 @@ function done({ url, kind, name, version }) {
   icon.innerHTML = kind === 'file' ? CHECK : OUT
   // The extension's steps, unless the Web Store installs it; the first says where the zip comes from.
   $('[data-ext-steps]').hidden = !(pick === 'extension' && kind !== 'store')
+  $('[data-android-steps]').hidden = pick !== 'android'
   $('[data-step-one]').textContent = kind === 'page'
     ? 'Download the extension’s .zip from the release page, and unzip it.'
     : 'Unzip the file you downloaded.'

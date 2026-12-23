@@ -7,7 +7,7 @@
 <meta name="description" content="DevFlow holds a project's roadmap, tasks, notes and docs next to its GitHub repo. Branches and pull requests move the tasks, your AI agents work in it too, and everything is backed up to your own private repo.">
 <meta name="theme-color" content="#0b0c0e">
 <meta property="og:title" content="DevFlow: the project plan that follows your pull requests">
-<meta property="og:description" content="Roadmaps, tasks and docs next to your GitHub repo. A Chrome extension and a desktop app.">
+<meta property="og:description" content="Roadmaps, tasks and docs next to your GitHub repo. A Chrome extension, a desktop app and an Android app.">
 <meta property="og:image" content="/images/roadmap.webp">
 <link rel="icon" href="/images/favicon.png">
 <link rel="preload" href="/fonts/outfit-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -89,6 +89,7 @@
         <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 9h7.5M9.4 13.5 5.6 6.9M14.6 13.5l-3.8 6.5"/></svg>Chrome</li>
         <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5 11 4.5v7H4zM13 4.2 20 3v8.5h-7zM4 12.5h7v7l-7-1zM13 12.5h7V21l-7-1.2z"/></svg>Windows</li>
         <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c-2.2 0-3.5 1.8-3.5 4.2 0 1.6-.6 2.6-1.6 4C5.6 13 4.5 15 5 17.2c.4 1.7 2 2.8 3.8 2.8h6.4c1.8 0 3.4-1.1 3.8-2.8.5-2.2-.6-4.2-1.9-6-1-1.4-1.6-2.4-1.6-4C15.5 4.8 14.2 3 12 3z"/><path d="M10 8.5h.01M14 8.5h.01M10.5 11h3"/></svg>Linux</li>
+        <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="3" width="11" height="18" rx="2.5"/><path d="M10.5 18h3"/></svg>Android</li>
         <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>GitHub</li>
         <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15H17"/></svg>Claude Code, Codex</li>
       </ul>
@@ -279,7 +280,7 @@ Closes #1</pre></dd>
     <div class="download-head">
       <p class="eyebrow">Free</p>
       <h2 id="download-title">Get DevFlow. <span>Your projects follow you.</span></h2>
-      <p>The extension and the desktop app share one backup, so your projects are in both.</p>
+      <p>The extension, the desktop app and the phone app share one backup, so your projects are in all of them.</p>
     </div>
 
     <div class="get">
@@ -305,6 +306,13 @@ Closes #1</pre></dd>
         <div class="get-text"><h3>Chrome extension</h3><p>Chrome 116 or later, and Edge, Brave and Arc</p></div>
         <div class="get-actions">
           <button class="btn btn-pill" type="button" data-pick="extension">Add to Chrome</button>
+        </div>
+      </article>
+      <article class="get-row" data-os="android">
+        <svg class="i i-l" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="3" width="11" height="18" rx="2.5"/><path d="M10.5 18h3"/></svg>
+        <div class="get-text"><h3>Android</h3><p>Follow your work and check it off, on Android 9 or later</p></div>
+        <div class="get-actions">
+          <button class="btn btn-pill" type="button" data-pick="android">Download APK</button>
         </div>
       </article>
     </div>
@@ -361,6 +369,14 @@ Closes #1</pre></dd>
           <li><span>Open <code>chrome://extensions</code> and turn on <b>Developer mode</b>.</span></li>
           <li><span>Click <b>Load unpacked</b> and choose the unzipped folder.</span></li>
           <li><span>Pin DevFlow from the puzzle-piece menu, and sign in with GitHub.</span></li>
+        </ol>
+      </div>
+      <div class="ext-steps" data-android-steps hidden>
+        <h3>Then, on your phone</h3>
+        <ol class="steps">
+          <li><span>Open the downloaded file. If you downloaded it on a computer, send it to your phone first.</span></li>
+          <li><span>If Android asks, allow your browser or file app to install apps.</span></li>
+          <li><span>Open DevFlow and sign in with the GitHub account you use on the computer.</span></li>
         </ol>
       </div>
     </div>

@@ -34,7 +34,9 @@ Cloudflare dashboard (Settings, Domains and routes).
 
 Each download button asks `/api/download`, which reads the latest release of `GITHUB_REPO` and picks the file
 by its name: `*setup.exe` or `*.exe` (Windows), `*.msi`, `*.AppImage`, `*.deb`, `*.rpm`, and for the extension
-a `.zip` with `extension` or `chrome` in its name. While the release has no such file, people are sent to the
+a `.zip` with `extension` or `chrome` in its name. The Android app is
+a file in this repo, named by `ANDROID_APK` in `wrangler.jsonc`: for a new version put the APK in `downloads/`, push it,
+change `ANDROID_APK` and deploy. (Cloudflare can't serve it itself: its files may be 25 MB at most.) While the release has no such file, people are sent to the
 release page. Once DevFlow is on the Chrome Web Store, set `CHROME_WEB_STORE_URL` in `wrangler.jsonc` and the
 extension button goes there.
 

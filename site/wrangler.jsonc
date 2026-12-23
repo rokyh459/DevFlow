@@ -13,6 +13,8 @@
   "vars": {
     // Where the downloads come from: the latest release of this repo
     "GITHUB_REPO": "rokyh459/DevFlow",
+    // The Android app: this file in the repo, on main. Change it with each new APK, after pushing the file
+    "ANDROID_APK": "downloads/DevFlow-0.51.1.apk",
     // Set once DevFlow is on the Chrome Web Store; until then the extension is the zip in the release
     "CHROME_WEB_STORE_URL": ""
   },

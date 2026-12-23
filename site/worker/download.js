@@ -1,6 +1,6 @@
 // POST /api/download { email, pick, updates, company }
-// Saves the email, then answers with where the picked download is: a file in the latest GitHub release,
-// the Chrome Web Store, or (when the release has no such file yet) the release page itself.
+// Saves the email, then answers with where the picked download is: a file in the latest GitHub release, the APK in the
+// repo's downloads/ folder, the Chrome Web Store, or (when the release has no such file yet) the release page itself.
 
 const PICKS = {
   extension: { label: 'Chrome extension', match: [/extension.*\.zip$/i, /chrome.*\.zip$/i, /\.zip$/i] },
@@ -9,6 +9,7 @@ const PICKS = {
   'linux-appimage': { label: 'Linux AppImage', match: [/\.appimage$/i] },
   'linux-deb': { label: 'Debian and Ubuntu', match: [/\.deb$/i] },
   'linux-rpm': { label: 'Fedora and openSUSE', match: [/\.rpm$/i] },
+  android: { label: 'Android APK', match: [/\.apk$/i] },
 }
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/
@@ -48,6 +49,11 @@ export function onRequest() {
 
 async function resolve(pick, env) {
   if (pick === 'extension' && env.CHROME_WEB_STORE_URL) return { url: env.CHROME_WEB_STORE_URL, kind: 'store' }
+  // The APK is a file in the repo, not in a release: a release with only an APK would hide the other downloads.
+  if (pick === 'android' && env.ANDROID_APK) {
+    const name = env.ANDROID_APK.split('/').pop()
+    return { url: `https://github.com/${env.GITHUB_REPO}/raw/main/${env.ANDROID_APK}`, kind: 'file', name, version: name.match(/\d+(?:\.\d+)+/)?.[0] ?? null }
+  }
   const release = await latestRelease(env)
   const assets = release?.assets ?? []
   for (const pattern of PICKS[pick].match) {
