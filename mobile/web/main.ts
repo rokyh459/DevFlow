@@ -24,13 +24,32 @@ Object.assign(window, { devflowBack() {
   return closeFront() || stepBack()
 } })
 
-/** Android's own bars take the page's colour, as the theme sets it. */
+/** The start goes once there is a page under it and its mark has moved in. A reload (another workspace) starts without it. */
+const splash = document.getElementById('splash')!, SEEN = 'devflow-started'
+if (sessionStorage.getItem(SEEN)) splash.remove()
+else {
+  sessionStorage.setItem(SEEN, '1')
+  const began = performance.now(), MOVED_IN = 750, AT_MOST = 6000
+  const look = () => {
+    const past = performance.now() - began
+    if (past < AT_MOST && (past < MOVED_IN || !document.querySelector('.page, .signin'))) return void setTimeout(look, 50)
+    splash.dataset.gone = ''
+    setTimeout(() => splash.remove(), 500)
+  }
+  look()
+}
+
+/** Android's own bars: the one at the top goes on from the page's dark top, the one at the bottom from the page. Signing in has no dark top. */
 const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
-function colourBars() {
-  probe.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg-page')
+function colourOf(name: string) {
+  probe.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(name)
   probe.fillRect(0, 0, 1, 1)
   const [r, g, b] = probe.getImageData(0, 0, 1, 1).data
-  void call('bars', { r, g, b, dark: document.documentElement.dataset.theme === 'dark' })
+  return { r, g, b }
 }
-new MutationObserver(colourBars).observe(document.documentElement, { attributeFilter: ['data-theme'] })
+function colourBars() {
+  const root = document.documentElement, dark = root.dataset.theme === 'dark', plain = 'signin' in root.dataset
+  void call('bars', { top: { ...colourOf(plain ? '--bg-page' : '--hero'), dark: dark || !plain }, bottom: { ...colourOf('--bg-page'), dark } })
+}
+new MutationObserver(colourBars).observe(document.documentElement, { attributeFilter: ['data-theme', 'data-signin'] })
 colourBars()

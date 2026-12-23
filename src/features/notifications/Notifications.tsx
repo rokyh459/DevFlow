@@ -89,21 +89,28 @@ export function NotificationsPage() {
   const unreadFrom = (f: From) => (all ?? []).filter(n => !n.read && (f === 'all' || n.source === f) && (!inWs || n.workspaceIds.includes(inWs))).length
   const fromLabel = (f: From, label: string) => { const c = unreadFrom(f); return <>{label}{c > 0 && <span className="notif-count">{c}</span>}</> }
 
+  const pickWs = many && <Dropdown<string> size="s" variant="ghost" className="notif-ws-pick" label="Workspace" value={inWs ?? 'all'} onChange={v => setParams({ ws: !v || v === 'all' ? null : v }, true)}
+            options={[{ value: 'all', label: 'Every workspace', icon: <Layers size={14} /> }, ...workspaces.map(w => ({ value: w.id, label: w.name, icon: <WorkspaceMark ws={w} size="s" /> }))]} />
+
   return (
     <Page title="Notifications" icon={Bell} count={unread || undefined} narrow
       actions={<>
         {(!onPhone() || unread > 0) && <Button size="s" icon={onPhone() ? <CheckCheck size={20} strokeWidth={1.8} /> : <Check size={13} />} disabled={!unread} onClick={() => markAllRead()}>Mark all read</Button>}
         {!onPhone() && <ButtonLink size="s" variant="ghost" icon={<SettingsIcon size={13} />} href={href('settings/notifications')}>Settings</ButtonLink>}
       </>}>
-      <div className="notif-bar">
+      {/* On the phone one choice: what is unread, or where it is from. */}
+      {onPhone() ? <div className="notif-bar">
+        <Segmented<From | 'unread'> label="Show" value={show === 'unread' ? 'unread' : from} onChange={v => setParams({ show: v === 'unread' ? v : null, from: v === 'app' || v === 'github' ? v : null }, true)}
+          options={[{ value: 'all', label: 'All' }, { value: 'unread', label: <>Unread{unread > 0 && <span className="notif-count">{unread}</span>}</> }, { value: 'app', label: SOURCE_LABEL.app }, { value: 'github', label: SOURCE_LABEL.github }]} />
+        {pickWs}
+      </div> : <div className="notif-bar">
         <Segmented<From> size="s" label="From" value={from} onChange={v => setParams({ from: v === 'all' ? null : v }, true)}
-          options={[{ value: 'all', label: fromLabel('all', 'Everything') }, ...(onPhone() ? ['app', 'github'] as const : ['app', 'github', 'google'] as const).map(s => ({ value: s, label: fromLabel(s, SOURCE_LABEL[s]) }))]} />
+          options={[{ value: 'all', label: fromLabel('all', 'Everything') }, ...(['app', 'github', 'google'] as const).map(s => ({ value: s, label: fromLabel(s, SOURCE_LABEL[s]) }))]} />
         <div className="notif-bar-end">
-          {many && <Dropdown<string> size="s" variant="ghost" className="notif-ws-pick" label="Workspace" value={inWs ?? 'all'} onChange={v => setParams({ ws: !v || v === 'all' ? null : v }, true)}
-            options={[{ value: 'all', label: 'Every workspace', icon: <Layers size={14} /> }, ...workspaces.map(w => ({ value: w.id, label: w.name, icon: <WorkspaceMark ws={w} size="s" /> }))]} />}
+          {pickWs}
           <Segmented<Show> size="s" label="Show" value={show} onChange={v => setParams({ show: v === 'all' ? null : v }, true)} options={[{ value: 'all', label: 'All' }, { value: 'unread', label: 'Unread' }]} />
         </div>
-      </div>
+      </div>}
       {all && !list.length && (
         <EmptyState art="clear" title={show === 'unread' ? 'You’re all caught up' : 'Nothing here yet'}>
           {show === 'unread' ? 'Nothing unread. Older notifications are under All.' : onPhone() ? 'Your routine, tasks coming due, reviews asked of you on GitHub: they show up here. Choose what in Settings.' : 'Agents asking for approval, tasks coming due, reviews asked of you on GitHub, events about to start: they show up here. Choose what in Settings.'}
@@ -111,11 +118,11 @@ export function NotificationsPage() {
       )}
       {days.length > 0 && (
         <div className="notif-list">
-          {ticks.all}
+          {!onPhone() && ticks.all}
           {lines.map(({ day, items, groups }) => (
             <section key={day} className="notif-day" aria-label={day}>
               <h2 className="notif-day-head"><span>{day}</span><span className="notif-day-count">{plural(items.length, 'notification')}</span></h2>
-              <div className="notif-rows">{groups.map(same => { const n = same[0]; return <NotificationItem key={same.at(-1)!.id} box={ticks.box(same)} same={same} project={n.projectId && n.workspaceIds[0] === currentWorkspace() ? names.get(n.projectId) : undefined}
+              <div className="notif-rows">{groups.map(same => { const n = same[0]; return <NotificationItem key={same.at(-1)!.id} box={onPhone() ? null : ticks.box(same)} same={same} project={n.projectId && n.workspaceIds[0] === currentWorkspace() ? names.get(n.projectId) : undefined}
                 workspaces={many && !inWs ? workspaces.filter(w => n.workspaceIds.includes(w.id)) : []} /> })}</div>
             </section>
           ))}

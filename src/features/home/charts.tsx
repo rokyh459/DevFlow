@@ -7,6 +7,7 @@ import { lengthText, MEANT, startsIn, timeBySize } from '../../core/model/cycle'
 import { db } from '../../database/db'
 import { Card, CardHeader, Pill, Segmented, SideScroll, Tooltip } from '../../ui'
 import { StatusIcon } from '../statuses/status'
+import { onPhone } from '../../app/surface'
 
 const RANGES: Record<string, { label: string; count: number; unit: FlowUnit } | { label: string }> = {
   '2w': { label: '2 weeks', count: 14, unit: 'day' }, '3m': { label: '3 months', count: 13, unit: 'week' }, '1y': { label: '1 year', count: 12, unit: 'month' }, all: { label: 'All' },
@@ -48,7 +49,7 @@ export function FlowChart({ tasks }: { tasks: Task[] }) {
                   <div className="flow-band" style={{ left: `${(i / flow.length) * 100}%`, width: `${100 / flow.length}%` }}>
                     <span data-series="finished" style={{ height: height(b.finished) }} />
                     <span data-series="added" style={{ height: height(b.added) }} />
-                    {(flow.length - 1 - i) % every === 0 && <time data-end={(last && fits > 14) || undefined}>{markOf(b, unit, last)}</time>}
+                    {(flow.length - 1 - i) % every === 0 && <time data-end={(last && fits > 12) || undefined}>{markOf(b, unit, last)}</time>}
                   </div>
                 </Tooltip>
               )
@@ -75,6 +76,16 @@ export function StatusChart({ tasks }: { tasks: Task[] }) {
   const total = parts.reduce((n, p) => n + p.count, 0)
   const gap = parts.filter(p => p.count).length > 1 ? GAP : 0
   let start = 0
+  // A ring beside its list needs more width than a phone has: there the parts are one bar, over rows as wide as the card.
+  if (onPhone()) return (
+    <Card className="home-chart">
+      <CardHeader title={<>Open tasks<span className="home-count">{total}</span></>} />
+      <div className="status-bar" aria-hidden="true">{parts.filter(p => p.count).map(p => <span key={p.status} data-part={p.status} style={{ flexGrow: p.count }} />)}</div>
+      <ul className="status-rows" aria-label={`${plural(total, 'open task')} by status`}>
+        {parts.map(p => <li key={p.status} data-none={!p.count || undefined}><StatusIcon base={p.status} /><span>{p.status}</span><b>{p.count}</b></li>)}
+      </ul>
+    </Card>
+  )
   return (
     <Card className="home-chart">
       <CardHeader title="Open tasks" description="By status" />

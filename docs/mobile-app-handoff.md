@@ -20,7 +20,13 @@ Left out for now: creating or editing tasks and notes, docs, Drive, databases, a
 
 ## Screens
 
-Three tabs at the bottom: **Overview** (opens first), **Routine**, **Notifications**. Workspace and settings at the top.
+Three tabs in a bar that floats at the bottom: **Overview** (opens first), **Routine**, **Notifications**. Workspace and settings at the top.
+
+**The frame** (since 23 December 2026): every page has a dark blue top, the same in both themes, and its content on a sheet with round corners. Overview and Routine have one big number there, over a drawing (`src/app/PhoneHero.tsx`; colours `--hero-*` and `--nav-*` in `tokens.css`). Overview shows **To do**, **GitHub** or **Progress**; Routine shows **Habits**, **Plan**, **Week** or **Month**.
+
+**The calendar** (Week and Month of Routine, `src/features/routine/PhoneDates.tsx`): days on top, what is on them as a list below. Picking a day stays there; the list's heading opens the day; a swipe turns the page. A ring is the share of habits done, a dot is something that isn't there every time. The desktop keeps the grid in `Dates.tsx`.
+
+**The start:** Android's start screen (`values-v31/themes.xml`; `drawable/start.xml` before Android 12), then the same mark moving in on the page (`#splash`, `mobile/web/main.ts`). `hero` in `values/colors.xml` must stay the same colour as `--hero`.
 
 **Settings → Background:** run in the background on or off; check every 15 min, 30 min, 1 h, 3 h or 6 h; "Keep running" (every 5 minutes, with Android's permanent notification); only on Wi-Fi; time of the last check; a button to the phone's battery and autostart settings. With it off, routine and due reminders still ring.
 
@@ -29,6 +35,7 @@ Three tabs at the bottom: **Overview** (opens first), **Routine**, **Notificatio
 **Works, on an emulator with Android 16, in the shrunk release build:** signing in with a token, the first restore, syncing, checking off habits and tasks, reading projects and tasks, the plan to look at. With the app's process gone: the background check (about 1.4 s), reminders at their minute, their Done button, and the alarm after a restart. A tap opens the page; several notifications fold into one that opens the list.
 
 **Not tried yet**
+- The new frame and start screen in an APK: only in Chromium (`browser.mjs`). The status bar takes the dark top's colour and the navigation bar the page's (`MainActivity.colourBars`).
 - A real phone, and how its maker's battery rules treat the checks. Reminders don't need the checks, only the alarm.
 - Signing in with a GitHub code all the way to the end.
 
@@ -40,7 +47,7 @@ Three tabs at the bottom: **Overview** (opens first), **Routine**, **Notificatio
 | `mobile/src-tauri/gen/android/app/src/main/java/app/devflow/mobile/` | `Bridge` (commands), `Store` (encrypted storage), `Background` (hidden WebView), `SyncWorker` (WorkManager), `Notify`, `Reminders` (alarms), `Phone` (what Android allows) |
 | `core/notify/ahead.ts`, `mobile/web/reminders.ts` | What will be told in the coming 7 days, and handing it to Android |
 | `TaskReading.tsx`, `features/projects/Reading.tsx`, `settings/ThisPhone.tsx` | Pages only the phone has |
-| `src/app/Phone.tsx`, `mobile/web/mobile.css` | The tabs, header and touch sizes. `onPhone()` in `src/app/surface.ts` hides editing |
+| `src/app/Phone.tsx`, `src/app/PhoneHero.tsx`, `mobile/web/mobile.css` | The tabs, header, dark top and touch sizes. `onPhone()` in `src/app/surface.ts` hides editing |
 | `src/platform/parts.ts` | What the desktop's and the phone's `chrome` share |
 | `src/background/backups.ts`, `each.ts` | Backup timing, shared by the extension and the phone |
 | `mobile/test/` | `background.mjs` proves the hidden WebView; `github.ts` with `screens.mjs` and `sync.mjs` test the screens and syncing; `reminders.mjs` the alarms (it moves the emulator's clock); `back.mjs` the Back button; `browser.mjs` pictures every screen in Chromium in under a minute, with a stand-in for Android, and reports what is too small to tap or too wide |

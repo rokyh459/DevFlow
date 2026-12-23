@@ -1,16 +1,18 @@
 import React from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { CalendarCheck2, Flag, Home as HomeIcon, Plus } from 'lucide-react'
+import { ArrowRight, CalendarCheck2, CalendarClock, Flag, FolderKanban, Home as HomeIcon, Plus } from 'lucide-react'
 import { db } from '../../database/db'
 import { activeClaim, isClosed, isReady, rankReady } from '../../core/model/plan'
 import { openStats, taskFlow, tasksBehind } from '../../core/model/stats'
 import { Page } from '../../app/Shell'
 import { onPhone } from '../../app/surface'
 import { BackgroundAsk } from '../../app/Phone'
+import { useArriving } from '../../app/thisPhone'
+import { PhoneHero, SyncPill } from '../../app/PhoneHero'
 import { ago, dueLabel, plural, useAuth } from '../../app/format'
 import { projectHref, useProjects, useRecords, useTasks } from '../../app/hooks'
-import { href } from '../../app/router'
-import { Button, ButtonLink, EmptyState, Ghost, Pill, StatCard, useGhosted } from '../../ui'
+import { href, setParam, setParams, useRoute } from '../../app/router'
+import { Button, ButtonLink, Card, EmptyState, Ghost, Pill, Segmented, StatCard, useGhosted } from '../../ui'
 import { newProject } from '../projects/NewProject'
 import { ActivityCard, ListCard, ListItem, ProjectsCard, TodayCard } from './cards'
 import { FlowChart, StatusChart, TimeCard } from './charts'
@@ -28,11 +30,16 @@ import { todayIso } from '../../app/format'
 import { SNAP } from '../../app/samples'
 import { RoutineCard } from '../routine/HomeCard'
 
+type PhoneView = 'todo' | 'github' | 'progress'
+const PHONE_VIEWS: { value: PhoneView; label: string }[] = [{ value: 'todo', label: 'To do' }, { value: 'github', label: 'GitHub' }, { value: 'progress', label: 'Progress' }]
+/** The phone's header is when it last synced; the page still has its name for a screen reader. */
+const PHONE_HEAD = { title: <span className="visually-hidden">Overview</span>, meta: <SyncPill /> }
+
 const SOMEONE = { login: 'someone' } as NonNullable<ReturnType<typeof useAuth>>, REPOS = [SNAP]
 /** The dashboard over every active project: four numbers, then what needs you (today, continue, start next, GitHub), then how the work is going. */
 export function Home() {
   const signedIn = useAuth(), auth = useGhosted() ? signedIn ?? SOMEONE : signedIn
-  const ghosted = useGhosted()
+  const ghosted = useGhosted(), asked = useRoute().params.get('view'), view = PHONE_VIEWS.find(v => v.value === asked)?.value ?? 'todo'
   const projects = useProjects()?.filter(p => p.status === 'Active')
   const tasks = useTasks()
   const milestones = useRecords('milestone')
@@ -40,12 +47,15 @@ export function Home() {
   const read = useLiveQuery(() => db.repoCache.toArray(), []), repos = ghosted ? REPOS : read
   useFreshRepos(projects, repos)
   const today = useToday(useDeadlineCalendarId())
-  // The phone starts empty and gets everything from the backup: until that is in, nothing here is known to be missing.
-  const arriving = useLiveQuery(async () => onPhone() && !(await db.backup.get('backup'))?.lastSyncAt, [])
-  if (!projects || !tasks || !milestones || !phases || !repos || !auth || (arriving !== false && onPhone() && !ghosted)) return <Page title={onPhone() ? 'Overview' : 'Home'} icon={HomeIcon} actions={!onPhone() && <CreateButtons projects={projects ?? []} />}><Ghost><Home /></Ghost></Page>
+  const arriving = useArriving()
+  if (!projects || !tasks || !milestones || !phases || !repos || !auth || (arriving && !ghosted)) {
+    const phone = onPhone()
+    return <Page {...(phone ? PHONE_HEAD : { title: 'Home' })} icon={HomeIcon} actions={!phone && <CreateButtons projects={projects ?? []} />}
+      hero={<PhoneHero loading label="Finished in 7 days" value="12" rest=" tasks" say="Same as the week before" actions={<><Button>Start next</Button><Button>Projects</Button></>}><p className="hero-note">Nothing is late</p></PhoneHero>}>{phone && <PhoneViews view={view} />}<Ghost><Home /></Ghost></Page>
+  }
   if (!projects.length) {
     return (
-      <Page title={onPhone() ? 'Overview' : 'Home'} icon={HomeIcon}>
+      <Page {...(onPhone() ? PHONE_HEAD : { title: 'Home' })} icon={HomeIcon}>
         {onPhone() && <BackgroundAsk />}
         <RoutineCard />
         <EmptyState art="projects" title={onPhone() ? 'No projects yet' : 'Start with a project'} actions={!onPhone() && <><Button variant="primary" icon={<Plus size={14} />} onClick={newProject}>New project</Button><ButtonLink href={href('settings/agents')}>Connect an agent</ButtonLink></>}>
@@ -82,9 +92,47 @@ export function Home() {
   const [before, week] = taskFlow(mine, 2, 'week').map(b => b.finished)
   const trend = week === before ? 'Same as the week before' : `${Math.abs(week - before)} ${week > before ? 'more' : 'fewer'} than the week before`
 
+  const heat = <HeatmapCard login={auth.login} />
+  const doingCard = doing.length > 0 && <ListCard title="In progress" count={doing.length}>{doing.slice(0, 10).map(t => <TaskRow key={t.id} task={t} project={active.get(t.projectId!)} byId={tasks.byId} />)}</ListCard>
+  const nextCard = next.length > 0 && <ListCard title="Ready to start" count={ready.length}>{next.map(t => <TaskRow key={t.id} task={t} project={active.get(t.projectId!)} byId={tasks.byId} showStatus={false} />)}</ListCard>
+  const clear = mine.length > 0 && !doing.length && !next.length && <EmptyState compact art="clear" title="Nothing is waiting for you">Every task is finished or waits for something else.</EmptyState>
+  const pullsCard = pulls.length > 0 && <ListCard title="Pull requests" count={pulls.length}>{pulls.map(({ project, p, why }) => (
+    <ListItem key={`${project.id}${p.number}`} sign={<PullIcon pull={p} />} title={p.title} sub={`${project.name} #${p.number} · ${ago(p.updatedAt)}`} end={<Pill tone={why.tone}>{why.text}</Pill>}
+      label={`Open pull request ${p.number}: ${p.title}`} to={href(projectHref(project, 'github'), { pr: String(p.number) })} />))}</ListCard>
+  const lateCard = late.length > 0 && <ListCard title="Late milestones" count={late.length}>{late.map(m => (
+    <ListItem key={m.id} sign={<Flag size={16} />} tone="red" title={m.title} sub={active.get(m.projectId)!.name} end={<Pill tone="red">{dueLabel(m.targetDate)!.text}</Pill>}
+      label={`Open milestone ${m.title}`} to={href(projectHref(m.projectId, 'roadmap'), { milestone: m.id })} />))}</ListCard>
+
+  if (onPhone()) {
+    const noTasks = !mine.length && <EmptyState compact art="tasks" title="No tasks yet">Tasks you add on your computer show here after the next sync.</EmptyState>
+    const sheet = (
+      <div className="stack" key={view}>
+        {view === 'todo' ? <>
+          {!ghosted && <BackgroundAsk />}
+          {noTasks || <Card className="phone-facts">
+            {([['In progress', stats.doing, doing], ['Ready', ready.length, ready], ['Due in 7 days', stats.dueSoon, behind.soon]] as const).map(([label, n, list]) => (
+              <button key={label} type="button" disabled={!list.length} onClick={show(label, [...list])}><b>{n}</b><span>{label}</span></button>))}
+          </Card>}
+          <TodayCard today={today} due={due} />
+          {!ghosted && <RoutineCard />}
+          {doingCard}{nextCard}{lateCard}{clear}
+        </> : view === 'github' ? <>{pullsCard}{heat}<GitHubCard projects={projects} repos={repos} /></>
+          : <><ProjectsCard projects={projects} tasks={mine} repos={repos} />{noTasks || <><StatusChart tasks={mine} /><FlowChart tasks={mine} />{!ghosted && <TimeCard tasks={mine} />}</>}<ActivityCard projects={projects} /></>}
+      </div>
+    )
+    if (ghosted) return sheet
+    const first = doing[0] ?? next[0]
+    return (
+      <Page {...PHONE_HEAD} icon={HomeIcon} hero={<PhoneHero label="Finished in 7 days" value={week} rest={week === 1 ? ' task' : ' tasks'} onValue={show('Finished in 7 days', behind.finished)} say={trend}
+        actions={<>{first && <Button icon={<ArrowRight size={16} />} onClick={() => setParam('task', first.id)}>{doing[0] ? 'Continue' : 'Start next'}</Button>}<ButtonLink href={href('projects')} icon={<FolderKanban size={16} />}>Projects</ButtonLink></>}>
+        {stats.late ? <button type="button" className="hero-note" data-late onClick={() => openTasks('Late', behind.late)}><CalendarClock size={14} aria-hidden="true" />{plural(stats.late, 'task')} late</button>
+          : <p className="hero-note"><CalendarClock size={14} aria-hidden="true" />Nothing is late</p>}
+      </PhoneHero>}><PhoneViews view={view} /><Ghost on={false}>{sheet}</Ghost></Page>
+    )
+  }
+
   const body = (
     <>
-      {onPhone() && !ghosted && <BackgroundAsk />}
       {mine.length > 0 ? <>
         <div className="home-stats-box"><div className="home-stats">
           <StatCard label="Finished in 7 days" value={week} onClick={show('Finished in 7 days', behind.finished)} hint={trend} />
@@ -93,34 +141,29 @@ export function Home() {
           <StatCard label="Due in 7 days" value={stats.dueSoon} onClick={show('Due in 7 days', behind.soon)} hint={stats.late ? <button type="button" className="home-late" onClick={() => openTasks('Late', behind.late)}>{plural(stats.late, 'task')} late</button> : 'Nothing is late'} />
         </div></div>
       </> : (
-        <EmptyState compact art="tasks" title="No tasks yet" actions={!onPhone() && <Button variant="primary" icon={<Plus size={14} />} onClick={() => newTask(projects)}>New task</Button>}>
-          {onPhone() ? 'Tasks you add on your computer show here after the next sync.' : 'Add the first one, or plan a project’s roadmap. The charts fill in as work gets done.'}</EmptyState>
+        <EmptyState compact art="tasks" title="No tasks yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={() => newTask(projects)}>New task</Button>}>
+          Add the first one, or plan a project’s roadmap. The charts fill in as work gets done.</EmptyState>
       )}
       <div className="home-grid">
         <div className="stack">
           <TodayCard today={today} due={due} />
           {!ghosted && <RoutineCard />}
-          {doing.length > 0 && <ListCard title="In progress" count={doing.length}>{doing.slice(0, 10).map(t => <TaskRow key={t.id} task={t} project={active.get(t.projectId!)} byId={tasks.byId} />)}</ListCard>}
-          {next.length > 0 && <ListCard title="Ready to start" count={ready.length}>{next.map(t => <TaskRow key={t.id} task={t} project={active.get(t.projectId!)} byId={tasks.byId} showStatus={false} />)}</ListCard>}
-          {mine.length > 0 && !doing.length && !next.length && <EmptyState compact art="clear" title="Nothing is waiting for you">Every task is finished or waits for something else.</EmptyState>}
+          {doingCard}{nextCard}{clear}
           <GitHubCard projects={projects} repos={repos} />
         </div>
         <div className="stack">
-          {pulls.length > 0 && <ListCard title="Pull requests" count={pulls.length}>{pulls.map(({ project, p, why }) => (
-            <ListItem key={`${project.id}${p.number}`} sign={<PullIcon pull={p} />} title={p.title} sub={`${project.name} #${p.number} · ${ago(p.updatedAt)}`} end={<Pill tone={why.tone}>{why.text}</Pill>}
-              label={`Open pull request ${p.number}: ${p.title}`} to={href(projectHref(project, 'github'), { pr: String(p.number) })} />))}</ListCard>}
-          {late.length > 0 && <ListCard title="Late milestones" count={late.length}>{late.map(m => (
-            <ListItem key={m.id} sign={<Flag size={16} />} tone="red" title={m.title} sub={active.get(m.projectId)!.name} end={<Pill tone="red">{dueLabel(m.targetDate)!.text}</Pill>}
-              label={`Open milestone ${m.title}`} to={href(projectHref(m.projectId, 'roadmap'), { milestone: m.id })} />))}</ListCard>}
+          {pullsCard}{lateCard}
           <ProjectsCard projects={projects} tasks={mine} repos={repos} />
           <ActivityCard projects={projects} />
         </div>
       </div>
       {mine.length > 0 && <div className="home-grid home-charts"><FlowChart tasks={mine} /><StatusChart tasks={mine} />
-        {!ghosted && <TimeCard tasks={mine} action={!onPhone() && <Button size="s" icon={<CalendarCheck2 size={14} />} onClick={() => void openWeekReview(projects)}>Weekly review</Button>} />}</div>}
-      <HeatmapCard login={auth.login} />
+        {!ghosted && <TimeCard tasks={mine} action={<Button size="s" icon={<CalendarCheck2 size={14} />} onClick={() => void openWeekReview(projects)}>Weekly review</Button>} />}</div>}
+      {heat}
     </>
   )
   if (ghosted) return body
-  return <Page title={onPhone() ? 'Overview' : 'Home'} icon={HomeIcon} actions={!onPhone() && <CreateButtons projects={projects} />}><Ghost on={false}>{body}</Ghost></Page>
+  return <Page title="Home" icon={HomeIcon} actions={<CreateButtons projects={projects} />}><Ghost on={false}>{body}</Ghost></Page>
 }
+
+const PhoneViews = ({ view }: { view: PhoneView }) => <Segmented<PhoneView> label="Show" value={view} onChange={v => setParams({ view: v === 'todo' ? null : v }, true)} options={PHONE_VIEWS} />

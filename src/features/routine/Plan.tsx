@@ -126,7 +126,7 @@ export function DayPlan({ data, date, shown: open }: { data: RoutineData; date: 
 }
 
 const tone = (color?: string | null) => (color ? { '--tone': color } as React.CSSProperties : undefined)
-const openEvent = (e: Meeting) => { const task = e.extendedProperties?.private?.[EVENT_TASK]; setParams(task ? { task, event: null, cal: null } : { event: e.id, cal: e.calendarId, task: null }) }
+export const openEvent = (e: Meeting) => { const task = e.extendedProperties?.private?.[EVENT_TASK]; setParams(task ? { task, event: null, cal: null } : { event: e.id, cal: e.calendarId, task: null }) }
 
 type Draft = { key: string; start: number; minutes: number }
 /** The hours of the day. Blocks and routines are dragged to another time and pulled longer; arrow keys do the same. */
