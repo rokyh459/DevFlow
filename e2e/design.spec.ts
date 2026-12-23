@@ -235,7 +235,7 @@ test('the sidebar has an edit mode: rename, hide, move, add and remove groups, a
   const sidebar = app.getByRole('complementary', { name: 'Sidebar' })
   const groups = () => app.locator('.nav-group').evaluateAll(els => els.map(g => [g.querySelector('.nav-label span')?.textContent ?? '', ...[...g.querySelectorAll('.nav-link .nav-text')].map(t => t.textContent)]))
   const account = ['GitHub', 'Profile', 'Notifications', 'Pull requests', 'Issues', 'Search GitHub', 'Repositories', 'Stars', 'Gists', 'Project boards', 'Packages', 'Organizations', 'People', 'Account']
-  const data = ['Data', 'Databases', 'Caches', 'Object storage']
+  const data = ['Data', 'Databases', 'Caches', 'Object storage', 'API']
   await addProjects(app, ['Alpha', 'Beta', 'Gamma'])
   expect(await groups()).toEqual([['', 'Home', 'Projects', 'Snippets', 'Skills', 'Approvals'], ['Routine', 'Today', 'Routines', 'Insights', 'Journal'], ['Everything', 'Tasks', 'Docs', 'Notes'], ['Your projects', 'Alpha', 'Beta', 'Gamma'], account, data])
 
@@ -331,7 +331,7 @@ test('a sidebar arranged before v3 starts over, keeping the names of pages that 
   await app.evaluate(() => localStorage.setItem('devflow-nav', JSON.stringify({ version: 2, sections: [{ id: 'track', name: 'Track', items: ['time', 'inbox'] }], labels: { inbox: 'Triage', time: 'Hours' }, hidden: ['bugs'], folded: [] })))
   await app.reload()
   await expect(app.locator('#snapshot')).toHaveCount(0)
-  await expect(app.locator('.nav-link .nav-text')).toHaveText(['Home', 'Projects', 'Snippets', 'Skills', 'Approvals', 'Today', 'Routines', 'Insights', 'Journal', 'Tasks', 'Docs', 'Notes', 'Profile', 'Notifications', 'Pull requests', 'Issues', 'Search GitHub', 'Repositories', 'Stars', 'Gists', 'Project boards', 'Packages', 'Organizations', 'People', 'Account', 'Databases', 'Caches', 'Object storage'])
+  await expect(app.locator('.nav-link .nav-text')).toHaveText(['Home', 'Projects', 'Snippets', 'Skills', 'Approvals', 'Today', 'Routines', 'Insights', 'Journal', 'Tasks', 'Docs', 'Notes', 'Profile', 'Notifications', 'Pull requests', 'Issues', 'Search GitHub', 'Repositories', 'Stars', 'Gists', 'Project boards', 'Packages', 'Organizations', 'People', 'Account', 'Databases', 'Caches', 'Object storage', 'API'])
   await expect(app.locator('.nav-label span')).toContainText(['Triage'])
 })
 
@@ -377,7 +377,7 @@ test('a sidebar from when Unsorted was one page gets it as a group, with its nam
   await app.evaluate(() => localStorage.setItem('devflow-nav', JSON.stringify({ version: 3, sections: [{ id: 'top', name: '', items: ['snippets', 'inbox', 'home', 'projects'] }, { id: 'projects', name: 'Mine', items: [] }], labels: { inbox: 'Triage' }, hidden: [], folded: [] })))
   await app.reload()
   await expect(app.locator('#snapshot')).toHaveCount(0)
-  await expect(app.locator('.nav-link .nav-text')).toHaveText(['Snippets', 'Skills', 'Approvals', 'Home', 'Projects', 'Today', 'Routines', 'Insights', 'Journal', 'Tasks', 'Docs', 'Notes', 'Profile', 'Notifications', 'Pull requests', 'Issues', 'Search GitHub', 'Repositories', 'Stars', 'Gists', 'Project boards', 'Packages', 'Organizations', 'People', 'Account', 'Databases', 'Caches', 'Object storage'])
+  await expect(app.locator('.nav-link .nav-text')).toHaveText(['Snippets', 'Skills', 'Approvals', 'Home', 'Projects', 'Today', 'Routines', 'Insights', 'Journal', 'Tasks', 'Docs', 'Notes', 'Profile', 'Notifications', 'Pull requests', 'Issues', 'Search GitHub', 'Repositories', 'Stars', 'Gists', 'Project boards', 'Packages', 'Organizations', 'People', 'Account', 'Databases', 'Caches', 'Object storage', 'API'])
   await expect(app.locator('[data-section="unsorted"] .nav-label span')).toHaveText('Triage')
 })
 

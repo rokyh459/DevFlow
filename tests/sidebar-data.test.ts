@@ -15,7 +15,7 @@ describe('the Data group in a sidebar from when each engine had a page', () => {
   beforeEach(() => { vi.unstubAllGlobals() })
   it('has one page for databases, one for caches and one for object storage', async () => {
     const group = (await open(old('Database', ENGINES))).sections.find(g => g.id === 'tools')!
-    expect(group).toMatchObject({ name: 'Data', items: ['databases', 'caches', 'storage'] })
+    expect(group).toMatchObject({ name: 'Data', items: ['databases', 'caches', 'storage', 'api'] })
   })
   it('keeps a name of the person’s own', async () => {
     expect((await open(old('My servers', ENGINES))).sections.find(g => g.id === 'tools')!.name).toBe('My servers')
@@ -23,7 +23,7 @@ describe('the Data group in a sidebar from when each engine had a page', () => {
   it('forgets engine pages that were hidden', async () => {
     const layout = await open(old('Database', ['databases'], ENGINES.slice(1)))
     expect(layout.hidden).toEqual([])
-    expect(layout.sections.find(g => g.id === 'tools')!.items).toEqual(['databases', 'caches', 'storage'])
+    expect(layout.sections.find(g => g.id === 'tools')!.items).toEqual(['databases', 'caches', 'storage', 'api'])
   })
 })
 

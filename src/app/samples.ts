@@ -36,6 +36,7 @@ export const STAND_IN: { [T in EntityType]: TypeMap[T][] } = {
   ],
   doc: [0, 1, 2, 3, 4, 5].map(i => make('doc', i, { projectId: PROJECTS[0].id, title: title(i), template: 'plan', body: TEXT })),
   snippet: [0, 1, 2, 3].map(i => make('snippet', i, { title: title(i), language: 'typescript', body: ['const list = await read()', 'for (const item of list) {', '  if (item.done) continue', '  show(item)', '}'].join('\n') })),
+  request: [],
   routine: ['Morning', 'Start of work', 'Evening'].map((name, i) => make('routine', i, { title: name, time: '07:00' })),
   habit: Array.from({ length: 11 }, (_, i) => make('habit', i, { title: title(i).slice(0, 24), routineId: i < 9 ? `routine-${i % 3}` : null, minutes: 10 })),
   day: [], journal: [], template: [],

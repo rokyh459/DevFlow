@@ -405,6 +405,19 @@ repos you connect, as many repos as you like. Agents follow what a skill says, s
   default branch, so a copy an agent added appears once you have pushed it.
 - **Edit**, **New file** and **New skill** commit to the skills repo, when your account can write to it.
 
+## API requests
+
+**API**, under Data in the sidebar and on a project's Data tab, sends requests to your own server or any other and shows what comes
+back. It uses the same helper as Databases, so a server's CORS rules don't get in the way.
+
+- Paste a **cURL** command into the address and it fills in the rest. **Import** also takes an **OpenAPI** or Swagger file (JSON or
+  YAML) and makes a request of everything in it.
+- Write `{{name}}` anywhere for a **variable**. Give an environment (Local, Staging) its own values, and switch at the top.
+- **Send**, or Ctrl Enter from any field. ⋯ has **Copy as cURL**. **History** keeps the last 100 requests.
+- Saved requests are in your backup. Tokens and passwords aren't: saving turns them into variables, which stay encrypted on this
+  computer, and so does the history. A body is saved as you wrote it, so use a variable for a password there.
+- Agents can't see or send them.
+
 ## Databases, caches and object storage
 
 Under **Data** in the sidebar: **Databases** (PostgreSQL, MySQL, MariaDB, MongoDB, SQLite), **Caches**

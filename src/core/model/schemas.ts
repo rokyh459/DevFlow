@@ -193,6 +193,23 @@ export const snippetSchema = record({
   body: z.string().default('').describe('The code'),
 })
 
+export const REQUEST_METHOD = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const
+const requestPair = z.object({ name: z.string(), value: z.string(), on: z.boolean().default(true) })
+/** A saved request of the API page. Its secrets are variables, `{{token}}`, whose values never leave the computer (core/api). */
+export const requestSchema = record({
+  title: z.string().trim().min(1).max(200),
+  projectId: ref.nullable().default(null),
+  group: z.string().trim().max(80).default(''),
+  method: z.enum(REQUEST_METHOD).default('GET'),
+  url: z.string().default(''),
+  headers: z.array(requestPair).default([]),
+  auth: z.object({ kind: z.enum(['none', 'bearer', 'basic']), user: z.string().default(''), secret: z.string().default('') }).default({ kind: 'none', user: '', secret: '' }),
+  bodyKind: z.enum(['none', 'json', 'text', 'form']).default('none'),
+  body: z.string().default(''),
+  form: z.array(requestPair).default([]),
+  order: z.number().default(0),
+})
+
 export const statusSchema = record({
   title: z.string().trim().min(1).max(40),
   color: z.string().regex(/^#[0-9a-f]{6}$/i, 'Use a colour like #4f6ef7').default('#5c6675'),
@@ -342,6 +359,7 @@ export const ENTITY_SCHEMAS = {
   note: noteSchema,
   doc: docSchema,
   snippet: snippetSchema,
+  request: requestSchema,
   status: statusSchema,
   routine: routineSchema,
   habit: habitSchema,
@@ -355,8 +373,8 @@ export const ENTITY_TYPES = Object.keys(ENTITY_SCHEMAS) as EntityType[]
 /** One record a day, written only through the routine's own actions: nobody creates, trashes or looks one up. */
 export const DAY_TYPES: readonly EntityType[] = ['day', 'journal']
 const ROUTINE_TYPES: readonly EntityType[] = ['routine', 'habit', 'template', ...DAY_TYPES]
-/** What agents' tools for records work with. The routine has tools of its own (agent/routine.ts); the journal never will. */
-export const AGENT_TYPES = ENTITY_TYPES.filter(t => !ROUTINE_TYPES.includes(t))
+/** What agents' tools for records work with. The routine has tools of its own (agent/routine.ts); the journal and the API page's requests never will. */
+export const AGENT_TYPES = ENTITY_TYPES.filter(t => t !== 'request' && !ROUTINE_TYPES.includes(t))
 export const forAgents = (type: EntityType) => AGENT_TYPES.includes(type)
 
 /** Fields that are a list by key, each entry with its own `at`: merged and undone one entry at a time. */
@@ -372,6 +390,7 @@ export const ENTITY_META: Record<EntityType, { table: string; text?: boolean; ti
   note: { table: 'notes', text: true, titleField: 'title', label: 'Note' },
   doc: { table: 'docs', text: true, titleField: 'title', label: 'Doc' },
   snippet: { table: 'snippets', text: true, titleField: 'title', label: 'Snippet' },
+  request: { table: 'requests', titleField: 'title', label: 'API request' },
   status: { table: 'statuses', titleField: 'title', label: 'Status' },
   routine: { table: 'routines', titleField: 'title', label: 'Routine' },
   habit: { table: 'habits', titleField: 'title', label: 'Habit' },
@@ -412,6 +431,7 @@ export type Doc = z.infer<typeof docSchema>
 /** The file a written doc becomes in Google Drive. */
 export const writtenFile = (doc: Doc) => (doc.format === 'page' ? { name: `${doc.title}.html`, mime: 'text/html' } : { name: `${doc.title}.md`, mime: 'text/markdown' })
 export type Snippet = z.infer<typeof snippetSchema>
+export type ApiRequest = z.infer<typeof requestSchema>
 export type Status = z.infer<typeof statusSchema>
 export type Routine = z.infer<typeof routineSchema>
 export type Habit = z.infer<typeof habitSchema>
@@ -429,6 +449,6 @@ export type Activity = z.infer<typeof activitySchema>
 export type TaskStatus = (typeof TASK_STATUS)[number]
 export type Via = (typeof VIA)[number]
 
-export interface TypeMap { project: Project; phase: Phase; milestone: Milestone; task: Task; folder: Folder; note: Note; doc: Doc; snippet: Snippet; status: Status; routine: Routine; habit: Habit; day: Day; journal: Journal; template: Template }
+export interface TypeMap { project: Project; phase: Phase; milestone: Milestone; task: Task; folder: Folder; note: Note; doc: Doc; snippet: Snippet; request: ApiRequest; status: Status; routine: Routine; habit: Habit; day: Day; journal: Journal; template: Template }
 export type EntityRecord = TypeMap[EntityType]
 export type BaseRecord = z.infer<z.ZodObject<typeof baseShape>>

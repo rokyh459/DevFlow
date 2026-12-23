@@ -2,8 +2,10 @@ import React from 'react'
 import { Archive, ChevronDown, Database, ListChecks, Plus, Zap } from 'lucide-react'
 import { ENGINES, isFound, type ServiceKind } from '../../core/databases/client'
 import type { Project } from '../../core/model/schemas'
+import { setParam, useRoute } from '../../app/router'
 import { Section } from '../../app/Shell'
-import { Button, EmptyState, Ghost, Menu } from '../../ui'
+import { Button, EmptyState, Ghost, Menu, Segmented } from '../../ui'
+import { ProjectApi } from '../api/ApiClient'
 import { CardGhosts, HelperSetup, ServerCard } from './Databases'
 import { openPickServers } from './links'
 import { useScan, useScanning } from './scan'
@@ -16,11 +18,23 @@ const KINDS: { kind: ServiceKind; title: string; add: string; icon: React.ReactN
   { kind: 'storage', title: 'Object storage', add: 'Object storage', icon: <Archive size={14} /> },
 ]
 
-/** A project's Data tab: the databases, caches and storage it uses, picked from what is connected or connected here. */
+type View = 'connections' | 'api'
+/** A project's Data tab: what it is connected to, and its API requests. */
 export function ProjectData({ project }: { project: Project }) {
-  const { helper, check } = useHelper(), { servers: ready, known: servers } = useKnownServers(), scan = useScan()
-  useScanning(helper.state === 'ready')
+  const view: View = useRoute().params.get('view') === 'api' ? 'api' : 'connections', { helper, check } = useHelper()
   if (helper.state !== 'ready' && helper.state !== 'checking') return <HelperSetup helper={helper} check={check} />
+  return (
+    <div className="stack">
+      <div><Segmented<View> label="View" value={view} onChange={v => setParam('view', v === 'api' ? v : null)} options={[{ value: 'connections', label: 'Connections' }, { value: 'api', label: 'API' }]} /></div>
+      {view === 'api' ? <ProjectApi projectId={project.id} ready={helper.state === 'ready'} /> : <Connections project={project} ready={helper.state === 'ready'} />}
+    </div>
+  )
+}
+
+/** The databases, caches and storage it uses, picked from what is connected or connected here. */
+function Connections({ project, ready: helper }: { project: Project; ready: boolean }) {
+  const { servers: ready, known: servers } = useKnownServers(), scan = useScan()
+  useScanning(helper)
   if (!servers) return <Ghost><CardGhosts kind="databases" /></Ghost>
   const mine = servers.filter(s => s.projects?.includes(project.id))
   const pick = <Button icon={<ListChecks size={14} />} variant={!mine.length && servers.length ? 'primary' : undefined} onClick={() => openPickServers(project, servers, s => <EngineMark engine={s.engine} size="s" />)}>Pick from connected</Button>

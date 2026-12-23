@@ -481,6 +481,20 @@ only pointed out (`otherRepo`). Requests are `local.…` ops on the databases' c
 - **Only DevFlow's pages ask.** Agents' tools have no way to these ops.
 - **On this computer only.** Which folder a project has is in `chrome.storage.local` (`devflow_folders`), never in the backup.
 
+## API page
+
+`src/core/api/`, `src/features/api/`, `packages/devflow-chrome-mcp/src/local/http.js`. Requests to any HTTP server, saved per project.
+They go out from the helper (`local.http`), so CORS doesn't decide what can be read. It follows redirects itself and drops sign-ins
+when one leads to another site, trusts a self-signed certificate only from this computer, and stops at 5 MB or 30 seconds with
+what came until then.
+
+- **Saved requests** are records (`request`, table `requests`), so they are in the backup, Trash and Undo. `AGENT_TYPES` leaves them out.
+- **No secret is saved in one.** `hideSecrets` runs on every save: a token, a password, and the value of a header, form field or
+  query parameter whose name says it is secret become variables, `{{name}}`. A body can't be judged, so the form says it is backed up.
+- **Environments, variables and history** are in `chrome.storage.local` (`devflow_api`, `devflow_api_history`), each sealed whole with
+  the vault's key. History keeps the last 100 requests, never an answer.
+- An answer is shown as text or a picture, never as a page.
+
 ## Skills
 
 `src/core/skills/`, `src/features/skills/`. The person connects GitHub repos that hold skills (`skills:repos` in kv, `skills.json` in

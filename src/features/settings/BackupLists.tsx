@@ -19,6 +19,7 @@ const linkTo = (p: Pending) => {
   if (p.type === 'note') return href(placeHref(p.projectId, 'notes'), { note: p.id })
   if (p.type === 'doc') return href(placeHref(p.projectId, 'docs', p.id))
   if (p.type === 'snippet') return href('snippets')
+  if (p.type === 'request') return href('api', { request: p.id })
   if (p.type === 'routine' || p.type === 'habit') return href('routine/routines')
   if (p.type === 'day' || p.type === 'journal') return null
   if (p.type === 'status') return href('settings/statuses')

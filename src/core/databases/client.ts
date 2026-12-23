@@ -212,7 +212,8 @@ export const SERVERS_KEY = 'devflow_db_servers'
 
 /** As stored: the password sealed (vault.ts). `sealed` stays on a server only while it can't be opened. */
 type Stored = DbServer & { sealed?: string }
-const secretKey = () => vaultKey(() => send<{ key?: string }>({ op: 'secretKey' }).then(r => r.key ?? (() => { throw new DbError('The helper on this computer is too old to keep passwords safe. Restart the browser, or run its installer again.', 'old-helper') })()))
+/** The key secrets are sealed with (vault.ts), from the helper. */
+export const secretKey = () => vaultKey(() => send<{ key?: string }>({ op: 'secretKey' }).then(r => r.key ?? (() => { throw new DbError('The helper on this computer is too old to keep passwords safe. Restart the browser, or run its installer again.', 'old-helper') })()))
 /** One change to the list at a time, whichever page makes it. */
 const alone = <T>(work: () => Promise<T>): Promise<T> => (typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request(SERVERS_KEY, work) as Promise<T> : work())
 

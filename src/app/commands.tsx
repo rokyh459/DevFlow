@@ -74,6 +74,7 @@ const RUN: Record<string, () => unknown> = {
   'new.database': server('databases'),
   'new.cache': server('caches'),
   'new.storage': server('storage'),
+  'new.request': async () => { const [m, r] = await Promise.all([import('../features/api/ApiClient'), import('../core/api/request')]); navigate('api'); m.startRequest(r.blankRequest(projectHere() ?? null)) },
   'new.status': () => import('../features/statuses/status').then(m => m.statusForm('task')),
   'new.workspace': () => import('./WorkspaceSwitcher').then(m => m.newWorkspace()),
 }

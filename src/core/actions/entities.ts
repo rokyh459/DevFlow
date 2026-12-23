@@ -232,7 +232,7 @@ async function beforeUpdate(type: EntityType, ctx: ActionContext, before: any, p
     const { embed: _e, ...file } = before.file
     patch = { ...patch, file: { ...file, listed: true } }
   }
-  if (type !== 'snippet' && type !== 'project' && patch.projectId !== undefined && patch.projectId !== before.projectId) {
+  if (type !== 'snippet' && type !== 'request' && type !== 'project' && patch.projectId !== undefined && patch.projectId !== before.projectId) {
     const { label } = ENTITY_META[type]
     // Notes and docs outside a project can be put in one. A note on a task goes where the task goes.
     if (before.projectId !== null) throw new ActionError(`A ${label.toLowerCase()} can’t move to another project.`)
@@ -247,7 +247,7 @@ async function beforeUpdate(type: EntityType, ctx: ActionContext, before: any, p
       return { ...patch, repoSince: patch.repo ? ctx.now : null }
     }
   }
-  if (type === 'snippet' && patch.projectId) await ctx.need('project', patch.projectId)
+  if ((type === 'snippet' || type === 'request') && patch.projectId) await ctx.need('project', patch.projectId)
   if (type === 'milestone' && patch.phaseId) await checkPhase(ctx, patch.phaseId, before.projectId)
   if (type === 'note' && patch.taskId) await checkNoteTask(ctx, patch.taskId, before.projectId)
   if (type === 'doc' && before.file?.written && patch.body !== undefined) throw new ActionError('This doc is kept in Google Drive. The person has to move it back into DevFlow before its text can change here.')
@@ -290,7 +290,7 @@ async function checkNoteTask(ctx: ActionContext, taskId: string | null | undefin
 async function dependants(type: EntityType, id: string): Promise<[EntityType, string][]> {
   if (type === 'project') {
     const out: [EntityType, string][] = []
-    for (const t of ['phase', 'milestone', 'task', 'folder', 'note', 'doc', 'snippet'] as const) {
+    for (const t of ['phase', 'milestone', 'task', 'folder', 'note', 'doc', 'snippet', 'request'] as const) {
       for (const r of await db.entityTable(t).where('projectId').equals(id).toArray()) out.push([t, r.id])
     }
     return out
