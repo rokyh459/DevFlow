@@ -1,15 +1,14 @@
 import React, { useEffect } from 'react'
 import { Copy, KeyRound } from 'lucide-react'
-import { local, type EnvPlace } from '../../core/local/client'
+import type { EnvPlace } from '../../core/local/client'
 import { plural } from '../../app/format'
 import { Section } from '../../app/Shell'
 import { useUi } from '../../app/state'
 import { Button, Card, EmptyState, Ghost, Pill } from '../../ui'
-import { useLoad } from '../databases/shared'
+import type { useLoad } from '../databases/shared'
 
 /** What the .env files lack beside their example, and the other way round. The helper tells names of keys, never a value. */
-export function Env({ folder }: { folder: string }) {
-  const { data, error, reload } = useLoad(`folder-env:${folder}`, () => local.env(folder))
+export function Env({ data, error, reload }: Pick<ReturnType<typeof useLoad<{ places: EnvPlace[] }>>, 'data' | 'error' | 'reload'>) {
   useEffect(() => { addEventListener('focus', reload); return () => removeEventListener('focus', reload) }, [reload])
   if (error) return <EmptyState art="missing" title="The .env files can’t be read" actions={<Button variant="primary" onClick={reload}>Try again</Button>}>{error.message}</EmptyState>
   if (!data) return <Ghost><Places places={[{ dir: '', example: '.env.example', files: ['.env'], count: 4, missing: ['DATABASE_URL'], extra: [] }]} /></Ghost>

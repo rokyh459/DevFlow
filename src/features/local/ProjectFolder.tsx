@@ -8,7 +8,7 @@ import { act } from '../../app/hooks'
 import { setParam, useRoute } from '../../app/router'
 import { Section } from '../../app/Shell'
 import { useUi } from '../../app/state'
-import { Button, Card, EmptyState, Ghost, IconButton, Menu, Segmented, type MenuEntry } from '../../ui'
+import { Button, Card, EmptyState, Ghost, IconButton, Menu, SearchField, Segmented, type MenuEntry } from '../../ui'
 import { HelperSetup } from '../databases/Databases'
 import { useHelper, useLoad } from '../databases/shared'
 import { Diff } from '../github/Diff'
@@ -18,7 +18,7 @@ import { Branch } from './Branch'
 import { Env } from './Env'
 import { openFolderPicker } from './FolderPicker'
 import { Services } from './Services'
-import { useFolder } from './shared'
+import { Part, useFolder } from './shared'
 import './local.css'
 
 /** A project's Folder tab: its folder on this computer, and what git says of it when git knows it. */
@@ -35,22 +35,35 @@ export function ProjectFolder({ project }: { project: Project }) {
 const SAMPLE: FolderStatus = { folder: '', git: { root: '', branch: 'main', head: '0', upstream: null, ahead: 0, behind: 0, remote: null, github: null, hasRemote: false, defaultBranch: null, files: [], moreFiles: 0, unpushed: [], moreUnpushed: false, worktrees: [] } }
 
 type View = 'changes' | 'services' | 'env'
-const VIEWS: { value: View; label: string }[] = [{ value: 'changes', label: 'Changes' }, { value: 'services', label: 'Services' }, { value: 'env', label: '.env' }]
+const VIEWS: View[] = ['changes', 'services', 'env']
+/** Fewer than this are seen at once. */
+const MANY = 10
+/** A number on a view's button, with the words it stands for. Nothing for none. */
+const Count = ({ n, says, tone }: { n: number; says: string; tone?: 'green' | 'amber' }) => (n ? <span className="tab-count" data-tone={tone} title={`${n} ${says}`}>{n}<span className="sr-only"> {says}</span></span> : null)
 
 function Linked({ project, folder }: { project: Project; folder: string }) {
   const asked = useRoute().params.get('view')
   const { data, error, loading, reload } = useLoad(`folder:${folder}`, () => local.status(folder))
   // It changes outside of DevFlow: read again when the person comes back from their editor.
   useEffect(() => { addEventListener('focus', reload); return () => removeEventListener('focus', reload) }, [reload])
+  const scripts = useLoad(`folder-scripts:${folder}`, () => local.scripts(folder)), compose = useLoad(`folder-compose:${folder}`, () => local.containers(folder)), env = useLoad(`folder-env:${folder}`, () => local.env(folder))
+  const [find, setFind] = useState('')
   if (error) return <EmptyState art="missing" title="This folder can’t be read" actions={<><Button variant="primary" icon={<FolderSync size={14} />} onClick={() => openFolderPicker(project, null)}>Choose folder</Button><Button icon={<RefreshCw size={14} />} loading={loading} onClick={reload}>Try again</Button></>}>{error.message}</EmptyState>
   // Without git there are no changes to begin with.
-  const first: View = data && !data.git ? 'services' : 'changes', view = VIEWS.find(v => v.value === asked)?.value ?? first
+  const first: View = data && !data.git ? 'services' : 'changes', view = VIEWS.find(v => v === asked) ?? first
   if (!data) return <Ghost><Standing project={project} folder={folder} status={SAMPLE} /></Ghost>
+  const running = (scripts.data ?? []).filter(s => s.run?.running).length + (compose.data?.services ?? []).filter(s => s.running).length, missing = (env.data?.places ?? []).reduce((n, p) => n + p.missing.length, 0)
   return (
     <div className="stack folder-page">
       <Standing project={project} folder={folder} status={data} reload={reload} loading={loading} />
-      <div className="folder-views"><Segmented<View> label="View" value={view} onChange={v => setParam('view', v === first ? null : v)} options={VIEWS} /></div>
-      {view === 'services' ? <Services folder={folder} /> : view === 'env' ? <Env folder={folder} />
+      <div className="folder-views">
+        <Segmented<View> label="View" value={view} onChange={v => setParam('view', v === first ? null : v)} options={[
+          { value: 'changes', label: <>Changes<Count n={data.git ? data.git.files.length + data.git.moreFiles : 0} says="not committed" /></> },
+          { value: 'services', label: <>Services<Count n={running} says="running" tone="green" /></> },
+          { value: 'env', label: <>.env<Count n={missing} says="missing" tone="amber" /></> }]} />
+        {view === 'services' && (scripts.data?.length ?? 0) > MANY && <SearchField size="s" value={find} onChange={setFind} placeholder="Find a script" aria-label="Find a script" />}
+      </div>
+      {view === 'services' ? <Services folder={folder} scripts={scripts} compose={compose} find={find} clear={() => setFind('')} /> : view === 'env' ? <Env {...env} />
         : data.git ? <Git git={data.git} folder={folder} /> : <p className="notice"><GitBranch size={15} /><span>Git doesn’t follow this folder, so there are no branches or changes to show.</span></p>}
     </div>
   )
@@ -118,7 +131,7 @@ function Git({ git, folder }: { git: LocalGit; folder: string }) {
   if (!git.files.length && !git.unpushed.length && !others.length) return <EmptyState compact art="clear" title="Nothing waits here">{git.hasRemote ? 'Everything is committed and pushed.' : 'Everything is committed.'}</EmptyState>
   return (
     <>
-      {git.files.length > 0 && <Changes folder={folder} stamp={git} />}
+      {git.files.length > 0 && <Changes folder={folder} stamp={git} alone={!git.unpushed.length && !others.length} />}
       {git.unpushed.length > 0 && <Section title="Not pushed" count={git.moreUnpushed ? '100+' : git.unpushed.length}>
         <Card className="home-list"><div className="rows">{git.unpushed.map(c => <ListItem key={c.sha} sign={<GitCommitHorizontal size={16} />} title={c.subject || 'No message'} sub={`${c.author} · ${ago(c.at)}`} end={<span className="mono faint">{c.sha.slice(0, 7)}</span>} />)}</div></Card>
       </Section>}
@@ -138,16 +151,16 @@ const Tree = ({ tree: w, folder }: { tree: Worktree; folder: string }) => (
 )
 
 /** Read again whenever the state of the folder was. The old one stays until then. */
-function Changes({ folder, stamp }: { folder: string; stamp: LocalGit }) {
+function Changes({ folder, stamp, alone }: { folder: string; stamp: LocalGit; alone: boolean }) {
   const { data, error, reload } = useLoad(`folder-diff:${folder}`, () => local.diff(folder))
   const [first] = useState(stamp)
   useEffect(() => { if (stamp !== first) reload() }, [stamp])
   return (
-    <Section title="Not committed" count={stamp.files.length + stamp.moreFiles}>
+    <Part title="Not committed" count={stamp.files.length + stamp.moreFiles} alone={alone}>
       {error ? <EmptyState compact art="missing" title="The changes can’t be shown" actions={<Button size="s" onClick={reload}>Try again</Button>}>{error.message}</EmptyState>
         : !data ? <Ghost><Diff files={stamp.files.slice(0, 5).map(f => ({ filename: f.path, previous: null, status: 'modified', additions: 0, deletions: 0, patch: null }) as never)} /></Ghost>
         : <Diff key={data.files.map(f => f.filename).join('\n')} files={data.files} />}
       {!!data?.more && <p className="section-hint">{plural(data.more, 'more file')} changed. Open the folder in your editor to see all of them.</p>}
-    </Section>
+    </Part>
   )
 }

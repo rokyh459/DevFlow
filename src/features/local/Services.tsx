@@ -1,49 +1,51 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Boxes, Copy, ExternalLink, Play, ScrollText, Square, SquareTerminal } from 'lucide-react'
-import { local, type LocalScript, type LocalService, type ScriptRun } from '../../core/local/client'
+import { local, type LocalCompose, type LocalScript, type LocalService, type ScriptRun } from '../../core/local/client'
 import { ago, plural } from '../../app/format'
-import { Section } from '../../app/Shell'
 import { useUi } from '../../app/state'
-import { Button, Card, EmptyState, Fold, FoldToggle, Ghost, IconButton, Pill, SearchField, WindowPanel, openWindow, useFolded, type Tone } from '../../ui'
-import { useLoad } from '../databases/shared'
+import { Button, Card, EmptyState, Fold, FoldToggle, Ghost, IconButton, Pill, WindowPanel, openWindow, useFolded, type Tone } from '../../ui'
+import type { useLoad } from '../databases/shared'
 import { failed } from './actions'
+import { Part } from './shared'
+
+type Loaded<T> = ReturnType<typeof useLoad<T>>
 
 /** Scripts that stay running are what this page is for: they come first, by the names they usually have. */
 const SERVES = /^(dev|start|serve|watch|preview|storybook)([:.-]|$)/
 const EVERY = 3000
 
 /** What the project runs while it is worked on: its package.json scripts and the containers of its Compose file. */
-export function Services({ folder }: { folder: string }) {
-  const scripts = useLoad(`folder-scripts:${folder}`, () => local.scripts(folder)), compose = useLoad(`folder-compose:${folder}`, () => local.containers(folder))
-  const [open, fold] = useFolded('folder-scripts', false), [text, setText] = useState('')
+export function Services({ folder, scripts, compose, find, clear }: { folder: string; scripts: Loaded<LocalScript[]>; compose: Loaded<LocalCompose>; find: string; clear: () => void }) {
+  const [open, fold] = useFolded('folder-scripts', false)
   // A server goes up, crashes or is stopped in a terminal without telling: looked at while the page is on screen.
   const reload = useRef(() => {}); reload.current = () => { scripts.reload(); compose.reload() }
   useEffect(() => { const timer = setInterval(() => { if (document.visibilityState === 'visible') reload.current() }, EVERY); return () => clearInterval(timer) }, [])
   const again = () => reload.current()
   if (scripts.error) return <EmptyState art="missing" title="The services can’t be shown" actions={<Button variant="primary" onClick={again}>Try again</Button>}>{scripts.error.message}</EmptyState>
-  if (!scripts.data || !compose.data && !compose.error) return <Ghost><Section title="Scripts"><Card className="home-list"><div className="rows">{['dev', 'start', 'build'].map(name => <Script key={name} folder={folder} script={{ dir: '', name, package: null, command: 'one that runs the project', manager: 'npm', run: null }} again={again} />)}</div></Card></Section></Ghost>
-  const query = text.trim().toLowerCase(), all = scripts.data, { file, services, error } = compose.data ?? { file: null, services: [], error: undefined }
-  const main = all.filter(s => s.run?.running || SERVES.test(s.name)), rest = all.filter(s => !main.includes(s)), shown = rest.filter(s => `${s.name} ${s.dir} ${s.package ?? ''}`.toLowerCase().includes(query))
+  if (!scripts.data || !compose.data && !compose.error) return <Ghost><Part title="Scripts" alone><Card className="home-list"><div className="rows">{['dev', 'start', 'build'].map(name => <Script key={name} folder={folder} script={{ dir: '', name, package: null, command: 'one that runs the project', manager: 'npm', run: null }} again={again} />)}</div></Card></Part></Ghost>
+  const query = find.trim().toLowerCase(), all = scripts.data, { file, services, error } = compose.data ?? { file: null, services: [], error: undefined }
+  const main = all.filter(s => s.run?.running || SERVES.test(s.name)), rest = all.filter(s => !main.includes(s))
   // Nothing by those names: all of them are the main ones.
-  const first = main.length ? main : rest.length <= 8 ? rest : [], others = first === rest ? [] : shown
+  const first = main.length ? main : rest.length <= 8 ? rest : []
   if (!all.length && !file) return <EmptyState art="search" title="Nothing to run here">DevFlow looks for scripts in package.json, here and in the packages of a workspace, and for a Compose file.</EmptyState>
   const rows = (list: LocalScript[]) => <Card className="home-list"><div className="rows">{list.map(s => <Script key={`${s.dir}:${s.name}`} folder={folder} script={s} again={again} />)}</div></Card>
+  if (query) {
+    const has = (...words: (string | null)[]) => words.join(' ').toLowerCase().includes(query), found = [...main, ...rest].filter(s => has(s.name, s.dir, s.package))
+    return found.length ? <Part title="Scripts" alone>{rows(found)}</Part> : <EmptyState compact art="search" title={`No script matches “${find.trim()}”`} actions={<Button size="s" onClick={clear}>Clear the search</Button>} />
+  }
   return (
     <>
-      {all.length > 0 && <Section title="Scripts" count={all.length}>
+      {all.length > 0 && <Part title="Scripts" count={all.length} alone={!file}>
         {first.length > 0 && rows(first)}
         {first !== rest && rest.length > 0 && <>
           <FoldToggle className="folder-rest" open={open} onToggle={fold} label={open ? 'Hide the other scripts' : 'Show the other scripts'}>{plural(rest.length, first.length ? 'more script' : 'script')}</FoldToggle>
-          <Fold open={open}><div className="folder-more">
-            {rest.length > 10 && <SearchField size="s" value={text} onChange={setText} placeholder="Find a script" aria-label="Find a script" />}
-            {others.length ? rows(others) : <EmptyState compact art="search" title={`No script matches “${text.trim()}”`} actions={<Button size="s" onClick={() => setText('')}>Clear the search</Button>} />}
-          </div></Fold>
+          <Fold open={open}><div className="folder-more">{rows(rest)}</div></Fold>
         </>}
-      </Section>}
-      {file && <Section title="Containers" count={error ? undefined : services.length}>
+      </Part>}
+      {file && <Part title="Containers" count={error ? undefined : services.length} alone={!all.length}>
         {error ? <EmptyState compact art="missing" title="The containers can’t be shown" actions={<Button size="s" onClick={compose.reload}>Try again</Button>}>{error}</EmptyState>
           : <Card className="home-list"><div className="rows">{services.map(s => <Container key={s.container ?? s.service} folder={folder} service={s} again={again} />)}</div></Card>}
-      </Section>}
+      </Part>}
     </>
   )
 }
