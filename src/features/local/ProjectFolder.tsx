@@ -13,6 +13,7 @@ import { useHelper, useLoad } from '../databases/shared'
 import { Diff } from '../github/Diff'
 import { ListItem } from '../home/cards'
 import { chosenApp, failed, openIn } from './actions'
+import { Env } from './Env'
 import { openFolderPicker } from './FolderPicker'
 import { Services } from './Services'
 import { useFolder } from './shared'
@@ -31,8 +32,8 @@ export function ProjectFolder({ project }: { project: Project }) {
 
 const SAMPLE: FolderStatus = { folder: '', git: { root: '', branch: 'main', head: '0', upstream: null, ahead: 0, behind: 0, remote: null, github: null, hasRemote: false, defaultBranch: null, files: [], moreFiles: 0, unpushed: [], moreUnpushed: false, worktrees: [] } }
 
-type View = 'changes' | 'services'
-const VIEWS: { value: View; label: string }[] = [{ value: 'changes', label: 'Changes' }, { value: 'services', label: 'Services' }]
+type View = 'changes' | 'services' | 'env'
+const VIEWS: { value: View; label: string }[] = [{ value: 'changes', label: 'Changes' }, { value: 'services', label: 'Services' }, { value: 'env', label: '.env' }]
 
 function Linked({ project, folder }: { project: Project; folder: string }) {
   const asked = useRoute().params.get('view')
@@ -47,7 +48,7 @@ function Linked({ project, folder }: { project: Project; folder: string }) {
     <div className="stack folder-page">
       <Standing project={project} folder={folder} status={data} reload={reload} loading={loading} />
       <div className="folder-views"><Segmented<View> label="View" value={view} onChange={v => setParam('view', v === first ? null : v)} options={VIEWS} /></div>
-      {view === 'services' ? <Services folder={folder} />
+      {view === 'services' ? <Services folder={folder} /> : view === 'env' ? <Env folder={folder} />
         : data.git ? <Git git={data.git} folder={folder} /> : <p className="notice"><GitBranch size={15} /><span>Git doesn’t follow this folder, so there are no branches or changes to show.</span></p>}
     </div>
   )

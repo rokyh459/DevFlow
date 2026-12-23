@@ -1,6 +1,7 @@
 import { allowed, browse, link, unlink } from './folders.js'
 import { branch, diff, githubOf, rootOf, status, worktree, worktrees } from './git.js'
 import { apps, open } from './apps.js'
+import { env } from './env.js'
 import { sendHttp } from './http.js'
 import * as runs from './runs.js'
 
@@ -37,6 +38,7 @@ const ops = {
   stop: m => runs.stop(allowed(m.folder), m.dir, m.name),
   log: m => runs.log(allowed(m.folder), m.dir, m.name, m.from),
   container: m => runs.container(allowed(m.folder), m.service, m.action),
+  env: m => env(allowed(m.folder)),
   http: m => sendHttp(m),
   containerLog: m => runs.containerLog(allowed(m.folder), m.service),
 }

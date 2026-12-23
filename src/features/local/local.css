@@ -38,3 +38,12 @@
   .service-now { flex: 1 1 100%; }
 }
 @media (pointer: coarse) { .folder-port { min-height: 2.75rem; } }
+
+/* Its .env files. */
+.env-place { display: grid; gap: var(--s-3); }
+.env-place header, .env-keys > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.env-place h3 { flex: 1; min-width: 0; font: var(--t-body); font-weight: 600; overflow-wrap: anywhere; }
+.env-keys { display: grid; gap: var(--s-2); }
+.env-keys h4 { flex: 1; font: var(--t-body); }
+.env-keys ul { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
+.env-keys li { padding: var(--s-1) var(--s-2); border: 1px solid var(--border-muted); border-radius: var(--r-control); font-size: var(--fs-xs); overflow-wrap: anywhere; }

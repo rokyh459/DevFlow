@@ -23,6 +23,8 @@ export interface ScriptRef { dir: string; name: string }
 export interface LocalScript extends ScriptRef { package: string | null; command: string; manager: string; run: ScriptRun | null }
 export interface LocalService { service: string | null; container: string | null; image: string | null; running: boolean; health: string | null; startedAt: string | null; code: number | null; ports: number[] }
 export interface LocalCompose { file: string | null; services: LocalService[]; error?: string }
+/** A folder with .env files: names of keys, never values. `extra`: in its .env and not in the example. */
+export interface EnvPlace { dir: string; example: string | null; files: string[]; count: number; missing: string[]; extra: string[]; error?: string }
 export interface FolderStatus { folder: string; git: LocalGit | null }
 export interface LocalApps { editors: { id: string; name: string }[]; terminals: { id: string; name: string }[] }
 export interface Browsed { path: string; parent: string | null; git: boolean; folders: { name: string; path: string; git: boolean }[] }
@@ -50,6 +52,7 @@ export const local = {
   log: (folder: string, s: ScriptRef, from?: number) => ask<{ text: string; next: number; startedAt: string | null; running: boolean }>('log', { folder, dir: s.dir, name: s.name, from }),
   container: (folder: string, service: string, action: 'start' | 'stop') => ask('container', { folder, service, action }),
   containerLog: (folder: string, service: string) => ask<{ text: string; running: boolean; startedAt: string | null }>('containerLog', { folder, service }),
+  env: (folder: string) => ask<{ places: EnvPlace[] }>('env', { folder }),
   worktree: (folder: string, name: string) => ask<{ path: string; branch: string; made: boolean }>('worktree', { folder, name }),
 }
 
