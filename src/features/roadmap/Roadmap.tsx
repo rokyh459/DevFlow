@@ -161,7 +161,7 @@ function MilestoneItem({ item: { milestone: m, tasks, progress, state }, current
   return (
     <li className="rm-item" data-state={state} data-current={current || undefined} data-expanded={expanded || undefined}>
       <div className="rm-row" data-selected={selected || undefined}>
-        <button type="button" className="row-open" aria-label={`Open milestone ${m.title}`} onClick={open} />
+        <button type="button" className="row-open" aria-label={`Open milestone ${m.title}`} onClick={() => { if (!expanded) toggle(); open() }} />
         {tick}
         <Ring percent={state === 'done' ? 100 : progress.percent} done={state === 'done'} />
         <div className="rm-main">

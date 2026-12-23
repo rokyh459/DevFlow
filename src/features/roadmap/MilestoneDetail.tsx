@@ -1,7 +1,7 @@
 import React from 'react'
 import { ArrowDown, ArrowUp, CalendarCheck, CalendarDays, CalendarPlus, Check, Flag, Layers, MapPin, MoreHorizontal, RotateCcw, Trash2 } from 'lucide-react'
 import { isClosed, milestoneState, progressOf } from '../../core/model/plan'
-import type { Milestone } from '../../core/model/schemas'
+import type { Milestone, Project, Task } from '../../core/model/schemas'
 import { Button, ButtonLink, IconButton, Menu, Pill, Select, WindowPanel, useWindow } from '../../ui'
 import { act, copyLocation, usePlan, useRecord } from '../../app/hooks'
 import { plural, todayIso } from '../../app/format'
@@ -10,6 +10,8 @@ import { useDeadlines } from '../google/links-ui'
 import { EditableText } from '../../app/EditableText'
 import { confirmAction } from '../../app/FormDialog'
 import { QuickAdd, TaskRow } from '../tasks/TaskRow'
+import { placeTask, useReorder } from '../tasks/useReorder'
+import { GripDots } from '../../ui/drag'
 import { HistoryList } from '../activity/HistoryList'
 import { STATE } from './Roadmap'
 import { DayPicker } from '../tasks/TaskOptions'
@@ -71,13 +73,25 @@ function Body({ milestone: m }: { milestone: Milestone }) {
       <div className="detail-main">
       <section className="section">
         <div className="section-head"><h2>Tasks {top.length > 0 && <span className="count">{top.length}</span>}</h2></div>
-        <div className="rows">{top.map(t => <TaskRow key={t.id} task={t} project={project} byId={byId} />)}<QuickAdd defaults={{ projectId: m.projectId, milestoneId: m.id }} /></div>
+        <div className="rows"><OrderedTasks tasks={top} all={data.tasks} project={project} byId={byId} /><QuickAdd defaults={{ projectId: m.projectId, milestoneId: m.id }} /></div>
       </section>
       <HistoryList targetId={m.id} />
       </div>
       </div>
     </WindowPanel>
   )
+}
+
+/** Its tasks, put in order by dragging a row, or from the menu on its six dots (touch, keyboard). */
+function OrderedTasks({ tasks, all, project, byId }: { tasks: Task[]; all: readonly Task[]; project: Project; byId: Map<string, Task> }) {
+  const { drag, step } = useReorder(tasks.length > 1, all, () => tasks, placeTask)
+  return <>{tasks.map(t => {
+    const by = step(t)
+    return <TaskRow key={t.id} task={t} project={project} byId={byId} drag={drag(t)}
+      tick={by && <Menu label={`Move “${t.title}”`} placement="bottom-end" onPick={(v: 'up' | 'down') => void by[v]?.()}
+        items={[{ value: 'up', label: 'Move up', icon: <ArrowUp size={14} />, disabled: !by.up }, { value: 'down', label: 'Move down', icon: <ArrowDown size={14} />, disabled: !by.down }]}
+        trigger={p => <button type="button" className="row-grip" aria-label={`Move “${t.title}”`} title="Drag to move, or click for more" {...p}><GripDots /></button>} />} />
+  })}</>
 }
 
 /** The roadmap in Google Calendar: each milestone as its days, start to target, in the DevFlow calendar. */

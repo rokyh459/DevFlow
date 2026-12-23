@@ -95,6 +95,17 @@ describe('the plan', () => {
     await task(p.id, 'Other half', { parentId: big.id })
     expect(progressOf(await db.tasks.toArray()).percent).toBe(56)
   })
+  it('a task reopened after its subtasks were finished takes progress back', async () => {
+    const p = await project()
+    const a = await task(p.id, 'A')
+    await task(p.id, 'B')
+    await task(p.id, 'Part', { parentId: a.id, status: 'Done' })
+    const percent = async () => progressOf(await db.tasks.toArray()).percent
+    await execute('task.update', { id: a.id, status: 'Done' })
+    expect(await percent()).toBe(50)
+    await execute('task.reopen', { id: a.id })
+    expect(await percent()).toBe(25)
+  })
   it('subtasks follow their parent', async () => {
     const p = await project(), q = await project({ name: 'Q' })
     const m = (await execute('milestone.create', { projectId: p.id, title: 'M' })).result

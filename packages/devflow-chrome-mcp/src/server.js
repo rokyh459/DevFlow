@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import net from 'node:net'
+import { homedir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { line, lineReader } from './framing.js'
@@ -51,6 +52,10 @@ export function runServer() {
   // Who is asking. One server process is one agent session, so a claim on a task can tell sessions apart.
   const client = { name: 'Agent', version: '', session: randomUUID() }
   const waiting = new Map()
+  // Tells the helper who this is, so DevFlow can list its agents before they ask for anything. The folder's name tells two of one kind apart.
+  const folder = [path.parse(process.cwd()).root, homedir()].includes(process.cwd()) ? '' : path.basename(process.cwd())
+  let introduced = false
+  const introduce = () => { if (introduced) socket?.write(line({ type: 'agent', name: client.name, version: client.version, folder })) }
 
   const cachedTools = () => {
     try { return JSON.parse(readFileSync(path.join(home(), 'tools.json'), 'utf8')) } catch { return [] }
@@ -65,7 +70,7 @@ export function runServer() {
 
   function connect() {
     const s = net.createConnection(socketPath())
-    s.on('connect', () => { socket = s })
+    s.on('connect', () => { socket = s; introduce() })
     s.on('data', lineReader(message => {
       if (message.type === 'event' && message.event === 'connected') { extension = message.extension; toolsChanged() }
       if (message.type === 'event' && message.event === 'disconnected') { extension = null }
@@ -98,6 +103,8 @@ export function runServer() {
         const asked = params?.protocolVersion
         client.name = agentName(params?.clientInfo)
         client.version = String(params?.clientInfo?.version ?? '').slice(0, 20)
+        introduced = true
+        introduce()
         reply({
           protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
           capabilities: { tools: { listChanged: true } },

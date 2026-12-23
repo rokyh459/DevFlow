@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react'
-import { CheckCircle2, CircleDashed, Copy, PlugZap, RefreshCw, TriangleAlert } from 'lucide-react'
-import type { BridgeStatus } from '../../background/mcpBridge'
+import React, { useEffect, useId, useState } from 'react'
+import { Bot, CheckCircle2, ChevronRight, CircleDashed, Copy, PlugZap, RefreshCw, TriangleAlert } from 'lucide-react'
+import type { BridgeStatus, ConnectedAgent } from '../../background/mcpBridge'
 import { installCommand } from '../../core/databases/client'
 import { ago, plural } from '../../app/format'
 import { useUi } from '../../app/state'
-import { Button } from '../../ui'
+import { Button, Fold } from '../../ui'
 import { SetGroup, SetRow } from '../settings/parts'
 
 const STATUS_KEY = 'devflow_mcp'
@@ -28,6 +28,8 @@ export function useBridgeStatus(): BridgeStatus | null {
 export function AgentConnect() {
   const status = useBridgeStatus()
   const [checking, setChecking] = useState(false)
+  const [open, setOpen] = useState(false)
+  const list = useId()
   const command = installCommand()
   const copy = (text: string) => navigator.clipboard.writeText(text).then(() => useUi.getState().toast({ text: 'Copied' }))
   const recheck = async () => {
@@ -37,6 +39,7 @@ export function AgentConnect() {
   }
   const ready = status?.state === 'ready'
   const agents = status?.agents ?? 0
+  const connected = ready ? status?.connected ?? [] : []
   const state = !status ? { icon: <CircleDashed size={16} />, tone: '', title: 'Checking…', hint: '' }
     : ready && agents ? { icon: <CheckCircle2 size={16} />, tone: 'green', title: `${plural(agents, 'agent')} connected`, hint: status.lastTool && status.lastCallAt ? <>Last used <code>{status.lastTool}</code> {ago(status.lastCallAt)}.</> : 'Waiting for its first request.' }
       : ready ? { icon: <CircleDashed size={16} />, tone: 'green', title: 'Ready', hint: 'The helper runs. Start your agent and ask it to “plan this project in DevFlow”.' }
@@ -56,8 +59,22 @@ export function AgentConnect() {
               <p className="set-hint">Then ask it to “plan this project in DevFlow”.</p></li>
           </ol>
         )}>
+        {connected.length > 0 && <Button size="s" variant="ghost" className="agent-toggle" aria-expanded={open} aria-controls={list} iconRight={<ChevronRight size={13} className="fold-chevron" />} onClick={() => setOpen(o => !o)}>{open ? 'Hide' : 'Show'} {connected.length === 1 ? 'agent' : 'agents'}</Button>}
         <Button size="s" icon={<RefreshCw size={13} className={checking ? 'spin' : ''} />} onClick={recheck} disabled={checking}>Check again</Button>
       </SetRow>
+      <Fold open={open && connected.length > 0} id={list}>
+        <div className="agent-list" role="list" aria-label="Connected agents">{connected.map(a => <AgentItem key={a.id} agent={a} />)}</div>
+      </Fold>
     </SetGroup>
+  )
+}
+
+/** One connected agent: who it is, the folder it works in, and what it did last. */
+function AgentItem({ agent: a }: { agent: ConnectedAgent }) {
+  return (
+    <div role="listitem">
+      <SetRow icon={<Bot size={16} />} title={<>{a.name || 'Unnamed agent'}{a.version && <span className="agent-version">{a.version}</span>}</>}
+        hint={<>{a.folder && <>In <code>{a.folder}</code> · </>}Connected {ago(a.since)} · {a.lastTool && a.lastCallAt ? <>last used <code>{a.lastTool}</code> {ago(a.lastCallAt)}</> : a.name ? 'no requests yet' : 'its name shows after its first request'}</>} />
+    </div>
   )
 }
