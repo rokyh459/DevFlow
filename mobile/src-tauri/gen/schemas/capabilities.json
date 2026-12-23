@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"The page. It asks nothing of Tauri: see mobile/web/native.ts.","local":true,"windows":["main"],"permissions":[]}}

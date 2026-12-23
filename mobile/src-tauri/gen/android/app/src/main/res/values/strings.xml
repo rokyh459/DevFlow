@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">"DevFlow"</string>
+    <string name="main_activity_title">"DevFlow"</string>
+    <string name="channel_high">Important</string>
+    <string name="channel_normal">Reminders and news</string>
+    <string name="channel_silent">Without a sound</string>
+</resources>

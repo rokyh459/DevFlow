@@ -1,0 +1,7 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme. -->
+    <style name="Theme.devflow_mobile" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- The page's colour (bg-page in src/ui/tokens.css), until the page itself is there. -->
+        <item name="android:windowBackground">@color/page</item>
+    </style>
+</resources>

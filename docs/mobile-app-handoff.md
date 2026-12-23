@@ -1,6 +1,6 @@
 # Handoff: DevFlow for Android
 
-Stopped on 23 December 2026, during the setup of phase 1. **No mobile code is written yet.** There is no `mobile/` folder.
+As of 23 December 2026: **phases 1 to 4 are built, and phase 6 except a real phone. A signed release APK exists.** Google sign-in and background settings (phase 5) are left.
 
 ## Decided
 
@@ -26,36 +26,38 @@ Three tabs at the bottom: **Overview** (opens first), **Routine**, **Notificatio
 
 ## State
 
-**Git.** The routine work is committed; `mobile-app` starts from it. Its contents passed the type check, and 597 of 598 unit tests. The one failure was the size limit of the agent tool list; the raised limit (66,000) was then added to the commit, and the tests weren't run again after that.
+**Works, on an emulator with Android 16, in the shrunk release build:** signing in with a token, the first restore, syncing, checking off habits and tasks, reading projects and tasks, the plan to look at. With the app's process gone: the background check (about 1.4 s), reminders at their minute, their Done button, and the alarm after a restart. A tap opens the page; several notifications fold into one that opens the list.
 
-**Not committed, and not part of this work:** the skills feature, the GitHub settings pages, the helper package, and the built folders (`dist`, `dist-extension`). They are still in the working folder. Files such as `src/app/App.tsx` and `src/core/agent/tools.ts` show as changed because only their skills lines were left out.
+**Not tried yet**
+- A real phone, and how its maker's battery rules treat the checks. Reminders don't need the checks, only the alarm.
+- Signing in with a GitHub code all the way to the end.
 
-**Tools on the development computer** (all in `~/Android`; `. ~/Android/env.sh` sets the paths):
+**Where things are**
 
-| Tool | State |
+| Place | What |
 |---|---|
-| Java 21, platform-tools, platform 36, build-tools 35.0.0 and 36.0.0 | Installed |
-| Rust's four Android targets | Installed |
-| NDK 29.0.14206865 | **Missing.** The download was stopped halfway |
-| Emulator | Not wanted. A real phone is needed, and none was connected |
+| `mobile/web/` | `chrome.ts` stands in for `chrome.*`, `native.ts` talks to Kotlin, `background.ts` is the short service worker |
+| `mobile/src-tauri/gen/android/app/src/main/java/app/devflow/mobile/` | `Bridge` (commands), `Store` (encrypted storage), `Background` (hidden WebView), `SyncWorker` (WorkManager), `Notify`, `Reminders` (alarms), `Phone` (what Android allows) |
+| `core/notify/ahead.ts`, `mobile/web/reminders.ts` | What will be told in the coming 7 days, and handing it to Android |
+| `TaskReading.tsx`, `features/projects/Reading.tsx`, `settings/ThisPhone.tsx` | Pages only the phone has |
+| `src/app/Phone.tsx`, `mobile/web/mobile.css` | The tabs, header and touch sizes. `onPhone()` in `src/app/surface.ts` hides editing |
+| `src/platform/parts.ts` | What the desktop's and the phone's `chrome` share |
+| `src/background/backups.ts`, `each.ts` | Backup timing, shared by the extension and the phone |
+| `mobile/test/` | `background.mjs` proves the hidden WebView; `github.ts` with `screens.mjs` and `sync.mjs` test the screens and syncing; `reminders.mjs` the alarms (it moves the emulator's clock); `back.mjs` the Back button; `browser.mjs` pictures every screen in Chromium in under a minute, with a stand-in for Android, and reports what is too small to tap or too wide |
 
-That network's own copy of `dl.google.com` doesn't answer, so files come from another Google address:
+**Known gaps:** no Google, so no events or mail. GitHub notifications come with the checks. A sound of the person's own isn't played; Android's is.
 
-```sh
-cd ~/Android/dl
-IP=$(getent ahostsv4 www.google.com | awk 'NR==1{print $1}')
-curl -f -C - --resolve dl.google.com:443:$IP -O https://dl.google.com/android/repository/android-ndk-r29-linux.zip
-echo "87e2bb7e9be5d6a1c6cdf5ec40dd4e0c6d07c30b  android-ndk-r29-linux.zip" | sha1sum -c
-mkdir -p ~/Android/Sdk/ndk && unzip -q android-ndk-r29-linux.zip -d x && mv x/android-ndk-r29 ~/Android/Sdk/ndk/29.0.14206865
-```
+**Building.** `. ~/Android/env.sh`, then `npm run mobile:build`: a signed APK for 64 and 32 bit phones in `mobile/src-tauri/gen/android/app/build/outputs/apk/universal/release/`. The key and its password are in `~/Android/signing/`, outside the repo. **Keep a copy:** without it an update can't be installed over the app. For the tests: `DEVFLOW_TESTABLE=1`, `VITE_GITHUB_API` and `VITE_GITHUB_WEB` (both `http://127.0.0.1:4599`), `VITE_GITHUB_CLIENT_ID=e2e` and `npx tauri android build --apk --target x86_64` in `mobile/`. Test that release build, not only a debug one: shrinking removed constructors WorkManager needs (`proguard-rules.pro`).
 
-Don't rerun `~/Android/get.sh`: it would unpack over what is there. Gradle also needs `dl.google.com`; `env.sh` points Java at `~/Android/hosts` for that, which is **untested**. The new `sdkmanager` ignores that file. If the addresses in it get old, make it again.
+**Tools** are in `~/Android` on the development computer: Java 21, SDK platforms 36 and 37, build-tools 35 and 36, NDK 29.0.14206865, and an emulator named `devflow`. The emulator was added because no phone was connected; delete `Sdk/emulator`, `Sdk/system-images` and `~/.android/avd` to be rid of it.
 
-## Design worked out, not built
+**Two things to know when changing it.** Tauri's page files are inside its Rust library, so the hidden WebView has a second copy from the APK's assets. And `BuildTask.kt` calls `npx tauri`, not `npm run`, which would find the desktop app.
+
+## Design
 
 **One idea carries it:** the desktop app has a hidden `background` window that plays the service worker. On Android a second, hidden WebView does the same, in the same process and on the same origin.
 
-- **Hidden WebView.** Kotlin makes it with the application context and loads `https://tauri.localhost/background.html` from the APK's assets (`shouldInterceptRequest`). Same origin should mean the same IndexedDB and BroadcastChannel as the page. It lives while the app is open, and for each background run. **This is the riskiest part: prove it first, on the phone, with the app closed.** Fallback: check GitHub and Google in Rust, and sync only when the app opens.
+- **Hidden WebView.** Kotlin makes it with the application context and loads `https://tauri.localhost/background.html` from the APK's assets (`shouldInterceptRequest`). Same origin should mean the same IndexedDB and BroadcastChannel as the page. It lives while the app is open, and for each background run. **Proven on an emulator; still to be seen on a phone with strict battery rules.** Fallback: check GitHub and Google in Rust, and sync only when the app opens.
 - **Why it can work.** wry pauses only its own WebView (`mWebView.onPause()`), and doesn't call `pauseTimers()`, which would stop all of them.
 - **Bridge.** `WebViewCompat.addWebMessageListener`, limited to the app's origin, in both WebViews. For the page, add it in `MainActivity.onWebViewCreate`: wry calls that before it loads the address. No separate Tauri plugin is needed; the Kotlin can live in `mobile/src-tauri/gen/android`.
 - **Kotlin side:** encrypted storage, notifications with buttons, alarms, a restart receiver, WorkManager, the keep-running service (type `specialUse`), Google sign-in, and requests to `github.com/login`, which has no CORS.
@@ -86,8 +88,8 @@ Don't rerun `~/Android/get.sh`: it would unpack over what is there. Gradle also 
 
 ## Next steps
 
-1. Finish the NDK, then run `npx tauri android init` in a new `mobile/src-tauri` (`app.devflow.mobile`) and build an empty APK.
-2. Connect the phone with USB debugging on.
-3. Prove the hidden WebView before writing any screen.
+1. Use it on a real phone for some days: do the checks run (Settings, On this phone, Last background sync), do reminders come?
+2. Google: an Android client in the Google Cloud project with this package name and the signing key's SHA-1, then `AuthorizationClient`.
+3. How often it checks, as a setting.
 
 Before each screen, load the `ui-design` skill. Reuse the looks DevFlow has: invented ones were turned down for the week and month views.

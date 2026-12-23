@@ -1,0 +1,129 @@
+/**
+ * The phone's pages in Chromium at a phone's size, with a stand-in for Android: every screen in seconds, without an APK.
+ * Needs github.ts running, and the pages served:
+ *   VITE_GITHUB_API=http://127.0.0.1:4599 VITE_GITHUB_WEB=http://127.0.0.1:4599 VITE_GITHUB_CLIENT_ID=e2e npx vite --config mobile/vite.config.ts --port 4600
+ *   node mobile/test/browser.mjs <folder> [width] [light|dark] [looks|moves]
+ * `moves` checks Back and what stays open instead of taking pictures. `looks` reports what is wider than the screen, small to tap, cut off, or logged as an error.
+ */
+import { chromium } from '@playwright/test'
+import { mkdirSync } from 'node:fs'
+
+const [, , out, width = '390', theme = 'light', part = 'looks'] = process.argv
+mkdirSync(out, { recursive: true })
+/** Bridge.kt in the page: storage in localStorage, told to the other web view; the rest answers with something plausible. */
+function android() {
+  const KEY = 'fake-android:', port = { onmessage: null }, area = a => JSON.parse(localStorage.getItem(KEY + a) ?? '{}')
+  const tell = m => setTimeout(() => port.onmessage?.({ data: JSON.stringify(m) }))
+  const others = new BroadcastChannel('fake-android')
+  others.onmessage = e => tell(e.data)
+  const event = (name, data) => { const m = { event: name, data }; tell(m); others.postMessage(m) }
+  const change = (a, items) => {
+    const map = area(a), changes = {}
+    for (const [k, v] of Object.entries(items)) { if ((map[k] ?? null) === v) continue; changes[k] = { ...(k in map ? { oldValue: map[k] } : {}), ...(v === null ? {} : { newValue: v }) }; if (v === null) delete map[k]; else map[k] = v }
+    localStorage.setItem(KEY + a, JSON.stringify(map))
+    if (Object.keys(changes).length) event('storage-changed', { area: a, changes })
+  }
+  const answers = {
+    storage_get: ({ area: a, keys }) => { const m = area(a); return Object.fromEntries((keys ?? Object.keys(m)).filter(k => k in m).map(k => [k, m[k]])) },
+    storage_set: ({ area: a, items }) => change(a, items),
+    storage_remove: ({ area: a, keys }) => change(a, Object.fromEntries(keys.map(k => [k, null]))),
+    storage_clear: ({ area: a }) => change(a, Object.fromEntries(Object.keys(area(a)).map(k => [k, null]))),
+    phone_state: () => ({ notifications: true, background: false, maker: 'xiaomi' }),
+    reminders_rung: () => [],
+    background_up: () => { setTimeout(() => tell({ event: 'run', data: { run: 1, why: 'open' } })) },
+  }
+  port.postMessage = text => { const { id, command, args } = JSON.parse(text); tell({ id, result: answers[command]?.(args) ?? null }) }
+  window.DevFlowNative = port
+}
+
+const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {})
+const context = await browser.newContext({ viewport: { width: Number(width), height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: theme, locale: 'en-US' })
+await context.addInitScript(android)
+context.setDefaultTimeout(8_000)
+const page = await context.newPage(), problems = []
+for (const p of ['pageerror', 'console']) page.on(p, e => { const text = p === 'console' ? (e.type() === 'error' ? e.text() : '') : e.message; if (text) problems.push(`log: ${text.slice(0, 200)}`) })
+const at = 'http://127.0.0.1:4600'
+await page.goto(`${at}/index.html`)
+await page.locator('.signin, .phone-tabs').first().waitFor({ timeout: 40_000 })
+const shot = name => page.screenshot({ path: `${out}/${name}.png` })
+await page.waitForTimeout(600); await shot('00-sign-in')
+await page.evaluate(() => chrome.storage.local.set({ devflow_auth: { token: 'ghp_fake', login: 'octo', name: null, avatarUrl: null, method: 'token' } }))
+const background = await context.newPage()
+await background.goto(`${at}/background.html`)
+await page.locator('.phone-tabs').waitFor()
+await page.locator('.home-stats').first().waitFor({ timeout: 40_000 })
+await page.waitForTimeout(2500)
+
+async function look(name) {
+  await page.waitForTimeout(500)
+  await shot(name)
+  const found = await page.evaluate(() => {
+    const out = [], name = e => `${e.tagName.toLowerCase()}.${[...e.classList].slice(0, 2).join('.')} “${(e.getAttribute('aria-label') ?? e.textContent).trim().slice(0, 40)}”`
+    const top = [...document.querySelectorAll('.win, dialog[open]')].pop() ?? document
+    for (const e of top.querySelectorAll('a, button, input, textarea, [role=switch], [role=checkbox], summary')) {
+      const b = e.getBoundingClientRect(), reach = ['::before', '::after'].map(p => getComputedStyle(e, p)).filter(p => p.content !== 'none' && p.position === 'absolute').map(p => -Math.min(0, parseFloat(p.top) || 0, parseFloat(p.left) || 0))
+      if (!b.width || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || b.bottom < 0 || e.closest('.visually-hidden')) continue
+      if (e.matches('.stretched') || e.closest('.row, .card')?.querySelector('.stretched') === e) continue
+      const more = 2 * Math.max(0, ...reach)
+      const label = e.closest('label')?.getBoundingClientRect()
+      const h = Math.max(b.height + more, label?.height ?? 0), w = Math.max(b.width + more, label?.width ?? 0)
+      if ((h < 39.5 || w < 32) && !e.closest('p, .markdown')) out.push(`small ${Math.round(w)}×${Math.round(h)}: ${name(e)}`)
+    }
+    for (const e of top.querySelectorAll('*')) {
+      const b = e.getBoundingClientRect()
+      if (b.width && (b.right > innerWidth + 1 || b.left < -1) && !e.closest('[class*=scroll], .segmented, .visually-hidden, svg') && e.checkVisibility()) { out.push(`wider than the screen: ${name(e)}`); break }
+    }
+    return [...new Set(out)]
+  })
+  problems.push(...found.map(f => `${name}: ${f}`))
+}
+const go = async (name, hash) => { await page.evaluate(h => { location.hash = `#/${h}` }, hash); await page.waitForTimeout(700); await look(name) }
+/** The page again from further down. */
+const down = async name => { await page.evaluate(() => { const s = [...([...document.querySelectorAll('.win')].pop() ?? document).querySelectorAll('*')].filter(e => e.scrollHeight > e.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(e).overflowY)).sort((a, b) => b.clientHeight - a.clientHeight)[0]; s?.scrollBy(0, s.clientHeight * 0.85) }); await look(name) }
+
+if (part === 'looks') {
+await go('01-overview', 'home')
+// A finger lands beside the circle: it is still the circle, not the task under it.
+const near = await page.locator('.home-list .check').first().evaluate(e => { e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return [[-9, 9], [9, -9], [b.width + 8, 9], [9, b.height + 9]].every(([x, y]) => e.contains(document.elementFromPoint(b.left + x, b.top + y))) })
+if (!near) problems.push('A tap beside a task’s circle misses it.')
+await page.evaluate(() => { location.hash = '#/settings' }); await page.waitForTimeout(400); await go('01-overview', 'home'); await down('02-overview-2'); await down('03-overview-3'); await down('04-overview-4')
+await go('10-routine', 'routine'); await down('11-routine-2'); await down('12-routine-3')
+await go('13-week', 'routine?view=week'); await go('14-month', 'routine?view=month')
+await go('15-routine', 'routine'); await page.getByRole('button', { name: 'Plan', exact: true }).tap(); await look('16-plan'); await down('17-plan-2'); await page.getByRole('button', { name: 'Habits', exact: true }).tap()
+await page.locator('.habit-row [aria-label^="Actions for"]').first().tap(); await look('18-habit-menu'); await page.keyboard.press('Escape')
+await page.locator('.habit-row .row-open').first().tap(); await look('19-habit-history')
+await page.keyboard.press('Escape'); await page.waitForTimeout(400)
+const run = await page.locator('.routine-card a[href*="routine/run/"]').first().getAttribute('href').catch(() => null)
+if (run) await go('20-run', run.slice(2))
+await go('30-projects', 'projects'); await page.locator('a.row-open').first().tap(); await page.waitForTimeout(600); await look('31-project'); await down('32-project-2')
+await page.locator('.rows button.row-open').first().tap(); await page.waitForTimeout(700); await look('33-task'); await down('34-task-2'); await down('35-task-3')
+await page.keyboard.press('Escape'); await page.waitForTimeout(400)
+await go('36-home', 'home'); await page.locator('.home-stats button').nth(2).tap().catch(() => {}); await look('37-stat-list'); await page.keyboard.press('Escape'); await page.waitForTimeout(300)
+await page.locator('.page-head button').first().tap(); await look('38-workspaces'); await page.keyboard.press('Escape')
+await page.evaluate(async at => {
+  const { shared } = await import(`${at}/src/database/shared.ts`), ago = m => new Date(Date.now() - m * 60_000).toISOString(), ws = (await shared.workspaces?.toArray?.())?.[0]?.id ?? 'default'
+  const n = (id, kind, title, body, m, read, route) => ({ id, kind, source: kind.split('.')[0] === 'app' ? 'app' : 'github', title, body, at: ago(m), read, route, workspaceIds: [ws], projectId: null })
+  await shared.notifications.bulkPut([n('a', 'app.routine', 'Go for a walk', '6:20 PM', 4, 0, 'routine'), n('b', 'app.task_overdue', 'Restore one to prove it works', '4 days late', 90, 0, 'projects'), n('c', 'github.review', 'Your review was asked for on a pull request with a long title', 'Relay #4', 1700, 1)])
+}, `/@fs${process.cwd()}`)
+await go('40-notifications', 'notifications')
+// The forms: skipping a habit, and a question.
+await go('41-routine', 'routine'); await page.locator('.habit-row [aria-label^="Actions for"]').first().tap(); await page.getByRole('menuitem', { name: 'Skip…' }).tap(); await look('42-skip'); await page.locator('.win [aria-label="Close"]').last().tap(); await page.waitForTimeout(400)
+await go('43-account', 'settings/account'); await page.getByRole('button', { name: 'Sign out' }).tap(); await look('44-question'); await page.keyboard.press('Escape'); await page.waitForTimeout(400)
+await go('50-settings', 'settings'); for (const [i, s] of ['phone', 'account', 'notifications', 'backup', 'appearance'].entries()) { await go(`5${i + 1}-${s}`, `settings/${s}`); if (s === 'notifications' || s === 'backup') await down(`5${i + 1}-${s}-2`) }
+await go('60-on-the-computer', 'github')
+} else {
+// Another page puts away what was open, Back closes what lies on top, and what was closed stays closed.
+const open = () => page.locator('.win:not([data-minimized])').count(), back = async () => { const did = await page.evaluate(() => window.devflowBack()); if (!did) await page.goBack(); await page.waitForTimeout(700) }
+const expect = async (what, ok) => { if (!await ok()) problems.push(`Not so: ${what}`) }
+const to = async hash => { await page.evaluate(h => { location.hash = `#/${h}` }, hash); await page.waitForTimeout(900) }
+const at_ = hash => async () => new URL(page.url()).hash === `#/${hash}` && !await open()
+await to('routine'); await page.locator('.habit-row .row-open').first().tap(); await page.waitForTimeout(600); await expect('a habit’s history opens', async () => await open() === 1)
+await to('notifications'); await expect('it closes with its page', at_('notifications'))
+await to('home'); await page.locator('.home-list [data-testid="task-row"] .row-open').first().tap(); await page.waitForTimeout(700); await expect('a task opens', async () => await open() === 1)
+await back(); await expect('Back closes the task', at_('home')); await back(); await expect('Back again leaves the page', at_('notifications'))
+await to('home'); await page.locator('.home-list [data-testid="task-row"] .row-open').first().tap(); await page.waitForTimeout(700)
+await page.locator('.win [aria-label="Close"]').last().tap(); await page.waitForTimeout(700); await expect('× closes the task', at_('home')); await back(); await expect('Back doesn’t bring it back', at_('notifications'))
+await to('routine'); await page.locator('.habit-row [aria-label^="Actions for"]').first().tap(); await page.waitForTimeout(400); await back(); await expect('Back closes a menu', async () => !await page.getByRole('menuitem').count() && page.url().endsWith('#/routine'))
+}
+console.log([...new Set(problems)].join('\n') || 'Nothing found.')
+await browser.close()
