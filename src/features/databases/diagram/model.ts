@@ -8,9 +8,9 @@ import { tableName } from '../sql'
 
 export type Mode = 'all' | 'keys' | 'names'
 export interface Field { name: string; type: string; nullable: boolean; primary: boolean; foreign: boolean }
-export interface Card { id: string; title: string; schema: string | null; name: string; comment: string; fields: Field[]; shown: Field[]; w: number; h: number; /** Eraser's name for a colour, or #rrggbb: for its bar. */ color?: string | null }
+export interface Card { id: string; title: string; schema: string | null; name: string; comment: string; fields: Field[]; shown: Field[]; w: number; h: number; /** Eraser's name for a colour, or #rrggbb: for its bar. */ color?: string | null; /** A word at the end of its bar: how many files a folder has. */ note?: string }
 /** `from` is the table pointed at, `to` the one with the foreign key: indexes into `cards`. */
-export interface Tie { id: string; from: number; to: number; target: string; column: string; many: boolean; /** Many to many. */ manyFrom?: boolean }
+export interface Tie { id: string; from: number; to: number; target: string; column: string; many: boolean; /** Many to many. */ manyFrom?: boolean; /** Instead of a foreign key's ends: an arrow at `from`, and a stronger line the more it stands for. */ arrow?: number }
 export interface Model { cards: Card[]; ties: Tie[]; index: Map<string, number>; near: number[][] }
 export type Places = Record<string, [number, number]>
 

@@ -10,13 +10,13 @@ export const failed = (e: unknown) => { useUi.getState().toast({ text: (e as Err
 const appKey = (kind: 'editor' | 'terminal') => `devflow:local-${kind}`
 export const chosenApp = (kind: 'editor' | 'terminal') => localStorage.getItem(appKey(kind)) ?? undefined
 
-export async function openIn(folder: string, kind: 'editor' | 'terminal', { app, at }: { app?: string; at?: string } = {}) {
+export async function openIn(folder: string, kind: 'editor' | 'terminal', { app, at, file }: { app?: string; at?: string; file?: string } = {}) {
   try {
     const had = app ?? chosenApp(kind)
     // The one picked before may be gone from this computer: then the first there is.
-    const r = await local.open(folder, kind, had, at).catch(e => { if (app || !had) throw e; localStorage.removeItem(appKey(kind)); return local.open(folder, kind, undefined, at) })
+    const r = await local.open(folder, kind, had, at, file).catch(e => { if (app || !had) throw e; localStorage.removeItem(appKey(kind)); return local.open(folder, kind, undefined, at, file) })
     if (app) localStorage.setItem(appKey(kind), app)
-    say(`Opened ${folderName(at ?? folder)} in ${r.name}`)
+    say(`Opened ${folderName(file ?? at ?? folder)} in ${r.name}`)
   } catch (e) { failed(e) }
 }
 

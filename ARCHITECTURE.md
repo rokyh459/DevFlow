@@ -480,8 +480,28 @@ only pointed out (`otherRepo`). Requests are `local.…` ops on the databases' c
   Containers are matched by Compose's `working_dir` label, and only services of the project's own Compose file are touched.
 - **.env files** (`env.js`): the helper answers with names of keys only. A value may take several lines and hold what looks like
   `NAME=…` (a private key does), so quotes and key blocks are followed to their end, and an unclosed quote ends the reading.
-- **Only DevFlow's pages ask.** Agents' tools have no way to these ops.
+- **The map** (`map.js`, `mapScan.js`). A process of its own reads the code (it is started and then asked how it is, since a big repo
+  takes longer than a request may), and writes `~/.devflow/maps/<hash>/now/map.json` whole or not at all. `stamp` is a hash of every read file's path, size and
+  time: when it differs, opening Map reads again. `mapAt` reads another branch or commit with `git cat-file` into a folder of ours and
+  removes it, so the person's files, branch and worktrees are never touched. Maps hold paths, names and line numbers, never source, and
+  nothing of the project is run (no `artisan route:list`). Unlinking a folder removes its maps.
+- **Only DevFlow's pages ask**, but for one tool: `code_map` (`src/core/agent/codeMap.ts`) asks for `local.map` and `local.mapScan` of a
+  project's linked folder, and answers from the graph. Agents have no way to the other ops.
 - **On this computer only.** Which folder a project has is in `chrome.storage.local` (`devflow_folders`), never in the backup.
+
+## Code map
+
+`packages/code-map/`, bundled by `scripts/code-map.mjs` into the helper's `map/` (never in git): `scan.mjs`, a small `stamp.mjs` for whether
+files changed, and the grammars. It has a `package.json` of its own, since it needs TypeScript 5's compiler API. It came from wiremap
+(`UPSTREAM.md`). `src/graph` is plain and runs anywhere (pages, service worker); `src/analyzer` is for Node only.
+
+- **What reads what:** TypeScript's own parser and resolver; tree-sitter for PHP and Rust. Each framework is a file in `plugin/`.
+- **What starts a file** (`entry-finder.ts`): a page's `<script>`, an extension's manifest, `package.json` scripts, a crate's targets,
+  Composer's `autoload.files`, tests, configs, views. What none of these reaches is listed as "Nothing imports these".
+- **`lazy` edges** (types, `import()`, a path in a string) count as use but never as a cycle; so do Rust's `mod x;` (`declare`).
+- **A route that can't be read is counted** (`unreadRoutes`) and said on the page, never dropped.
+- **The page** (`src/features/local/map/`) draws with the database diagram's `Board`: a folder is a card, an open one's files are its
+  rows. `foldersOf` takes the biggest folder apart until about 36 show.
 
 ## API page
 

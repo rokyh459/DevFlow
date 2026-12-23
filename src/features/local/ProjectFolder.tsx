@@ -1,11 +1,11 @@
-import React, { useEffect, useState } from 'react'
+import React, { Suspense, useEffect, useState } from 'react'
 import { Code2, Copy, ExternalLink, FolderOpen, FolderSync, GitBranch, GitCommitHorizontal, Github, MoreHorizontal, RefreshCw, SquareTerminal, TriangleAlert, Unplug } from 'lucide-react'
 import { folderName, local, otherRepo, unlinkFolder, type FolderStatus, type LocalApps, type LocalGit, type Worktree } from '../../core/local/client'
 import { sameRepo } from '../../core/github/names'
 import type { Project } from '../../core/model/schemas'
 import { ago, plural } from '../../app/format'
 import { act } from '../../app/hooks'
-import { setParam, useRoute } from '../../app/router'
+import { setParams, useRoute } from '../../app/router'
 import { Section } from '../../app/Shell'
 import { useUi } from '../../app/state'
 import { Button, Card, EmptyState, Ghost, IconButton, Menu, SearchField, Segmented, type MenuEntry } from '../../ui'
@@ -21,6 +21,8 @@ import { Services } from './Services'
 import { Part, useFolder } from './shared'
 import './local.css'
 
+const MapPage = React.lazy(() => import('./map/MapPage').then(m => ({ default: m.MapPage })))
+
 /** A project's Folder tab: its folder on this computer, and what git says of it when git knows it. */
 export function ProjectFolder({ project }: { project: Project }) {
   const { helper, check } = useHelper(), folder = useFolder(project.id)
@@ -34,8 +36,8 @@ export function ProjectFolder({ project }: { project: Project }) {
 
 const SAMPLE: FolderStatus = { folder: '', git: { root: '', branch: 'main', head: '0', upstream: null, ahead: 0, behind: 0, remote: null, github: null, hasRemote: false, defaultBranch: null, files: [], moreFiles: 0, unpushed: [], moreUnpushed: false, worktrees: [] } }
 
-type View = 'changes' | 'services' | 'env'
-const VIEWS: View[] = ['changes', 'services', 'env']
+type View = 'changes' | 'services' | 'env' | 'map'
+const VIEWS: View[] = ['changes', 'services', 'env', 'map']
 /** Fewer than this are seen at once. */
 const MANY = 10
 /** A number on a view's button, with the words it stands for. Nothing for none. */
@@ -57,13 +59,14 @@ function Linked({ project, folder }: { project: Project; folder: string }) {
     <div className="stack folder-page">
       <Standing project={project} folder={folder} status={data} reload={reload} loading={loading} />
       <div className="folder-views">
-        <Segmented<View> label="View" value={view} onChange={v => setParam('view', v === first ? null : v)} options={[
+        <Segmented<View> label="View" value={view} onChange={v => setParams({ view: v === first ? null : v, see: null, file: null, dir: null, affects: null, with: null })} options={[
           { value: 'changes', label: <>Changes<Count n={data.git ? data.git.files.length + data.git.moreFiles : 0} says="not committed" /></> },
           { value: 'services', label: <>Services<Count n={running} says="running" tone="green" /></> },
-          { value: 'env', label: <>.env<Count n={missing} says="missing" tone="amber" /></> }]} />
+          { value: 'env', label: <>.env<Count n={missing} says="missing" tone="amber" /></> },
+          { value: 'map', label: 'Map' }]} />
         {view === 'services' && (scripts.data?.length ?? 0) > MANY && <SearchField size="s" value={find} onChange={setFind} placeholder="Find a script" aria-label="Find a script" />}
       </div>
-      {view === 'services' ? <Services folder={folder} scripts={scripts} compose={compose} find={find} clear={() => setFind('')} /> : view === 'env' ? <Env {...env} />
+      {view === 'services' ? <Services folder={folder} scripts={scripts} compose={compose} find={find} clear={() => setFind('')} /> : view === 'env' ? <Env {...env} /> : view === 'map' ? <Suspense fallback={null}><MapPage key={folder} folder={folder} git={data.git} /></Suspense>
         : data.git ? <Git git={data.git} folder={folder} /> : <p className="notice"><GitBranch size={15} /><span>Git doesn’t follow this folder, so there are no branches or changes to show.</span></p>}
     </div>
   )

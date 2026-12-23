@@ -1,5 +1,6 @@
 import { DbError, send } from '../databases/client'
 import type { DiffFile } from '../github/reads'
+import type { GraphDocument } from '../../../packages/code-map/src/graph/types'
 
 /**
  * Project folders on this computer. A project needs no GitHub repo for this, and the folder needs no git: what git adds is
@@ -31,6 +32,11 @@ export interface LocalBranch { name: string; date: string; remote: string | null
 export interface LocalApps { editors: { id: string; name: string }[]; terminals: { id: string; name: string }[] }
 export interface Browsed { path: string; parent: string | null; git: boolean; folders: { name: string; path: string; git: boolean }[] }
 
+/** How the reading of a folder's code goes. `read` of `total` files, once it knows how many. `error`: why the last one stopped; the map from before stays. */
+export interface MapScan { scanning: boolean; error: string | null; read?: number; total?: number; scannedAt: string | null; /** Names the map: another one has another. */ stamp: string | null }
+/** `map` is null while there is none, and when it is the one the page has. `stale`: files changed since. */
+export interface LocalMap extends MapScan { stale: boolean; map: GraphDocument | null }
+
 /** A helper from before this answers that it doesn't know the request. */
 const ask = <T>(op: string, more: Record<string, unknown> = {}) => send<T>({ op: `local.${op}`, ...more }).catch(e => {
   if (e instanceof DbError && /Unknown database request/.test(e.message)) throw new DbError('The helper on this computer is older than DevFlow. Restart the browser, or run its installer again.', 'old-helper')
@@ -44,7 +50,7 @@ export const local = {
   status: (folder: string) => ask<FolderStatus>('status', { folder }),
   diff: (folder: string, at?: string) => ask<{ files: DiffFile[]; more: number }>('diff', { folder, at }),
   apps: () => ask<LocalApps>('apps'),
-  open: (folder: string, kind: 'editor' | 'terminal', app?: string, at?: string) => ask<{ app: string; name: string }>('open', { folder, kind, app, at }),
+  open: (folder: string, kind: 'editor' | 'terminal', app?: string, at?: string, /** A file in it, for an editor. */ file?: string) => ask<{ app: string; name: string }>('open', { folder, kind, app, at, file }),
   branches: (folder: string) => ask<{ branches: LocalBranch[]; more: number }>('branches', { folder }).then(r => r.branches),
   switch: (folder: string, name: string) => ask<{ branch: string }>('switch', { folder, name }),
   branch: (folder: string, name: string) => ask<{ branch: string; made: boolean }>('branch', { folder, name }),
@@ -57,6 +63,10 @@ export const local = {
   container: (folder: string, service: string, action: 'start' | 'stop') => ask('container', { folder, service, action }),
   containerLog: (folder: string, service: string) => ask<{ text: string; running: boolean; startedAt: string | null }>('containerLog', { folder, service }),
   env: (folder: string) => ask<{ places: EnvPlace[] }>('env', { folder }),
+  map: (folder: string, { have, quick }: { have?: string | null; quick?: boolean } = {}) => ask<LocalMap>('map', { folder, have: have ?? undefined, quick }),
+  mapScan: (folder: string) => ask<LocalMap>('mapScan', { folder }),
+  /** The same of another branch or commit, read from git: nothing in the folder changes. Asked again until it isn't scanning. */
+  mapAt: (folder: string, ref: string) => ask<MapScan & { commit: string; map: GraphDocument | null }>('mapAt', { folder, ref }),
   worktree: (folder: string, name: string) => ask<{ path: string; branch: string; made: boolean }>('worktree', { folder, name }),
 }
 

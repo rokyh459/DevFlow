@@ -22,6 +22,8 @@ DevFlow. If the project you look for isn't there, ask them to switch to its work
 
 - `task_start` before you change code. Use the branch name it gives you: the key in it (`df-12-…`) is how DevFlow
   follows your branch and PR and moves the task by itself.
+- Before changing code you don't know, `code_map` says how it hangs together when the person linked the project's folder: `affects` lists
+  what a change to a file reaches, `routes` the routes and who calls them. It has paths and names, not code.
 - `task_log` when you decide something (`kind: "decision"`) or finish a real step. One or two sentences; not a diary.
 - The person may have statuses of their own (`customStatuses` in `overview`). Set one by name with
   `task_update({ id, customStatus: "Testing" })`; `status` then says which built-in one it works like.

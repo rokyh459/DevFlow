@@ -21,6 +21,7 @@ import { runBackup } from '../sync/backup'
 import { answerText, byFolder, cleanLog, isMade, lean, unpacked } from './compact'
 import { GUIDES } from './guide'
 import { addErdTools, erdState } from './erd'
+import { askCodeMap, codeMapInput } from './codeMap'
 import { ABOUT_ACTIONS, defOf, readRoutine, routineDefs, routineGetInput } from './routine'
 import { erdBlocks, erdForAgent, erdFromAgent } from '../erd/block'
 import { listedDocs } from '../docs/embedded'
@@ -411,6 +412,11 @@ export function agentTools(host: ToolHost): AgentTool[] {
       const { list, byId } = await allTasks()
       const found = list.filter(t => t.projectId === (p?.id ?? null) && (i.status ? i.status.includes(t.status) : !isClosed(t)) && (!i.milestoneId || t.milestoneId === i.milestoneId) && (!i.label || t.labels.includes(i.label)))
       return { total: found.length, tasks: found.sort((a, b) => a.order - b.order).slice(0, i.limit).map(t => brief(t, p, byId)) }
+    })
+  add('code_map', 'How the code hangs together', 'The map of a project’s linked folder on this computer: which files import which, what a change reaches, cycles, unused files, and routes with their sign-in checks and callers. TypeScript, JavaScript, PHP and Rust. Paths and names, never source. Quicker and surer than searching for imports.',
+    codeMapInput, READ, async i => {
+      if (!host.db) throw new ActionError('The folder can’t be reached from here.')
+      return askCodeMap(host.db, (await getProject(i.projectId)).id, i)
     })
   add('open_page', 'Show the person something', 'Open DevFlow for the person at a page: "home", "inbox" (all tasks), "inbox/docs", "inbox/notes", "projects/<id>/roadmap" (or tasks, handoff, notes, docs, github, google), "projects/<id>/docs/<doc id>", "projects/<id>/tasks?task=<id>".',
     z.object({ page: z.string() }).strict(), {}, async ({ page }) => {

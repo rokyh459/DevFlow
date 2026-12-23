@@ -1,5 +1,5 @@
 import { HEAD, ROW, type Model, type Places } from './model'
-import { BLOCK, curve, DOTS, PLAIN, trace, type Colors, type Scene } from './paint'
+import { BLOCK, curve, DOTS, PLAIN, trace, type Colors, type Glow, type Scene } from './paint'
 import type { Ask } from './paint.worker'
 
 /**
@@ -11,7 +11,7 @@ import type { Ask } from './paint.worker'
  * may show more or less of each table, come in together and fade in; a change is seen when its sharp picture is painted.
  */
 export interface View { x: number; y: number; k: number }
-export interface Hooks { select(id: string | null): void; open(id: string): void; moved(places: Places): void; zoom(k: number): void; /** What is asked for is on screen. */ ready(): void; edit?: EditHooks }
+export interface Hooks { select(id: string | null, /** The row that was clicked, for a card that is read by its rows. */ row?: string | null): void; open(id: string): void; moved(places: Places): void; zoom(k: number): void; /** What is asked for is on screen. */ ready(): void; edit?: EditHooks }
 /** For a diagram that is drawn here (features/erd): a line pulled from a row to another table, and a table where there is none. */
 export interface EditHooks { relate(from: { id: string; column: string }, to: { id: string; column: string | null }): void; add(x: number, y: number): void }
 interface Row { card: number; row: number }
@@ -46,6 +46,7 @@ export class Board {
   private hidden = new Set<string>()
   private active = -1
   private hover = -1
+  private glow: Glow | null = null
   /** The table the writer is at, in the text beside the canvas: outlined while the pointer is on none. */
   private pointed: string | null = null
   /** The table being dragged. It is drawn over the tiles, which are painted without it. */
@@ -158,6 +159,8 @@ export class Board {
   middle(): [number, number] { return [(this.w / 2 - this.view.x) / this.view.k, (this.h / 2 - this.view.y) / this.view.k] }
   hide(ids: Set<string>) { this.hidden = ids; this.bounds(); this.changed() }
   activate(id: string | null) { const i = id === null ? -1 : this.model.index.get(id) ?? -1; if (i !== this.active) { this.active = i; this.changed() } }
+  /** Marks these instead of the picked card and its neighbours. */
+  mark(glow: Glow | null) { if (glow !== this.glow) { this.glow = glow; this.changed() } }
   places(): Places { return Object.fromEntries(this.model.cards.map((c, i) => [c.id, [Math.round(this.xs[i]), Math.round(this.ys[i])]])) }
 
   /** What is drawn is no longer right. The worker hears of it once, however much changes together. */
@@ -166,7 +169,7 @@ export class Board {
   }
   private tell() {
     this.told = this.version
-    this.worker.postMessage({ type: 'scene', scene: { model: this.model, xs: this.xs, ys: this.ys, colors: this.colors, hidden: this.hidden, active: this.active, held: this.held } satisfies Scene })
+    this.worker.postMessage({ type: 'scene', scene: { model: this.model, xs: this.xs, ys: this.ys, colors: this.colors, hidden: this.hidden, active: this.active, held: this.held, glow: this.glow } satisfies Scene })
     if (!this.model.cards.length) {
       // Nothing to paint, and nothing of what was there may stay.
       this.waiting = false
@@ -207,14 +210,16 @@ export class Board {
   /** Everything is shown because that was asked for, and nobody moved the view since. */
   private fitted = false
   private showsAll(v: View) { const b = this.box; return b.x * v.k + v.x >= 0 && b.y * v.k + v.y >= 0 && (b.x + b.w) * v.k + v.x <= this.w && (b.y + b.h) * v.k + v.y <= this.h }
-  /** A table in the middle, large enough to read, with the ones it is tied to around it. */
-  focus(id: string) {
+  /** A table in the middle, or one of its rows, large enough to read, with the ones it is tied to around it. */
+  focus(id: string, row?: string) {
     const i = this.model.index.get(id)
     if (i === undefined) return
     const c = this.model.cards[i], k = clamp(Math.max(this.view.k, 0.75), 0.75, 1.25)
     // The details open over the right side.
     const aside = this.w > 640 ? 140 : 0
-    this.go({ k, x: this.w / 2 - aside - (this.xs[i] + c.w / 2) * k, y: Math.max(64, this.h / 2 - (c.h / 2) * k) - this.ys[i] * k })
+    const n = row === undefined ? -1 : c.shown.findIndex(f => f.name === row), tall = c.h * k > this.h - 128
+    const y = n >= 0 && tall ? this.h / 2 - (HEAD + n * ROW) * k : Math.max(64, this.h / 2 - (c.h / 2) * k)
+    this.go({ k, x: this.w / 2 - aside - (this.xs[i] + c.w / 2) * k, y: y - this.ys[i] * k })
   }
   zoomBy(by: number, x = this.w / 2, y = this.h / 2, still = false) {
     const from = this.flight?.to ?? this.view, k = clamp(from.k * by, MIN, MAX), r = k / from.k
@@ -269,7 +274,7 @@ export class Board {
     ctx.setTransform(s, 0, 0, s, x * dpr, y * dpr)
     const shown = this.hover >= 0 ? this.hover : this.pointed === null ? -1 : this.model.index.get(this.pointed) ?? -1
     if (this.landing) this.light(this.landing.card)
-    else if (this.held >= 0 || (this.active < 0 && shown >= 0)) this.light(this.held >= 0 ? this.held : shown)
+    else if (this.held >= 0 || (this.active < 0 && !this.glow && shown >= 0)) this.light(this.held >= 0 ? this.held : shown)
     if (this.hooks.edit) { ctx.setTransform(s, 0, 0, s, x * dpr, y * dpr); this.drawPull() }
   }
 
@@ -369,7 +374,7 @@ export class Board {
     const { ctx, colors: c, xs, ys, model: { cards, ties, near } } = this, thin = Math.max(1.25, 1 / this.view.k)
     if (!cards[i] || this.hidden.has(cards[i].id)) return
     ctx.beginPath()
-    for (const t of ties) if ((t.from === i || t.to === i) && !this.hidden.has(cards[t.from].id) && !this.hidden.has(cards[t.to].id)) trace(ctx, curve(cards, xs, ys, t), t.many, scaleOf(levelOf(this.view.k * this.dpr)) < PLAIN, t.manyFrom)
+    for (const t of ties) if ((t.from === i || t.to === i) && !this.hidden.has(cards[t.from].id) && !this.hidden.has(cards[t.to].id)) trace(ctx, curve(cards, xs, ys, t), t.many, scaleOf(levelOf(this.view.k * this.dpr)) < PLAIN, t.manyFrom, t.arrow !== undefined)
     for (const n of near[i]) if (!this.hidden.has(cards[n].id)) ctx.roundRect(xs[n], ys[n], cards[n].w, cards[n].h, 12)
     ctx.lineWidth = thin * 1.4
     ctx.strokeStyle = c.accent
@@ -570,7 +575,10 @@ export class Board {
       }
       if (!grip) return
       if (grip.moved && grip.card >= 0) { this.held = -1; this.bounds(); this.landing = { card: grip.card, version: this.version + 1 }; this.changed(); this.hooks.moved(this.places()) }
-      else if (!grip.moved && e.type === 'pointerup') this.hooks.select(grip.card < 0 ? null : this.model.cards[grip.card].id)
+      else if (!grip.moved && e.type === 'pointerup') {
+        const card = this.model.cards[grip.card], row = card ? this.rowOf(grip.card, (spot(e)[1] - this.view.y) / this.view.k) : null
+        this.hooks.select(card?.id ?? null, row === null ? null : card.shown[row].name)
+      }
       grip = null
       canvas.style.cursor = this.hover < 0 ? '' : 'pointer'
       this.catchUp()
@@ -593,7 +601,7 @@ export class Board {
       else if (e.key === '+' || e.key === '=') this.zoomBy(1.3)
       else if (e.key === '-') this.zoomBy(1 / 1.3)
       else if (e.key === '0') this.fit()
-      else if (e.key === 'Escape' && this.active >= 0) this.hooks.select(null)
+      else if (e.key === 'Escape' && (this.active >= 0 || this.glow)) this.hooks.select(null)
       else return
       e.preventDefault()
     })
