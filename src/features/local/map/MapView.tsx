@@ -8,6 +8,7 @@ import { Button, cx, IconButton, Popover, Portal, SearchField, Segmented } from 
 import { Board, type View } from '../../databases/diagram/board'
 import { read, write } from '../../databases/diagram/Diagram'
 import type { Places } from '../../databases/diagram/model'
+import { quick } from '../../databases/diagram/layout'
 import { crowded, placeNew } from '../../databases/diagram/place'
 import { affectedBy, dirOf, glowOf, KIND_LABELS, kindOf, modelOf, nameOf, opened, openFor, settle, type CodeMap, type Kind } from './model'
 import { FilePanel, FolderPanel } from './Panels'
@@ -67,12 +68,12 @@ function Stage({ map: all, folder, full, setFull, view }: { map: CodeMap; folder
     const b = board.current!, saved = read<{ parts: string; places: Places }>(`${key}:places`), first = !places.current
     // A folder taken apart makes another map; a file or two more don't.
     const had = !fresh && saved?.places && apart(saved.parts ?? '', parts) < 4 ? saved.places : {}
-    if (crowded(shut, had)) {
+    if (crowded(shut, had) && shut.ties.length > TANGLED) { setBusy(false); places.current = quick(shut) } else if (crowded(shut, had)) {
       setBusy(true)
       try { places.current = await b.arrange(shut) } catch (e) { if (live()) useUi.getState().toast({ text: (e as Error).message, tone: 'error' }); places.current ??= placeNew(shut, had) }
       if (!live()) return
       setBusy(false)
-    } else places.current = placeNew(shut, had)
+    } else { setBusy(false); places.current = placeNew(shut, had) }
     stood.current = parts
     keep()
     const { model } = now.current, at = settle(model, places.current)
@@ -147,6 +148,8 @@ function Stage({ map: all, folder, full, setFull, view }: { map: CodeMap; folder
 const apart = (a: string, b: string) => { const x = new Set(a.split('\n')), y = new Set(b.split('\n')); return [...x].filter(d => !y.has(d)).length + [...y].filter(d => !x.has(d)).length }
 
 const MOST = 80
+/** ELK takes most of a minute from some 300 ties on, for a strip too long to read: more than this many are placed at once. */
+const TANGLED = 120
 /** Every folder and file, to jump to. Also the way in for someone who can't see the drawing. */
 function Finder({ map, project, file, folder }: { map: CodeMap; project: string; file: (path: string) => void; folder: (dir: string) => void }) {
   const [find, setFind] = useState(''), words = find.trim().toLowerCase().split(/\s+/).filter(Boolean)

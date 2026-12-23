@@ -90,6 +90,7 @@ git clone https://github.com/rokyh459/dev-flow-chrome-extenction.git
 cd dev-flow-chrome-extenction
 npm install
 npm ci --prefix packages/devflow-chrome-mcp    # the build carries the helper
+npm ci --prefix packages/code-map              # and what reads a project’s code
 npm run build:extension    # then chrome://extensions, Developer mode, Load unpacked, dist-extension/
 npm run mcp:install        # connects your AI agents
 ```
