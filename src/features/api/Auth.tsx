@@ -51,6 +51,7 @@ function TokenLine({ auth, vars, settings }: { auth: Auth; vars: Variable[]; set
   const [token, setToken] = useState<Token | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const sign = JSON.stringify([auth, vars])
   useEffect(() => { let live = true; void tokenKey(auth, vars).then(k => { if (live) setToken(settings?.tokens?.[k] ?? null) }); return () => { live = false } }, [sign, settings]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setError(''), [sign, token])
   const get = async () => { setBusy(true); setError(''); try { await tokenOf(auth, vars, true) } catch (e) { setError((e as Error).message) } finally { setBusy(false) } }
   const left = token?.expires ? Math.round((token.expires - Date.now()) / 60_000) : null
   return <div className="api-token">

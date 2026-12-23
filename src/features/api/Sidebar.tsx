@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { ChevronRight, Copy, Download, FilePlus2, Folder, FolderPlus, MoreHorizontal, Pencil, Play, Trash2 } from 'lucide-react'
+import { ChevronRight, Copy, Download, FilePlus2, Folder, FolderPlus, MoreHorizontal, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import { blankRequest, draftOf, type RequestDraft } from '../../core/api/request'
 import { toPostman } from '../../core/api/postman'
 import type { ApiRequest, Collection } from '../../core/model/schemas'
@@ -17,7 +17,7 @@ const CLOSED = 'devflow_api_closed'
 const readClosed = () => { try { return new Set<string>(JSON.parse(localStorage.getItem(CLOSED) ?? '[]')) } catch { return new Set<string>() } }
 type Dragged = { kind: 'folder' | 'request'; id: string }
 
-export function Sidebar({ folders, requests, open, drafts, projectId, nameOf }: { folders: Collection[]; requests: ApiRequest[]; open: string | null; drafts: Record<string, RequestDraft>; projectId: string | null; nameOf: (projectId: string | null) => string }) {
+export function Sidebar({ folders, requests, open, drafts, projectId, onNew, nameOf }: { onNew: () => void; folders: Collection[]; requests: ApiRequest[]; open: string | null; drafts: Record<string, RequestDraft>; projectId: string | null; nameOf: (projectId: string | null) => string }) {
   const [text, setText] = useState(''), [closed, setClosed] = useState(readClosed), [drag, setDrag] = useState<Dragged | null>(null), [over, setOver] = useState<string | null>(null)
   const words = text.trim().toLowerCase()
   const toggle = (id: string, shut = !closed.has(id)) => { const next = new Set(closed); if (shut) next.add(id); else next.delete(id); setClosed(next); localStorage.setItem(CLOSED, JSON.stringify([...next])) }
@@ -88,7 +88,7 @@ export function Sidebar({ folders, requests, open, drafts, projectId, nameOf }: 
   const found = words ? requests.filter(r => `${r.title} ${r.method} ${r.url} ${folders.find(f => f.id === r.collectionId)?.title ?? ''}`.toLowerCase().includes(words)) : []
   return (
     <aside className="api-side" aria-label="Saved requests">
-      <div className="api-side-top"><SearchField size="s" value={text} onChange={setText} placeholder="Find a request" aria-label="Find a request" /><IconButton small label="New collection" onClick={() => openFolder(null, { projectId, parentId: null })}><FolderPlus size={16} /></IconButton></div>
+      <div className="api-side-top"><SearchField size="s" value={text} onChange={setText} placeholder="Find a request" aria-label="Find a request" /><Menu label="New" placement="bottom-end" onPick={(v: string) => (v === 'request' ? onNew() : openFolder(null, { projectId, parentId: null }))} items={[{ value: 'request', label: 'New request', icon: <FilePlus2 size={14} /> }, { value: 'folder', label: 'New collection', icon: <FolderPlus size={14} /> }]} trigger={p => <IconButton small label="New" {...p}><Plus size={16} /></IconButton>} /></div>
       {words && !found.length ? <EmptyState compact art="search" title="No request matches" actions={<Button size="s" onClick={() => setText('')}>Clear the search</Button>} />
         : <ul className="api-tree" onDragOver={e => { if (drag) e.preventDefault() }} onDrop={e => { e.preventDefault(); void drop(null) }}>{words ? found.map(r => requestRow(r, 0, folders.find(f => f.id === r.collectionId)?.title)) : branch(null, 0)}</ul>}
     </aside>
