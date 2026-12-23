@@ -13,7 +13,7 @@ export { Button, ButtonLink, IconButton, type ButtonProps, type ButtonVariant } 
 export { Tooltip, AutoTooltips, type TooltipSide } from './Tooltip'
 export { Modal, Dialog, type ModalProps } from './Modal'
 export { WindowForm, WindowPanel, Windows, openWindow, refreshWindow, closeWindow, useWindows, restoreWindows, useWindow, windowKind } from './Windows'
-export { Dropdown, Select, type DropdownOption, type DropdownProps } from './Dropdown'
+export { Dropdown, Highlight, Select, type DropdownOption, type DropdownProps } from './Dropdown'
 export { Menu, type MenuEntry, type MenuItem } from './Menu'
 export { Calendar, DateField, RangeCalendar } from './Calendar'
 export { Wheel } from './Wheel'
