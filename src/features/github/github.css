@@ -185,11 +185,33 @@ dl.gh-facts .labels { display: flex; flex-wrap: wrap; gap: var(--s-1); padding: 
 .gh-row.commit-line > .gh-main { flex: 1; min-width: 0; }
 .gh-row.commit-line > .row-meta, .gh-row.commit-line > .avatar ~ .row-meta { flex: none; padding-left: 0; }
 
-/* Settings: one card under the other, as wide as a line of settings can be read. */
-.gh-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); max-width: 60rem; }
-.gh-settings .row-meta .dropdown { min-width: 7rem; }
-@media (max-width: 56rem) { .gh-settings .row-meta { flex-wrap: nowrap; } .gh-settings .row-meta .dropdown { flex: 1; width: auto; max-width: 12rem; } }
+/* Settings: one section at a time beside their list, laid out as DevFlow's own settings (features.css). */
+.gh-settings { width: 100%; max-width: 60rem; margin-inline: auto; padding-top: var(--s-2); }
+.gh-set { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); min-width: 0; }
+.gh-set > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-4); min-height: 2.5rem; }
+.gh-set > header h2 { font: var(--t-title); }
+.gh-set > header p { font: var(--t-meta); color: var(--text-muted); }
+.gh-set-actions { display: flex; align-items: center; gap: var(--s-1); }
+/* The parts of GitHub, two beside each other: a name and a switch need no more. */
+.gh-set-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.gh-set-pair > .set-row { min-height: 3rem; }
+.gh-set-pair > .set-row:nth-child(2) { border-top: 0; }
+.gh-set-pair > .set-row:nth-child(even) { border-left: 1px solid var(--border-muted); }
+.gh-set-pair + .set-row { border-top: 1px solid var(--border-muted); }
+.gh-set-value { display: block; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.gh-set-none { margin: 0; padding: var(--s-4); color: var(--text-muted); }
+.gh-topics { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+.gh-settings .set-control .dropdown { min-width: 7rem; }
 .gh-reply { margin-top: var(--s-3); padding-left: var(--s-4); border-left: 2px solid var(--border-muted); }
 .gh-reply > header { display: flex; align-items: center; gap: var(--s-2); }
 .gh-comment[data-answer] > header, .gh-reply > header { flex-wrap: wrap; } .gh-comment > header .muted, .gh-reply > header .muted { white-space: nowrap; }
-.gh-settings .card-head { flex-wrap: wrap; } .gh-settings .card-titles { flex-basis: 10rem; }
+
+/* What a merge takes in, at the top of its window. */
+.merge-sum { border: 1px solid var(--border-muted); border-radius: var(--r-popover); overflow: clip; background: color-mix(in oklch, var(--text) 2.5%, transparent); }
+.merge-sum-what { display: grid; gap: var(--s-1); padding: var(--s-3) var(--s-4); }
+.merge-sum-what strong { font: var(--t-strong); overflow-wrap: anywhere; }
+.merge-sum-what > span { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-muted); }
+.merge-sum-what svg { flex: none; }
+.merge-sum-what .mono { min-width: 0; font: var(--t-mono); overflow-wrap: anywhere; }
+.merge-sum-size { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); padding: var(--s-2) var(--s-4); border-top: 1px solid var(--border-muted); font: var(--t-meta); font-variant-numeric: tabular-nums; }
+.merge-sum-sha { margin-left: auto; font: var(--t-mono); color: var(--text-muted); }

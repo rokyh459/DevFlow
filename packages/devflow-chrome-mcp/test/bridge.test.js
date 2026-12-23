@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
@@ -12,6 +12,7 @@ const BIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin',
 const HOME = mkdtempSync(path.join(tmpdir(), 'dfm-'))
 const env = { ...process.env, DEVFLOW_HOME: HOME }
 const children = []
+const helpers = []
 after(() => { children.forEach(c => c.kill()); rmSync(HOME, { recursive: true, force: true }) })
 
 test('native framing round-trips, split across chunks', () => {
@@ -62,7 +63,9 @@ function fakeExtension() {
     host.stdin.write(encode({ type: 'response', id: message.id, result }))
   }))
   host.stdin.write(encode({ type: 'hello', version: '2.0.0', id: 'abc', workspace: 'Personal', tools: TOOLS }))
-  return { host, seen }
+  const helper = { host, seen }
+  helpers.push(helper)
+  return helper
 }
 
 const TOOLS = [{ name: 'task_create', description: 'Create a task', inputSchema: { type: 'object' } }]
@@ -161,15 +164,19 @@ test('uploads read their localPath; nothing else does', async () => {
 })
 
 test('when the newest of two helpers ends, the other takes its place', async () => {
-  const older = fakeExtension(), client = mcpClient()
+  fakeExtension()
+  const client = mcpClient()
   await client.request('initialize', { protocolVersion: '2025-06-18' })
   const works = async () => !(await client.request('tools/call', { name: 'task_create', arguments: { title: 'x' } })).result.isError
   await until(works)
   const newer = fakeExtension()
+  // A client that starts sooner than the newer helper would find the older one and stay with it.
+  await until(() => readFileSync(path.join(HOME, 'bridge.pid'), 'utf8') === String(newer.host.pid))
   const late = mcpClient()
   await late.request('initialize', { protocolVersion: '2025-06-18' })
   await until(() => newer.seen.some(m => m.type === 'clients' && m.count > 0))
   newer.host.stdin.end()
   await until(async () => !(await late.request('tools/call', { name: 'task_create', arguments: { title: 'y' } })).result.isError, 8000)
-  assert.ok(older.seen.some(m => m.type === 'request'))
+  // Any that still runs may take it: those of the tests before are there too.
+  assert.ok(helpers.some(h => h !== newer && h.seen.some(m => m.type === 'request' && m.params?.arguments?.title === 'y')))
 })

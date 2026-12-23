@@ -12,6 +12,7 @@ import { generatedFiles } from './generated'
 import { IDS_PATH, adoptOldIds, idsFile, takeIds } from '../google/ids'
 import { PREFS_PATH, prefsFile, takePrefs } from '../notify/prefs'
 import { ROUTINE_PREFS_PATH, routinePrefsFile, takeRoutinePrefs } from '../routine/prefs'
+import { SKILLS_PATH, skillsFile, takeSkills } from '../skills/prefs'
 import { dropSound, SOUND_FILE, SOUND_META, soundFiles, takeSoundData, takeSoundMeta } from '../notify/sounds'
 import { mergeRecord } from './merge'
 import { commitMessage } from './message'
@@ -29,6 +30,7 @@ interface LocalFile { kind: Kind; content: string; binary?: boolean }
 const SETTINGS: Record<string, { file(): Promise<string | null>; take(text: string, base: string | undefined): Promise<void> }> = {
   [PREFS_PATH]: { file: prefsFile, take: takePrefs },
   [ROUTINE_PREFS_PATH]: { file: routinePrefsFile, take: takeRoutinePrefs },
+  [SKILLS_PATH]: { file: skillsFile, take: takeSkills },
 }
 
 const ACTIVITY = /^activity\/(\d{4}-\d{2})\.jsonl$/

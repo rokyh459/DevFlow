@@ -44,3 +44,11 @@ describe('the Routine group', () => {
   })
 })
 
+describe('Skills', () => {
+  beforeEach(() => { vi.unstubAllGlobals() })
+  it('comes under Snippets, wherever that was put, once', async () => {
+    const { sections } = await open({ version: 14, sections: [{ id: 'top', name: '', items: ['home'] }, { id: 'mine', name: 'Mine', items: ['snippets', 'projects'] }], labels: {}, hidden: [], folded: [] })
+    expect(sections.find(g => g.id === 'mine')!.items.slice(0, 3)).toEqual(['snippets', 'skills', 'projects'])
+    expect(sections.flatMap(g => g.items).filter(p => p === 'skills')).toHaveLength(1)
+  })
+})

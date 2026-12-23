@@ -57,6 +57,11 @@ whole Drive; `google_status` says which. Projects and tasks can be tied to mail,
 shows what a project has, and `references/google.md` says how to tie them and has recipes (tasks from a thread, plan
 the week).
 
+## Skills
+
+The person keeps skills in repos they connected in DevFlow. `skills` lists them; `skill_project` puts one into the project folder you
+work in, updates or removes it. Read `references/skills.md` before changing a skill.
+
 ## Few calls, small answers
 
 Everything a tool answers stays in your context and is paid for again on every later step.
@@ -80,6 +85,7 @@ Everything a tool answers stays in your context and is paid for again on every l
 | A roadmap, or breaking work into tasks | `references/roadmap.md` |
 | Handing over or finishing | `references/handoff.md` |
 | Mail, meetings or Drive files of a project or task; planning time | `references/google.md` |
+| Skills: adding them to a project, updating, changing or writing one | `references/skills.md` |
 | Anything in a project's GitHub repo: issues, reviews, releases, Actions | `references/github.md` |
 
 Without file access, `guide({ topic: "docs" | "roadmap" | "handoff" | "google" | "github" })` returns the same text.

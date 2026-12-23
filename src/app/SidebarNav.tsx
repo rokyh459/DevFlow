@@ -116,9 +116,9 @@ function useNotch(list: React.RefObject<HTMLElement | null>, deps: unknown[], re
   return box
 }
 
-const PIN_AFTER = ['snippets']
+const PIN_AFTER = ['skills', 'snippets']
 
-/** `current` is the open page's or project's path; `pinned` (Approvals, always there) shows right under Snippets (or on top if that is hidden) and can't be moved or hidden. */
+/** `current` is the open page's or project's path; `pinned` (Approvals, always there) shows right under Skills (or Snippets, or on top if both are hidden) and can't be moved or hidden. */
 export function SidebarNav({ rail, current, entries, pinned, noProjects }: {
   rail: boolean; current: string; entries: NavEntries; pinned?: [path: string, entry: NavEntry]; noProjects: boolean
 }) {

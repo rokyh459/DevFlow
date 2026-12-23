@@ -32,6 +32,7 @@ const AccountChanged = React.lazy(() => import('../features/onboarding/AccountCh
 const DetailWindows = React.lazy(() => import('./DetailWindows').then(m => ({ default: m.DetailWindows })))
 const ProjectPage = React.lazy(() => import('../features/projects/ProjectPage').then(m => ({ default: m.ProjectPage })))
 const Snippets = React.lazy(() => import('../features/snippets/Snippets').then(m => ({ default: m.Snippets })))
+const Skills = React.lazy(() => import('../features/skills/Skills').then(m => ({ default: m.Skills })))
 const RoutinePages = React.lazy(() => import('../features/routine/Pages').then(m => ({ default: m.RoutinePages })))
 const Databases = React.lazy(() => import('../features/databases/Databases').then(m => ({ default: m.Databases })))
 const Caches = React.lazy(() => import('../features/databases/Databases').then(m => ({ default: m.Caches })))
@@ -47,7 +48,7 @@ const AccountPage = React.lazy(() => import('../features/account/AccountPage').t
 const Sandbox = React.lazy(() => import('../features/design/Sandbox').then(m => ({ default: m.Sandbox })))
 
 const PAGES: Record<string, React.ComponentType> = {
-  home: Home, inbox: InboxPage, projects: Projects, snippets: Snippets, routine: RoutinePages, databases: Databases, caches: Caches, storage: ObjectStorage, activity: ActivityPage, trash: Trash,
+  home: Home, inbox: InboxPage, projects: Projects, snippets: Snippets, skills: Skills, routine: RoutinePages, databases: Databases, caches: Caches, storage: ObjectStorage, activity: ActivityPage, trash: Trash,
   approvals: Approvals, notifications: NotificationsPage, add: AddPage, settings: Settings, google: Google, github: AccountPage, open: OpenLink,
 }
 

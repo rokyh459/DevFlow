@@ -1,5 +1,5 @@
 import React, { useEffect, useState, type ReactNode } from 'react'
-import { ArrowLeftRight, ArrowRightLeft, ChevronDown, CircleCheck, CircleDashed, CircleX, CircleSlash, CircleMinus, Copy, ExternalLink, GitBranch, GitMerge, GitPullRequestDraft, Lock, LockOpen, MoreHorizontal, Pencil, Pin, PinOff, Plus, RefreshCw, RotateCcw, TriangleAlert, UserPlus, X } from 'lucide-react'
+import { ArrowLeftRight, ArrowRightLeft, ChevronDown, CircleCheck, CircleDashed, CircleX, CircleSlash, CircleMinus, Copy, ExternalLink, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequestDraft, ListEnd, Lock, LockOpen, MoreHorizontal, Pencil, Pin, PinOff, Plus, RefreshCw, RotateCcw, TriangleAlert, UserPlus, X } from 'lucide-react'
 import { github } from '../../core/github/client'
 import { previewRepoAction } from '../../core/actions/repoActions'
 import type { Issue, Pull } from '../../core/github/repo'
@@ -17,14 +17,14 @@ import { PullReview, Reviewers } from './Review'
 import { useAuth } from '../../app/format'
 import { editPull } from './forms'
 import { COMMITS } from '../../app/samples'
-import { COMMENTS, DETAILS } from './samples'
+import { COMMENTS } from './samples'
 import { useRead } from './useRead'
 import { Markdown } from '../../ui/Markdown'
 import '../tasks/detail.css'
 import { DetailShape } from '../tasks/DetailShape'
 import { TaskRow } from '../tasks/TaskRow'
 import { issueTask } from '../projects/NewProject'
-import { ChecksMark, CommitLine, IssueIcon, linkedTasks, PullIcon, REVIEW } from './rows'
+import { ChecksMark, CommitLine, DiffCount, IssueIcon, linkedTasks, PullIcon, REVIEW } from './rows'
 
 type Tab = 'conversation' | 'commits' | 'files'
 
@@ -69,7 +69,7 @@ export function GitHubDetail({ projectId, kind, number }: { projectId: string; k
         {pull && snap && <PullMenu project={project} snap={snap} pull={pull} locked={!!extra.data?.locked} onLocked={extra.reload} linked={linked.length > 0} onMakeTask={makeTask} />}
         {issue && snap?.canPush && <IssueMenu project={project} issue={issue} locked={!!extra.data?.locked} onChanged={extra.reload} />}
       </div>
-      {pull && open && snap && <MergeBox project={project} snap={snap} pull={pull} onMerge={() => openWindow(close => <MergeForm project={project} opened={pull} onClose={close} />, { id: `merge-${project.repo}-${number}`, icon: <GitMerge size={16} /> })} />}
+      {pull && open && snap && <MergeBox project={project} snap={snap} pull={pull} onMerge={() => mergePull(project, pull)} />}
       {pull && <Reviewers repo={project.repo!} pull={pull} />}
       {pull && <Segmented<Tab> size="s" label="Show" value={tab} onChange={setTab} options={[
         { value: 'conversation', label: <>Conversation{!!comments?.length && <span className="tab-count">{comments.length}</span>}</> },
@@ -98,22 +98,48 @@ export function GitHubDetail({ projectId, kind, number }: { projectId: string; k
   )
 }
 
-function MergeForm({ project, opened, onClose }: { project: Project; opened: Pull; onClose: () => void }) {
+/** Asks how to merge it, showing what it changes, and merges it. */
+export const mergePull = (project: Project, pull: Pull, onMerged?: () => void) => {
+  openWindow(close => <MergeForm project={project} opened={pull} onClose={close} onMerged={onMerged} />, { id: `merge-${project.repo}-${pull.number}`, icon: <GitMerge size={16} /> })
+}
+function MergeForm({ project, opened, onClose, onMerged }: { project: Project; opened: Pull; onClose: () => void; onMerged?: () => void }) {
   // As it is now: there can be new commits while this is open.
   const pull = useSnapshot(project.repo)?.pulls.find(p => p.number === opened.number) ?? opened
   const [method, setMethod] = useState<'squash' | 'merge' | 'rebase'>('squash')
-  const [details, setDetails] = useState<{ label: string; text: string }[] | null>(null)
+  const [state, setState] = useState<'checking' | 'ready' | 'conflicts'>('checking')
   const [error, setError] = useState<string | null>(null)
   const [busy, run] = useBusy()
   const input = { projectId: project.id, number: pull.number, method, sha: pull.headSha }
-  useEffect(() => { previewRepoAction('pr.merge', input).then(p => setDetails(p.details), e => setError((e as Error).message)) }, [pull.headSha])
+  // Asks GitHub again: what is on this page can be a few minutes old.
+  useEffect(() => {
+    let gone = false
+    setState('checking'); setError(null)
+    previewRepoAction('pr.merge', input).then(p => { if (!gone) setState(p.details.some(d => d.label === 'Conflicts') ? 'conflicts' : 'ready') }, e => { if (!gone) setError((e as Error).message) })
+    return () => { gone = true }
+  }, [pull.headSha])
+  const conflicts = state === 'conflicts' || pull.mergeable === false
+  const warn = pull.checks === 'failing' ? 'Its checks fail.' : pull.checks === 'running' ? 'Its checks are still running.' : pull.review === 'changes' ? 'A reviewer asked for changes.' : null
   return (
-    <WindowForm title={`Merge #${pull.number} into ${pull.base}?`} description={pull.title}
-      onSubmit={e => { e.preventDefault(); run(async () => { if (await repoAct('pr.merge', input)) onClose() }) }}
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" icon={<GitMerge size={14} />} loading={busy} disabled={!details}>Merge</Button></>}>
+    <WindowForm title={`Merge #${pull.number} into ${pull.base}?`}
+      onSubmit={e => { e.preventDefault(); run(async () => { if (await repoAct('pr.merge', input)) { onClose(); onMerged?.() } }) }}
+      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" icon={<GitMerge size={14} />} loading={busy} disabled={state !== 'ready' || conflicts || !!error}>Merge</Button></>}>
       <div className="form-grid">
-        {error ? <p className="notice red"><TriangleAlert size={15} />{error}</p> : <Ghost on={!details}><dl className="facts">{(details ?? DETAILS).filter(d => d.label !== 'How').map(d => <React.Fragment key={d.label}><dt>{d.label}</dt><dd>{d.text}</dd></React.Fragment>)}</dl></Ghost>}
-        <RadioGroup legend="How" value={method} onChange={setMethod} options={[{ value: 'squash', label: 'Squash into one commit' }, { value: 'merge', label: 'Merge commit' }, { value: 'rebase', label: 'Rebase' }]} />
+        <div className="merge-sum">
+          <div className="merge-sum-what"><strong>{pull.title}</strong><span><GitBranch size={13} aria-hidden="true" /><span className="mono">{pull.head}</span></span></div>
+          <div className="merge-sum-size">
+            <span>{plural(pull.files, 'file')}</span><DiffCount additions={pull.additions} deletions={pull.deletions} />
+            <ChecksMark checks={pull.checks} />
+            <span className="mono merge-sum-sha" title="The last commit in it">{pull.headSha.slice(0, 7)}</span>
+          </div>
+        </div>
+        {error ? <p className="notice red"><TriangleAlert size={15} />{error}</p>
+          : conflicts ? <p className="notice red"><TriangleAlert size={15} /><span>It conflicts with {pull.base}. <a href={`${pull.url}/conflicts`} target="_blank" rel="noreferrer">Resolve on GitHub</a></span></p>
+            : warn && <p className="notice amber"><TriangleAlert size={15} />{warn}</p>}
+        <RadioGroup legend="How to merge" variant="cards" columns={1} value={method} onChange={setMethod} options={[
+          { value: 'squash', label: 'Squash into one commit', description: `${pull.base} gets a single commit with all the changes.`, icon: <GitCommitHorizontal size={16} /> },
+          { value: 'merge', label: 'Merge commit', description: 'Keeps every commit, and adds one that joins them.', icon: <GitMerge size={16} /> },
+          { value: 'rebase', label: 'Rebase', description: `Puts every commit on top of ${pull.base}, in a straight line.`, icon: <ListEnd size={16} /> },
+        ]} />
       </div>
     </WindowForm>
   )

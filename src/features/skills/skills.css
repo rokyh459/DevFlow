@@ -1,0 +1,99 @@
+/* Skills: the connected repos' skills in a list, and one skill with its files and projects beside it. */
+.skill-repos { display: grid; gap: var(--s-6); }
+/* A repo's name is written as it is, not in capitals like other small headings. */
+.skill-repo { text-transform: none; letter-spacing: 0; font: var(--t-strong); color: var(--text); overflow-wrap: anywhere; }
+.skill-mark { flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: var(--r-control); color: var(--accent-text); background: color-mix(in oklch, var(--accent-text) var(--tint), transparent); }
+.skill-row { gap: var(--s-3); padding-block: var(--s-3); }
+.skill-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.skill-main strong { font: var(--t-strong); overflow-wrap: anywhere; }
+/* When to use it is what tells one skill from another, so it gets two lines, at a width that reads well. */
+.skill-main p, .skill-card > p { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font: var(--t-meta); color: var(--text-muted); max-width: 90ch; text-wrap: pretty; }
+.skill-link { font: var(--t-strong); color: inherit; text-decoration: none; white-space: nowrap; }
+.skill-cell { display: block; max-width: 34rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
+td > .skill-facts { justify-content: flex-start; flex-wrap: nowrap; }
+.skill-facts { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--s-1) var(--s-3); font: var(--t-meta); color: var(--text-muted); }
+.skill-fact { display: inline-flex; align-items: center; gap: var(--s-1); white-space: nowrap; }
+.skill-fact svg { flex: none; color: var(--text-faint); }
+.skill-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: var(--s-3); }
+.skill-card { position: relative; display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); }
+.skill-card header { display: flex; align-items: center; gap: var(--s-3); }
+.skill-card h3 { font: var(--t-strong); min-width: 0; overflow-wrap: anywhere; }
+.skill-card h3 a { color: inherit; text-decoration: none; }
+.skill-card > p { -webkit-line-clamp: 3; }
+.skill-card footer { justify-content: flex-start; margin-top: auto; }
+@media (max-width: 44rem) { .skill-row { flex-wrap: wrap; } .skill-row .skill-main { flex-basis: calc(100% - 4rem); } .skill-row .skill-facts { padding-left: 3rem; } }
+.skill-branch { width: auto; max-width: 14rem; }
+.skill-behind { align-items: center; }
+.skill-behind svg { margin-top: 0; }
+.skill-behind > span { flex: 1; }  /* the message only: a button in here has spans of its own, and its spinner would stretch */
+.skill-problems { font: var(--t-meta); color: var(--text-muted); }
+.skill-problems summary { cursor: pointer; }
+.skill-problems ul { margin: var(--s-2) 0 0; padding-left: var(--s-5); display: grid; gap: var(--s-1); }
+
+/* The text is what the page is for; where it is used and its files go beside it, or above it where there is no room. */
+.skill-page { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: var(--s-6); align-items: start; }
+.skill-side { grid-column: 2; grid-row: 1; display: grid; gap: var(--s-6); min-width: 0; }
+.skill-file { grid-column: 1; grid-row: 1; min-width: 0; }
+@media (max-width: 64rem) {
+  .skill-page { grid-template-columns: minmax(0, 1fr); }
+  .skill-side, .skill-file { grid-column: 1; grid-row: auto; }
+}
+/* What the front matter says, apart from the text: it is what agents choose by. */
+.skill-about { margin: 0; padding: var(--s-4) var(--s-6); display: grid; gap: var(--s-3); border-bottom: 1px solid var(--border-muted); background: color-mix(in oklch, var(--bg-sunk) 55%, transparent); }
+.skill-about > div { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--s-1) var(--s-4); }
+.skill-about dt { font: var(--t-meta); line-height: 1.6; color: var(--text-faint); }
+.skill-about dd { margin: 0; font: var(--t-meta); font-size: 0.8125rem; line-height: 1.6; color: var(--text-muted); max-width: 75ch; text-wrap: pretty; }
+@media (max-width: 44rem) { .skill-about > div { grid-template-columns: minmax(0, 1fr); } }
+
+/* A skill's text, set to be read: room around headings, more above than under them. */
+.skill-text { max-width: none; padding: var(--s-6) var(--s-6) var(--s-8); font-size: 0.9375rem; line-height: 1.7; overflow-wrap: break-word; }
+.skill-text > * { max-width: 76ch; }
+.skill-text > :is(pre, .skill-table) { max-width: none; }
+.skill-text > * + * { margin-top: var(--s-4); }
+.skill-text :is(h1, h2, h3, h4) { line-height: 1.3; text-wrap: balance; letter-spacing: -0.01em; }
+.skill-text h1 { font-size: 1.5rem; }
+.skill-text h2 { font-size: 1.1875rem; margin-top: var(--s-10); }
+.skill-text h3 { font-size: 1rem; margin-top: var(--s-8); }
+.skill-text h4 { font: 600 0.9375rem/1.4 var(--ff); margin-top: var(--s-6); }
+.skill-text :is(h1, h2, h3, h4) + * { margin-top: var(--s-3); }
+.skill-text > :first-child { margin-top: 0; }
+.skill-text li + li { margin-top: var(--s-2); }
+.skill-text li > :is(ul, ol) { margin-top: var(--s-2); }
+.skill-text li::marker { color: var(--text-faint); }
+.skill-text strong { font-weight: 600; }
+.skill-text code { font-size: 0.85em; padding: 0.15em 0.4em; border-radius: 5px; background: var(--bg-sunk); box-shadow: inset 0 0 0 1px var(--border-muted); }
+.skill-text pre { padding: var(--s-4); border: 1px solid var(--border-muted); border-radius: var(--r-popover); line-height: 1.6; }
+.skill-text pre code { font-size: 0.8125rem; box-shadow: none; }
+.skill-text blockquote { padding: var(--s-1) 0 var(--s-1) var(--s-4); }
+.skill-text hr { margin-block: var(--s-8); }
+/* A table's box scrolls; its rows are told apart by a line, not a grid. File names in it stay whole. */
+.skill-table { overflow-x: auto; border: 1px solid var(--border-muted); border-radius: var(--r-popover); }
+.skill-table:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.skill-table table { width: 100%; font-size: var(--fs-s); line-height: 1.55; }
+.skill-table :is(th, td) { padding: var(--s-3) var(--s-4); border: 0; vertical-align: top; }
+.skill-table tr > * + * { min-width: 14rem; }
+.skill-table th { font: var(--t-meta); font-weight: 600; color: var(--text-muted); background: var(--bg-sunk); white-space: nowrap; }
+.skill-table tbody tr { border-top: 1px solid var(--border-muted); }
+.skill-table td:first-child code { white-space: nowrap; }
+/* A project with the skill: who it is, how its copy stands, then the one thing to do about it. */
+.skill-uses { display: grid; gap: var(--s-3); }
+.skill-use { display: grid; gap: var(--s-3); padding: var(--s-4); }
+.skill-use > header { display: flex; align-items: center; gap: var(--s-3); }
+.skill-use > header > div { flex: 1; min-width: 0; display: grid; }
+.skill-use > header a { font: var(--t-strong); color: inherit; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skill-use > header a:hover { text-decoration: underline; }
+.skill-use > header div > span { font: var(--t-meta); color: var(--text-muted); white-space: nowrap; }
+.skill-use code { font: var(--t-mono); }
+.skill-use > footer { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.skill-use p { margin: 0; font: var(--t-meta); color: var(--text-muted); overflow-wrap: anywhere; }
+.skill-use > :is(footer, .skill-pull) { padding-top: var(--s-3); border-top: 1px solid var(--border-muted); }
+.skill-pull { display: grid; gap: var(--s-3); }
+.skill-pull > p { display: flex; gap: var(--s-2); }
+.skill-pull > p > svg { flex: none; margin-top: 2px; color: var(--green); }
+.skill-pull strong { color: var(--text); font-weight: 600; }
+.skill-pull .button-row { justify-content: flex-end; }
+.skill-remove { justify-self: start; font: var(--t-meta); color: var(--text-muted); }
+.skill-tools { display: flex; gap: var(--s-1); }
+/* The GitHub tab's file tree, in the column beside the text: it doesn't stick there, and shows on a narrow page too. */
+.skill-side .gh-tree { display: block; position: static; }
+.skill-side .gh-tree-scroll { max-height: 28rem; }

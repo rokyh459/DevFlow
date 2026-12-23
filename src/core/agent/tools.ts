@@ -27,6 +27,8 @@ import { listedDocs } from '../docs/embedded'
 import { checkDoc } from '../docs/validate'
 import { drawingText, forAgent, fromAgent } from '../drawing/agents'
 import { ACCOUNT_READS, listAccountActions, readAccount } from '../actions/account'
+import { listSkillsRepoActions } from '../actions/skillsRepo'
+import { addSkillTools } from './skills'
 import { listGoogleActions } from '../google/actions'
 import { agentAccess, getGoogle, seesWholeDrive } from '../google/auth'
 import { SERVICES, SERVICE_IDS, type GoogleService } from '../google/config'
@@ -711,6 +713,8 @@ export function agentTools(host: ToolHost): AgentTool[] {
     },
   })
   gateTool('repo_write', 'Change the GitHub repo', 'Make changes in a project’s real GitHub repo: issues, labels, milestones, pull requests, reviews, discussions, branches and their rules, tags, files, releases, Actions, security alerts, who has access.', listRepoActions(), { of: 'repo', shared: ['projectId'] })
+  addSkillTools({ add, push: tool => tools.push(tool), pageOf, offset })
+  gateTool('skill_write', 'Change a skills repo', 'Edit or create a skill in a connected skills repo, for every project that uses it.', listSkillsRepoActions(), { of: 'skills' })
   /* The person's day. Changes in DevFlow only, so nobody is asked; Undo takes each back. */
   const routineChanges = routineDefs()
   add('routine_get', 'Read the daily routine', 'The person’s habits and plan of a day, a run of dates, all routines, templates, or their history.', routineGetInput, READ, async i => (i.what === 'actions' ? `${ABOUT_ACTIONS}\n${lines(routineChanges, [])}` : readRoutine(i)))

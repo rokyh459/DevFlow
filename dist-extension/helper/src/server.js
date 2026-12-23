@@ -5,6 +5,7 @@ import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { line, lineReader } from './framing.js'
 import { withLocalFiles } from './localFiles.js'
+import { projectSkills } from './projectSkills.js'
 import { home, socketPath } from './paths.js'
 import { VERSION } from './version.js'
 
@@ -107,6 +108,7 @@ export function runServer() {
             + 'Projects and tasks go by key (DF, DF-12) wherever an id goes. A list may come as { cols, rows }: a row for each item, null for what it lacks. '
             + 'Read `guide` before writing a doc or a roadmap. `undo` takes back changes inside DevFlow. Changes to GitHub (`repo_write`) and Google (`gmail_write`, `sheets_write` …) wait for the user; if one is denied, do not make it another way. '
             + 'To upload a file on this computer pass its `localPath`, not its contents. '
+            + '`skills` lists the person’s own skills, and `skill_project` puts one into the project you work in. '
             + 'Ask only for what you need (find, limit, path), send related changes in one call, and don’t read back what a tool says is done.',
         })
         return
@@ -126,6 +128,15 @@ export function runServer() {
             ? `Connected to DevFlow ${extension.version} (extension ${extension.id})${extension.workspace ? `, signed in as ${extension.workspace}` : ', but nobody is signed in: open DevFlow and sign in with GitHub'}.`
             : `${NOT_CONNECTED}${socket ? ' (The Chrome helper is running but DevFlow has not said hello yet.)' : ' (The Chrome helper is not running: Chrome is closed, DevFlow is disabled, or setup is incomplete.)'}`
           reply({ content: [{ type: 'text', text }], isError: !extension })
+          return
+        }
+        if (params?.name === 'skill_project') {
+          const call = async (name, args) => {
+            const r = await ask('tools/call', { name, arguments: args })
+            if (r.error) throw new Error(r.error.message)
+            return r.result
+          }
+          try { reply(await projectSkills(params.arguments, call)) } catch (error) { reply({ content: [{ type: 'text', text: error.message }], isError: true }) }
           return
         }
         let call

@@ -39,6 +39,11 @@ const SCENES = {
     <g className="front"><rect className="paper" x="34" y="32" width="118" height="80" rx="11" /><path className="e soft" d="M34 50h118" /><circle className="dot" cx="47" cy="41" r="2.5" /><circle className="dot" cx="56" cy="41" r="2.5" /><circle className="dot" cx="65" cy="41" r="2.5" />
       <path className="a" d="M48 61l5 5-5 5" /><Line x={62} y={66} w={22} className="l a" /><Line x={92} y={66} w={34} /><Line x={62} y={79} w={42} className="l strong" /><Line x={112} y={79} w={18} /><Line x={48} y={93} w={22} /><rect className="af blink" x="79" y="87" width="3.5" height="12" rx="1.5" /></g>
   </>,
+  skills: <>
+    <g transform="rotate(-7 74 66)"><rect className="back" x="40" y="26" width="66" height="82" rx="9" /><Line x={51} y={42} w={20} /><Line x={51} y={54} w={12} /></g>
+    <g className="front"><path className="paper" d="M66 27a9 9 0 0 1 9-9h58a9 9 0 0 1 9 9v76a9 9 0 0 1-9 9H75a9 9 0 0 1-9-9z" /><Line x={79} y={34} w={30} className="l strong" /><Line x={79} y={46} w={48} /><rect className="as" x="78" y="57" width="52" height="42" rx="8" /><Tick x={90} y={70} r={5} /><Line x={101} y={70} w={20} /><Tick x={90} y={86} r={5} /><Line x={101} y={86} w={14} />
+      <circle className="af" cx="142" cy="30" r="14" /><path className="on" d="M142 23v14M135 30h14" /></g>
+  </>,
   history: <>
     <path className="e dash" d="M56 18v92" />
     <circle className="node" cx="56" cy="28" r="5" /><rect className="back" x="72" y="15" width="84" height="26" rx="8" /><Line x={83} y={28} w={46} />

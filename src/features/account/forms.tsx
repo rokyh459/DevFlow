@@ -72,6 +72,19 @@ export const newRepo = () => openForm({
   onSubmit: async v => { if (!(await accountAct('account.repo.create', { name: v.name.replace(/\s+/g, '-'), description: v.description, private: v.private === 'true', readme: v.readme === 'true' }))) return REFUSED },
 })
 
+const toTopics = (typed = '') => typed.toLowerCase().split(',').map(t => t.trim().replace(/\s+/g, '-')).filter(Boolean)
+/** Only what the repo says about itself; its switches are on the page this opens from. */
+export const editRepoAbout = (r: Repo, then: () => void) => openForm({
+  title: `About ${r.name}`, description: r.fullName, submitLabel: 'Save', icon: <BookMarked size={16} />,
+  fields: [{ key: 'description', label: 'Description', initial: r.description }, { key: 'homepage', label: 'Website', initial: r.homepage }, { key: 'topics', label: 'Topics', initial: r.topics.join(', '), hint: 'Separated by commas.' }],
+  onSubmit: async v => {
+    const next = changed({ description: v.description, homepage: v.homepage, topics: toTopics(v.topics) }, { description: r.description, homepage: r.homepage, topics: r.topics })
+    if (!Object.keys(next).length) return
+    if (!(await accountAct('account.repo.edit', { repo: r.fullName, ...next }))) return REFUSED
+    then()
+  },
+})
+
 /** A repo's settings. Read first: a list doesn't say everything. */
 export async function repoSettings(fullName: string) {
   let r: Repo
@@ -91,7 +104,7 @@ export async function repoSettings(fullName: string) {
     ],
     onSubmit: async v => {
       const on = (k: string) => v[k] === 'true'
-      const topics = (v.topics ?? '').toLowerCase().split(',').map(t => t.trim().replace(/\s+/g, '-')).filter(Boolean)
+      const topics = toTopics(v.topics)
       const next = r.archived ? changed({ archived: on('archived') }, { archived: true })
         : changed({ description: v.description, homepage: v.homepage, topics, issuesOn: on('issuesOn'), wikiOn: on('wikiOn'), projectsOn: on('projectsOn'), discussionsOn: on('discussionsOn'), deleteMerged: on('deleteMerged'), autoMerge: on('autoMerge'), private: on('private'), archived: on('archived') },
           { description: r.description, homepage: r.homepage, topics: r.topics, issuesOn: r.issuesOn, wikiOn: r.wikiOn, projectsOn: r.projectsOn, discussionsOn: r.discussionsOn, deleteMerged: !!r.deleteMerged, autoMerge: !!r.autoMerge, private: r.private, archived: r.archived })

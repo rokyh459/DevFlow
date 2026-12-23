@@ -1,6 +1,6 @@
 import React from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowRightLeft, Bell, Boxes, CheckSquare, CircleDot, Code2, FileText, Flag, Folder, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Layers, Repeat, ShieldCheck, StickyNote, Tag, NotebookPen } from 'lucide-react'
+import { ArrowRightLeft, Bell, Boxes, CheckSquare, CircleDot, Code2, FileText, Flag, Folder, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Layers, Repeat, ShieldCheck, StickyNote, Tag, NotebookPen, GraduationCap } from 'lucide-react'
 import { statusName } from '../../core/model/status'
 import { isLive } from '../../core/model/plan'
 import type { Doc, EntityType, Project } from '../../core/model/schemas'
@@ -19,6 +19,9 @@ import { openHistory, openRoutine } from '../routine/forms'
 import { dayText } from '../routine/shared'
 import { StoreMark } from '../docs/StoreMark'
 import type { Found } from './online'
+import { cachedLibrary } from '../../core/skills/library'
+import { connectedRepos } from '../../core/skills/prefs'
+import { skillPath } from '../skills/shared'
 
 /** Something on this device, with what it is found by. `at`: when it last changed, for the ones offered before anything is typed. */
 export interface Entry extends Found, Pick<Searchable, 'keys'> { at?: string }
@@ -71,6 +74,9 @@ export function useLocal(): { entries: Entry[]; projects: Project[] } | undefine
     for (const r of routines.filter(isLive)) entries.push({ id: r.id, label: r.title, keys: ['routine'], icon: <Repeat size={15} />, group: 'Routines', open: () => openRoutine(r) })
     for (const h of habits.filter(isLive)) entries.push({ id: h.id, label: h.title, keys: ['habit'], hint: h.routineId ? names.get(h.routineId) : undefined, icon: <Repeat size={15} />, group: 'Habits', open: () => openHistory(h.id) })
     for (const j of journals.filter(j => isLive(j) && isWritten(j))) entries.push({ id: j.id, label: `Journal, ${j.kind === 'week' ? 'week of ' : ''}${dayText(j.date)}`, body: [j.body, ...j.answers.map(a => a.answer)].join(' '), keys: ['journal'], icon: <NotebookPen size={15} />, group: 'Journal', open: () => navigate(`routine/journal?day=${j.date}${j.kind === 'week' ? '&kind=week' : ''}`) })
+    // Of the connected skills repos, as they were read last.
+    const libraries = await Promise.all((await connectedRepos()).map(r => cachedLibrary(r.fullName, r.branch)))
+    for (const lib of libraries) for (const s of lib?.skills ?? []) entries.push({ id: `skill-${lib!.repo}:${s.name}`, label: s.name, body: s.description, keys: ['skill'], hint: lib!.repo, icon: <GraduationCap size={15} />, group: 'Skills', open: () => navigate(skillPath(lib!.repo, s.name)) })
     for (const a of approvals) entries.push({ id: `approval-${a.id}`, label: a.items[0]?.title ?? 'Approval', hint: `${a.agent} waits`, body: a.items.map(i => i.title).join(' '), icon: <ShieldCheck size={15} />, group: 'Approvals', open: () => navigate('approvals') })
     return { entries, projects: projects.filter(isLive) }
   }, [])

@@ -1,4 +1,4 @@
-import { Archive, Bell, BookMarked, Bot, Boxes, Building2, CalendarDays, ChartColumn, CircleDot, Code2, Container, Database, Download, FileCode2, FileSpreadsheet, FileText, FolderKanban, Github, GitPullRequest, HardDrive, Home, Image, ListChecks, ListTodo, Mail, Package, Palette, Plug, Repeat, Search, Settings, ShieldCheck, SquareKanban, Star, StickyNote, type LucideIcon, UserCog, UserRound, Users, Zap, NotebookPen } from 'lucide-react'
+import { Archive, Bell, BookMarked, Bot, Boxes, Building2, CalendarDays, ChartColumn, CircleDot, Code2, Container, Database, Download, FileCode2, FileSpreadsheet, FileText, FolderKanban, Github, GitPullRequest, GraduationCap, HardDrive, Home, Image, ListChecks, ListTodo, Mail, Package, Palette, Plug, Repeat, Search, Settings, ShieldCheck, SquareKanban, Star, StickyNote, type LucideIcon, UserCog, UserRound, Users, Zap, NotebookPen } from 'lucide-react'
 
 export interface NavItem { path: string; label: string; icon: LucideIcon }
 /** All tasks, docs and notes, in a project or not: a group of its own in the sidebar, one page each. */
@@ -48,6 +48,7 @@ export const NAV: NavItem[] = [
   { path: 'home', label: 'Home', icon: Home },
   { path: 'projects', label: 'Projects', icon: FolderKanban },
   { path: 'snippets', label: 'Snippets', icon: Code2 },
+  { path: 'skills', label: 'Skills', icon: GraduationCap },
   ...ROUTINE,
   ...SERVICES,
   ...UNSORTED,

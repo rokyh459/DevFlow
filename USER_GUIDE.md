@@ -365,6 +365,24 @@ copy snippets, read your GitHub and Google pages, all without leaving the page y
 **Tasks**, **Docs** and **Notes** in the sidebar list everything, in a project or not. To see what still has no project, choose
 **No project** at the top. Pick a project for it there and it moves.
 
+## Skills
+
+A skill is a folder with a `SKILL.md` that teaches an agent one kind of task. **Skills**, under Snippets, shows those in the GitHub
+repos you connect, as many repos as you like. Agents follow what a skill says, so connect only repos you trust.
+
+- **Connect repo** takes one of your repos or any `owner/name`. Every folder in it with a `SKILL.md` that starts with a `name` and a
+  `description` is listed, as a list or as cards. Filter them by repo, project, how their copies stand or what is in them.
+- The **branch** beside a repo's name, or a skill's, says where its skills come from. Pick another to see it there. The choice stays: agents
+  read that branch, copies are compared with it, and edits are committed to it.
+- **Add to project** opens a pull request in the project's repo. To add a skill to a folder on this computer, tell your agent
+  “add the ui-design skill”, or use **Copy prompt for an agent**. It writes the files and commits nothing.
+- A pull request DevFlow opened for a skill can be merged right there: **Merge…** on the Skills page or beside the skill. **See changes** opens it
+  first.
+- **In projects** shows how each copy stands: up to date, behind (**Update** opens a pull request), or edited. An edited copy is
+  never overwritten: make the change in the skills repo, undo it in the project, then update. It shows what is on the repo's
+  default branch, so a copy an agent added appears once you have pushed it.
+- **Edit**, **New file** and **New skill** commit to the skills repo, when your account can write to it.
+
 ## Databases, caches and object storage
 
 Under **Data** in the sidebar: **Databases** (PostgreSQL, MySQL, MariaDB, MongoDB, SQLite), **Caches**

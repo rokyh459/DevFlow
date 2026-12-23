@@ -204,12 +204,18 @@ function withJournal(old: NavLayout): NavLayout {
   return { ...old, sections: old.sections.map(g => ({ ...g, items: g.items.flatMap(p => (p === 'routine/routines' ? [p, ...fresh] : [p])) })) }
 }
 
+/** Version 15 added Skills, under Snippets wherever that is. */
+function withSkills(old: NavLayout): NavLayout {
+  if (old.sections.some(g => g.items.includes('skills'))) return old
+  return { ...old, sections: old.sections.map(g => ({ ...g, items: g.items.flatMap(p => (p === 'snippets' ? [p, 'skills'] : [p])) })) }
+}
+
 function saved(): NavLayout {
   try {
     const s = JSON.parse(localStorage.getItem(NAV_KEY) ?? 'null')
     if (s?.version >= 3 && Array.isArray(s.sections) && Array.isArray(s.hidden)) {
       // Each step takes it one version further.
-      const steps = [withUnsorted, withGoogle, withEverything, withGitHub, withWaiting, withTools, withEngines, withServices, withRoutine, withToday, withJournal]
+      const steps = [withUnsorted, withGoogle, withEverything, withGitHub, withWaiting, withTools, withEngines, withServices, withRoutine, withToday, withJournal, withSkills]
       return steps.slice(s.version - 3).reduce((layout, step) => step(layout), s as NavLayout)
     }
     // Version 2 arranged pages that are gone. Names given to the ones that stayed carry over.
@@ -253,7 +259,7 @@ export const useNavLayout = create<NavLayoutState>((set, get) => {
     const { sections, labels, hidden, folded } = { ...get(), ...next }
     const layout = normalize({ sections, labels, hidden, folded }, get().projects)
     set(layout)
-    localStorage.setItem(NAV_KEY, JSON.stringify({ ...layout, version: 14 }))
+    localStorage.setItem(NAV_KEY, JSON.stringify({ ...layout, version: 15 }))
   }
   const without = (path: string) => get().sections.map(sec => ({ ...sec, items: sec.items.filter(p => p !== path) }))
   return {

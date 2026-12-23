@@ -18,16 +18,17 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0
 const md = new Marked({ gfm: true, breaks: true, async: false, renderer: { html: ({ text }) => escapeHtml(text) } })
 
 /** Markdown (GitHub flavour) to sanitised HTML. Notes come from teammates and agents, so nothing is trusted. */
-export const renderMarkdown = (source: string) =>
-  DOMPurify.sanitize(md.parse(source) as string, {
+/** `soft`: a line that only wraps in the file goes on, as in a document; in a note each line break counts. */
+export const renderMarkdown = (source: string, soft = false) =>
+  DOMPurify.sanitize(md.parse(source, { breaks: !soft }) as string, {
     FORBID_TAGS: ['style', 'form'],
     FORBID_ATTR: ['style'],
   })
 
-export function Markdown({ source, className = '', onDoubleClick, onTick }: { source: string; className?: string; onDoubleClick?: () => void; /** Its checkboxes can be ticked: which of them, out of how many. */ onTick?: (index: number, on: boolean, total: number) => void }) {
+export function Markdown({ source, soft, className = '', onDoubleClick, onTick }: { source: string; soft?: boolean; className?: string; onDoubleClick?: () => void; /** Its checkboxes can be ticked: which of them, out of how many. */ onTick?: (index: number, on: boolean, total: number) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const keys = useSyncExternalStore(projectKeys.subscribe, projectKeys.get)
-  const html = useMemo(() => linkKeys(renderMarkdown(source), keys), [source, keys])
+  const html = useMemo(() => linkKeys(renderMarkdown(source, soft), keys), [source, soft, keys])
   const checks = () => [...box.current!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
   const ticks = !!onTick
   // Marked writes them disabled, and without a name.

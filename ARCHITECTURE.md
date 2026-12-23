@@ -25,6 +25,8 @@ src/core/docs        the doc format: parser, checker, templates and their exampl
 src/core/agent       the MCP tools, built from the actions, and the guides they serve
 src/core/routine     the daily routine, worked out and never stored: day.ts (which day it is), schedule.ts (what is due),
                      streak.ts, today.ts (a day as it is shown), timer.ts (the focus timer), plan.ts (the plan of a day), insights.ts (sums over time and what a review shows), auto.ts (habits that check themselves), templates.ts; history.ts keeps what a habit asked for before it was changed
+src/core/skills      skills repos: prefs.ts (which are connected), library.ts (what is in them), layout.ts (how a skill lies in a
+                     project), copies.ts (how a project's copies stand, and what an add, update or removal writes)
 src/core/notify      notifications: the kinds, the settings, the gate, and a source per thing that can notify
 src/background       service worker: backup triggers, repo checks, approvals, notifications, context menu, MCP bridge
 src/app              shell, hash router, hooks, toasts
@@ -458,6 +460,29 @@ the worker paints exactly what is on screen. ELK takes seconds from a few hundre
 What is on screen stays until all of what replaces it is painted, so nothing flickers. Tables too small for words are drawn in
 miniature, with their name on hover.
 `SHOTS=1 npx playwright test databases -g diagram` measures it on 1,500 tables; `GPU=1` uses the graphics card.
+
+## Skills
+
+`src/core/skills/`, `src/features/skills/`. The person connects GitHub repos that hold skills (`skills:repos` in kv, `skills.json` in
+the backup). A disconnected one stays with `connected: false`, since `settingsFile` never carries a missing key to another
+computer. Agents can't connect one: a skill is instructions they will follow.
+
+A skill is a folder with a `SKILL.md` that says its name and description (`skillFolders`). Its address is `owner/repo:name`, with
+`@<commit>` when a preview pins it. A repo is read again only when its branch has moved.
+
+In a project it has the layout of the `copy-skill` script: the copy in `docs/ai/skills/<skill>/`, pointers in `.claude/skills` and
+`.agents/skills`, and rows in `UPSTREAM.md`, `index.md` and `AGENTS.md`. `layout.ts` is the only place that knows it: texts and git ids
+in, files to write and delete out. How a copy stands comes from comparing git ids with the commit it was copied from:
+`current`, `behind`, `edited` (never overwritten or removed) or `gone`.
+
+Two ways lead there. **A pull request**: `skill.add`, `skill.update` and `skill.remove` in `actions/github/skills.ts`, through the gate like
+every repo change. **This computer**: the `skill_project` tool. DevFlow can't touch files, so the MCP server (`projectSkills.js`)
+sends what the project has, gets the list of writes, fetches the files in parts with the hidden tool `skill_files`, checks each
+against its git id, and writes them. It checks the paths itself too: only where skills are kept, inside the git repo, never
+through a link. The agent sees only what was done.
+
+Changes to a skills repo itself (`skill.edit`, `skill.create`, in `actions/skillsRepo.ts`) are commits to the connected branch, and always ask when
+an agent makes them.
 
 ## ER diagrams
 

@@ -61,6 +61,9 @@ export const TERSE: Record<string, string> = {
   'variable.set': 'An Actions variable; everyone who can write can read it, so never a secret.',
   'variable.delete': '',
   'files.commit': 'Whole files; content null deletes one.',
+  'skill.add': 'By pull request; name or owner/repo:name. In the project’s own folder use skill_project.',
+  'skill.update': 'By pull request; all copied ones by default.',
+  'skill.remove': 'By pull request.',
   'doc.publish': 'A DevFlow doc as a file, through a new branch and pull request.',
   'repo.create': 'For a project that has none, and connect it.',
 
