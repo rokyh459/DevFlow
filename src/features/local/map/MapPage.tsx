@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
 import { RefreshCw, TriangleAlert } from 'lucide-react'
 import type { LocalGit } from '../../../core/local/client'
 import { ago, plural, useNow } from '../../../app/format'
@@ -40,11 +40,15 @@ export function MapPage({ folder, git }: { folder: string; git: LocalGit | null 
 
 const says = (s: { read?: number; total?: number }) => (s.total ? `Reading ${(s.read ?? 0).toLocaleString()} of ${plural(s.total, 'file')}` : 'Looking for files')
 function First({ scan }: { scan: { read?: number; total?: number } | null }) {
+  // Until the helper answers, nobody knows whether there is a map already. That is quick, so it is only said when it isn't.
+  const [slow, setSlow] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 500); return () => clearTimeout(t) }, [])
+  if (!scan) return <div className="map-first" role="status">{slow && <><strong>Opening the map</strong><progress aria-label="Opening the map" /></>}</div>
   return (
     <div className="map-first" role="status">
       <strong>Reading the code for the first time</strong>
-      <span className="muted">{scan ? says(scan) : 'Looking for files'}. It stays on this computer, and nothing in the project is run.</span>
-      <progress max={scan?.total || 1} value={scan?.total ? scan.read ?? 0 : undefined} aria-label="Files read" />
+      <span className="muted">{says(scan)}. It stays on this computer, and nothing in the project is run.</span>
+      <progress max={scan.total || 1} value={scan.total ? scan.read ?? 0 : undefined} aria-label="Files read" />
     </div>
   )
 }

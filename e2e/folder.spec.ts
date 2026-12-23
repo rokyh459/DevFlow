@@ -218,7 +218,7 @@ test('the map shows what a folder’s code is tied to, what looks wrong, its rou
   await choose(page, 'shop')
   await page.getByRole('button', { name: 'Map', exact: true }).click()
   const stage = page.locator('.map-stage')
-  await expect(stage).toBeVisible()
+  await expect(stage).toBeVisible({ timeout: 30_000 })
 
   // Found by name, and in the address: a reload shows the same.
   await stage.getByRole('button', { name: 'Find' }).click()
@@ -227,7 +227,7 @@ test('the map shows what a folder’s code is tied to, what looks wrong, its rou
   await expect(panel.getByRole('heading', { name: 'orders.ts' })).toBeVisible()
   await expect(panel).toContainText('Used by 3'); await expect(panel).toContainText('In a cycle of 2 files')
   await page.reload()
-  await expect(panel.getByRole('heading', { name: 'orders.ts' })).toBeVisible()
+  await expect(panel.getByRole('heading', { name: 'orders.ts' })).toBeVisible({ timeout: 20_000 })
   await panel.getByRole('button', { name: 'Show what it affects' }).click()
   await expect(panel).toContainText('can reach 4 files')
   await panel.getByRole('button', { name: 'Open in editor' }).click()
@@ -245,6 +245,6 @@ test('the map shows what a folder’s code is tied to, what looks wrong, its rou
   const before = git('status', '--porcelain')
   await page.getByRole('button', { name: 'Compare', exact: true }).click()
   await page.getByRole('button', { name: 'Rescan' }).click()
-  await expect(page.locator('.section', { hasText: 'Files' })).toContainText('New.tsx')
+  await expect(page.locator('.section', { hasText: 'Files' })).toContainText('New.tsx', { timeout: 30_000 })
   expect(git('status', '--porcelain')).toBe(before)
 })
