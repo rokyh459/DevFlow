@@ -13,7 +13,7 @@ interface Change { kind: string; title: string; what: What; project: string | nu
 const LISTED = 100
 const ORDER: What[] = ['Added', 'Changed', 'Restored', 'Trashed', 'Deleted']
 /** What a person would look for first. */
-const WEIGHT: EntityType[] = ['doc', 'note', 'task', 'project', 'milestone', 'phase', 'snippet', 'request', 'routine', 'habit', 'template', 'folder', 'status', 'journal', 'day']
+const WEIGHT: EntityType[] = ['doc', 'note', 'task', 'project', 'milestone', 'phase', 'snippet', 'request', 'collection', 'routine', 'habit', 'template', 'folder', 'status', 'journal', 'day']
 
 const short = (s: string, most = 48) => { const chars = [...s]; return chars.length > most ? `${chars.slice(0, most - 1).join('').trimEnd()}…` : s }
 /** GitHub acts on what commits say: “Fixes me/app#3” closes that issue, “@name” mentions someone. An invisible space stops that. */

@@ -487,15 +487,23 @@ only pointed out (`otherRepo`). Requests are `local.…` ops on the databases' c
 
 `src/core/api/`, `src/features/api/`, `packages/devflow-chrome-mcp/src/local/http.js`. Requests to any HTTP server, saved per project.
 They go out from the helper (`local.http`), so CORS doesn't decide what can be read. It follows redirects itself and drops sign-ins
-when one leads to another site, trusts a self-signed certificate only from this computer, and stops at 5 MB or 30 seconds with
-what came until then.
+when one leads to another site, trusts a self-signed certificate only from this computer unless the request says otherwise, and stops at 5 MB or the request's time
+(30 seconds) with what came until then.
 
-- **Saved requests** are records (`request`, table `requests`), so they are in the backup, Trash and Undo. `AGENT_TYPES` leaves them out.
-- **No secret is saved in one.** `hideSecrets` runs on every save: a token, a password, and the value of a header, form field or
-  query parameter whose name says it is secret become variables, `{{name}}`. A body can't be judged, so the form says it is backed up.
-- **Environments, variables and history** are in `chrome.storage.local` (`devflow_api`, `devflow_api_history`), each sealed whole with
-  the vault's key. History keeps the last 100 requests, never an answer.
-- An answer is shown as text or a picture, never as a page.
+- **Saved requests** are records (`request`), and so are collections and the folders in them (`collection`, by `parentId`). Both are in the
+  backup, Trash and Undo, and `AGENT_TYPES` leaves both out. They share one `order`: a run goes through them as they are listed.
+- **One way out.** `run.ts` does a whole request for the page and the runner: scripts, sign-in, `toWire`, sending, tests. `toWire` is a
+  plain calculation; OAuth 2 and JWT are a bearer token before it (`auth.ts`). Digest and AWS need the finished bytes, so the helper
+  does them (`local/sign.js`), and it takes cookies along on every redirect (`local/cookies.js`), from a jar the page keeps.
+- **The address is what counts** for the query and `/:id`; the tables are read from it and written to it (`params.ts`).
+- **Scripts** are text an extension page may not run. `scriptRuntime.js` runs them in a worker inside `sandbox.html`, on another origin,
+  and talks in messages (`script.ts`). It is plain JavaScript, read as text, so it has no imports.
+- **No secret is saved in a record.** `hideSecrets` and `hideFolderSecrets` run on every save and import: a token, a password, and the
+  value of a header, field, parameter or variable whose name says it is secret become variables, `{{name}}`. Bodies, scripts and
+  examples can't be judged, so the page says they are backed up.
+- **Environments, variables, cookies, tokens, history and what is open** are in `chrome.storage.local` (`devflow_api`,
+  `devflow_api_history`, `devflow_api_open`), each sealed whole with the vault's key. Files to send are in the browser's Cache storage.
+- Somebody else's page is drawn in a frame with an empty `sandbox`: no scripts, another origin.
 
 ## Looking back
 

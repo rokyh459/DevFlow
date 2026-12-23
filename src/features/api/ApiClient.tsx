@@ -1,26 +1,37 @@
-import React, { useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Copy, FileInput, History, MoreHorizontal, Pencil, Plus, Save, Send, SlidersHorizontal, SquareTerminal, Trash2, TriangleAlert, Webhook, X } from 'lucide-react'
-import { addSent, changeApi, forgetApi, sendRequest, variablesOf, type ApiSettings } from '../../core/api/client'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, ChevronRight, Code, Cookie, Copy, FileInput, FolderPlus, History, MoreHorizontal, Pencil, Plus, Save, Send, SlidersHorizontal, SquareTerminal, Trash2, TriangleAlert, Unplug, Webhook, WandSparkles, X } from 'lucide-react'
+import { addSent, changeApi, forgetApi, variablesOf, type ApiAnswer, type ApiSettings } from '../../core/api/client'
 import { fromCurl } from '../../core/api/import'
-import { blankRequest, hideSecrets, toCurl, toWire, type RequestDraft } from '../../core/api/request'
-import { REQUEST_METHOD, type ApiRequest } from '../../core/model/schemas'
-
+import { paramsOf, pathsOf, withParams } from '../../core/api/params'
+import { blankRequest, draftOf, foldersOf, hideSecrets, toCurl, toWire, type RequestDraft } from '../../core/api/request'
+import { runRequest } from '../../core/api/run'
+import { fill } from '../../core/api/variables'
+import { REQUEST_METHOD, type ApiRequest, type Collection } from '../../core/model/schemas'
 import { act, useProjects, useRecords } from '../../app/hooks'
 import { setParam, useRoute } from '../../app/router'
 import { Page } from '../../app/Shell'
 import { useUi } from '../../app/state'
-import { Button, Checkbox, EmptyState, Field, Ghost, IconButton, Input, Menu, SearchField, Segmented, Select, TextArea } from '../../ui'
+import { Button, Checkbox, EmptyState, Field, Fold, Ghost, IconButton, Input, Menu, NumberField, Segmented, Select, TextArea } from '../../ui'
 import { HelperSetup } from '../databases/Databases'
 import { useHelper } from '../databases/shared'
-import { Answer } from './Answer'
-import { openEnvironments, openHistory, openImport, openSaveRequest } from './windows'
-import { setBusy, setDraft, setResult, useApiSettings, useWork } from './state'
+import { Answer, typeOf } from './Answer'
+import { AuthForm } from './Auth'
+import { CodeField, FilePick, HEADERS, Pairs, VarInput, VarsProvider } from './fields'
+import { Method, Sidebar } from './Sidebar'
+import { SocketPanel, useSocket } from './Socket'
+import { becomes, closeTab, isNew, openTab, restoreOpen, setBusy, setDraft, setResult, useApiSettings, useWork } from './state'
+import { adoptGroups } from './tree'
+import { openCode, openCookies, openEnvironments, openFolder, openHistory, openImport, openSaveRequest } from './windows'
 import './api.css'
 
-const NEW = 'new'
-export const draftOf = (r: ApiRequest): RequestDraft => ({ title: r.title, method: r.method, url: r.url, headers: r.headers, auth: r.auth, bodyKind: r.bodyKind, body: r.body, form: r.form, group: r.group, projectId: r.projectId })
-/** Opens something typed or pasted as a new request. */
-export function startRequest(draft: RequestDraft) { setDraft(NEW, draft); setResult(NEW, undefined); setParam('request', NEW) }
+/** Opens something typed or pasted as a new request, beside those that are open. */
+export function startRequest(draft: RequestDraft) {
+  const { tabs, drafts } = useWork.getState()
+  let id = 'new'
+  // A new one nobody wrote in yet is used.
+  for (let n = 2; tabs.includes(id) && drafts[id]?.url; n++) id = `new-${n}`
+  setDraft(id, draft); setResult(id, undefined); openTab(id); setParam('request', id)
+}
 
 /** Data › API: every saved request. */
 export function ApiPage() {
@@ -48,84 +59,107 @@ function Values() {
 }
 function Tools({ projectId }: { projectId: string | null }) {
   return <>
+    <IconButton label="Cookies" onClick={openCookies}><Cookie size={16} /></IconButton>
     <IconButton label="History" onClick={() => openHistory(startRequest)}><History size={16} /></IconButton>
-    <IconButton label="Import cURL or OpenAPI" onClick={() => openImport(projectId, startRequest)}><FileInput size={16} /></IconButton>
+    <IconButton label="Import from Postman, cURL or OpenAPI" onClick={() => openImport(projectId, startRequest)}><FileInput size={16} /></IconButton>
     <Button variant="primary" icon={<Plus size={14} />} onClick={() => startRequest(blankRequest(projectId))}>New request</Button>
   </>
 }
 
-const SAMPLES = ['Create an order', 'List orders', 'Sign in', 'Health'].map((title, i) => ({ id: `${i}`, title, method: i % 2 ? 'GET' : 'POST', group: '', projectId: null }) as ApiRequest)
+const SAMPLES = ['Create an order', 'List orders', 'Sign in', 'Health'].map((title, i) => ({ ...blankRequest(), id: `${i}`, title, method: i % 2 ? 'GET' : 'POST', order: i }) as unknown as ApiRequest)
+const nothing = () => ''
 
 function Client({ projectId, ready }: { projectId: string | null; ready: boolean }) {
-  const all = useRecords('request'), settings = useApiSettings(ready), projects = useProjects() ?? [], asked = useRoute().params.get('request'), drafts = useWork(s => s.drafts)
-  const [text, setText] = useState('')
-  const list = useMemo(() => all?.filter(r => !projectId || r.projectId === projectId).sort((a, b) => a.order - b.order || a.title.localeCompare(b.title)), [all, projectId])
+  const all = useRecords('request'), folders = useRecords('collection'), settings = useApiSettings(ready), projects = useProjects() ?? [], asked = useRoute().params.get('request'), { drafts, tabs, loaded } = useWork()
+  const list = useMemo(() => all?.filter(r => !projectId || r.projectId === projectId), [all, projectId]), mine = useMemo(() => folders?.filter(f => !projectId || f.projectId === projectId), [folders, projectId])
+  useEffect(() => { if (ready) void restoreOpen() }, [ready])
+  useEffect(() => { if (all && folders) void adoptGroups(all, folders) }, [all, folders])
+  const saved = list?.find(r => r.id === asked), draft = asked ? drafts[asked] ?? (saved && draftOf(saved)) ?? (isNew(asked) ? blankRequest(projectId) : undefined) : undefined
+  const there = !!draft
+  useEffect(() => { if (loaded && asked && there) openTab(asked) }, [loaded, asked, there])
   if (settings.error) return <EmptyState art="missing" title="The variables can’t be opened" actions={<><Button variant="primary" onClick={settings.reload}>Try again</Button><Button onClick={() => void forgetApi().then(settings.reload)}>Start with none</Button></>}>
     {settings.error.message || 'The key they were saved with isn’t on this computer any more.'} Your saved requests are all still there.
   </EmptyState>
-  if (!list || !settings.data) return <Ghost><div className="api-split"><List list={SAMPLES} open={null} names={() => ''} drafts={{}} /></div></Ghost>
-  const saved = list.find(r => r.id === asked), draft = asked ? drafts[asked] ?? (saved && draftOf(saved)) ?? (asked === NEW ? blankRequest(projectId) : undefined) : undefined
-  if (!list.length && !draft) return <EmptyState art="link" title="Call an API from here" actions={<><Button variant="primary" icon={<Plus size={14} />} onClick={() => startRequest(blankRequest(projectId))}>New request</Button><Button icon={<FileInput size={14} />} onClick={() => openImport(projectId, startRequest)}>Import</Button></>}>
-    Send requests to your own server or any other and see what comes back. Paste a cURL command, or import an OpenAPI file to get all of its requests.
+  if (!list || !mine || !settings.data || !loaded) return <Ghost><div className="api-split"><Sidebar folders={[]} requests={SAMPLES} open={null} drafts={{}} projectId={null} nameOf={nothing} /></div></Ghost>
+  const empty = !list.length && !mine.length
+  // Those of another project stay open there.
+  const shown = tabs.filter(t => (isNew(t) ? !!drafts[t] && (!projectId || drafts[t].projectId === projectId) : list.some(r => r.id === t)))
+  if (empty && !draft && !shown.length) return <EmptyState art="link" title="Call an API from here" actions={<><Button variant="primary" icon={<Plus size={14} />} onClick={() => startRequest(blankRequest(projectId))}>New request</Button><Button icon={<FileInput size={14} />} onClick={() => openImport(projectId, startRequest)}>Import</Button><Button icon={<FolderPlus size={14} />} onClick={() => openFolder(null, { projectId, parentId: null })}>New collection</Button></>}>
+    Send requests to your own server or any other and see what comes back. Paste a cURL command, or import a Postman collection or an OpenAPI file.
   </EmptyState>
-  const words = text.trim().toLowerCase(), shown = list.filter(r => !words || `${r.title} ${r.method} ${r.url} ${r.group}`.toLowerCase().includes(words))
-  const names = (r: ApiRequest) => [projectId ? '' : projects.find(p => p.id === r.projectId)?.name, r.group].filter(Boolean).join(' · ')
   return (
     <div className="api-split" data-open={draft ? true : undefined}>
-      {list.length > 0 && <aside className="api-side" aria-label="Saved requests">
-        {list.length > 6 && <SearchField size="s" value={text} onChange={setText} placeholder="Find a request" aria-label="Find a request" />}
-        {shown.length ? <List list={shown} open={asked} names={names} drafts={drafts} /> : <EmptyState compact art="search" title="No request matches" actions={<Button size="s" onClick={() => setText('')}>Clear the search</Button>} />}
-      </aside>}
-      {draft ? <Editor key={asked} id={asked!} saved={saved} draft={draft} settings={settings.data} alone={!list.length} />
-        : <div className="api-none">{asked ? <EmptyState art="missing" title="This request isn’t here">It was deleted, or it belongs to another project.</EmptyState> : <EmptyState art="link" title="Choose a request">Or start a new one.</EmptyState>}</div>}
+      {!empty && <Sidebar folders={mine} requests={list} open={asked} drafts={drafts} projectId={projectId} nameOf={id => projects.find(p => p.id === id)?.name ?? ''} />}
+      <div className="api-work">
+        {shown.length > 0 && <Tabs tabs={shown} open={asked} list={list} drafts={drafts} onNew={() => startRequest(blankRequest(projectId))} />}
+        {draft ? <Editor key={asked} id={asked!} saved={saved} draft={draft} settings={settings.data} folders={folders!} alone={empty} />
+          : <div className="api-none">{asked && !isNew(asked) ? <EmptyState art="missing" title="This request isn’t here">It was deleted, or it belongs to another project.</EmptyState> : <EmptyState art="link" title="Choose a request">Or start a new one.</EmptyState>}</div>}
+      </div>
     </div>
   )
 }
 
-export const Method = ({ method }: { method: string }) => <span className="api-method" data-method={method}>{method === 'DELETE' ? 'DEL' : method === 'OPTIONS' ? 'OPT' : method}</span>
-
-function List({ list, open, names, drafts }: { list: ApiRequest[]; open: string | null; names: (r: ApiRequest) => string; drafts: Record<string, RequestDraft> }) {
-  const groups = new Map<string, ApiRequest[]>()
-  for (const r of list) groups.set(names(r), [...(groups.get(names(r)) ?? []), r])
-  return <div className="api-list">{[...groups].sort(([a], [b]) => a.localeCompare(b)).map(([name, items]) => (
-    <section key={name}>{name && <h3>{name}</h3>}
-      <ul>{items.map(r => <li key={r.id}><button type="button" aria-current={r.id === open || undefined} onClick={() => setParam('request', r.id)}><Method method={drafts[r.id]?.method ?? r.method} /><span>{r.title}</span>{drafts[r.id] && <span className="api-dot" role="img" aria-label="Not saved" />}</button></li>)}</ul>
-    </section>
-  ))}</div>
+/** The open requests, side by side. */
+function Tabs({ tabs, open, list, drafts, onNew }: { tabs: string[]; open: string | null; list: ApiRequest[]; drafts: Record<string, RequestDraft>; onNew: () => void }) {
+  const row = useRef<HTMLDivElement>(null)
+  useEffect(() => { row.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [open, tabs.length])
+  const close = (id: string) => {
+    const at = tabs.indexOf(id), beside = tabs[at + 1] ?? tabs[at - 1] ?? null, { draft, back } = closeTab(id)
+    if (id === open) setParam('request', beside)
+    // Nothing typed is lost with it.
+    if (draft?.url) useUi.getState().toast({ text: `Closed ${draft.title || 'the new request'}, which wasn’t saved`, action: { label: 'Undo', run: () => { back(); setParam('request', id) } } })
+  }
+  return <div className="api-tabs">
+    <div ref={row} className="api-tabs-row" role="group" aria-label="Open requests" data-glass-scroll="hidden">{tabs.map(id => {
+      const r = list.find(x => x.id === id), d = drafts[id], name = d?.title || r?.title || d?.url.replace(/^[a-z]+:\/\//i, '') || 'New request'
+      return <span key={id} className="api-tab" data-open={id === open || undefined} onAuxClick={e => { if (e.button === 1) { e.preventDefault(); close(id) } }}>
+        <button type="button" aria-current={id === open || undefined} onClick={() => setParam('request', id)}><Method method={(d ?? r)!.method} url={(d ?? r)!.url} /><span className="api-tab-name">{name}</span>{d && (r || d.url) && <span className="api-dot" role="img" aria-label="Not saved" />}</button>
+        <IconButton small label={`Close ${name}`} onClick={() => close(id)}><X size={13} /></IconButton>
+      </span>
+    })}</div>
+    <IconButton small label="Open another" onClick={onNew}><Plus size={15} /></IconButton>
+  </div>
 }
 
-type Part = 'body' | 'headers' | 'auth'
+type Part = 'params' | 'auth' | 'headers' | 'body' | 'scripts' | 'settings' | 'about'
 let turn = 0
+const BODIES: { value: RequestDraft['bodyKind']; label: string }[] = [
+  { value: 'none', label: 'None' }, { value: 'json', label: 'JSON' }, { value: 'multipart', label: 'Form data, with files' }, { value: 'form', label: 'Form, URL-encoded' }, { value: 'graphql', label: 'GraphQL' }, { value: 'text', label: 'Text' }, { value: 'xml', label: 'XML' }, { value: 'html', label: 'HTML' }, { value: 'file', label: 'A file' },
+]
+const first = (d: RequestDraft): Part => (d.bodyKind !== 'none' ? 'body' : paramsOf(d.url, d.params).length || pathsOf(d.url, d.paths).length ? 'params' : d.headers.length ? 'headers' : 'params')
 
-function Editor({ id, saved, draft: d, settings, alone }: { id: string; saved?: ApiRequest; draft: RequestDraft; settings: ApiSettings; alone: boolean }) {
-  const [part, setPart] = useState<Part>(d.bodyKind !== 'none' ? 'body' : d.auth.kind !== 'none' ? 'auth' : 'headers')
-  const result = useWork(s => s.results[id]), busy = useWork(s => s.busy[id]) !== undefined, changed = useWork(s => !!s.drafts[id]), form = useRef<HTMLFormElement>(null)
-  const set = (p: Partial<RequestDraft>) => setDraft(id, { ...d, ...p })
-  const vars = variablesOf(settings), { wire, missing } = toWire(d, vars), sends = d.method !== 'GET' && d.method !== 'HEAD'
+function Editor({ id, saved, draft: d, settings, folders: every, alone }: { id: string; saved?: ApiRequest; draft: RequestDraft; settings: ApiSettings; folders: Collection[]; alone: boolean }) {
+  const [part, setPart] = useState<Part>(() => first(d)), [shown, setShown] = useState<number | null>(null)
+  const result = useWork(s => s.results[id]), busy = useWork(s => s.busy[id]) !== undefined, changed = useWork(s => !!s.drafts[id])
+  // From what is typed now: two changes can come before the page is drawn again.
+  const set = (p: Partial<RequestDraft>) => setDraft(id, { ...(useWork.getState().drafts[id] ?? d), ...p })
+  const folders = useMemo(() => foldersOf(d.collectionId, every), [d.collectionId, every]), vars = useMemo(() => variablesOf(settings, folders), [settings, folders])
+  const from = folders.find(f => f.auth.kind !== 'inherit'), auth = d.auth.kind === 'inherit' ? from?.auth ?? { kind: 'none' as const, user: '', secret: '' } : d.auth
+  const { wire, missing: gone } = toWire(d, vars, auth), scripted = [d.pre, ...folders.map(f => f.pre)].some(s => s.trim())
+  // What a script before it gives a value isn't missing yet.
+  const missing = scripted ? gone.filter(m => m.startsWith(':')) : gone, names = missing.filter(m => !m.startsWith(':')), paths = missing.filter(m => m.startsWith(':'))
+  const sends = d.method !== 'GET' && d.method !== 'HEAD', params = paramsOf(d.url, d.params), parts = pathsOf(d.url, d.paths)
   const toast = (text: string) => useUi.getState().toast({ text })
+  const ws = /^wss?:\/\//i.test(wire.url), socket = useSocket(wire.url)
 
   const go = async () => {
+    if (ws) { if (socket.state === 'closed' && !missing.length) socket.open(); return }
     if (!wire.url || missing.length) return
-    const mine = ++turn
-    setBusy(id, mine)
-    const now = () => useWork.getState().busy[id] === mine
-    let status: number | null = null, ms: number | null = null, error: string | null = null
-    try {
-      const answer = await sendRequest(wire)
-      ;({ status, ms } = answer)
-      if (now()) setResult(id, { answer })
-    } catch (e) { error = (e as Error).message; if (now()) setResult(id, { error }) }
-    if (now()) setBusy(id, undefined)
-    void addSent({ request: d, requestId: saved?.id ?? null, status, ms, error }).catch(() => {})
+    const now = useWork.getState().drafts[id] ?? d, my = ++turn
+    setBusy(id, my)
+    const mine = () => useWork.getState().busy[id] === my
+    const outcome = await runRequest(now, { name: now.title, id: saved?.id ?? '', folders })
+    if (mine()) { setResult(id, outcome); setBusy(id, undefined) }
+    void addSent({ request: now, requestId: saved?.id ?? null, status: outcome.answer?.status ?? null, ms: outcome.answer?.ms ?? null, error: outcome.error ?? null }).catch(() => {})
   }
   /** Passwords and keys become variables on this computer first: what is saved goes to the backup. */
   const store = async (r: RequestDraft) => {
-    const { request, secrets } = hideSecrets(r, vars)
+    const { request, secrets } = hideSecrets(r, variablesOf(settings, foldersOf(r.collectionId, every)))
     if (secrets.length) await changeApi(s => ({ ...s, shared: [...s.shared, ...secrets] }))
-    const fields = { ...request, title: request.title.trim() || `${request.method} ${request.url}`.slice(0, 200) }
+    const fields = { ...request, params: paramsOf(request.url, request.params).filter(p => p.name || p.value), paths: pathsOf(request.url, request.paths), title: request.title.trim() || `${request.method} ${request.url}`.slice(0, 200) }
     const done = await act<ApiRequest>(saved ? 'request.update' : 'request.create', saved ? { id: saved.id, ...fields } : fields, { quiet: true })
     if (!done) return false
-    if (!saved) { const last = useWork.getState().results[id]; setResult(done.id, last); setResult(id, undefined) }
+    if (!saved) { const last = useWork.getState().results[id]; setResult(done.id, last); setResult(id, undefined); becomes(id, done.id) }
     setDraft(id, null)
     if (!saved) setParam('request', done.id)
     toast(secrets.length ? `Saved. ${secrets.length === 1 ? `The secret in it is now {{${secrets[0].name}}}, on this computer only` : `The ${secrets.length} secrets in it are now variables, on this computer only`}` : 'Saved')
@@ -133,61 +167,107 @@ function Editor({ id, saved, draft: d, settings, alone }: { id: string; saved?: 
   }
   const save = () => (saved ? void store(d) : openSaveRequest(d, 'Save request', store))
   const pick = (v: string) => {
-    if (v === 'curl') void navigator.clipboard.writeText(toCurl(d)).then(() => toast('Copied as cURL'))
+    if (v === 'curl') void navigator.clipboard.writeText(toCurl(d, [], auth)).then(() => toast('Copied as cURL'))
+    else if (v === 'code') openCode(d, vars, auth)
     else if (v === 'edit') openSaveRequest(d, 'Edit request', store)
     else if (v === 'copy') startRequest({ ...d, title: d.title ? `${d.title} copy` : '' })
     else if (v === 'revert') setDraft(id, null)
-    else if (v === 'trash') void act('request.delete', { id: saved!.id }).then(ok => { if (ok) { setDraft(id, null); setParam('request', null) } })
+    else if (v === 'trash') void act('request.delete', { id: saved!.id }).then(ok => { if (ok) { closeTab(id); setParam('request', null) } })
   }
   const paste = (e: React.ClipboardEvent) => {
     const curl = fromCurl(e.clipboardData.getData('text'))
     if (!curl) return
     e.preventDefault()
-    setDraft(id, { ...curl, title: d.title || curl.title, projectId: d.projectId, group: d.group })
-    if (curl.bodyKind !== 'none') setPart('body')
+    setDraft(id, { ...curl, title: d.title || curl.title, projectId: d.projectId, collectionId: d.collectionId, pre: d.pre, post: d.post, about: d.about })
+    setPart(first(curl))
     toast('Filled in from the cURL command')
   }
-  const count = (n: number) => (n ? <span className="count">{n}</span> : null)
+  const example = (a: ApiAnswer) => { set({ examples: [...d.examples, { name: `${a.status} ${a.statusText}`.trim(), status: a.status, type: typeOf(a), body: (a.text ?? '').slice(0, 100_000) }] }); setPart('about'); toast('Kept as an example. Save the request to keep it.') }
+  const count = (n: number) => (n ? <span className="count">{n}</span> : null), dot = (on: boolean) => on && <span className="api-dot" role="img" aria-label="Set" />
+  const kind = d.bodyKind, code = { json: 'json', xml: 'markup', html: 'markup', text: 'text' }[kind as 'json'] as 'json' | 'markup' | 'text' | undefined
+  const tidy = () => { try { set({ body: tidyJson(d.body) }) } catch { toast('This isn’t valid JSON, so it stays as it is') } }
   return (
-    <div className="api-main">
-      <form ref={form} className="api-form" onSubmit={e => { e.preventDefault(); void go() }}
+    <VarsProvider value={vars}><div className="api-main">
+      <form className="api-form" onSubmit={e => { e.preventDefault(); void go() }}
         onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void go() } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); save() } }}>
         <div className="api-title">
           {!alone && <span className="api-back"><IconButton small label="All requests" onClick={() => setParam('request', null)}><ArrowLeft size={16} /></IconButton></span>}
-          <h2>{saved ? d.title : d.title || 'New request'}</h2>
+          <div className="api-name">{folders.length > 0 && <span className="faint">{[...folders].reverse().map(f => f.title).join(' / ')}</span>}<h2>{d.title || 'New request'}</h2></div>
           {changed && saved && <span className="faint">Not saved</span>}
           <Button size="s" icon={<Save size={14} />} disabled={!!saved && !changed || !d.url.trim()} onClick={save}>Save</Button>
           <Menu label="Request actions" placement="bottom-end" onPick={pick} items={[
             ...(saved ? [{ value: 'edit', label: 'Rename or move…', icon: <Pencil size={14} /> }, { value: 'copy', label: 'Duplicate', icon: <Copy size={14} /> }] : []),
-            { value: 'curl', label: 'Copy as cURL', icon: <SquareTerminal size={14} />, disabled: !d.url.trim() },
+            { value: 'code', label: 'Show as code…', icon: <Code size={14} />, disabled: !d.url.trim() || ws }, { value: 'curl', label: 'Copy as cURL', icon: <SquareTerminal size={14} />, disabled: !d.url.trim() || ws },
             ...(saved && changed ? [{ value: 'revert', label: 'Undo the changes', icon: <X size={14} /> }] : []),
             ...(saved ? ['divider' as const, { value: 'trash', label: 'Move to Trash', icon: <Trash2 size={14} />, danger: true }] : [])]}
             trigger={p => <IconButton small label="Request actions" {...p}><MoreHorizontal size={16} /></IconButton>} />
         </div>
-        <div className="api-line">
-          <Select className="api-verb" label="Method" searchable={false} value={d.method} options={[...REQUEST_METHOD]} onChange={m => m && set({ method: m })} />
-          <Input className="mono" value={d.url} aria-label="Address" placeholder="localhost:3000/api/orders" spellCheck={false} autoComplete="off" autoFocus={!d.url} onPaste={paste} onChange={e => set({ url: e.target.value })} />
-          {busy ? <Button onClick={() => setBusy(id, undefined)}>Cancel</Button> : <Button type="submit" variant="primary" icon={<Send size={14} />} disabled={!d.url.trim() || missing.length > 0}>Send</Button>}
+        <div className="api-line" data-socket={ws || undefined}>
+          {!ws && <Select className="api-verb" label="Method" searchable={false} value={d.method} options={[...REQUEST_METHOD]} onChange={m => m && set({ method: m })} />}
+          <VarInput value={d.url} aria-label="Address" placeholder="localhost:3000/api/orders" autoFocus={!d.url} onPaste={paste} onValue={url => set({ url, params: paramsOf(url, d.params) })} />
+          {ws ? (socket.state === 'closed' ? <Button type="submit" variant="primary" disabled={missing.length > 0}>Connect</Button> : <Button icon={<Unplug size={14} />} onClick={socket.close}>Disconnect</Button>)
+            : busy ? <Button onClick={() => setBusy(id, undefined)}>Cancel</Button> : <Button type="submit" variant="primary" icon={<Send size={14} />} disabled={!d.url.trim() || missing.length > 0}>Send</Button>}
         </div>
-        {missing.length > 0 && <p className="notice amber"><TriangleAlert size={15} /><span>{missing.map(m => <code key={m}>{m}</code>).reduce<React.ReactNode[]>((a, c, i) => (i ? [...a, ', ', c] : [c]), [])} {missing.length === 1 ? 'has' : 'have'} no value yet.</span><Button size="s" onClick={() => openEnvironments(missing)}>Set {missing.length === 1 ? 'it' : 'them'}</Button></p>}
-        <Segmented<Part> size="s" label="Part of the request" value={part} onChange={setPart} options={[{ value: 'headers', label: <>Headers {count(d.headers.filter(h => h.on).length)}</> }, { value: 'auth', label: <>Sign-in {d.auth.kind !== 'none' && <span className="api-dot" role="img" aria-label="Set" />}</> }, { value: 'body', label: <>Body {sends && d.bodyKind !== 'none' && <span className="api-dot" role="img" aria-label="Set" />}</> }]} />
-        {part === 'headers' ? <Pairs noun="header" list={d.headers} onChange={headers => set({ headers })} />
-          : part === 'auth' ? <div className="form-grid">
-            <Field label="Kind"><Select label="Kind" searchable={false} value={d.auth.kind} options={[{ value: 'none', label: 'None' }, { value: 'bearer', label: 'Bearer token' }, { value: 'basic', label: 'Name and password' }]} onChange={kind => kind && set({ auth: { ...d.auth, kind } })} /></Field>
-            {d.auth.kind === 'basic' && <Field label="Name" className="half"><Input value={d.auth.user} autoComplete="off" spellCheck={false} onChange={e => set({ auth: { ...d.auth, user: e.target.value } })} /></Field>}
-            {d.auth.kind !== 'none' && <Field label={d.auth.kind === 'basic' ? 'Password' : 'Token'} className={d.auth.kind === 'basic' ? 'half' : undefined} hint="Saving keeps it on this computer as a variable. The backup never gets it.">
-              <Input className="mono" type={d.auth.secret && !d.auth.secret.includes('{{') ? 'password' : 'text'} value={d.auth.secret} autoComplete="off" spellCheck={false} onChange={e => set({ auth: { ...d.auth, secret: e.target.value } })} /></Field>}
-          </div>
-          : !sends ? <p className="muted">A {d.method} request has no body.</p>
-          : <div className="form-grid">
-            <Field label="Kind"><Select label="Kind" searchable={false} value={d.bodyKind} options={[{ value: 'none', label: 'None' }, { value: 'json', label: 'JSON' }, { value: 'form', label: 'Form fields' }, { value: 'text', label: 'Text' }]} onChange={bodyKind => bodyKind && set({ bodyKind })} /></Field>
-            {d.bodyKind === 'form' ? <Pairs noun="field" list={d.form} onChange={form => set({ form })} />
-              : d.bodyKind !== 'none' && <Field label="Body" error={d.bodyKind === 'json' ? wrongJson(wire.body) : undefined} hint="It is saved with the request, and so in your backup. Put a password in a variable."><TextArea className="code-edit" rows={8} spellCheck={false} value={d.body} onChange={e => set({ body: e.target.value })} /></Field>}
-          </div>}
+        {names.length > 0 && <Missing names={names} label={names.length === 1 ? 'Set it' : 'Set them'} onSet={() => openEnvironments(names)} />}
+        {paths.length > 0 && <Missing names={paths} label="Fill in" onSet={() => { setPart('params'); requestAnimationFrame(() => document.querySelector<HTMLElement>(`[aria-label="Value of ${paths[0].slice(1)}"]`)?.focus()) }} />}
+        {ws ? <SocketPanel socket={socket} message={d.body} onMessage={body => set({ body })} fill={t => fill(t, vars)} /> : <>
+          <div className="api-parts" data-glass-scroll="hidden"><Segmented<Part> size="s" label="Part of the request" value={part} onChange={setPart} options={[
+            { value: 'params', label: <>Params {count(params.filter(p => p.on && p.name).length + parts.length)}</> }, { value: 'auth', label: <>Auth {dot(auth.kind !== 'none')}</> }, { value: 'headers', label: <>Headers {count(d.headers.filter(h => h.on).length)}</> },
+            { value: 'body', label: <>Body {dot(sends && kind !== 'none')}</> }, { value: 'scripts', label: <>Scripts {dot(!!(d.pre.trim() || d.post.trim()))}</> }, { value: 'settings', label: <>Settings {dot(!d.settings.follow || !d.settings.verify || !d.settings.cookies || d.settings.timeout !== 30)}</> }, { value: 'about', label: <>Docs {count(d.examples.length)}</> }]} /></div>
+          {part === 'params' ? <>
+            <Pairs noun="parameter" list={params} onChange={list => set({ params: list, url: withParams(d.url, list) })} />
+            {parts.length > 0 && <section className="api-paths"><h3>In the path</h3><Pairs noun="part" fixed list={parts} onChange={list => set({ paths: list })} /></section>}
+          </>
+            : part === 'headers' ? <Pairs noun="header" list={d.headers} words={HEADERS} onChange={headers => set({ headers })} />
+            : part === 'auth' ? <AuthForm auth={d.auth} onChange={a => set({ auth: a })} inherit={!!d.collectionId || d.auth.kind === 'inherit'} from={from} vars={vars} settings={settings} />
+            : part === 'scripts' ? <Scripts pre={d.pre} post={d.post} onChange={set} />
+            : part === 'settings' ? <div className="form-grid">
+              <Field label="Give up after" className="half" hint="Seconds, up to 600"><NumberField value={d.settings.timeout} min={1} max={600} onChange={v => set({ settings: { ...d.settings, timeout: v ?? 30 } })} /></Field>
+              <div className="api-checks">
+                <Checkbox label="Follow redirects" checked={d.settings.follow} onChange={follow => set({ settings: { ...d.settings, follow } })} />
+                <Checkbox label="Check the server’s certificate" checked={d.settings.verify} onChange={verify => set({ settings: { ...d.settings, verify } })} />
+                <Checkbox label="Send and keep cookies" checked={d.settings.cookies} onChange={cookies => set({ settings: { ...d.settings, cookies } })} />
+              </div>
+            </div>
+            : part === 'about' ? <div className="form-grid">
+              <Field label="About this request"><TextArea autosize rows={3} value={d.about} onChange={e => set({ about: e.target.value })} /></Field>
+              {d.examples.map((x, i) => <div key={i} className="api-example"><div className="api-example-top"><IconButton small label={`${shown === i ? 'Hide' : 'Show'} ${x.name}`} aria-expanded={shown === i} onClick={() => setShown(shown === i ? null : i)}><ChevronRight size={14} className="api-chevron" /></IconButton><span className="mono">{x.status}</span><Input ghost size="s" value={x.name} aria-label={`Name of example ${i + 1}`} onChange={e => set({ examples: d.examples.map((y, n) => (n === i ? { ...y, name: e.target.value } : y)) })} /><IconButton small label={`Remove ${x.name}`} onClick={() => set({ examples: d.examples.filter((_, n) => n !== i) })}><X size={14} /></IconButton></div><Fold open={shown === i}><pre className="api-code mono">{x.body}</pre></Fold></div>)}
+              {!d.examples.length && <p className="field-hint">No examples yet. Save one from an answer.</p>}
+            </div>
+            : !sends ? <p className="muted">A {d.method} request has no body.</p>
+            : <div className="form-grid">
+              <div className="api-body-kind"><Select label="Kind of body" searchable={false} value={kind} options={BODIES} onChange={bodyKind => bodyKind && set({ bodyKind })} />{kind === 'json' && d.body.trim() && <Button size="s" variant="ghost" icon={<WandSparkles size={14} />} onClick={tidy}>Tidy up</Button>}</div>
+              {kind === 'form' || kind === 'multipart' ? <Pairs noun="field" files={kind === 'multipart'} list={d.form} onChange={form => set({ form })} />
+                : kind === 'file' ? <FilePick file={d.file} label="The file to send" onChange={file => set({ file: file ?? null })} />
+                : kind === 'graphql' ? <><Field label="Query"><CodeField kind="graphql" label="Query" value={d.body} hint="query { orders { id } }" onChange={body => set({ body })} /></Field><Field label="Variables" error={wrongJson(d.graphql && fill(d.graphql, vars))}><CodeField kind="json" label="Variables" value={d.graphql} hint={'{ "id": "{{id}}" }'} onChange={graphql => set({ graphql })} /></Field></>
+                : code && <Field label="Body" hideLabel error={kind === 'json' ? wrongJson(wire.body) : undefined} hint="Kept in your backup. Put passwords in a variable."><CodeField kind={code} label="Body" value={d.body} onChange={body => set({ body })} /></Field>}
+            </div>}
+        </>}
       </form>
-      <Answer result={result} busy={busy} />
-    </div>
+      {!ws && <Answer result={result} busy={busy} onExample={example} />}
+    </div></VarsProvider>
   )
+}
+
+function Missing({ names, label, onSet }: { names: string[]; label: string; onSet: () => void }) {
+  return <p className="notice amber"><TriangleAlert size={15} /><span>{names.map(m => <code key={m}>{m}</code>).reduce<React.ReactNode[]>((a, c, i) => (i ? [...a, ', ', c] : [c]), [])} {names.length === 1 ? 'has' : 'have'} no value yet.</span><Button size="s" onClick={onSet}>{label}</Button></p>
+}
+
+const SNIPPETS: { when: 'pre' | 'post'; label: string; code: string }[] = [
+  { when: 'post', label: 'The status is 200', code: "pm.test('Status is 200', () => {\n  pm.response.to.have.status(200)\n})" }, { when: 'post', label: 'The body has a value', code: "pm.test('Has the right value', () => {\n  pm.expect(pm.response.json().id).to.eql(1)\n})" },
+  { when: 'post', label: 'It answers within 500 ms', code: "pm.test('Is quick', () => {\n  pm.expect(pm.response.responseTime).to.be.below(500)\n})" }, { when: 'post', label: 'It has a header', code: "pm.test('Has Content-Type', () => {\n  pm.response.to.have.header('Content-Type')\n})" },
+  { when: 'post', label: 'Keep a value in a variable', code: "pm.environment.set('token', pm.response.json().token)" }, { when: 'post', label: 'Go on with another request', code: "pm.execution.setNextRequest('Name of the request')" },
+  { when: 'pre', label: 'Set a variable', code: "pm.environment.set('started', new Date().toISOString())" }, { when: 'pre', label: 'Add a header', code: "pm.request.headers.upsert({ key: 'X-Request-Id', value: pm.variables.replaceIn('{{$guid}}') })" },
+  { when: 'pre', label: 'Send another request first', code: "const answer = await pm.sendRequest('https://example.com/token')\npm.variables.set('token', answer.json().token)" },
+]
+/** What runs before and after, in Postman's words. The same for a request and a folder. */
+export function Scripts({ pre, post, onChange }: { pre: string; post: string; onChange: (p: { pre?: string; post?: string }) => void }) {
+  const [when, setWhen] = useState<'pre' | 'post'>(pre.trim() && !post.trim() ? 'pre' : 'post'), text = when === 'pre' ? pre : post
+  return <div className="form-grid">
+    <div className="api-body-kind"><Segmented size="s" label="When it runs" value={when} onChange={setWhen} options={[{ value: 'pre', label: 'Before' }, { value: 'post', label: 'After, tests' }]} />
+      <Menu label="Snippets" placement="bottom-end" onPick={(code: string) => onChange({ [when]: text.trim() ? `${text.trimEnd()}\n\n${code}\n` : `${code}\n` })} items={SNIPPETS.filter(s => s.when === when).map(s => ({ value: s.code, label: s.label }))} trigger={p => <Button size="s" variant="ghost" icon={<Plus size={14} />} {...p}>Snippet</Button>} /></div>
+    <CodeField key={when} kind="javascript" label={when === 'pre' ? 'Script before the request' : 'Script after the request'} value={text} hint={when === 'pre' ? 'JavaScript with Postman’s pm, before it is sent' : "pm.test('Status is 200', () => pm.response.to.have.status(200))"} onChange={v => onChange({ [when]: v })} />
+  </div>
 }
 
 /** With its variables filled in: `{"id": {{id}}}` is right once it is sent. */
@@ -195,18 +275,10 @@ function wrongJson(body?: string) {
   if (!body?.trim()) return undefined
   try { JSON.parse(body) } catch { return 'This isn’t valid JSON. It is sent as it is.' }
 }
-
-function Pairs({ noun, list, onChange }: { noun: string; list: RequestDraft['headers']; onChange: (list: RequestDraft['headers']) => void }) {
-  const at = (i: number, p: Partial<RequestDraft['headers'][number]>) => onChange(list.map((x, n) => (n === i ? { ...x, ...p } : x)))
-  return (
-    <div className="api-pairs">
-      {list.map((p, i) => <div key={i} className="api-pair" data-off={!p.on || undefined}>
-        <Checkbox checked={p.on} aria-label={`Send ${p.name || `${noun} ${i + 1}`}`} onChange={on => at(i, { on })} />
-        <Input className="mono" value={p.name} aria-label={`Name of ${noun} ${i + 1}`} placeholder="Name" spellCheck={false} autoComplete="off" autoFocus={!p.name && i === list.length - 1} onChange={e => at(i, { name: e.target.value })} />
-        <Input className="mono" value={p.value} aria-label={`Value of ${noun} ${i + 1}`} placeholder="Value" spellCheck={false} autoComplete="off" onChange={e => at(i, { value: e.target.value })} />
-        <IconButton small label={`Remove ${p.name || `${noun} ${i + 1}`}`} onClick={() => onChange(list.filter((_, n) => n !== i))}><X size={14} /></IconButton>
-      </div>)}
-      <div><Button size="s" icon={<Plus size={14} />} onClick={() => onChange([...list, { name: '', value: '', on: true }])}>Add {noun}</Button></div>
-    </div>
-  )
+/** Also with a variable in the place of a value: it stands in as a text for a moment. */
+export function tidyJson(body: string) {
+  const mark = 'devflow-variable-', held: string[] = []
+  let inside = false
+  const safe = body.replace(/\\.|"|\{\{\s*\$?[\w.-]+\s*\}\}/g, m => { if (m === '"') { inside = !inside; return m } if (!m.startsWith('{{') || inside) return m; held.push(m); return `"${mark}${held.length - 1}"` })
+  return JSON.stringify(JSON.parse(safe), null, 2).replace(new RegExp(`"${mark}(\\d+)"`, 'g'), (_, i: string) => held[Number(i)])
 }

@@ -197,19 +197,51 @@ export const snippetSchema = record({
 })
 
 export const REQUEST_METHOD = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const
-const requestPair = z.object({ name: z.string(), value: z.string(), on: z.boolean().default(true) })
+/** A file a request sends: its name is saved, its bytes stay on this computer (core/api/files.ts). */
+const requestFile = z.object({ id: z.string(), name: z.string(), size: z.number(), type: z.string().default('') })
+const requestPair = z.object({ name: z.string(), value: z.string(), on: z.boolean().default(true), note: z.string().optional(), file: requestFile.optional() })
+export const AUTH_KIND = ['inherit', 'none', 'bearer', 'basic', 'apikey', 'oauth2', 'jwt', 'digest', 'aws'] as const
+/** `user` and `secret` are the name and the key of every kind; `more` is what only that kind has. */
+const requestAuth = z.object({ kind: z.enum(AUTH_KIND), user: z.string().default(''), secret: z.string().default(''), more: z.record(z.string(), z.string()).optional() })
+export const BODY_KIND = ['none', 'json', 'text', 'xml', 'html', 'form', 'multipart', 'graphql', 'file'] as const
+/** A collection of the API page, or a folder in one. What it says about sign-in, variables and scripts counts for all in it. */
+export const collectionSchema = record({
+  title: z.string().trim().min(1).max(200),
+  projectId: ref.nullable().default(null),
+  parentId: ref.nullable().default(null),
+  about: z.string().default(''),
+  auth: requestAuth.default({ kind: 'inherit', user: '', secret: '' }),
+  vars: z.array(z.object({ name: z.string(), value: z.string() })).default([]),
+  pre: z.string().default(''),
+  post: z.string().default(''),
+  order: z.number().default(0),
+})
 /** A saved request of the API page. Its secrets are variables, `{{token}}`, whose values never leave the computer (core/api). */
 export const requestSchema = record({
   title: z.string().trim().min(1).max(200),
   projectId: ref.nullable().default(null),
+  collectionId: ref.nullable().default(null),
+  /** From before there were collections: put in one of this name when the API page is opened. */
   group: z.string().trim().max(80).default(''),
+  about: z.string().default(''),
   method: z.enum(REQUEST_METHOD).default('GET'),
   url: z.string().default(''),
+  /** The query as a table. The address is what counts: this keeps the ones that are off, and the notes (core/api/params.ts). */
+  params: z.array(requestPair).default([]),
+  /** The values of `/:id` in the address. */
+  paths: z.array(requestPair).default([]),
   headers: z.array(requestPair).default([]),
-  auth: z.object({ kind: z.enum(['none', 'bearer', 'basic']), user: z.string().default(''), secret: z.string().default('') }).default({ kind: 'none', user: '', secret: '' }),
-  bodyKind: z.enum(['none', 'json', 'text', 'form']).default('none'),
+  auth: requestAuth.default({ kind: 'none', user: '', secret: '' }),
+  bodyKind: z.enum(BODY_KIND).default('none'),
+  /** Text of any kind, or a GraphQL query. */
   body: z.string().default(''),
   form: z.array(requestPair).default([]),
+  graphql: z.string().default('').describe('The variables of a GraphQL query, as JSON'),
+  file: requestFile.nullable().default(null),
+  settings: z.object({ timeout: z.number().min(1).max(600).default(30), follow: z.boolean().default(true), verify: z.boolean().default(true), cookies: z.boolean().default(true) }).default({ timeout: 30, follow: true, verify: true, cookies: true }),
+  pre: z.string().default(''),
+  post: z.string().default(''),
+  examples: z.array(z.object({ name: z.string(), status: z.number(), type: z.string().default(''), body: z.string().default('') })).default([]),
   order: z.number().default(0),
 })
 
@@ -363,6 +395,7 @@ export const ENTITY_SCHEMAS = {
   doc: docSchema,
   snippet: snippetSchema,
   request: requestSchema,
+  collection: collectionSchema,
   status: statusSchema,
   routine: routineSchema,
   habit: habitSchema,
@@ -377,7 +410,7 @@ export const ENTITY_TYPES = Object.keys(ENTITY_SCHEMAS) as EntityType[]
 export const DAY_TYPES: readonly EntityType[] = ['day', 'journal']
 const ROUTINE_TYPES: readonly EntityType[] = ['routine', 'habit', 'template', ...DAY_TYPES]
 /** What agents' tools for records work with. The routine has tools of its own (agent/routine.ts); the journal and the API page's requests never will. */
-export const AGENT_TYPES = ENTITY_TYPES.filter(t => t !== 'request' && !ROUTINE_TYPES.includes(t))
+export const AGENT_TYPES = ENTITY_TYPES.filter(t => t !== 'request' && t !== 'collection' && !ROUTINE_TYPES.includes(t))
 export const forAgents = (type: EntityType) => AGENT_TYPES.includes(type)
 
 /** Fields that are a list by key, each entry with its own `at`: merged and undone one entry at a time. */
@@ -394,6 +427,7 @@ export const ENTITY_META: Record<EntityType, { table: string; text?: boolean; ti
   doc: { table: 'docs', text: true, titleField: 'title', label: 'Doc' },
   snippet: { table: 'snippets', text: true, titleField: 'title', label: 'Snippet' },
   request: { table: 'requests', titleField: 'title', label: 'API request' },
+  collection: { table: 'collections', titleField: 'title', label: 'API collection' },
   status: { table: 'statuses', titleField: 'title', label: 'Status' },
   routine: { table: 'routines', titleField: 'title', label: 'Routine' },
   habit: { table: 'habits', titleField: 'title', label: 'Habit' },
@@ -435,6 +469,7 @@ export type Doc = z.infer<typeof docSchema>
 export const writtenFile = (doc: Doc) => (doc.format === 'page' ? { name: `${doc.title}.html`, mime: 'text/html' } : { name: `${doc.title}.md`, mime: 'text/markdown' })
 export type Snippet = z.infer<typeof snippetSchema>
 export type ApiRequest = z.infer<typeof requestSchema>
+export type Collection = z.infer<typeof collectionSchema>
 export type Status = z.infer<typeof statusSchema>
 export type Routine = z.infer<typeof routineSchema>
 export type Habit = z.infer<typeof habitSchema>
@@ -452,6 +487,6 @@ export type Activity = z.infer<typeof activitySchema>
 export type TaskStatus = (typeof TASK_STATUS)[number]
 export type Via = (typeof VIA)[number]
 
-export interface TypeMap { project: Project; phase: Phase; milestone: Milestone; task: Task; folder: Folder; note: Note; doc: Doc; snippet: Snippet; request: ApiRequest; status: Status; routine: Routine; habit: Habit; day: Day; journal: Journal; template: Template }
+export interface TypeMap { project: Project; phase: Phase; milestone: Milestone; task: Task; folder: Folder; note: Note; doc: Doc; snippet: Snippet; request: ApiRequest; collection: Collection; status: Status; routine: Routine; habit: Habit; day: Day; journal: Journal; template: Template }
 export type EntityRecord = TypeMap[EntityType]
 export type BaseRecord = z.infer<z.ZodObject<typeof baseShape>>

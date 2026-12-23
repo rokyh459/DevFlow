@@ -451,12 +451,31 @@ repos you connect, as many repos as you like. Agents follow what a skill says, s
 **API**, under Data in the sidebar and on a project's Data tab, sends requests to your own server or any other and shows what comes
 back. It uses the same helper as Databases, so a server's CORS rules don't get in the way.
 
-- Paste a **cURL** command into the address and it fills in the rest. **Import** also takes an **OpenAPI** or Swagger file (JSON or
-  YAML) and makes a request of everything in it.
-- Write `{{name}}` anywhere for a **variable**. Give an environment (Local, Staging) its own values, and switch at the top.
-- **Send**, or Ctrl Enter from any field. ⋯ has **Copy as cURL**. **History** keeps the last 100 requests.
-- Saved requests are in your backup. Tokens and passwords aren't: saving turns them into variables, which stay encrypted on this
-  computer, and so does the history. A body is saved as you wrote it, so use a variable for a password there.
+It works the way Postman does, and reads and writes Postman's files.
+
+- **Import** takes a Postman collection or environment, an **OpenAPI** or Swagger file, or a cURL command. A cURL command can also be
+  pasted into the address. In Postman, export a collection as v2.1. Files to send have to be chosen again.
+- **Collections** hold folders and requests. ⋯ on one adds to it, runs it, duplicates it or exports it for Postman. Drag to move or
+  reorder. **Edit** sets a sign-in, variables and scripts for everything in it.
+- **Params** is the address's query as a table: a tick turns one off without losing it. `/:id` in the address gets its own field.
+- **Auth**: bearer token, basic, API key, OAuth 2.0 (client credentials, password, or a sign-in window with PKCE), JWT, digest and AWS
+  Signature. The sign-in window opens only in the browser extension, not in the desktop app.
+- **Body**: JSON, form data with files (30 MB together), URL-encoded form, GraphQL, text, XML, HTML or a file.
+- Write `{{name}}` anywhere for a **variable**; typing `{{` suggests them. An environment (Local, Staging) has its own values, chosen at
+  the top. They win over the collection's, and those win over the variables of every environment. `{{$guid}}`, `{{$timestamp}}`,
+  `{{$randomEmail}}` and the like are made up each time.
+- **Scripts** run before and after a request, in JavaScript with Postman's `pm`: `pm.test`, `pm.expect`, `pm.environment.set`,
+  `pm.sendRequest` and so on. They run in a sandbox, apart from DevFlow. `require` isn't there, so neither are libraries like CryptoJS.
+- **Send**, or Ctrl Enter from any field. The answer has its body (pretty, raw or as a page, with a search), cookies, headers, tests,
+  and a console with what was really sent. Press the time to see where it went. An answer can be kept as an example.
+- **Run** on a collection sends its requests in order, for a number of rounds or once for each row of a CSV or JSON file.
+- A `ws://` or `wss://` address is a **WebSocket**: connect, send messages and read what comes back.
+- ⋯ → **Show as code** writes the request in ten languages. **Cookies** are kept and sent back by themselves. **History** keeps the
+  last 100 requests. Requests stay open side by side, also after a reload, with what isn't saved yet.
+- Saved requests and collections are in your backup. Tokens and passwords aren't: saving turns them into variables, which stay
+  encrypted on this computer, and so do cookies, the history and what isn't saved. A body, a script and an example are saved as they
+  are, so use a variable for a password there.
+- Postman's team workspaces, mock servers, monitors, gRPC and Flows aren't here: they need a server of their own.
 - Agents can't see or send them.
 
 ## Databases, caches and object storage

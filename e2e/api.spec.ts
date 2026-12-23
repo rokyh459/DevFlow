@@ -1,23 +1,32 @@
+import { createHash } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { expect } from './fixtures'
 import { shot, test } from './local'
 
 /** The API page, with the real helper and a server that allows no other site to read it. */
-let server: Server, at = '', seen: { method: string; url: string; auth?: string; body: string }[] = []
+let server: Server, at = '', seen: { method: string; url: string; auth?: string; body: string; cookie?: string }[] = []
 test.beforeAll(async () => {
   server = createServer(async (q, r) => {
     let body = ''
     for await (const c of q) body += c
-    seen.push({ method: q.method!, url: q.url!, auth: q.headers.authorization, body })
+    seen.push({ method: q.method!, url: q.url!, auth: q.headers.authorization, body, cookie: q.headers.cookie })
+    if (q.url === '/login') { r.setHeader('Set-Cookie', 'sid=c-1; Path=/'); r.setHeader('Content-Type', 'application/json'); return r.end(JSON.stringify({ token: 'hush-hush' })) }
+    if (q.url === '/page') { r.setHeader('Content-Type', 'text/html'); return r.end('<h1>Welcome</h1><p>shop shop</p><script>document.body.innerHTML = "ran"</script>') }
     r.setHeader('Content-Type', 'application/json')
     r.statusCode = q.headers.authorization === 'Bearer hush-hush' ? 201 : 401
     r.end(JSON.stringify(r.statusCode === 201 ? { order: { id: 7, lines: [{ sku: 'A-1', count: 2 }] } } : { error: 'Sign in first' }))
   })
+  // Just enough of a WebSocket: short texts, said back.
+  server.on('upgrade', (q, socket) => {
+    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${createHash('sha1').update(`${q.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')}\r\n\r\n`)
+    socket.on('error', () => {})
+    socket.on('data', (d: Buffer) => { if ((d[0] & 15) !== 1) return socket.end(); const n = d[1] & 127, text = Buffer.from(`you said ${Buffer.from(d.subarray(6, 6 + n).map((b, i) => b ^ d[2 + (i % 4)]))}`); socket.write(Buffer.concat([Buffer.from([0x81, text.length]), text])) })
+  })
   await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok))
   at = `127.0.0.1:${(server.address() as AddressInfo).port}`
 })
-test.afterAll(() => { server.close() })
+test.afterAll(() => { server.closeAllConnections(); server.close() })
 test.beforeEach(async ({ page }) => {
   seen = []
   await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Data' }).click()
@@ -64,13 +73,17 @@ test('a pasted cURL command is sent, saved without its secret, and sent again af
 test('an OpenAPI file becomes requests, and what has no value yet is asked for', async ({ page }) => {
   await page.getByRole('button', { name: 'Import', exact: true }).click()
   const form = page.getByRole('dialog', { name: 'Import' })
-  await form.getByLabel('cURL or OpenAPI').fill(`openapi: 3.0.0\ninfo: { title: Shop API }\nservers: [{ url: 'http://${at}' }]\npaths:\n  /orders/{id}:\n    get: { summary: Read an order }\n    delete: { summary: Delete an order }\n`)
+  await form.getByLabel('What to import').fill(`openapi: 3.0.0\ninfo: { title: Shop API }\nservers: [{ url: 'http://${at}' }]\npaths:\n  /orders/{id}:\n    get: { summary: Read an order }\n    delete: { summary: Delete an order }\n`)
   await form.getByRole('button', { name: 'Import' }).click()
-  await page.getByRole('button', { name: /Read an order/ }).click()
+  await page.getByRole('button', { name: 'GET Read an order' }).click()
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled()
+  // A part of the path is filled in in the request; its server is a variable of the collection.
+  await page.getByRole('button', { name: 'Fill in' }).click()
+  await expect(page.getByLabel('Value of id')).toBeFocused()
+  await page.getByLabel('Value of id').fill('{{order}}')
   await page.getByRole('button', { name: 'Set it' }).click()
   const vars = page.getByRole('dialog', { name: 'Variables' })
-  await vars.getByLabel('Value of id').fill('7')
+  await vars.getByLabel('Value of order').fill('7')
   await shot(page, 'api-variables')
   await vars.getByRole('button', { name: 'Save' }).click()
   await page.getByRole('button', { name: 'Send', exact: true }).click()
@@ -79,6 +92,143 @@ test('an OpenAPI file becomes requests, and what has no value yet is asked for',
   await shot(page, 'api-list')
 
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'API' }).click()
-  await expect(page.getByRole('button', { name: /Delete an order/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'DEL Delete an order' })).toBeVisible()
   await shot(page, 'api-page')
+})
+
+const collection = () => JSON.stringify({
+  info: { name: 'Shop', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' }, variable: [{ key: 'base', value: `http://${at}` }], auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{token}}' }] },
+  item: [
+    { name: 'Sign in', request: { method: 'POST', auth: { type: 'noauth' }, url: '{{base}}/login', body: { mode: 'raw', raw: '{"me":"{{who}}"}', options: { raw: { language: 'json' } } } }, event: [{ listen: 'prerequest', script: { exec: ["pm.variables.set('who', 'ada')", "pm.request.headers.add({ key: 'X-Sign', value: '1' })"] } }, { listen: 'test', script: { exec: ["pm.collectionVariables.set('token', pm.response.json().token)", "pm.test('gives a token', () => pm.expect(pm.response.json()).to.have.property('token'))", "console.log('signed in')"] } }] },
+    { name: 'Orders', item: [{ name: 'List', request: { method: 'GET', url: '{{base}}/orders?page=1' }, event: [{ listen: 'test', script: { exec: ["pm.test('is made', () => pm.response.to.have.status(201))", "pm.test('has two', () => pm.expect(pm.response.json().order.lines[0].count).to.equal(3))"] } }] }] },
+  ],
+})
+test('a Postman collection is imported with its scripts, sent and run', async ({ page }) => {
+  await page.getByRole('button', { name: 'Import', exact: true }).click()
+  const form = page.getByRole('dialog', { name: 'Import' })
+  await form.getByLabel('What to import').fill(collection())
+  await form.getByRole('button', { name: 'Import' }).click()
+  await page.getByRole('button', { name: 'POST Sign in' }).click()
+  const answer = page.getByRole('region', { name: 'Answer' }), send = page.getByRole('button', { name: 'Send', exact: true })
+  await send.click()
+  await expect(answer.getByRole('button', { name: 'Tests 1/1' })).toBeVisible()
+  expect(JSON.parse(seen[0].body)).toEqual({ me: 'ada' })
+  await answer.getByRole('button', { name: /^Console/ }).click()
+  await expect(answer).toContainText('signed in'); await expect(answer).toContainText('X-Sign: 1')
+
+  // The token its script kept signs in the next one, through the collection's own sign-in.
+  await page.getByRole('button', { name: 'GET List' }).first().click()
+  await send.click()
+  await answer.getByRole('button', { name: 'Tests 1/2' }).click()
+  await expect(answer.getByRole('listitem').filter({ hasText: 'has two' })).toContainText('expected 2 to equal 3')
+  expect(seen[1]).toMatchObject({ auth: 'Bearer hush-hush', url: '/orders?page=1', cookie: 'sid=c-1' })
+  await shot(page, 'postman-tests')
+  await page.getByRole('button', { name: 'Auth Set' }).click()
+  await expect(page.getByText('Bearer token, from Shop.')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Actions of Shop' }).click()
+  await page.getByRole('menuitem', { name: 'Run…' }).click()
+  const run = page.getByRole('dialog', { name: 'Run Shop' })
+  await run.getByLabel('Data for the run').setInputFiles({ name: 'rows.csv', mimeType: 'text/csv', buffer: Buffer.from('n\n1\n2\n') })
+  await run.getByRole('button', { name: 'Run 2 requests' }).click()
+  await expect(run.getByRole('button', { name: 'Run again' })).toBeVisible({ timeout: 25_000 })
+  await expect(run.getByText('2 failed')).toBeVisible()
+  await expect(run.getByRole('list', { name: 'Results' }).getByRole('button', { expanded: false })).toHaveText([/^POST.*Sign in/, /^GET.*List/, /^POST.*Sign in/, /^GET.*List/])
+  await shot(page, 'postman-run')
+  expect(await page.evaluate(async () => JSON.stringify(await chrome.storage.local.get(null)))).not.toContain('hush-hush')
+})
+
+test('requests are dragged between folders, and a folder signs in for all in it', async ({ page }) => {
+  await page.getByRole('button', { name: 'Import', exact: true }).click()
+  const form = page.getByRole('dialog', { name: 'Import' })
+  await form.getByLabel('What to import').fill(collection())
+  await form.getByRole('button', { name: 'Import' }).click()
+  await expect(page.locator('.api-tree .api-row-name')).toHaveText(['Shop', 'Sign in', 'Orders', 'List'])
+  // A request is dragged into a folder, and a new folder is made with a sign-in of its own.
+  await page.getByRole('button', { name: 'POST Sign in' }).first().dragTo(page.getByRole('button', { name: 'Orders', exact: true }))
+  await expect(page.locator('.api-tree ul ul').getByRole('button', { name: 'POST Sign in' })).toBeVisible()
+  await page.getByRole('button', { name: 'POST Sign in' }).first().dragTo(page.getByRole('button', { name: 'GET List' }).first())
+  await expect(page.locator('.api-tree ul ul .api-row-name')).toHaveText(['Sign in', 'List'])
+  await page.getByRole('button', { name: 'Actions of Shop' }).click()
+  await page.getByRole('menuitem', { name: 'New folder' }).click()
+  const folder = page.getByRole('dialog', { name: 'New folder' })
+  await folder.getByLabel('Name').fill('Inside')
+  await folder.getByRole('button', { name: 'Auth', exact: true }).click()
+  await expect(folder.getByText('Bearer token, from Shop.')).toBeVisible()
+  await folder.getByLabel('Type').click(); await page.getByRole('option', { name: 'API key' }).click()
+  await folder.getByLabel('Key', { exact: true }).fill('X-Key'); await folder.getByLabel('Value', { exact: true }).fill('key-secret')
+  await shot(page, 'postman-folder')
+  await folder.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('button', { name: 'Inside', exact: true })).toBeVisible()
+  expect(await page.evaluate(async () => JSON.stringify(await chrome.storage.local.get(null)))).not.toContain('key-secret')
+})
+
+test('params, files, cookies and code work as in Postman, and what is open stays open', async ({ page }) => {
+  await page.getByRole('button', { name: 'New request' }).first().click()
+  const address = page.getByLabel('Address'), answer = page.getByRole('region', { name: 'Answer' }), send = page.getByRole('button', { name: 'Send', exact: true })
+  await address.fill(`http://${at}/orders?a=1`)
+  await page.getByRole('button', { name: 'Add parameter' }).click()
+  await page.getByLabel('Name of parameter 2').fill('q'); await page.getByLabel('Value of parameter 2').fill('x y')
+  await expect(address).toHaveValue(`http://${at}/orders?a=1&q=x%20y`)
+  await page.getByLabel('Send a').uncheck()
+  await expect(address).toHaveValue(`http://${at}/orders?q=x%20y`)
+  await shot(page, 'postman-params')
+  await page.getByLabel('Method').click(); await page.getByRole('option', { name: 'POST' }).click()
+  await page.getByRole('button', { name: 'Body', exact: true }).first().click()
+  await page.getByLabel('Kind of body').click(); await page.getByRole('option', { name: /Form data/ }).click()
+  await page.getByRole('button', { name: 'Add field' }).click()
+  await page.getByLabel('Name of field 1').fill('photo')
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Choose a file for photo' }).click()
+  await (await chooser).setFiles({ name: 'a.txt', mimeType: 'text/plain', buffer: Buffer.from('hello file') })
+  await expect(page.getByText('a.txt')).toBeVisible()
+  await send.click()
+  await expect(answer).toContainText('401')
+  expect(seen[0].url).toBe('/orders?q=x%20y'); expect(seen[0].body).toMatch(/name="photo"; filename="a.txt"\r\nContent-Type: text\/plain\r\n\r\nhello file/)
+
+  await page.getByRole('button', { name: 'Request actions' }).click()
+  await page.getByRole('menuitem', { name: 'Show as code…' }).click()
+  const code = page.getByRole('dialog', { name: 'The request as code' })
+  await code.getByLabel('Language').click(); await page.getByRole('option', { name: 'Python, requests' }).click()
+  await expect(code.locator('pre')).toContainText('files=[("photo", open("a.txt", "rb"))]')
+  await shot(page, 'postman-code')
+  await code.getByRole('button', { name: 'Close' }).click()
+
+  await page.getByRole('button', { name: 'Open another' }).click()
+  await address.fill(`http://${at}/page`)
+  await send.click()
+  await answer.getByLabel('Find in the answer').fill('shop')
+  await expect(answer.getByRole('status')).toHaveText('1 of 2')
+  await answer.getByRole('button', { name: 'Preview' }).click()
+  // Drawn, and its script didn't run.
+  await expect(page.frameLocator('iframe[title="The answer as a page"]').getByRole('heading', { name: 'Welcome' })).toBeVisible()
+  await shot(page, 'postman-preview')
+
+  const tabs = page.getByRole('group', { name: 'Open requests' })
+  await expect(tabs.getByRole('button', { name: /^(GET|POST)/ })).toHaveCount(2)
+  await page.waitForTimeout(700) // they are kept a moment after the last key
+  await page.reload()
+  await expect(tabs.getByRole('button', { name: /^(GET|POST)/ })).toHaveCount(2)
+  await tabs.getByRole('button', { name: /^POST/ }).click()
+  await expect(page.getByText('a.txt')).toBeVisible()
+  await tabs.getByRole('button', { name: /^Close .*orders/ }).click()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(address).toHaveValue(`http://${at}/orders?q=x%20y`)
+})
+
+test('a WebSocket is talked to, and variables are suggested', async ({ page }) => {
+  await page.getByRole('button', { name: 'New request' }).first().click()
+  const address = page.getByLabel('Address')
+  await address.fill('x{{$gu')
+  await expect(page.getByRole('option', { name: /\$guid/ })).toBeVisible()
+  await address.press('Enter')
+  await expect(address).toHaveValue('x{{$guid}}')
+  await address.fill(`ws://${at}`)
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  const said = page.getByRole('region', { name: 'Messages' })
+  await expect(said.getByText('Connected', { exact: true })).toBeVisible()
+  await page.getByLabel('Message', { exact: true }).fill('hi')
+  await page.getByRole('button', { name: 'Send the message' }).click()
+  await expect(said).toContainText('you said hi')
+  await shot(page, 'postman-socket')
 })

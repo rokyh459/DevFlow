@@ -1,5 +1,6 @@
 import YAML from 'yaml'
 import { REQUEST_METHOD } from '../model/schemas'
+import { pathsOf } from './params'
 import { blankRequest, type RequestDraft } from './request'
 
 /** Splits a command as a shell does: quotes, backslashes, lines that go on. */
@@ -40,7 +41,7 @@ export function fromCurl(text: string): RequestDraft | null {
   const args = words(text.trim().replace(/^\$\s+/, ''))
   if (!/(^|\/)curl(\.exe)?$/.test(args.shift() ?? '')) return null
   const r = blankRequest(), headers: Pairs = [], data: string[] = [], form: Pairs = []
-  let method = '', url = '', get = false, json = false
+  let method = '', url = '', get = false, json = false, digest = false
   for (let i = 0; i < args.length; i++) {
     let a = args[i], v: string | undefined
     if (!a.startsWith('-') || a === '-') { url ||= a; continue }
@@ -58,18 +59,23 @@ export function fromCurl(text: string): RequestDraft | null {
     else if (a === '-e' || a === '--referer') headers.push(pair('Referer', v!))
     else if (a === '-b' || a === '--cookie') headers.push(pair('Cookie', v!))
     else if (a === '--url') url = v!
+    else if (a === '--digest') digest = true
+    else if (a === '-k' || a === '--insecure') r.settings = { ...r.settings, verify: false }
+    else if (a === '-m' || a === '--max-time') r.settings = { ...r.settings, timeout: Math.min(600, Math.max(1, Math.round(Number(v)) || 30)) }
     else if (a === '-G' || a === '--get') get = true
     else if (a === '-I' || a === '--head') method ||= 'HEAD'
   }
   if (!url) return null
   if (get && data.length) { url += `${url.includes('?') ? '&' : '?'}${data.join('&')}`; data.length = 0 }
   const type = headers.find(h => /^content-type$/i.test(h.name))?.value ?? ''
-  if (form.length) { r.bodyKind = 'form'; r.form = form }
+  if (digest && r.auth.kind === 'basic') r.auth = { ...r.auth, kind: 'digest' }
+  // A file it names is on another disk: its field stays, for one to be chosen.
+  if (form.length) { r.bodyKind = 'multipart'; r.form = form.map(p => (/^[@<]/.test(p.value) ? { ...p, value: '' } : p)) }
   else if (data.length) {
     const body = data.join('&')
     if (json || /json/i.test(type) || (!type && /^\s*[[{]/.test(body))) { r.bodyKind = 'json'; r.body = pretty(body) }
     else if (!type || /urlencoded/i.test(type)) { r.bodyKind = 'form'; r.form = [...new URLSearchParams(body)].map(([k, v]) => pair(k, v)) }
-    else { r.bodyKind = 'text'; r.body = body }
+    else { r.bodyKind = /xml/i.test(type) ? 'xml' : 'text'; r.body = body }
   }
   const bearer = headers.findIndex(h => /^authorization$/i.test(h.name) && /^bearer\s+\S/i.test(h.value))
   if (bearer >= 0 && r.auth.kind === 'none') r.auth = { kind: 'bearer', user: '', secret: headers.splice(bearer, 1)[0].value.replace(/^bearer\s+/i, '') }
@@ -84,7 +90,7 @@ const pretty = (text: string) => { try { return JSON.stringify(JSON.parse(text),
 type Json = Record<string, any>
 const MAX = 500
 /** An OpenAPI 3 or Swagger 2 file, JSON or YAML, as requests. Its server becomes `{{base_url}}`. Throws in plain words. */
-export function fromOpenApi(text: string): { name: string; baseUrl: string; requests: RequestDraft[]; more: number } {
+export function fromOpenApi(text: string): { name: string; baseUrl: string; /** `tag`: the folder the file puts it in, or ''. */ requests: (RequestDraft & { tag: string })[]; more: number } {
   let doc: Json
   try { doc = /^\s*\{/.test(text) ? JSON.parse(text) : YAML.parse(text) } catch { throw new Error('This isn’t readable JSON or YAML.') }
   if (!doc || typeof doc !== 'object' || !(doc.openapi || doc.swagger) || typeof doc.paths !== 'object') throw new Error('This isn’t an OpenAPI file: it has no “openapi” version or no paths.')
@@ -106,7 +112,7 @@ export function fromOpenApi(text: string): { name: string; baseUrl: string; requ
   const server = doc.servers?.[0], vars = server?.variables ?? {}
   const baseUrl = (doc.swagger ? (doc.host ? `${doc.schemes?.includes('https') || !doc.schemes ? 'https' : doc.schemes[0]}://${doc.host}` : '') + (doc.basePath ?? '') : String(server?.url ?? '').replace(/\{(\w+)\}/g, (_, n) => vars[n]?.default ?? '')).replace(/\/$/, '')
   const schemes = doc.components?.securitySchemes ?? doc.securityDefinitions ?? {}
-  const requests: RequestDraft[] = []
+  const requests: (RequestDraft & { tag: string })[] = []
   let more = 0
   for (const [path, raw] of Object.entries(doc.paths as Json)) {
     const item = real(raw)
@@ -118,22 +124,22 @@ export function fromOpenApi(text: string): { name: string; baseUrl: string; requ
       for (const p of [...(item.parameters ?? []), ...(op.parameters ?? [])].map(p => real(p))) params.set(`${p.in}:${p.name}`, p)
       const all = [...params.values()], value = (p: Json) => { const v = p.example ?? sample(p.schema ?? p); return v == null || typeof v === 'object' ? '' : String(v) }
       const query = all.filter(p => p.in === 'query' && p.required).map(p => `${encodeURIComponent(p.name)}=${encodeURIComponent(value(p))}`).join('&')
-      // A part of the path is a variable of the same name, to fill in.
-      r.url = `{{base_url}}${path.replace(/\{([^}]+)\}/g, (_, n: string) => `{{${n.replace(/[^\w.-]/g, '_')}}}`)}${query ? `?${query}` : ''}`
+      // A part of the path is filled in in the request's own table; one that isn't a whole part is a variable.
+      r.url = `{{base_url}}${path.replace(/\/\{([^}]+)\}(?=\/|$)/g, (_, n: string) => `/:${n.replace(/[^\w-]/g, '_').replace(/^(?=[\d-])/, '_')}`).replace(/\{([^}]+)\}/g, (_, n: string) => `{{${n.replace(/[^\w.-]/g, '_')}}}`)}${query ? `?${query}` : ''}`
       r.method = method
       r.title = String(op.summary || op.operationId || `${method} ${path}`).trim().slice(0, 200)
+      r.paths = pathsOf(r.url, all.filter(p => p.in === 'path').map(p => pair(p.name.replace(/[^\w-]/g, '_'), value(p))))
       r.headers = all.filter(p => p.in === 'header' && !/^(accept|content-type|authorization)$/i.test(p.name)).map(p => ({ ...pair(p.name, value(p)), on: !!p.required }))
       const content = real(op.requestBody).content ?? {}, type = Object.keys(content).find(t => /json/i.test(t)) ?? Object.keys(content)[0]
       const body = all.find(p => p.in === 'body')?.schema ?? (type && content[type].schema), example = type && (content[type].example ?? (Object.values(content[type].examples ?? {})[0] as Json)?.value)
-      if (type && /form/i.test(type) && !/json/i.test(type)) { r.bodyKind = 'form'; r.form = Object.entries((sample(body) ?? {}) as Json).map(([k, v]) => pair(k, v == null || typeof v === 'object' ? '' : String(v))) }
+      if (type && /form/i.test(type) && !/json/i.test(type)) { r.bodyKind = /multipart/i.test(type) ? 'multipart' : 'form'; r.form = Object.entries((sample(body) ?? {}) as Json).map(([k, v]) => pair(k, v == null || typeof v === 'object' ? '' : String(v))) }
       else if (all.some(p => p.in === 'formData')) { r.bodyKind = 'form'; r.form = all.filter(p => p.in === 'formData').map(p => pair(p.name, value(p))) }
       else if (body || example !== undefined) { r.bodyKind = 'json'; r.body = JSON.stringify(example ?? sample(body), null, 2) }
       const need = Object.keys((op.security ?? doc.security ?? [])[0] ?? {})[0], scheme = need && real(schemes[need])
       if (scheme && (/^bearer$/i.test(scheme.scheme ?? '') || /oauth2|openIdConnect/.test(scheme.type))) r.auth = { kind: 'bearer', user: '', secret: '{{token}}' }
       else if (scheme && (/^basic$/i.test(scheme.scheme ?? '') || scheme.type === 'basic')) r.auth = { kind: 'basic', user: '{{user}}', secret: '{{password}}' }
-      else if (scheme?.type === 'apiKey' && scheme.in === 'header') r.headers.push(pair(scheme.name, '{{api_key}}'))
-      else if (scheme?.type === 'apiKey' && scheme.in === 'query') r.url += `${r.url.includes('?') ? '&' : '?'}${scheme.name}={{api_key}}`
-      requests.push(r)
+      else if (scheme?.type === 'apiKey' && scheme.in !== 'cookie') r.auth = { kind: 'apikey', user: scheme.name, secret: '{{api_key}}', more: { in: scheme.in } }
+      requests.push({ ...r, tag: String(op.tags?.[0] ?? '').slice(0, 200) })
     }
   }
   if (!requests.length) throw new Error('This file has no requests in it.')
