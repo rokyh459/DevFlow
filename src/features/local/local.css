@@ -27,7 +27,10 @@
 @media (pointer: coarse) { .folder-list button { min-height: 2.75rem; } }
 
 /* What it runs. */
-.folder-views { display: flex; }
+.folder-views { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.folder-views > :not(.segmented) { flex: 0 1 16rem; }
+.folder-views .tab-count[data-tone='green'] { background: color-mix(in oklch, var(--green) 18%, transparent); color: var(--green); }
+.folder-views .tab-count[data-tone='amber'] { background: color-mix(in oklch, var(--amber) 18%, transparent); color: var(--amber); }
 /* These lists have no heading of their own: as much room above the rows as below. */
 .folder-page .home-list > .rows { margin-top: calc(-1 * var(--s-2)); }
 /* Words with its chevron, not only a number: as large as the text around it. */
@@ -41,6 +44,7 @@
   /* The two icons stay beside the name; the buttons get a line of their own. */
   .folder-what { flex-basis: 8rem; }
   .folder-actions { order: 1; flex: 1 1 100%; }
+  .folder-views > :not(.segmented) { flex-basis: 100%; }
   .service.service { flex-wrap: wrap; row-gap: var(--s-2); }
   .service .home-what { flex: 1 1 calc(100% - 4rem); }
   .service-now { flex: 1 1 100%; }

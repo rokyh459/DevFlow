@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Section } from '../../app/Shell'
 import { FOLDERS_KEY, loadFolders } from '../../core/local/client'
 
 /** A project's folder on this computer: undefined while it is looked up, null without one. */
@@ -17,3 +18,7 @@ export function useFolder(projectId: string | null | undefined): string | null |
   if (!projectId) return null
   return found?.id === projectId ? found.folder : undefined
 }
+
+/** A part of a view. The only one there is has no heading: the view's own button says it. */
+export const Part = ({ title, count, alone, children }: { title: string; count?: ReactNode; alone: boolean; children: ReactNode }) =>
+  (alone ? <section className="section" aria-label={title}>{children}</section> : <Section title={title} count={count}>{children}</Section>)

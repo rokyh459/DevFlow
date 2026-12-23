@@ -74,7 +74,7 @@ test('a folder without git is linked too, and one that goes away says so', async
 
 test('scripts are started, read along with and stopped, also after DevFlow is loaded again', async ({ page, home }) => {
   const plain = join(home, 'code/plain')
-  writeFileSync(join(plain, 'package.json'), JSON.stringify({ name: 'plain', scripts: { dev: 'node server.mjs', build: 'node -e "console.log(41 + 1); process.exit(2)"' } }))
+  writeFileSync(join(plain, 'package.json'), JSON.stringify({ name: 'plain', scripts: { dev: 'node server.mjs', build: 'node -e "console.log(41 + 1); process.exit(2)"', ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`task-${i}`, 'true'])) } }))
   writeFileSync(join(plain, 'server.mjs'), "import http from 'node:http'; const s = http.createServer((q, r) => { console.log('asked for ' + q.url); r.end('hi') }).listen(0, '127.0.0.1', () => console.log('on http://localhost:' + s.address().port))")
   await page.getByRole('button', { name: 'Choose folder' }).click()
   await choose(page, 'plain')
@@ -82,6 +82,14 @@ test('scripts are started, read along with and stopped, also after DevFlow is lo
   const dev = page.locator('.service', { hasText: 'node server.mjs' }), port = dev.getByRole('link')
   await expect(dev).toContainText('Running')
   await expect(port).toHaveText(/^:\d+$/)
+  // The view's button says how many run, and no heading says "Scripts" again. The search looks through all of them.
+  await expect(page.getByRole('button', { name: 'Services 1 running' })).toBeVisible()
+  await expect(page.locator('.folder-page h2')).toHaveText(['plain'])
+  await page.getByLabel('Find a script').fill('task-1')
+  await expect(page.locator('.service')).toHaveCount(3)
+  await page.getByLabel('Find a script').fill('nothing')
+  await page.getByRole('button', { name: 'Clear the search' }).click()
+  await expect(page.locator('.service', { hasText: 'node server.mjs' })).toBeVisible()
 
   await dev.getByRole('button', { name: 'Log of dev' }).click()
   const log = page.locator('.win', { hasText: 'Log of dev' })
