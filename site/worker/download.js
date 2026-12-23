@@ -1,3 +1,5 @@
+import { apkName } from './apk.js'
+
 // POST /api/download { email, pick, updates, company }
 // Saves the email, then answers with where the picked download is: a file in the latest GitHub release, the APK in the
 // repo's downloads/ folder, the Chrome Web Store, or (when the release has no such file yet) the release page itself.
@@ -40,19 +42,19 @@ export async function onRequestPost({ request, env }) {
     return json({ error: 'We couldn’t save that just now. Try again in a minute.' }, 503)
   }
 
-  return json(await resolve(pick, env))
+  return json(await resolve(pick, env, new URL(request.url).origin))
 }
 
 export function onRequest() {
   return json({ error: 'Use POST.' }, 405)
 }
 
-async function resolve(pick, env) {
+async function resolve(pick, env, origin) {
   if (pick === 'extension' && env.CHROME_WEB_STORE_URL) return { url: env.CHROME_WEB_STORE_URL, kind: 'store' }
   // The APK is a file in the repo, not in a release: a release with only an APK would hide the other downloads.
   if (pick === 'android' && env.ANDROID_APK) {
-    const name = env.ANDROID_APK.split('/').pop()
-    return { url: `https://github.com/${env.GITHUB_REPO}/raw/main/${env.ANDROID_APK}`, kind: 'file', name, version: name.match(/\d+(?:\.\d+)+/)?.[0] ?? null }
+    const name = apkName(env)
+    return { url: `${origin}/download/${name}`, kind: 'file', name, version: name.match(/\d+(?:\.\d+)+/)?.[0] ?? null }
   }
   const release = await latestRelease(env)
   const assets = release?.assets ?? []

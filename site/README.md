@@ -2,14 +2,15 @@
 
 The landing page, the privacy policy, and a small API that keeps the email people leave before they download.
 It runs as a Cloudflare Worker at https://devflow.prodigycorp.workers.dev: the page is built with Vite (three.js
-for the 3D) and served as the Worker's static assets, the Worker answers `/api/*`, and the emails live in a D1
+for the 3D) and served as the Worker's static assets, the Worker answers `/api/*` and `/download/*`, and the emails live in a D1
 database.
 
 ```
 index.html, src/         the landing page: styles, behaviour, the 3D hero and logo
 public/                  served as is: privacy.html (with its own style.css), fonts, images
-worker/index.js          the Worker: `/api/*` to the handlers below (with a rate limit), the rest to the page
+worker/index.js          the Worker: `/api/*` and `/download/*` to the handlers below, the rest to the page
 worker/download.js       POST /api/download: saves the email, answers with the download from the latest release
+worker/apk.js            GET /download/<name>.apk: the Android app from this repo, as a named Android file
 worker/signups.js        GET /api/signups with the admin token: every signup as CSV
 schema.sql               the signups table
 wrangler.jsonc           the Worker, its assets, the D1 binding, and which repo the downloads come from
@@ -36,7 +37,7 @@ Each download button asks `/api/download`, which reads the latest release of `GI
 by its name: `*setup.exe` or `*.exe` (Windows), `*.msi`, `*.AppImage`, `*.deb`, `*.rpm`, and for the extension
 a `.zip` with `extension` or `chrome` in its name. The Android app is
 a file in this repo, named by `ANDROID_APK` in `wrangler.jsonc`: for a new version put the APK in `downloads/`, push it,
-change `ANDROID_APK` and deploy. (Cloudflare can't serve it itself: its files may be 25 MB at most.) While the release has no such file, people are sent to the
+change `ANDROID_APK` and deploy. (It is too big for the Worker's assets, 25 MB at most, so `worker/apk.js` passes it on from GitHub with the file type and name phones need.) While the release has no such file, people are sent to the
 release page. Once DevFlow is on the Chrome Web Store, set `CHROME_WEB_STORE_URL` in `wrangler.jsonc` and the
 extension button goes there.
 
