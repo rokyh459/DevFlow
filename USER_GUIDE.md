@@ -41,6 +41,10 @@ DevFlow folder in Drive, and labels under `DevFlow/Work/`.
 **New project** asks where the code is: a repo you have, a new private repo, or none yet. The *key* (like `DF`) starts
 every task's number. When the repo has open issues, you can turn the ones you want into tasks.
 
+A project can have a **logo**: choose or drop a picture in **New project**, or later in **Edit project…** in the page's
+menu. It is made small and kept with the project, so it is in the backup too. Its colour shows behind a
+see-through logo. Without a logo, the key is shown.
+
 | Tab | What it is for |
 |---|---|
 | Overview | The goal, progress, what is next, the milestones ahead, pinned notes, and the repo in short |
@@ -402,7 +406,8 @@ requests while you make the bug happen; press **Stop** on the page when it has. 
 ## A project's folder
 
 The **Folder** tab links a project to its folder on this computer. That is all it needs: no GitHub repo, and not even git. It uses
-the same helper as Databases. Press **Choose folder**, open the project's own folder, and **Link** it.
+the same helper as Databases. Press **Choose folder**, open the project's own folder, and **Link** it. Type a
+name or a path to find it: the list follows, and Enter opens the first match.
 
 - **Open in** your editor or a **Terminal**. With several installed, pick one under ⋯; it is remembered.
 - With git you see the branch, what isn't committed (with the changes, new files too), what isn't pushed, and other worktrees.

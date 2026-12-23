@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { LOGO_MAX_LENGTH } from './logo'
 
 /**
  * The single source of truth for every DevFlow record.
@@ -51,6 +52,7 @@ export const projectSchema = record({
   status: z.enum(PROJECT_STATUS).default('Active'),
   customStatus: ref.nullable().default(null).describe('One of the person’s own project statuses, by id or name. It sets status to the one it works like'),
   color: z.string().nullable().default(null),
+  logo: z.string().regex(/^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/=]+$/, 'A small picture as a data: address').max(LOGO_MAX_LENGTH).nullable().default(null).describe('Its picture, made small by DevFlow. Without one its key is shown on its colour'),
   repo: z.string().regex(REPO_NAME, 'Use owner/name').nullable().default(null).describe('Connected GitHub repo, owner/name'),
   repoSince: isoDate.nullable().default(null).describe('When the repo was connected. Managed by DevFlow'),
   targetDate: dayDate.nullable().default(null),

@@ -3,7 +3,8 @@ import { onPhone } from '../../app/surface'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Archive, Check, ExternalLink, Github, ImageUp, Mail, Palette, Smile, Trash2, Type, X } from 'lucide-react'
 import { db } from '../../database/db'
-import { deleteWorkspace, LOGO_MAX_BYTES, updateWorkspace, WORKSPACE_COLORS, workspaceColor, type Workspace } from '../../core/workspace/registry'
+import { deleteWorkspace, updateWorkspace, WORKSPACE_COLORS, workspaceColor, type Workspace } from '../../core/workspace/registry'
+import { makeLogo } from '../../core/media/logo'
 import { currentWorkspace } from '../../core/workspace/scope'
 import { renameBackupRepo, WORKSPACE_BRANCH } from '../../core/sync/backup'
 import { followWorkspaceName } from '../../core/google/rename'
@@ -18,18 +19,6 @@ import { Button, Input } from '../../ui'
 import { SetGroup, SetNote, SetRow, SetSection } from './parts'
 
 const toast = (text: string, tone?: 'error') => useUi.getState().toast({ text, ...(tone ? { tone } : {}) })
-
-/** A picture made small and square, so it fits in devflow.json and costs nothing to show. */
-async function shrink(file: File): Promise<string> {
-  const bitmap = await createImageBitmap(file)
-  const side = 96, canvas = document.createElement('canvas')
-  canvas.width = canvas.height = side
-  const crop = Math.min(bitmap.width, bitmap.height)
-  canvas.getContext('2d')!.drawImage(bitmap, (bitmap.width - crop) / 2, (bitmap.height - crop) / 2, crop, crop, 0, 0, side, side)
-  const url = canvas.toDataURL('image/webp', 0.85)
-  if (url.length > LOGO_MAX_BYTES * 1.4) throw new Error('That picture is too big even made small. Try a simpler one.')
-  return url
-}
 
 /** The workspace open here: what it is called and looks like, the accounts it uses, its backup repo. */
 export function WorkspacePanel() {
@@ -76,7 +65,7 @@ function Identity({ ws }: { ws: Workspace }) {
   }
   const upload = async (f: File | undefined) => {
     if (!f) return
-    try { await save({ logo: { emoji: ws.logo.emoji ?? null, image: await shrink(f) } }) } catch (e) { toast((e as Error).message, 'error') }
+    try { await save({ logo: { emoji: ws.logo.emoji ?? null, image: await makeLogo(f) } }) } catch (e) { toast((e as Error).message, 'error') }
   }
 
   return (

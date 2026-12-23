@@ -157,7 +157,7 @@ async function resolveIds(input: any, idIsTask: boolean): Promise<any> {
 
 /* ── Answers: what an agent needs, without bookkeeping. ── */
 
-const HIDE = new Set(['createdAt', 'createdBy', 'updatedBy', 'via', 'deletedAt', 'applied', 'order', 'repoSince', 'doneFrom'])
+const HIDE = new Set(['createdAt', 'createdBy', 'updatedBy', 'via', 'deletedAt', 'applied', 'order', 'repoSince', 'logo', 'doneFrom'])
 const tidy = (row: any): any => Object.fromEntries(Object.entries(row).filter(([k, v]) =>
   !HIDE.has(k) && v !== null && v !== '' && !(Array.isArray(v) && !v.length)))
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)

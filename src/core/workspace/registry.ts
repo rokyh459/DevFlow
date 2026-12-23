@@ -1,3 +1,4 @@
+import { LOGO_MAX_LENGTH } from '../model/logo'
 import { DEFAULT_WORKSPACE, dropDatabase, keyWorkspace, wsKey } from './scope'
 
 /*
@@ -27,7 +28,6 @@ export const ACTIVE_KEY = 'devflow_workspace'
 export const WORKSPACE_HUES = { blue: 250, violet: 300, green: 155, amber: 65, red: 25, teal: 195, pink: 350, gray: null } as const
 export const WORKSPACE_COLORS = Object.keys(WORKSPACE_HUES) as (keyof typeof WORKSPACE_HUES)[]
 /** Pictures bigger than this go into every backup commit's devflow.json: kept small. */
-export const LOGO_MAX_BYTES = 48_000
 
 const PERSONAL: Workspace = { id: DEFAULT_WORKSPACE, name: 'Personal', logo: {}, color: 'blue', createdAt: '2024-01-01T00:00:00.000Z' }
 
@@ -77,7 +77,7 @@ const tidy = (w: Partial<Pick<Workspace, 'name' | 'logo' | 'color'>>) => {
     out.name = name
   }
   if (w.logo !== undefined) {
-    if (w.logo.image && w.logo.image.length > LOGO_MAX_BYTES * 1.4) throw new Error('That picture is too big. Pick one under 48 KB, or an emoji.')
+    if (w.logo.image && w.logo.image.length > LOGO_MAX_LENGTH) throw new Error('That picture is too big. Pick one under 48 KB, or an emoji.')
     out.logo = { emoji: w.logo.emoji?.trim() || null, image: w.logo.image || null }
   }
   if (w.color !== undefined) out.color = (WORKSPACE_COLORS as string[]).includes(w.color) ? w.color : 'blue'

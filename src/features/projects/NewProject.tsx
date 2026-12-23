@@ -7,6 +7,8 @@ import type { Project } from '../../core/model/schemas'
 import type { Issue } from '../../core/github/repo'
 import { Button, Checkbox, Dropdown, Field, Input, RadioGroup, ScrollArea, WindowForm, openWindow, windowKind } from '../../ui'
 import { RepoField } from './RepoField'
+import { LogoField } from '../../app/LogoField'
+import { ProjectMark } from '../../app/options'
 import { act, actMany, projectHref, repoAct, useBusy, useRecords } from '../../app/hooks'
 import { plural, useAuth } from '../../app/format'
 import { navigate } from '../../app/router'
@@ -36,6 +38,7 @@ function CreateDialog({ repo: given, close }: { repo?: string; close: () => void
   const [name, setName] = useState(given?.split('/')[1] ?? '')
   const [goal, setGoal] = useState('')
   const [key, setKey] = useState('')
+  const [logo, setLogo] = useState('')
   const [named, setNamed] = useState(false)
   const [busy, run] = useBusy()
   const auth = useAuth()
@@ -45,7 +48,7 @@ function CreateDialog({ repo: given, close }: { repo?: string; close: () => void
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     run(async () => {
-      const made = await act<Project>('project.create', { name: name.trim(), goal: goal.trim(), ...(key ? { key } : {}), repo: where === 'existing' ? repo : null }, { quiet: true })
+      const made = await act<Project>('project.create', { name: name.trim(), goal: goal.trim(), logo: logo || null, ...(key ? { key } : {}), repo: where === 'existing' ? repo : null }, { quiet: true })
       if (!made) return
       // The project exists from here on; a repo that can't be made or read is reported, not undone.
       close()
@@ -78,6 +81,7 @@ function CreateDialog({ repo: given, close }: { repo?: string; close: () => void
           <Field label="Key" info={<>Tasks become {key || autoKey}-1. It can’t change later.</>}><Input className="mono" value={key} placeholder={autoKey} maxLength={5} onChange={e => setKey(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} /></Field>
         </div>
         <Field label="Goal" info="Agents read this first."><Input value={goal} onChange={e => setGoal(e.target.value)} placeholder="In one sentence, what is true when it has succeeded?" /></Field>
+        <Field label="Logo"><LogoField value={logo} onChange={setLogo} preview={<ProjectMark size="m" project={{ key: key || autoKey, color: null, logo }} />} /></Field>
       </div>
     </WindowForm>
   )
