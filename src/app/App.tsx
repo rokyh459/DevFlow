@@ -46,13 +46,14 @@ const Approvals = React.lazy(() => import('../features/approvals/Approvals').the
 const AddPage = React.lazy(() => import('../features/capture/Add').then(m => ({ default: m.AddPage })))
 const Settings = React.lazy(() => import('../features/settings/Settings').then(m => ({ default: m.Settings })))
 const ApiPage = React.lazy(() => import('../features/api/ApiClient').then(m => ({ default: m.ApiPage })))
+const BugPage = React.lazy(() => import('../features/bug/Bug').then(m => ({ default: m.BugPage })))
 const Google = React.lazy(() => import('../features/google/Google').then(m => ({ default: m.Google })))
 const AccountPage = React.lazy(() => import('../features/account/AccountPage').then(m => ({ default: m.AccountPage })))
 
 const Sandbox = React.lazy(() => import('../features/design/Sandbox').then(m => ({ default: m.Sandbox })))
 
 const PAGES: Record<string, React.ComponentType> = {
-  home: Home, inbox: InboxPage, projects: Projects, snippets: Snippets, skills: Skills, routine: RoutinePages, databases: Databases, caches: Caches, storage: ObjectStorage, api: ApiPage, activity: ActivityPage, trash: Trash,
+  home: Home, inbox: InboxPage, projects: Projects, snippets: Snippets, skills: Skills, routine: RoutinePages, databases: Databases, caches: Caches, storage: ObjectStorage, api: ApiPage, bug: BugPage, activity: ActivityPage, trash: Trash,
   approvals: Approvals, notifications: NotificationsPage, add: AddPage, settings: Settings, google: Google, github: AccountPage, open: OpenLink,
 }
 

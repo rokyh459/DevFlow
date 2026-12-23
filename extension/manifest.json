@@ -14,6 +14,7 @@
     "sidePanel",
     "nativeMessaging",
     "activeTab",
+    "scripting",
     "identity",
     "declarativeNetRequestWithHostAccess"
   ],
@@ -67,6 +68,8 @@
     ]
   },
   "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*",
     "https://www.googleapis.com/*",
     "https://gmail.googleapis.com/*",
     "https://docs.googleapis.com/*",

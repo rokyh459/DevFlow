@@ -29,6 +29,7 @@ import { connectLink, whenTaken } from './link'
 import { inEach, later } from './each'
 import { appsBackup, backUp, backUpIfDue, backUpWaiting, backupState, canBackUp, changed, planBackup } from './backups'
 import { openPage } from './pages'
+import { fromRecordedPage, recordedTabClosed, reportBug, startRecording, stopRecording, tidyRecording } from './bug'
 import { askPeer } from '../core/link/ask'
 
 const TICK = 'devflow-tick'
@@ -173,6 +174,7 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
     chrome.contextMenus.create({ id: 'selection', title: 'Add “%s” to DevFlow', contexts: ['selection'] })
     chrome.contextMenus.create({ id: 'link', title: 'Add link to DevFlow', contexts: ['link'] })
     chrome.contextMenus.create({ id: 'page', title: 'Add this page to DevFlow', contexts: ['page'] })
+    chrome.contextMenus.create({ id: 'bug', title: 'Report a bug on this page', contexts: ['page', 'selection', 'link', 'image'], documentUrlPatterns: ['http://*/*', 'https://*/*', 'file:///*'] })
   })
   if (reason === 'install') openPage('home')
 })
@@ -180,6 +182,7 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 chrome.contextMenus.onClicked.addListener(async (info, tab) => { await ready; await inHome(() => addFromMenu(info, tab)) })
 async function addFromMenu(info: chrome.contextMenus.OnClickData, tab?: chrome.tabs.Tab) {
   if (!(await getAuth())) return openPage('home')
+  if (info.menuItemId === 'bug') return reportBug(tab, info.pageUrl)
   const url = info.menuItemId === 'link' ? info.linkUrl : info.pageUrl
   // Issues, PRs and repos have more to them than a title: ask where they go.
   if (url && info.menuItemId !== 'selection' && parseGitHubUrl(url)) return openPage(`add?url=${encodeURIComponent(url)}`)
@@ -191,6 +194,10 @@ async function addFromMenu(info: chrome.contextMenus.OnClickData, tab?: chrome.t
   chrome.action.setBadgeText({ text: '✓' })
   setTimeout(() => void inHome(announceApprovals), 2000)
 }
+
+// The desktop app has no tabs of web pages, and nothing to record in.
+chrome.tabs.onRemoved?.addListener(id => { void recordedTabClosed(id) })
+void tidyRecording()
 
 chrome.commands.onCommand.addListener(command => {
   if (command === 'quick-capture') chrome.action.openPopup().catch(() => {})
@@ -221,14 +228,24 @@ const handlers: Record<string, (m: any) => Promise<unknown>> = {
     if (String(m.name).startsWith('timer.')) await armTimer()
     return { res }
   },
+  'devflow:record-start': async m => { await startRecording(m.had === true) },
+  'devflow:record-stop': async () => { await stopRecording() },
   'devflow:deadlines-now': async () => { deadlinesAt.set(currentWorkspace(), Date.now()); await deadlinesInStep() },
 }
+/** One of DevFlow's own pages, and not a script of ours inside somebody's. */
+const isOurPage = (sender: chrome.runtime.MessageSender) => { try { const { protocol, host } = new URL(sender.url!); return protocol === self.location.protocol && host === self.location.host } catch { return false } }
 /** Pages say which workspace they work in; one from before workspaces works in the active one. */
 const pageWorkspace = (message: { workspace?: unknown }) => (typeof message?.workspace === 'string' ? message.workspace : homeWorkspace())
 // What is stored here is for DevFlow's own pages, never for a script in a web page.
 for (const area of [chrome.storage?.local, chrome.storage?.session]) void area?.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' })?.catch(() => {})
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return false
+  // Our own script in a page that is recorded has our id too, and the page around it isn't ours: it gets one door only.
+  if (!isOurPage(sender)) {
+    if (message?.type !== 'devflow:record') return false
+    fromRecordedPage(message, sender).then(reply, () => reply({ on: false, count: 0 }))
+    return true
+  }
   const ws = pageWorkspace(message)
   const inPage = (fn: () => Promise<unknown>) => ready.then(() => withWorkspace(ws, fn))
   if (message?.type === 'devflow:changed') {

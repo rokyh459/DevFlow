@@ -1,0 +1,12 @@
+.bug-form { max-width: 44rem; }
+.bug-form .bug-end { gap: var(--s-2); }
+.bug-shot { display: grid; gap: var(--s-3); }
+.bug-shot img { max-width: 100%; max-height: 24rem; justify-self: start; border: 1px solid var(--border-muted); border-radius: var(--r-control); }
+.bug-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-1) var(--s-4); margin: 0; }
+.bug-facts dt { color: var(--text-muted); }
+.bug-facts dd { margin: 0; overflow-wrap: anywhere; }
+.bug-problems { display: grid; gap: var(--s-3); }
+.bug-problems h2 { font: var(--t-body); font-weight: 600; }
+.bug-problems ul { display: grid; gap: var(--s-2); max-height: 24rem; margin: 0; padding: var(--s-3); overflow: auto; list-style: none; border: 1px solid var(--border-muted); border-radius: var(--r-control); background: var(--bg-sunk); }
+.bug-problems li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--s-2); }
+.bug-problems pre { margin: 0; font-size: var(--fs-xs); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
