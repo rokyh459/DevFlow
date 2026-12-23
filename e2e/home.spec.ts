@@ -60,7 +60,10 @@ test('Home is a dashboard: numbers, charts, and everything can be made from it',
 
   // Tasks from long ago are a scroll away in the chart too.
   await page.evaluate(async () => {
-    const name = (await indexedDB.databases()).map(d => d.name!).find(n => /devflow/i.test(n))!
+    // DevFlow has more than one database: the one with the tasks.
+    const holds = (name: string) => new Promise<boolean>(ok => { const open = indexedDB.open(name); open.onerror = () => ok(false); open.onsuccess = () => { ok(open.result.objectStoreNames.contains('tasks')); open.result.close() } })
+    let name = ''
+    for (const d of await indexedDB.databases()) if (await holds(d.name!)) { name = d.name!; break }
     await new Promise<void>((done, fail) => {
       const open = indexedDB.open(name)
       open.onsuccess = () => {

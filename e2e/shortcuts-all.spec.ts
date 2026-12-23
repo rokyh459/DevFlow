@@ -56,6 +56,8 @@ test('everything can be made, in the project that is open', async ({ app }) => {
     await go(app, relay)
     await expect(app.locator('.page h1').first()).toBeVisible()
     await press(app, c.keys)
+    // A request is written on the API page, not in a window.
+    if (c.id === 'new.request') { await expect(app).toHaveURL(/#\/api\?.*request=/); return away(app) }
     await expect.poll(async () => (await names(app)).join(), { timeout: 8000 }).toMatch(WINDOW[c.id] ?? new RegExp(c.label.replace('New ', ''), 'i'))
     if (SHOTS) { await app.waitForTimeout(400); await app.screenshot({ path: `${SHOTS}/${c.id}.png` }) }
     // Ready to write in, so the next key is text.
