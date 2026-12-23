@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react'
-import { Ban, CheckCircle2, ChevronRight, CircleDashed, CircleX, Clock, Download, ExternalLink, Loader2, MinusCircle, MoreHorizontal, Play, Power, PowerOff, RotateCcw, Trash2, Workflow as WorkflowIcon } from 'lucide-react'
-import type { Project } from '../../core/model/schemas'
+import { Ban, CheckCircle2, ChevronRight, CircleDashed, CircleX, Clock, Download, ExternalLink, ListTodo, Loader2, MinusCircle, MoreHorizontal, Play, Power, PowerOff, RotateCcw, Trash2, Workflow as WorkflowIcon } from 'lucide-react'
+import type { Project, Task } from '../../core/model/schemas'
+import { ciTask } from '../../core/github/ciTask'
 import type { RepoSnapshot } from '../../core/github/repo'
 import { artifactZip, artifacts, dispatchInputs, jobLog, jobs, logSections, readKey, run as readRun, runs as readRuns, workflows as readWorkflows, type Job, type Run, type Workflow } from '../../core/github/reads'
 import { ago } from '../../app/format'
-import { repoAct, useBusy, useRecord, useSnapshot } from '../../app/hooks'
+import { act, repoAct, useBusy, useRecord, useSnapshot, useTasks } from '../../app/hooks'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { setParam, setParams, useRoute } from '../../app/router'
 import { Button, ButtonLink, Dropdown, EmptyState, Ghost, IconButton, Menu, Pill, WindowPanel, type TableColumn, type TableFilter, type Tone, useGhosted } from '../../ui'
@@ -173,7 +174,7 @@ export function RunDetail({ projectId, id }: { projectId: string; id: number }) 
       </Ghost>
       <section className="section">
         <div className="section-head"><h2>Jobs</h2></div>
-        {js.error ? <p className="notice amber">{js.error}</p> : <Ghost on={!js.data}><div className="run-jobs">{(js.data ?? JOBS).map(j => <JobItem key={j.id} repo={repo} job={j} base={base} canPush={!!snap?.canPush} onChanged={refresh} />)}</div></Ghost>}
+        {js.error ? <p className="notice amber">{js.error}</p> : <Ghost on={!js.data}><div className="run-jobs">{(js.data ?? JOBS).map(j => <JobItem key={j.id} repo={repo} job={j} run={r.data} base={base} canPush={!!snap?.canPush} onChanged={refresh} />)}</div></Ghost>}
       </section>
       {!!arts.data?.length && <section className="section">
         <div className="section-head"><h2>Artifacts</h2></div>
@@ -192,9 +193,26 @@ export function RunDetail({ projectId, id }: { projectId: string; id: number }) 
   )
 }
 
-function JobItem({ repo, job: j, base, canPush, onChanged }: { repo: string; job: Job; base: { projectId: string; id: number }; canPush: boolean; onChanged: () => void }) {
+const didFail = (j: Job) => j.conclusion === 'failure' || j.conclusion === 'timed_out'
+/** A failed job as a task: the form shows all that goes in it first, the end of the log too. */
+async function taskFrom(repo: string, projectId: string, run: Run, job: Job) {
+  // Without a log (GitHub deletes them after a while) the links are still worth a task.
+  const start = ciTask(run, job, await jobLog(repo, job.id).catch(() => ''))
+  openForm({
+    title: 'Make a task', description: `From the failed job ${job.name}.`, submitLabel: 'Make task', icon: <ListTodo size={16} />,
+    fields: [{ key: 'title', label: 'Title', required: true, initial: start.title }, { key: 'description', label: 'Description', type: 'textarea', initial: start.description }],
+    onSubmit: async v => {
+      const task = await act<Task>('task.create', { projectId, title: v.title.trim(), description: v.description, sourceUrl: start.sourceUrl, labels: ['ci'] })
+      if (!task) return 'The task couldn’t be made.'
+      setParams({ run: null, task: task.id })
+    },
+  })
+}
+
+function JobItem({ repo, run, job: j, base, canPush, onChanged }: { repo: string; run?: Run | null; job: Job; base: { projectId: string; id: number }; canPush: boolean; onChanged: () => void }) {
   const s = runStatus(j)
-  const [open, setOpen] = useState(j.conclusion === 'failure')
+  const [open, setOpen] = useState(j.conclusion === 'failure'), [busy, wait] = useBusy()
+  const task = useTasks()?.list.find(t => t.sourceUrl === j.url)
   return (
     <div className={`run-job${open ? ' open' : ''}`}>
       <div className="run-job-head">
@@ -202,6 +220,8 @@ function JobItem({ repo, job: j, base, canPush, onChanged }: { repo: string; job
           <ChevronRight size={14} className="chev" /><span className={`run-mark tone-${s.tone ?? 'none'}`} aria-label={s.label}>{s.icon}</span><strong>{j.name}</strong>
           <span className="faint">{took(j.started, j.completed) ?? s.label}</span>
         </button>
+        {didFail(j) && run && (task ? <Button size="s" onClick={() => setParams({ run: null, task: task.id })}>Open its task</Button>
+          : <Button size="s" icon={<ListTodo size={13} />} loading={busy} aria-label={`Make a task from ${j.name}`} onClick={() => wait(() => taskFrom(repo, base.projectId, run, j))}>Make a task</Button>)}
         {canPush && j.status === 'completed' && <IconButton small label={`Re-run ${j.name}`} onClick={() => void repoAct('run.rerun', { ...base, jobId: j.id }).then(ok => ok && onChanged())}><RotateCcw size={13} /></IconButton>}
       </div>
       {open && <>
