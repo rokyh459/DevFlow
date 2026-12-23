@@ -111,6 +111,8 @@ test('agent ⇄ server ⇄ host ⇄ DevFlow', async () => {
   await until(async () => !(await client.request('tools/call', { name: 'status', arguments: {} })).result.isError)
   assert.ok(client.notes.some(n => n.method === 'notifications/tools/list_changed'))
   await until(() => seen.some(m => m.type === 'clients' && m.count === 1))
+  // DevFlow is told who it is before it asks for anything.
+  await until(() => seen.some(m => m.type === 'clients' && m.clients.some(c => c.name === 't' && c.version === '0' && c.folder === path.basename(process.cwd()))))
 
   const list = await client.request('tools/list')
   assert.deepEqual(list.result.tools.map(t => t.name), ['status', 'task_create'])

@@ -255,6 +255,10 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 /* AI agents: the connection's state colours its icon. */
 .agent-row.green .set-icon { background: color-mix(in oklch, var(--green) 14%, transparent); color: var(--green); }
 .agent-row.amber .set-icon { background: color-mix(in oklch, var(--amber) 16%, transparent); color: var(--amber); }
+/* The connected agents, folded out under their count. */
+.agent-list > * { border-top: 1px solid var(--border-muted); }
+.agent-version { font: var(--t-meta); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.agent-toggle[aria-expanded='true'] .fold-chevron { rotate: 90deg; }
 /* Statuses: compact rows, one's own indented under the built-in one it works like. */
 .status-row { min-height: 2.75rem; padding-block: var(--s-2); }
 .status-row .set-icon { background: none; }
@@ -1203,3 +1207,14 @@ button.home-late:hover { text-decoration: underline; text-underline-offset: 3px;
 .board-card-top > .dt-pick + .key { margin-right: auto; }
 .snippet-card header { gap: var(--s-1); }
 .snippet-card header > .dt-pick { margin-right: var(--s-2); }
+
+/* Open tasks on the phone: one bar of the parts, and a row for each. */
+.status-bar { display: flex; gap: 3px; height: 0.75rem; margin-top: var(--s-4); border-radius: var(--r-pill); background: var(--track); overflow: hidden; }
+.status-bar:not(:empty) { background: none; }
+.status-bar > span { min-width: 0.5rem; background: var(--text-faint); transition: flex-grow var(--dur-4) var(--ease-out); }
+.status-bar > [data-part='Todo'] { background: var(--blue); } .status-bar > [data-part='In Progress'] { background: var(--amber); } .status-bar > [data-part='In Review'] { background: var(--violet); }
+.status-rows { display: grid; margin: var(--s-3) 0 calc(-1 * var(--s-2)); padding: 0; list-style: none; }
+.status-rows li { display: flex; align-items: center; gap: var(--s-3); min-height: 2.75rem; }
+.status-rows li + li { border-top: 1px solid var(--border-muted); }
+.status-rows b { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+.status-rows [data-none] { color: var(--text-muted); } .status-rows [data-none] b { color: var(--text-faint); font-weight: 400; }

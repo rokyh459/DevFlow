@@ -13,7 +13,8 @@ export interface Progress { done: number; total: number; percent: number }
 
 /**
  * Share of the work finished, weighted by size. Cancelled tasks don't count. A task with subtasks is as far
- * along as its subtasks, so it isn't counted on top of them.
+ * along as its subtasks, so it isn't counted on top of them. Still open when they are all finished, it has one more
+ * piece to go, so reopening it takes progress back.
  */
 export function progressOf(tasks: Task[]): Progress {
   const live = tasks.filter(t => isLive(t) && t.status !== 'Cancelled')
@@ -28,7 +29,9 @@ export function progressOf(tasks: Task[]): Progress {
     if (!kids.length) return 0
     const next = new Set(seen).add(t.id)
     const total = kids.reduce((n, k) => n + weightOf(k), 0)
-    return kids.reduce((n, k) => n + weightOf(k) * share(k, next), 0) / total
+    const part = kids.reduce((n, k) => n + weightOf(k) * share(k, next), 0) / total
+    // The piece is as big as the smallest subtask, so finishing the last one never takes progress back.
+    return kids.every(k => k.status === 'Done') ? total / (total + Math.min(...kids.map(weightOf))) : part
   }
   const total = top.reduce((n, t) => n + weightOf(t), 0)
   const finished = top.reduce((n, t) => n + weightOf(t) * share(t, new Set()), 0)

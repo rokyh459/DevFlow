@@ -71,6 +71,12 @@ function dropSecrets(copy: HTMLElement) {
   copy.querySelectorAll('[data-secret], input[type="password"]').forEach(el => { if (el instanceof HTMLInputElement) { el.removeAttribute('value'); el.value = '' } else el.textContent = '••••••••' })
 }
 
+/** The button that closed the popup is still being pressed: standing still, its ripple would be a solid block over the icon. */
+function dropPresses(copy: HTMLElement) {
+  copy.querySelectorAll('.ripple').forEach(el => el.remove())
+  copy.querySelectorAll('[data-pressed]').forEach(el => el.removeAttribute('data-pressed'))
+}
+
 let forgotten = false
 /** The page leaves for another workspace: what it shows now must not paint over that one. */
 export function forgetSnapshots() {
@@ -90,7 +96,7 @@ export function saveSnapshotOnLeave(popup = false) {
     }
     // Open dialogs and anything in the top layer can't be painted statically: leave them out.
     const drawn: string[] = []
-    const copyOf = (el: HTMLElement) => { const copy = el.cloneNode(true) as HTMLElement; if (!popup) { copyDrawings(el, copy, drawn); keepFocusRing(el, copy) } dropSecrets(copy); return copy }
+    const copyOf = (el: HTMLElement) => { const copy = el.cloneNode(true) as HTMLElement; if (!popup) { copyDrawings(el, copy, drawn); keepFocusRing(el, copy) } dropPresses(copy); dropSecrets(copy); return copy }
     const copy = copyOf(root)
     copy.querySelectorAll('dialog, .boot').forEach(el => el.remove())
     // Windows and their dock are portalled to <body>, outside #root: the picture has them too, after the page, so the

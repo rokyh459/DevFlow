@@ -24,10 +24,11 @@ export function runHost({ agents = true } = {}) {
 
   let extension = null // DevFlow's hello: version, id, tools
   const clients = new Map() // id -> socket
+  const about = new Map() // id -> what DevFlow shows of that agent
   let nextClient = 1
 
   const broadcast = message => { for (const socket of clients.values()) socket.write(line(message)) }
-  const tellClientCount = () => toChrome({ type: 'clients', count: clients.size })
+  const tellClients = () => toChrome({ type: 'clients', count: clients.size, clients: [...about.values()] })
 
   // From DevFlow
   process.stdin.on('data', createDecoder(message => {
@@ -36,7 +37,7 @@ export function runHost({ agents = true } = {}) {
       if (agents) try { writeFileSync(path.join(home(), 'tools.json'), JSON.stringify(message.tools ?? [], null, 2)) } catch { /* ignore */ }
       log(`DevFlow ${message.version} (${message.id}) connected`)
       broadcast({ type: 'event', event: 'connected', extension })
-      tellClientCount()
+      tellClients()
       return
     }
     // DevFlow's own pages: a browser can't open sockets to a database or read a project's folder, so the helper does it here.
@@ -58,15 +59,22 @@ export function runHost({ agents = true } = {}) {
   const onClient = socket => {
     const clientId = String(nextClient++)
     clients.set(clientId, socket)
-    tellClientCount()
+    about.set(clientId, { id: clientId, name: '', version: '', folder: '', since: new Date().toISOString() })
+    tellClients()
     log(`agent ${clientId} connected (${clients.size} total)`)
     if (extension) socket.write(line({ type: 'event', event: 'connected', extension }))
     socket.on('data', lineReader(message => {
       if (message.type === 'request') toChrome({ ...message, id: `${clientId}:${message.id}` })
+      if (message.type === 'agent' && about.has(clientId)) {
+        const text = (value, max) => String(value ?? '').slice(0, max)
+        Object.assign(about.get(clientId), { name: text(message.name, 40), version: text(message.version, 20), folder: text(message.folder, 80) })
+        tellClients()
+      }
     }))
     const drop = () => {
       if (!clients.delete(clientId)) return
-      tellClientCount()
+      about.delete(clientId)
+      tellClients()
       log(`agent ${clientId} disconnected`)
     }
     socket.on('close', drop)

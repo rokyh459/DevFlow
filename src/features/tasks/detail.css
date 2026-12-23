@@ -232,6 +232,16 @@
 .quick-hints li.on { background: var(--bg-hover); }
 .quick-hints span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-hints code { flex: none; font: var(--t-mono); font-size: 0.75rem; color: var(--text-faint); }
+/* The six dots at the end of a row that can be put in order. */
+.row:has(> .row-grip) { padding-right: calc(1.75rem + var(--s-2)); }
+.row > .row-grip:not(.row-open) { position: absolute; top: 0; bottom: 0; right: var(--s-1); display: grid; place-items: center; width: 1.75rem; height: 1.75rem; margin-block: auto; padding: 0; border: 0; border-radius: var(--r-control); background: none; color: var(--text-faint); cursor: grab; }
+.row > .row-grip:is(:focus-visible, [aria-expanded='true']) { color: var(--text); }
+.row > .row-grip:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (hover: hover) { .row > .row-grip:hover { color: var(--text); } }
+@media (hover: none) {
+  .row:has(> .row-grip) { padding-right: 2.75rem; }
+  .row > .row-grip:not(.row-open) { right: 0; width: 2.75rem; height: 2.75rem; }
+}
 /* Where a task that is dragged will go. */
 .row[data-drop='before']::after, .row[data-drop='after']::after, .board-card[data-drop='before']::after, .board-card[data-drop='after']::after {
   content: ''; position: absolute; left: var(--s-2); right: var(--s-2); height: 2px; border-radius: 2px; background: var(--accent); pointer-events: none; z-index: 4;

@@ -62,7 +62,7 @@ Type in **Add a task…** and press Enter. Some words set more than the title, a
 one away again. A finished task that is reopened goes back to the status it had.
 
 In a project, drag tasks to put them in order (or **Move up** and **Move down** in a task's menu), in the list and on the
-board. Every board column has its own **Add**. Tick the boxes of several tasks to change, move, download or
+board. In an open milestone, drag its tasks the same way, or click the six dots of one to move it. Every board column has its own **Add**. Tick the boxes of several tasks to change, move, download or
 delete them together; Shift-click takes all in between. Every list has these boxes, in every view. The bookmark beside it keeps the
 search and filters that are on under a name.
 
@@ -511,6 +511,8 @@ Run the command from Settings → AI agents once, then restart your agent. Ask i
 - "Take the next task."
 - "Hand this off" at the end of a session, and "continue DF-12" in the next one.
 - "Write a spec for offline mode in DevFlow."
+
+**Show agents** on that page lists the ones connected now: their name, the folder they were started in and what they used last.
 
 Agents change your plan, notes and docs freely; all of it is in Activity, with Undo. Before they change a project's
 GitHub repo, they ask. Read the request under **Approvals** and choose **Allow once**, **Allow this kind for 1 hour** or

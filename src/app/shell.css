@@ -16,6 +16,7 @@ html.sidebar-resizing, html.sidebar-resizing * { cursor: col-resize !important; 
 /* The page as it was before a reload (public/snapshot.js), over the app until it has settled: static, no motion. */
 #snapshot { position: fixed; inset: 0; z-index: 2147483000; background: var(--frame); }
 #snapshot, #snapshot * { animation: none !important; transition: none !important; }
+#snapshot .ripple { display: none; }
 /* A window opened under the picture is already in it: it doesn't rise in when the picture goes (Windows.tsx). */
 .win[data-still] { animation: none !important; }
 html.settling .scroll-shadows { transition: none; }

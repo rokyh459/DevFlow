@@ -187,7 +187,7 @@ function FileList({ service, google, folder, view, text }: { service: Service; g
         )}
         {list.error && <Trouble error={list.error} service={service} retry={list.reload} />}
         {(list.items || !list.error) && (
-          <DataTable label={nav.label} noun={['file', 'files']} data={list.items ?? DRIVE} loading={!list.items} columns={columns} getRowId={f => f.id} persistKey={`google-${service}`} cardIcon={f => { const k = kindOf(f); return { icon: <k.icon size={18} />, tone: k.tone } }}
+          <DataTable label={nav.label} noun={['file', 'files']} data={list.items ?? DRIVE} loading={!list.items} columns={columns} getRowId={f => f.id} persistKey={`google-${service}`} cardIcon={f => { const k = kindOf(f); return { icon: <DriveThumb file={f} icon={<k.icon size={18} />} />, tone: k.tone } }}
             remoteSearch={{ value: text, onSearch: t => setParam('q', t || null) }} searchPlaceholder={service === 'docs' ? 'Search your documents…' : 'Search Drive…'}
             more={list.more && { load: list.more, loading: list.loading, failed: !!list.error }} pageKey={`${view}:${folder}:${type}:${text}`}
             pageSizes={[50, 100]} defaultState={{ pageSize: 50 }} bulkActions={bulk} downloadAll={as => void downloadDriveList(`${inFolder ? crumbs[crumbs.length - 1]?.name ?? 'Folder' : text ? `Drive ${text}` : service === 'docs' ? 'Google Docs' : view === 'folder' ? 'My Drive' : `Drive ${view}`} ${todayIso()}`, service, pageOf, as)}

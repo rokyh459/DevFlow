@@ -14,10 +14,24 @@ export const HOST_NAME = 'com.devflow.mcp'
 export const STATUS_KEY = 'devflow_mcp'
 
 export type BridgeState = 'not-installed' | 'connecting' | 'ready' | 'disconnected'
+export interface ConnectedAgent {
+  /** The helper's number for its connection. */
+  id: string
+  /** Empty until it says who it is: a session started before DevFlow's helper was updated does so with its first request. */
+  name: string
+  version: string
+  /** Name of the folder it was started in. */
+  folder: string
+  since: string
+  lastTool?: string
+  lastCallAt?: string
+}
 export interface BridgeStatus {
   state: BridgeState
   /** Agents (MCP servers) currently attached through the helper. */
   agents: number
+  /** Who they are. Missing or empty with a helper that only counts them. */
+  connected?: ConnectedAgent[]
   error: string | null
   lastTool: string | null
   lastCallAt: string | null
@@ -30,7 +44,7 @@ const connectHelper = (chrome.runtime as unknown as { connectHelper?: () => chro
 
 let port: chrome.runtime.Port | null = null
 let tools: AgentTool[] | null = null
-let status: BridgeStatus = { state: 'connecting', agents: 0, error: null, lastTool: null, lastCallAt: null, extensionId: chrome.runtime.id }
+let status: BridgeStatus = { state: 'connecting', agents: 0, connected: [], error: null, lastTool: null, lastCallAt: null, extensionId: chrome.runtime.id }
 
 const setStatus = (patch: Partial<BridgeStatus>) => {
   status = { ...status, ...patch }
@@ -61,7 +75,9 @@ async function onMessage(message: any): Promise<unknown> {
     return whole ? onMessage(whole) : undefined
   }
   if (message?.type === 'clients') {
-    setStatus({ agents: message.count })
+    const before = new Map(status.connected?.map(a => [a.id, a]))
+    const now: ConnectedAgent[] = Array.isArray(message.clients) ? message.clients : []
+    setStatus({ agents: message.count, connected: now.map(a => ({ ...before.get(a.id), ...a, name: a.name || before.get(a.id)?.name || '', version: a.version || before.get(a.id)?.version || '' })) })
     return
   }
   if (message?.type === 'db-result') {
@@ -83,7 +99,9 @@ async function onMessage(message: any): Promise<unknown> {
       let result = await withWorkspace(homeWorkspace(), async () => {
         if (!(await getAuth())) return { content: [{ type: 'text', text: 'Nobody is signed in to this DevFlow workspace. Ask the person to open DevFlow and sign in with GitHub.' }], isError: true }
         const agent = { name: String(message.client?.name || 'Agent').slice(0, 40), session: message.client?.session ? String(message.client.session) : null }
-        setStatus({ lastTool: name, lastCallAt: new Date().toISOString() })
+        const used = { lastTool: String(name), lastCallAt: new Date().toISOString() }
+        const from = String(message.id).split(':')[0]
+        setStatus({ ...used, connected: status.connected?.map(a => (a.id === from ? { ...a, ...used, name: a.name || agent.name, version: a.version || String(message.client?.version ?? '').slice(0, 20) } : a)) })
         return runTool(getTools(), name, args, agent)
       })
       if (JSON.stringify(result).length > MAX_REPLY) {
@@ -168,7 +186,7 @@ export async function connectBridge(forDatabases = false) {
     parts.clear()
     dropPendingDb(error)
     const missing = !!error && /not found|forbidden|not allowed/i.test(error)
-    setStatus({ state: missing ? 'not-installed' : 'disconnected', agents: 0, error })
+    setStatus({ state: missing ? 'not-installed' : 'disconnected', agents: 0, connected: [], error })
   })
   const auth = await getAuth(homeWorkspace())
   const ws = await getWorkspace(homeWorkspace())
