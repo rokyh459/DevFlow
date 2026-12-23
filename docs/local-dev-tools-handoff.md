@@ -1,6 +1,6 @@
 # Handoff: local development tools
 
-As of 23 December 2026, version 0.56.0, branch `local-dev-tools`: **all ten steps of the plan are built. In the full browser suite 5 of 172 tests failed, and none of the five has passed since.** Not merged into `main`.
+As of 23 December 2026, version 0.56.0, branch `local-dev-tools`: **all ten steps of the plan are built. The five browser tests that failed in the full run pass now, run by themselves; the full suite has not been run again since.** Merged into `main`.
 
 ## What was asked
 
@@ -36,19 +36,18 @@ Bugs fixed on the way:
 
 ## Open
 
-The five that failed. A rerun was stopped before any of them finished.
+The five that failed in the full run, each run again by itself on `main`:
 
-1. **`e2e/home.spec.ts:4`** opened the wrong one of DevFlow's local databases. The test was changed after the run; not run since.
-2. **`e2e/shortcuts-all.spec.ts:54`** expected a window for "New API request", which opens a page. The test was changed after the run; not run since.
-3. **`e2e/skeleton.spec.ts:15`** fails on `overview-narrow-again`: the contributions card and its skeleton differ by 22 px at phone width. Cause not looked into.
-4. **`e2e/erd.spec.ts:327`** fails at line 346: two diagrams where one is expected after undo. It failed in an earlier full run too, then passed when rerun. Cause unknown.
-5. **`e2e/downloads.spec.ts:133`** waited 10 seconds for a download that didn't come. It failed the same way in an earlier run on a busy computer. Cause unknown.
+1. **`e2e/home.spec.ts:4`** and **`e2e/shortcuts-all.spec.ts:54`** pass with the changes made after that run.
+2. **`e2e/downloads.spec.ts:133`** is fixed. It left an event's window open, which comes back after a reload since 0.56.0 and lay over "Download all" on Photos.
+3. **`e2e/erd.spec.ts:327`** is fixed. It pressed Delete before the editor had the focus. Passed 8 of 8, after 2 failures in 3.
+4. **`e2e/skeleton.spec.ts:15`** passed 5 of 5 with nothing changed. Why it was 22 px off at phone width in the full run is unknown, so it may come back.
 
 Never tried for real:
 
 - A bug report from a real right-click. Tests can't open Chrome's menu, so the picture and Chrome's question for site access were not seen working.
 - Compose containers: only the parsing is tested, not a running project.
-- The browser tests on GitHub Actions: they run on a pull request to `main`. The first run of the other tests failed because the helper's test command named a folder; it now names the files (`packages/devflow-chrome-mcp/package.json`).
+- The browser tests on GitHub Actions: they run on a pull request to `main`. The types, unit and helper tests pass there.
 - The desktop app with these changes.
 
 The helper's version is still 0.8.0. A helper that is already installed updates itself from the extension. A new install with `npx` gets what is on npm, so publish the helper before releasing.

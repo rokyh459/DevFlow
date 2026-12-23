@@ -342,6 +342,8 @@ test('a doc holds words and several diagrams, each its own, and undo in the doc 
   if (await page.locator('.erd-page').count()) await done(page)
   const both = (await stored(page)).body
   await page.locator('#root .ProseMirror').first().evaluate(el => { const ed = (el as any).editor; let at = -1; ed.state.doc.descendants((n: any, p: number) => { if (n.type.name === 'erd') at = p }); ed.chain().focus().setNodeSelection(at).run() })
+  // The editor takes the focus a frame later. Until then it is on the diagram's button, which keeps its keys.
+  await expect.poll(() => prose(page).evaluate(el => (el.getRootNode() as ShadowRoot).activeElement === el)).toBe(true)
   await page.keyboard.press('Delete')
   await expect(page.locator('#root .erd-svg')).toHaveCount(1)
   await page.keyboard.press('Control+z')

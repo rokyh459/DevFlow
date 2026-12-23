@@ -172,6 +172,9 @@ test('Google: mail, calendar, photos, contacts, a long Drive list, and all servi
   await app.locator('.g-agenda-row', { hasText: 'Dentist' }).click()
   const event = await format(app, 'Calendar file', () => app.locator('.win[data-place="side"]').getByRole('button', { name: 'Download' }).click())
   expect(event.name).toBe('Dentist.ics'); expect(event.text()).toContain('LOCATION:Rua do Almada 12')
+  // Windows come back after a reload, and this one would lie over the buttons of the next page.
+  await app.locator('.win[data-place="side"]').getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(app.locator('.win')).toHaveCount(0)
 
   const png = { ...base, projectId: null, folderId: null, template: 'blank', format: 'file', body: '' }
   await table(app, 'docs', ['a', 'b'].map(x => ({ ...png, id: `I${x}`, title: x, file: { name: `${x}.png`, mime: 'image/png', size: 4 } })))
