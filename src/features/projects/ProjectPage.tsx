@@ -101,9 +101,10 @@ const editProject = (project: Project) => openForm({
     { key: 'name', label: 'Name', required: true, initial: project.name },
     { key: 'goal', label: 'Goal', initial: project.goal, placeholder: 'What is this for, and when is it done?' },
     { key: 'description', label: 'About', type: 'textarea', initial: project.description, placeholder: 'Background, links, how to run it…', hint: 'Shown on the overview. Markdown works.' },
+    { key: 'logo', label: 'Logo', type: 'logo', initial: project.logo ?? '', hint: 'A PNG, JPG, WebP or SVG. Without one, the key is shown.', preview: v => <ProjectMark size="m" project={{ key: project.key, color: v.color, logo: v.logo }} /> },
     { key: 'color', label: 'Colour', type: 'color', initial: project.color ?? COLORS[0], swatches: COLORS },
   ],
-  onSubmit: async values => { await act('project.update', { id: project.id, ...values }, { quiet: true }) },
+  onSubmit: async values => { await act('project.update', { id: project.id, ...values, logo: values.logo || null }, { quiet: true }) },
 })
 
 function ProjectActions({ project }: { project: Project }) {

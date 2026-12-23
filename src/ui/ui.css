@@ -1060,12 +1060,18 @@ body:has(.dt-dock[data-state='open']) .corner { translate: 0 calc(-1 * (3rem + v
 .editable:focus { background: var(--bg-hover); box-shadow: 0 0 0 2px var(--focus); }
 
 .page-spacer { flex: 1; }
-/* A project's key on its own colour. */
+/* A project's logo or key, on its own colour. */
 .project-mark {
   --c: var(--mark, oklch(0.53 0.17 var(--accent-hue))); flex: none; display: grid; place-items: center; width: 1.375rem; aspect-ratio: 1; margin-inline: -2px; border-radius: 6px;
   background: color-mix(in oklch, var(--c) 82%, black); color: oklch(0.99 0 0); font: 600 0.5rem/1 var(--ff-mono); letter-spacing: 0;
 }
 .project-mark.m { width: 1.75rem; margin: 0; border-radius: 8px; font-size: 0.625rem; }
+.project-mark[data-logo] { overflow: hidden; }
+.project-mark img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.logo-field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); border-radius: var(--r-control); }
+.logo-field.over { outline: 2px solid var(--focus); outline-offset: 4px; }
+.logo-field .project-mark { width: 2.25rem; margin-right: var(--s-1); }
+.logo-field .notice { flex-basis: 100%; }
 
 /* A row's title with a quiet second line. */
 .gh-main { flex: 1; min-width: 0; display: grid; }

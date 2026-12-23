@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CircleHelp, SquarePen, TriangleAlert } from 'lucide-react'
 import { useUi } from './state'
 import { Button, Checkbox, ColorField, DateField, Dropdown, Field, Input, PasswordField, RadioGroup, TextArea, WindowForm, closeWindow, openWindow, useWindows, type DropdownOption } from '../ui'
+import { LogoField } from './LogoField'
 
 /**
  * One look for every small form (new phase, new issue, confirm delete…): each is a window of its own.
@@ -11,10 +12,12 @@ export interface FormField {
   key: string
   label: string
   /** 'checkbox' gives 'true' or ''; 'multiselect' the values joined by commas; 'choice' shows every option as a card (two or three, each worth a line of explanation). */
-  type?: 'text' | 'textarea' | 'select' | 'multiselect' | 'choice' | 'checkbox' | 'date' | 'password' | 'color'
+  type?: 'text' | 'textarea' | 'select' | 'multiselect' | 'choice' | 'checkbox' | 'date' | 'password' | 'color' | 'logo'
   options?: readonly (string | DropdownOption)[]
   /** The colours to choose from, for type 'color'. */
   swatches?: string[]
+  /** For type 'logo': how it looks with what is filled in. */
+  preview?: (values: Record<string, string>) => ReactNode
   required?: boolean
   placeholder?: string
   hint?: string
@@ -145,6 +148,7 @@ function FormWindow({ spec, close }: { spec: FormSpec; close: () => void }) {
                   : f.type === 'date' ? <DateField value={value || null} onChange={v => { set(f.key, v ?? ''); if (!v && f.timeKey) set(f.timeKey, '') }}
                       {...f.timeKey ? { time: values[f.timeKey] || null, onTimeChange: (t: string | null, d: string) => { set(f.key, d); set(f.timeKey!, t ?? '') } } : {}} />
                     : f.type === 'color' ? <ColorField label={f.label} value={value} swatches={f.swatches} onChange={v => set(f.key, v)} />
+                    : f.type === 'logo' ? <LogoField value={value} onChange={v => set(f.key, v)} preview={f.preview?.(values)} />
                     : f.type === 'password' ? <PasswordField {...common} onChange={e => set(f.key, e.target.value)} />
                       : <Input {...common} inputMode={f.numeric ? 'numeric' : undefined} pattern={f.numeric ? '[0-9]*' : undefined} onChange={e => set(f.key, e.target.value)} />}
             </Field>

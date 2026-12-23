@@ -4,9 +4,11 @@ import type { Milestone, Project } from '../core/model/schemas'
 import { PRIORITY } from '../core/model/schemas'
 import type { DropdownOption } from '../ui'
 
-/** A project's mark: its key on its colour. */
-export const ProjectMark = ({ project, size = 's' }: { project: { key: string; color: string | null }; size?: 's' | 'm' }) =>
-  <span className={`project-mark ${size}`} style={project.color ? { '--mark': project.color } as React.CSSProperties : undefined} aria-hidden="true">{project.key.slice(0, 3)}</span>
+/** A project's mark: its logo or its key, on its colour. The colour is also seen behind a see-through logo. */
+export const ProjectMark = ({ project, size = 's' }: { project: { key: string; color: string | null; logo?: string | null }; size?: 's' | 'm' }) => (
+  <span className={`project-mark ${size}`} data-logo={project.logo ? true : undefined} style={project.color ? { '--mark': project.color } as React.CSSProperties : undefined} aria-hidden="true">
+    {project.logo ? <img src={project.logo} alt="" /> : project.key.slice(0, 3)}</span>
+)
 
 /**
  * Projects as dropdown choices: each with its mark, found by name, key or repo. Finished projects come last,

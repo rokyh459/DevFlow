@@ -79,7 +79,7 @@ async function shrink(blob: Blob): Promise<string | null> {
   if ('close' in picture) picture.close()
   return canvas.toDataURL('image/webp', 0.8)
 }
-async function decode(blob: Blob): Promise<ImageBitmap | HTMLImageElement> {
+export async function decode(blob: Blob): Promise<ImageBitmap | HTMLImageElement> {
   if (!/svg|icon/.test(blob.type)) return createImageBitmap(blob)
   // Drawn as a picture, an SVG can't run its scripts or load anything.
   const url = URL.createObjectURL(blob), img = new Image()
