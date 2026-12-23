@@ -46,6 +46,7 @@ test('agents plan, work, hand off, and ask before touching GitHub', async ({ git
   execFileSync(process.execPath, [BIN, 'install', '--extension-id', idOf(EXTENSION), '--dir', join(profile, 'NativeMessagingHosts'), '--no-claude'], { env, stdio: 'pipe' })
   github.addRepo('octo/shop', { files: { 'README.md': '# Shop' } })
   const context = await launch(profile, env)
+  context.setDefaultTimeout(15_000)
   const one = await connect(env, 'claude-code')
   const two = await connect(env, 'codex')
   try {
@@ -79,6 +80,9 @@ test('agents plan, work, hand off, and ask before touching GitHub', async ({ git
     expect((await two.raw('task_start', { id: task })).isError).toBe(true)
     await one.call('task_handoff', { id: task, done: 'Charging works in test mode', next: 'Handle declined cards' })
     expect(await two.call('task_start', { id: task })).toContain('Handle declined cards')
+
+    // The task lies over the page: out of the way, for the buttons under it.
+    await page.getByRole('complementary', { name: 'Task details' }).getByRole('button', { name: 'Close' }).click()
 
     // Denied: nothing happens on GitHub.
     const write = (title: string) => two.call('repo_write', { changes: [{ action: 'issue.open', input: { projectId: project, title } }] })

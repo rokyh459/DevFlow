@@ -41,6 +41,7 @@ test('sign in, plan a project without a repo, connect one, and a merged PR finis
   await task.getByLabel('Note', { exact: true }).fill('Stripe looks right')
   await task.getByRole('button', { name: 'Add note' }).click()
   await expect(task.getByText('Stripe looks right')).toBeVisible()
+  await task.getByRole('button', { name: 'Close' }).click() // it lies over the page's buttons
 
   // Connect a repo and take its open issue as a task.
   github.addRepo('octo/shop', { files: { 'README.md': '# Shop' } })
@@ -68,6 +69,7 @@ test('sign in, plan a project without a repo, connect one, and a merged PR finis
   await app.getByRole('dialog').getByRole('button', { name: 'Merge', exact: true }).click()
   await expect(app.getByRole('dialog')).toBeHidden()
   expect(pull.state).toBe('MERGED')
+  await app.locator('.win').getByRole('button', { name: 'Close', exact: true }).click()
   await tabs.getByRole('link', { name: 'Tasks' }).click()
   await app.getByRole('button', { name: 'Show', exact: true }).click()
   await expect(app.locator('.section', { hasText: 'Finished' }).getByText('Card payments')).toBeVisible()
@@ -261,27 +263,26 @@ test('the device code sign-in', async ({ blank, extensionId }) => {
   await blank.getByRole('heading', { level: 1, name: 'Home' }).waitFor({ timeout: 15_000 })
 })
 
-test('a Markdown doc is written, checked and shown in the reader', async ({ app }) => {
+test('a Markdown doc is written in place and kept as Markdown', async ({ app }) => {
   await app.getByRole('button', { name: 'New project' }).first().click()
   const dialog = app.getByRole('dialog', { name: 'New project' })
   await dialog.getByRole('radio', { name: /No repo yet/ }).check()
   await dialog.getByLabel('Name').fill('Docs')
   await dialog.getByRole('button', { name: 'Create project' }).click()
   await app.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: /Docs/ }).click()
-  await expect(app.getByRole('combobox', { name: 'Format' })).toHaveText(/Markdown/)
   await app.getByRole('button', { name: 'Create doc' }).click()
-  const editor = app.locator('.doc-editor textarea')
-  const doc = app.getByTestId('doc')
-  await expect(doc.locator('.reader-title')).toBeVisible()
-  const good = await editor.inputValue()
-  await editor.fill(good.replace('## Risks', '## Worries'))
-  await expect(app.getByText('Fix this before saving')).toBeVisible()
-  await expect(app.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
-  await editor.fill(good.replace(/## Goal\n\n.*\n/, '## Goal\n\n> [!WARNING]\n> We will write it down.\n'))
-  await app.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(app.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
-  await expect(doc.locator('.callout-warning')).toHaveText('We will write it down.')
-  await expect(doc.getByRole('button', { name: 'Copy Markdown' })).toBeVisible()
+  const text = app.locator('.ProseMirror')
+  // A plan keeps its sections: written under the first one.
+  await text.getByRole('heading', { name: 'Goal' }).click()
+  await app.keyboard.press('End'); await app.keyboard.press('Enter')
+  await app.keyboard.type('We will write it down.')
+  const body = () => app.evaluate(() => new Promise<string>(ok => {
+    const r = indexedDB.open('devflow-v3')
+    r.onsuccess = () => { const q = r.result.transaction('docs').objectStore('docs').getAll(); q.onsuccess = () => { r.result.close(); ok(q.result[0].body) } }
+  }))
+  await expect.poll(body).toContain('## Goal\n\nWe will write it down.')
+  await app.reload()
+  await expect(app.locator('.ProseMirror')).toContainText('We will write it down.')
 })
 
 test('a dialog that exists only while open animates out, and opens fresh the next time', async ({ app }) => {
@@ -585,6 +586,7 @@ test('a status of your own has a colour, shows everywhere, and leaves with its m
   await expect(app.getByRole('listitem', { name: 'Testing, 1 tasks' })).toContainText('Try the new lamp')
 
   await app.getByRole('link', { name: /Settings, signed in/ }).click()
+  await app.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Statuses' }).click()
   await app.getByRole('button', { name: 'Actions for “Testing”' }).click()
   await app.getByRole('menuitem', { name: 'Remove…' }).click()
   await app.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()

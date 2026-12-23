@@ -401,13 +401,14 @@ test('settings show one section at a time, picked in the list beside it', async 
 })
 
 test('a sound of one’s own: add a file, pick the part that plays, and it is the popup’s sound', async ({ app }) => {
+  const sound = app.getByRole('combobox', { name: 'Which sound', exact: true }) // the list has the same name while it closes
   // Six seconds of a tone, as a WAV file.
   const rate = 8000, n = rate * 6, wav = Buffer.alloc(44 + n * 2)
   wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22)
   wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(n * 2, 40)
   for (let i = 0; i < n; i++) wav.writeInt16LE(Math.round(Math.sin(2 * Math.PI * 440 * i / rate) * 20000), 44 + i * 2)
   await app.evaluate(() => { location.hash = '#/settings/notifications' })
-  await app.getByLabel('Which sound').click()
+  await sound.click()
   await app.getByRole('option', { name: 'Add your own…' }).click()
   const dialog = app.locator('.win', { hasText: 'Your own sound' })
   await dialog.locator('input[type=file]').first().setInputFiles({ name: 'ding.wav', mimeType: 'audio/wav', buffer: wav })
@@ -419,18 +420,18 @@ test('a sound of one’s own: add a file, pick the part that plays, and it is th
   await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('ding')
   await dialog.getByRole('button', { name: 'Use this sound' }).click()
   await expect(dialog).toHaveCount(0)
-  await expect(app.getByLabel('Which sound')).toContainText('ding')
+  await expect(sound).toContainText('ding')
   // Playing one from the list neither picks it nor closes the list.
-  await app.getByLabel('Which sound').click()
+  await sound.click()
   await app.getByRole('option', { name: 'Bell' }).hover()
   await app.getByRole('button', { name: 'Play “Bell”' }).click()
   await expect(app.getByRole('option', { name: 'Bell' })).toBeVisible()
   await app.keyboard.press('Escape')
-  await expect(app.getByLabel('Which sound')).toContainText('ding')
+  await expect(sound).toContainText('ding')
   // Edit it again, then delete it: the system's sound is back.
   await app.getByRole('button', { name: 'Edit your sound' }).click()
   const editor = app.locator('.win', { hasText: 'Edit “ding”' })
   await expect(editor.getByRole('slider', { name: 'Where it ends' })).toHaveAttribute('aria-valuenow', '2.5')
   await editor.getByRole('button', { name: 'Delete' }).click()
-  await expect(app.getByLabel('Which sound')).toContainText('Your system’s')
+  await expect(sound).toContainText('Your system’s')
 })

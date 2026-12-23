@@ -1,5 +1,5 @@
 import { test as base, chromium, type BrowserContext, type Page } from '@playwright/test'
-import { existsSync, mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir, homedir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -25,6 +25,8 @@ export function chromiumPath() {
 
 export function launch(profile = mkdtempSync(join(tmpdir(), 'devflow-e2e-')), env?: Record<string, string>) {
   const executablePath = chromiumPath()
+  // Made for one test: it goes with it. /tmp is often in memory, and a few hundred of these fill it.
+  const own = arguments[0] === undefined
   return chromium.launchPersistentContext(profile, {
     executablePath,
     // The default headless shell can't load extensions; full Chromium in new headless mode can.
@@ -32,6 +34,9 @@ export function launch(profile = mkdtempSync(join(tmpdir(), 'devflow-e2e-')), en
     headless: true, env,
     // GPU=1 draws on the graphics card, for measuring: headless Chrome draws on the processor.
     args: [...(process.env.GPU ? ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'] : []), `--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
+  }).then(context => {
+    if (own) context.on('close', () => rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
+    return context
   })
 }
 

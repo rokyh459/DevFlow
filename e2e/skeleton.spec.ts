@@ -74,7 +74,7 @@ test('a skeleton that was seen stays a moment, then the content fades in', async
   await app.waitForTimeout(600)
   const frames: { t: number; skeleton: boolean; opacity: number }[] = await app.evaluate(() => (window as any).frames_)
   const bones = frames.filter(f => f.skeleton), content = frames.filter(f => !f.skeleton)
-  expect(bones[bones.length - 1].t - bones[0].t).toBeGreaterThan(500)
+  expect(bones[bones.length - 1].t - bones[0].t).toBeGreaterThan(350) // HOLD in ui/Ghost.tsx, less a slow frame
   expect(content[0].opacity).toBeLessThan(0.5)
   expect(content[content.length - 1].opacity).toBe(1)
   // It never comes back once the content is there.

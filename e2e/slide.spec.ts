@@ -8,7 +8,7 @@ test('project tabs that don’t fit are under More, and the open one always show
   await form.getByRole('button', { name: 'Create project' }).click()
   await expect(app.getByRole('heading', { level: 1 })).toContainText('Shop')
   const tabs = app.getByRole('navigation', { name: 'Project' }), more = tabs.getByRole('button', { name: 'More' })
-  await expect(tabs.getByRole('link')).toHaveCount(8)
+  await expect(tabs.getByRole('link')).toHaveCount(10)
   await expect(more).toBeHidden()
   await app.setViewportSize({ width: 420, height: 860 })
   await expect(more).toBeVisible()
@@ -18,7 +18,7 @@ test('project tabs that don’t fit are under More, and the open one always show
   await expect(tabs.getByRole('link', { name: 'Activity' })).toHaveAttribute('aria-current', 'page')
   await expect.poll(() => tabs.evaluate(el => [...el.querySelectorAll('a:not([data-away]), .tab-more')].every(x => x.getBoundingClientRect().right <= innerWidth))).toBe(true)
   await app.setViewportSize({ width: 1280, height: 860 })
-  await expect(tabs.getByRole('link')).toHaveCount(8)
+  await expect(tabs.getByRole('link')).toHaveCount(10)
 })
 
 test('a row of tabs that doesn’t fit slides by dragging, and a click still opens a tab', async ({ app }) => {

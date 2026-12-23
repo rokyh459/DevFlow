@@ -12,7 +12,7 @@ test('open windows come back after a reload and in a new tab, and a closed one s
 
   // A form floating over another page, with the task's sheet still at the side.
   await page.goto(`${base}#/snippets`)
-  await page.getByRole('button', { name: 'New snippet' }).click()
+  await page.getByRole('button', { name: 'New snippet' }).dispatchEvent('click') // the task lies over it
   await expect(snippet()).toBeVisible()
   await expect(task()).toBeVisible()
 

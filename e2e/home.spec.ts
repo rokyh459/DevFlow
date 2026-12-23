@@ -23,8 +23,12 @@ test('Home is a dashboard: numbers, charts, and everything can be made from it',
   await expect.poll(() => years.evaluate(el => el.scrollLeft)).toBeLessThan(-400)
   await today.click()
   await expect(today).toBeHidden()
-  await page.locator('.home-heat .heat i').last().hover()
-  await expect(page.locator('.heat-tip')).toContainText(/contributions?/)
+  // Still sliding back to today, it hides the tooltip again: point until it has stopped.
+  await expect(async () => {
+    await page.mouse.move(0, 0)
+    await page.locator('.home-heat .heat i').last().hover()
+    await expect(page.locator('.heat-tip')).toContainText(/contributions?/, { timeout: 1000 })
+  }).toPass({ timeout: 15_000 })
   await expect(page.locator('.home-list', { hasText: 'GitHub activity' })).toContainText('Retry failed deliveries with backoff')
 
   const create = page.locator('.page-actions')
@@ -43,7 +47,7 @@ test('Home is a dashboard: numbers, charts, and everything can be made from it',
   // In the side panel the same things are behind one button, and nothing runs off the side.
   await page.setViewportSize({ width: 420, height: 860 })
   await create.getByRole('button', { name: 'New' }).click()
-  await expect(page.getByRole('menuitem')).toHaveText(['New task', 'New note', 'New doc', 'New snippet', 'New project'])
+  await expect(page.getByRole('menuitem')).toHaveText([/^New task/, /^New note/, /^New doc/, /^New snippet/, /^New project/]) // each with its keys
   expect(await page.locator('.home-list').evaluateAll(all => all.every(el => el.getBoundingClientRect().right <= innerWidth))).toBe(true)
 
   // A project's GitHub tab has the same for its own repo.

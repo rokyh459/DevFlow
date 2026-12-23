@@ -128,7 +128,7 @@ test('a project exports to Google Sheets, and ⌘K finds mail', async ({ app, co
   await expect.poll(() => Object.keys(google.tabs).length).toBe(1)
   const tabs = Object.values(google.tabs)[0]
   expect(Object.keys(tabs)).toEqual(['Tasks', 'Milestones'])
-  expect(tabs.Tasks[0][0]).toBe('Key')
+  await expect.poll(() => tabs.Tasks?.[0]?.[0]).toBe('Key') // made first, filled in after
 
   await app.keyboard.press('Control+k')
   await app.getByRole('combobox', { name: 'Search or run a command' }).fill('Marisol')

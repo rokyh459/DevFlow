@@ -1,11 +1,11 @@
-import { test, expect } from './fixtures'
+import { test, expect, signIn } from './fixtures'
 import { seed } from './seed'
 
 /* The toolbar popup is the app at 800×600: Home is the dashboard, the menu at the top left opens every page. */
 
-test('the popup does the work itself: the dashboard, a task opened in place, and every page under the menu', async ({ app, github, context, extensionId }) => {
+test('the popup does the work itself: the dashboard, a task opened in place, and every page under the menu', async ({ blank: app, github, context, extensionId }) => {
   await seed(github)
-  await app.reload()
+  await signIn(app, extensionId)
   await app.getByRole('link', { name: 'Relay', exact: true }).waitFor()
   const popup = await context.newPage()
   await popup.setViewportSize({ width: 800, height: 600 })
@@ -26,8 +26,9 @@ test('the popup does the work itself: the dashboard, a task opened in place, and
   await expect(sidebar).toBeHidden()
 
   // A task opens here, not in a tab.
-  await popup.locator('.row-title').first().click()
+  await popup.locator('.row-open').first().click({ position: { x: 130, y: 16 } })
   await expect(popup).toHaveURL(/task=/)
+  await popup.getByRole('complementary', { name: 'Task details' }).getByRole('button', { name: 'Close' }).click()
 
   await menu.click()
   await sidebar.getByRole('link', { name: 'Snippets' }).click()
