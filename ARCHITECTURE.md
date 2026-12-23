@@ -478,6 +478,8 @@ only pointed out (`otherRepo`). Requests are `local.…` ops on the databases' c
   `end.json`. To stop it the helper makes a file called `stop` and the runner ends its own process group, so nothing is ever
   ended by a number that may be another process by now. The environment is never written down. Unlinking a folder stops its runs.
   Containers are matched by Compose's `working_dir` label, and only services of the project's own Compose file are touched.
+- **.env files** (`env.js`): the helper answers with names of keys only. A value may take several lines and hold what looks like
+  `NAME=…` (a private key does), so quotes and key blocks are followed to their end, and an unclosed quote ends the reading.
 - **Only DevFlow's pages ask.** Agents' tools have no way to these ops.
 - **On this computer only.** Which folder a project has is in `chrome.storage.local` (`devflow_folders`), never in the backup.
 
@@ -494,6 +496,28 @@ what came until then.
 - **Environments, variables and history** are in `chrome.storage.local` (`devflow_api`, `devflow_api_history`), each sealed whole with
   the vault's key. History keeps the last 100 requests, never an answer.
 - An answer is shown as text or a picture, never as a page.
+
+## Looking back
+
+`core/model/cycle.ts` and `core/model/review.ts`, both plain calculations. `startedAt` is set in one place, `ctx.update` and `ctx.create`
+in the registry, whoever changes the status: only when a task leaves Backlog or Todo and has no start yet, so one that was already in
+progress gets no made-up date. For those `startsIn` finds the first move in Activity by its wording (“Moved “…” to In Progress”), so
+keep `tests/cycle.test.ts` in step when that changes. The weekly review reads `repoCache` for pull requests and asks GitHub nothing.
+
+`core/github/ciTask.ts` makes a task of a failed job: its links and the log up to the last `##[error]`. The person sees the text in a
+form before it is saved.
+
+## Reporting a bug
+
+`src/background/bug.ts`, `src/core/bug/report.ts`, `src/features/bug/`, `public/record-*.js`. The right-click item puts a `BugReport` in
+`chrome.storage.session`, and `#/bug` shows it. Only **Add task** writes anything: the picture with `doc.attach`, then `task.create`.
+
+- **Recording** registers two content scripts for that site and reloads the tab. `record-page.js` runs in the page's own world and
+  wraps `console.error`, `fetch` and `XMLHttpRequest`; `record-bar.js` runs in ours, passes problems on and shows the Stop bar.
+- **The page is not trusted.** The worker answers a content script only on `devflow:record`, and only for the top frame of the
+  recorded tab; every other message must come from a page of DevFlow's own (`isOurPage`). `problemOf` checks and cuts what comes in.
+- **Site access** is an optional host permission, asked for on the click. The site is kept in `devflow_bug_site` until it is given
+  back, so a worker that starts after Chrome was closed can still do it. A site that was allowed before is left alone.
 
 ## Skills
 

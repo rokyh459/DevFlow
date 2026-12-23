@@ -71,6 +71,18 @@ issues, pull requests and branches. **Ready to start** on Home lists the tasks t
 
 Progress is never typed in. It is the finished work, weighted by size.
 
+### How long they take
+
+DevFlow notes when a task first goes from Backlog or Todo to In Progress, or straight to In Review. An open task says when it
+**Started**, a finished one what it **Took**, by the clock with nights and weekends. **Time taken** at the bottom of Home puts the
+usual time of each size beside what that size is meant to be. For older tasks the start comes from Activity; without one there, they
+show no time. There is no timer to start or stop.
+
+### From a failed check
+
+In a project's **GitHub → Actions**, open a failed run and press **Make a task** on the job that failed. The form has the links and the
+end of the log, up to the error. Look it over: what is in it goes in your backup. Once made, the button opens that task.
+
 ### Let GitHub move them
 
 Put the task's key in the branch name or the pull request. The task's menu copies a branch name or creates the branch.
@@ -368,6 +380,25 @@ copy snippets, read your GitHub and Google pages, all without leaving the page y
 **Tasks**, **Docs** and **Notes** in the sidebar list everything, in a project or not. To see what still has no project, choose
 **No project** at the top. Pick a project for it there and it moves.
 
+### Look back on a week
+
+**Weekly review** at the bottom of Home (or C then Shift+E) writes a doc for the week and projects you choose: what shipped, with the time
+it took, what is stuck or late, and which pull requests wait. It is a doc like any other, with room for next week's plan. For an earlier
+week, what is stuck and waiting is how it stands today, and the doc says so.
+
+### Report a bug on a page
+
+Right-click the page and choose **Report a bug on this page**. DevFlow takes a picture of it and notes its address, your browser and
+the window's size. Give it a title, say what happened, and **Add task** makes a task labelled “bug”. Nothing is saved before that:
+**Discard** drops it all.
+
+Chrome can't tell what went wrong before you clicked. **Record the bug** loads the page again and collects its errors and failed
+requests while you make the bug happen; press **Stop** on the page when it has. Untick what doesn't belong in the task.
+
+- Chrome asks for access to that one site when you record, and DevFlow gives it back when you stop.
+- Tokens and passwords in addresses are taken out. The picture and the error texts are saved as they are, so look them over.
+- This needs the Chrome extension: the desktop and Android apps have no web pages to right-click.
+
 ## A project's folder
 
 The **Folder** tab links a project to its folder on this computer. That is all it needs: no GitHub repo, and not even git. It uses
@@ -379,6 +410,8 @@ the same helper as Databases. Press **Choose folder**, open the project's own fo
 - **Services** lists the scripts in `package.json` (those of a workspace's packages too) and the containers of the Compose file.
   Start and stop them, open the port they are on, and follow their log. A script keeps running when you close the browser, and
   DevFlow stops only the scripts it started. Unlinking the folder stops them.
+- **.env** compares each `.env` (with `.env.local`) to its `.env.example` and names the keys that are missing from either. **Copy**
+  gives you the missing lines to paste, without values. DevFlow never reads a value out of these files or changes them.
 - In a task's ⋯ menu, **Start its branch in the folder** makes the branch and goes to it; what you haven't committed comes along.
   **Start it in a worktree** makes a second folder beside the first (`shop.worktrees/…`), so the first stays as it is. The task
   is then In Progress.

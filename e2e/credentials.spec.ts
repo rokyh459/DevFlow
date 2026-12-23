@@ -49,7 +49,8 @@ test('passwords stay out of the browser’s files and out of reach of other exte
     await form.getByLabel('Password', { exact: false }).first().fill(NEW)
     await form.getByRole('button', { name: 'Show password' }).click()
     await page.reload()
-    await page.getByRole('button', { name: 'Add database' }).first().click()
+    // The form is open again, without what was typed in it.
+    await expect(form.getByLabel('Paste a connection URL')).toHaveValue('')
     await form.getByLabel('Paste a connection URL').fill(`postgresql://app:${NEW}@127.0.0.1:2/shop`)
     await form.getByRole('button', { name: 'Connect' }).click()
     await expect(form).toHaveCount(0)
