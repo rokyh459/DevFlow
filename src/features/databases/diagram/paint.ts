@@ -2,7 +2,9 @@ import { HEAD, ROW, WIDTH, type Card, type Model, type Tie } from './model'
 
 /** How the diagram looks, for any part of it at any size. Runs in the worker (paint.worker.ts), off the page's own thread. */
 export interface Colors { page: string; card: string; head: string; border: string; line: string; text: string; muted: string; faint: string; accent: string; soft: string; key: string; dot: string; /** Colours a table's bar can have, by name. */ tones: Record<string, string>; sans: string; mono: string }
-export interface Scene { model: Model; xs: Float64Array; ys: Float64Array; colors: Colors; hidden: Set<string>; /** The table picked, by index: it and its neighbours stand out. */ active: number; /** The one being dragged, left out. */ held: number }
+export interface Scene { model: Model; xs: Float64Array; ys: Float64Array; colors: Colors; hidden: Set<string>; /** The table picked, by index: it and its neighbours stand out. */ active: number; /** The one being dragged, left out. */ held: number; /** What stands out instead of `active` and its neighbours. */ glow?: Glow | null }
+/** By index: the cards and ties that stand out, the rows that are marked, and the card it is about. */
+export interface Glow { cards: Set<number>; ties: Set<number>; rows: [number, string][]; main: number }
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 
 const RADIUS = 12
@@ -29,7 +31,7 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
  * that says how much of a table is drawn: a picture between two zooms shows what the tiles around it show.
  */
 export function paint(ctx: Ctx, scene: Scene, x: number, y: number, s: number, w: number, h: number, detail = s) {
-  const { model: { cards, ties, near: around }, xs, ys, colors: c, hidden, active, held } = scene
+  const { model: { cards, ties, near: around }, xs, ys, colors: c, hidden, held, glow } = scene, active = glow ? glow.main : scene.active
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.globalAlpha = 1
   ctx.fillStyle = c.page
@@ -45,26 +47,29 @@ export function paint(ctx: Ctx, scene: Scene, x: number, y: number, s: number, w
     ctx.globalAlpha = 1
   }
   const gone = cards.map((card, i) => i === held || hidden.has(card.id))
-  const near = new Set(active >= 0 ? [active, ...around[active]] : [])
+  const near = glow ? glow.cards : new Set(active >= 0 ? [active, ...around[active]] : [])
+  const lit = glow && new Set([...glow.ties].map(i => ties[i])), mine = (t: Tie) => (lit ? lit.has(t) : t.from === active || t.to === active)
 
-  // Lines go under the tables: the quiet ones as one path, then the picked table's.
+  // Lines go under the tables: the quiet ones as one path (one for each strength), then the picked table's.
   const plain = detail < PLAIN, thin = Math.max(1.25, 1 / s), own: Tie[] = []
-  ctx.beginPath()
   const lines = (list: Iterable<Tie>, quiet: boolean) => {
     for (const tie of list) {
       if (gone[tie.from] || gone[tie.to]) continue
-      if (quiet && (tie.from === active || tie.to === active)) { own.push(tie); continue }
+      if (quiet && mine(tie)) { own.push(tie); continue }
       const g = curve(cards, xs, ys, tie)
       if (Math.max(g[0], g[2], g[4], g[6]) < x || Math.min(g[0], g[2], g[4], g[6]) > x1 || Math.max(g[1], g[7]) + 8 < y || Math.min(g[1], g[7]) - 8 > y1) continue
-      trace(ctx, g, tie.many, plain, tie.manyFrom)
+      trace(ctx, g, tie.many, plain, tie.manyFrom, tie.arrow !== undefined)
     }
   }
-  lines(ties, true)
-  ctx.lineWidth = thin
   ctx.strokeStyle = c.line
   // Hundreds of lines seen from afar would be a grey field with the tables lost in it.
   ctx.globalAlpha = (active >= 0 ? 0.35 : 1) * (1 - along(detail, 0.8, 0.1) * (1 - clamp(120 / ties.length, 0.22, 1)))
-  ctx.stroke()
+  for (const [strong, list] of byStrength(ties)) {
+    ctx.beginPath()
+    lines(list, true)
+    ctx.lineWidth = thin * strong
+    ctx.stroke()
+  }
   ctx.globalAlpha = 1
   if (own.length) {
     ctx.beginPath()
@@ -114,7 +119,7 @@ export function paint(ctx: Ctx, scene: Scene, x: number, y: number, s: number, w
   // The rows it is tied by, each once.
   ctx.fillStyle = c.soft
   const done = new Set<string>()
-  for (const t of own) for (const [i, name] of [[t.from, t.target], [t.to, t.column]] as const) {
+  for (const [i, name] of glow ? glow.rows : own.flatMap(t => [[t.from, t.target], [t.to, t.column]] as [number, string][])) {
     const n = cards[i].shown.findIndex(f => f.name === name)
     if (n < 0 || done.has(`${i}.${n}`)) continue
     done.add(`${i}.${n}`)
@@ -144,19 +149,34 @@ export function curve(cards: Card[], xs: ArrayLike<number>, ys: ArrayLike<number
   return [x1, ay, x1 + s1 * bend, ay, x2 + s2 * bend, by, x2, by, s1, s2]
 }
 /** One, a bar across the line; many, a crow's foot. */
-export function trace(ctx: Ctx, g: number[], many: boolean, plain: boolean, manyFrom = false) {
+export function trace(ctx: Ctx, g: number[], many: boolean, plain: boolean, manyFrom = false, arrow = false) {
   const [x1, y1, bx1, by1, bx2, by2, x2, y2, s1, s2] = g
   ctx.moveTo(x1, y1)
   ctx.bezierCurveTo(bx1, by1, bx2, by2, x2, y2)
   if (plain) return
+  if (arrow) { ctx.moveTo(x1 + s1 * 9, y1 - 5); ctx.lineTo(x1 + s1 * 1, y1); ctx.lineTo(x1 + s1 * 9, y1 + 5); return }
   if (manyFrom) { ctx.moveTo(x1, y1 - 6); ctx.lineTo(x1 + s1 * 11, y1); ctx.lineTo(x1, y1 + 6) } else { ctx.moveTo(x1 + s1 * 8, y1 - 5); ctx.lineTo(x1 + s1 * 8, y1 + 5) }
   if (many) { ctx.moveTo(x2, y2 - 6); ctx.lineTo(x2 + s2 * 11, y2); ctx.lineTo(x2, y2 + 6) } else { ctx.moveTo(x2 + s2 * 8, y2 - 5); ctx.lineTo(x2 + s2 * 8, y2 + 5) }
+}
+
+/** Ties by how strong their line is: all alike, unless they say how much they stand for. */
+const strengths = new WeakMap<Tie[], [number, Tie[]][]>()
+function byStrength(ties: Tie[]) {
+  let sorted = strengths.get(ties)
+  if (!sorted) {
+    const by = new Map<number, Tie[]>()
+    for (const t of ties) { const s = (t.arrow ?? 1) > 20 ? 2.6 : (t.arrow ?? 1) > 5 ? 1.7 : 1; const list = by.get(s); if (list) list.push(t); else by.set(s, [t]) }
+    strengths.set(ties, sorted = [...by])
+  }
+  return sorted
 }
 
 /* ── Tables ── */
 
 /** The name grows a little as the table shrinks, so it can be read for longer, but never out of its bar. */
-const titleSize = (card: Card, detail: number) => clamp(Math.min(14 * (TEXT / detail) ** 0.7, (card.w - 28) / (card.title.length * 0.58)), 14, 32)
+/** What its name has room for. */
+const roomOf = (card: Card) => card.w - 28 - (card.note ? card.note.length * 7 + 10 : 0)
+const titleSize = (card: Card, detail: number) => clamp(Math.min(14 * (TEXT / detail) ** 0.7, roomOf(card) / (card.title.length * 0.58)), 14, 32)
 
 /** The columns as lines: as long as their names and types, where those are. Fewer when they would run into each other. */
 function bars(ctx: Ctx, list: number[], cards: Card[], xs: ArrayLike<number>, ys: ArrayLike<number>, c: Colors, s: number, alpha: number) {
@@ -194,7 +214,8 @@ function drawCard(ctx: Ctx, card: Card, words: number, detail: number, c: Colors
   ctx.fillStyle = c.text
   const size = Math.round(titleSize(card, detail))
   ctx.font = `600 ${size}px ${c.sans}`
-  ctx.fillText(fitText(ctx, card.title, card.w - 28, size), 14, HEAD / 2 + 1)
+  ctx.fillText(fitText(ctx, card.title, roomOf(card), size), 14, HEAD / 2 + 1)
+  if (card.note) { ctx.font = `400 11px ${c.mono}`; ctx.fillStyle = c.muted; ctx.textAlign = 'right'; ctx.fillText(card.note, card.w - 14, HEAD / 2 + 1); ctx.textAlign = 'left' }
   if (words > 0) {
     ctx.globalAlpha = alpha * words
     // A font at a time: switching is the slow part.

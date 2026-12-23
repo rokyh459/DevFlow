@@ -8,3 +8,4 @@ export {
   type Reached,
 } from "./graph-index.js";
 export * from "./types.js";
+export { type Folder, foldersOf, shortNames } from "./folders.js";

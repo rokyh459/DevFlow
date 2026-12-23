@@ -1,0 +1,38 @@
+/* The map of a folder's code. The canvas and its panel are the database diagram's (databases/diagram/diagram.css). */
+.map-page { container: dbx / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
+.map-top, .map-with { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+.map-top { justify-content: space-between; }
+.map-age { display: flex; align-items: center; gap: var(--s-1); font: var(--t-meta); font-variant-numeric: tabular-nums; }
+.map-lost { font: var(--t-meta); overflow-wrap: anywhere; }
+.map-first { display: grid; gap: var(--s-2); justify-items: center; align-content: center; min-height: 18rem; text-align: center; }
+.map-first strong { font: var(--t-title); }
+.map-first progress { width: min(20rem, 100%); margin-top: var(--s-2); }
+.map-stage { container: dbx / inline-size; }
+/* What is above it on the page, so that all of it is on screen. */
+.map-stage:not(.full) { height: calc(100dvh - 24.5rem); min-height: 28rem; }
+.map-stage .db-dia-bar { right: 8.5rem; overflow: auto hidden; scrollbar-width: none; padding: 3px; margin: -3px; }
+.map-stage .db-dia-bar > * { flex: none; }
+.map-dot { display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--dot); }
+.map-dot[data-kind='screen'] { --dot: var(--blue); } .map-dot[data-kind='server'] { --dot: var(--green); } .map-dot[data-kind='data'] { --dot: var(--amber); } .map-dot[data-kind='test'] { --dot: var(--violet); }
+.map-side > header { align-items: start; padding-top: var(--s-3); }
+.map-side > header p { font: var(--t-meta); overflow-wrap: anywhere; }
+.db-dia-side.map-side h3 { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+.map-side > footer { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.map-side > footer .btn { flex: 1 1 auto; }
+.map-side section { min-width: 0; }
+.map-side li button { justify-content: space-between; }
+.map-side li button > span:last-child:not(.map-file) { flex: none; }
+.map-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.map-file { display: grid; min-width: 0; }
+.map-file small, .map-find small { color: var(--text-muted); font: var(--t-meta); overflow-wrap: anywhere; }
+.map-side ul.map-words { margin: 0; display: grid; gap: var(--s-1); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.map-exports { font-size: var(--fs-xs); color: var(--text-muted); overflow-wrap: anywhere; }
+.db-dia-list.map-find li { padding: 0; contain-intrinsic-height: 2.75rem; }
+.db-dia-list.map-find li button { display: flex; align-items: center; gap: var(--s-2); min-height: 2.75rem; white-space: normal; }
+.map-find li svg { flex: none; color: var(--text-muted); }
+.map-find li span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.map-path { overflow-wrap: anywhere; }
+.map-change { color: var(--text-muted); font: var(--t-meta); } .map-change[data-added='true'] { color: var(--green); }
+@media (pointer: coarse) { .map-side li button { min-height: 2.75rem; } }
+@container dbx (max-width: 34rem) { .map-stage .db-dia-bar { right: var(--s-3); } .map-side.db-dia-side { max-height: 60%; } }
+.dropdown-trigger.map-ref { width: max-content; max-width: min(100%, 22rem); }

@@ -204,3 +204,47 @@ test('a folder from GitHub connects the project, and says when it is from anothe
   await expect(page.locator('.folder-other')).toHaveText('This folder is from octo/other, not octo/shop.')
   await shot(page, 'other')
 })
+
+test('the map shows what a folder’s code is tied to, what looks wrong, its routes, and what a branch changes', async ({ page, home }) => {
+  const shop = join(home, 'code/shop'), git = (...args: string[]) => execFileSync('git', args, { cwd: shop, env: { ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com' }, stdio: 'pipe' }).toString()
+  const write = (files: Record<string, string>) => { for (const [name, text] of Object.entries(files)) { mkdirSync(join(shop, name, '..'), { recursive: true }); writeFileSync(join(shop, name), text) } }
+  write({
+    'package.json': '{"name":"shop","dependencies":{"next":"15.0.0","react":"19.0.0"}}', 'src/app/page.tsx': "import { Cart } from '../ui/Cart'\nexport default Cart", 'src/app/api/orders/route.ts': "import { all } from '../../../core/orders'\nexport const GET = () => Response.json(all())",
+    'src/ui/Cart.tsx': "import { all } from '../core/orders'\nexport const Cart = () => { void fetch('/api/orders'); return all() }", 'src/ui/Old.tsx': 'export const Old = 1',
+    'src/core/orders.ts': "import { price } from './prices'\nexport const all = () => price()", 'src/core/prices.ts': "import { all } from './orders'\nexport const price = () => all()",
+  })
+  git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-qm', 'Start')
+  await page.getByRole('button', { name: 'Choose folder' }).click()
+  await choose(page, 'shop')
+  await page.getByRole('button', { name: 'Map', exact: true }).click()
+  const stage = page.locator('.map-stage')
+  await expect(stage).toBeVisible()
+
+  // Found by name, and in the address: a reload shows the same.
+  await stage.getByRole('button', { name: 'Find' }).click()
+  await page.getByLabel('Find a file or folder').last().fill('orders.ts'); await page.keyboard.press('Enter')
+  const panel = page.locator('.map-side')
+  await expect(panel.getByRole('heading', { name: 'orders.ts' })).toBeVisible()
+  await expect(panel).toContainText('Used by 3'); await expect(panel).toContainText('In a cycle of 2 files')
+  await page.reload()
+  await expect(panel.getByRole('heading', { name: 'orders.ts' })).toBeVisible()
+  await panel.getByRole('button', { name: 'Show what it affects' }).click()
+  await expect(panel).toContainText('can reach 4 files')
+  await panel.getByRole('button', { name: 'Open in editor' }).click()
+  await expect.poll(() => existsSync(join(home, 'opened'))).toBe(true)
+
+  await page.getByRole('button', { name: /^Problems/ }).click()
+  await expect(page.locator('.section', { hasText: 'Nothing imports these' })).toContainText('Old.tsx')
+  await expect(page.locator('.section', { hasText: 'Cycles' })).toContainText('orders.ts ↔ prices.ts')
+  await page.getByRole('button', { name: /^Routes/ }).click()
+  await expect(page.getByRole('row', { name: /\/api\/orders/ })).toContainText('None found')
+  await shot(page, 'routes')
+
+  // Files changed since: opening the map reads them again, and Compare says what is new beside the last commit.
+  write({ 'src/ui/New.tsx': "import { Cart } from './Cart'\nexport const New = Cart" })
+  const before = git('status', '--porcelain')
+  await page.getByRole('button', { name: 'Compare', exact: true }).click()
+  await page.getByRole('button', { name: 'Rescan' }).click()
+  await expect(page.locator('.section', { hasText: 'Files' })).toContainText('New.tsx')
+  expect(git('status', '--porcelain')).toBe(before)
+})
