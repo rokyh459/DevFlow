@@ -11,6 +11,7 @@ import { SURFACE, inTab, type Surface } from './surface'
 import { enterActiveWorkspace } from '../core/bootstrap'
 import { setPageDraw } from '../core/drawing/offscreen'
 import { followWorkspaceSwitch } from './workspace'
+import { WINDOW_CODE } from './windowCode'
 
 const ROUTE_KEY = 'devflow-popup-route'
 
@@ -26,6 +27,7 @@ export function mountApp(surface: Surface) {
   SURFACE.current = surface
   applyTheme(useUi.getState().theme)
   syncOnLeave()
+  let windows: Promise<void> | undefined
   if (surface === 'popup') {
     // Chrome opens the popup without an address: back to the page it showed last.
     if (!location.hash.replace(/^#\/?/, '')) location.replace(localStorage.getItem(ROUTE_KEY) ?? '#/home')
@@ -46,10 +48,10 @@ export function mountApp(surface: Surface) {
   } else {
     saveSnapshotOnLeave()
     // The windows open last time, before the first render: the address then opens its own over them.
-    restoreWindows()
+    windows = restoreWindows(WINDOW_CODE)
   }
   // Everything below reads the active workspace's database and sign-ins; a switch to another one reloads every page.
-  void enterActiveWorkspace().then(() => { followWorkspaceSwitch(); render() })
+  void Promise.all([enterActiveWorkspace(), windows]).then(() => { followWorkspaceSwitch(); render() })
 }
 
 function render() {

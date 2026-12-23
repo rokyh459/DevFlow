@@ -164,10 +164,12 @@ export function windowKind<A>(kind: string, build: Build<A>) {
   return (args: A) => { const { content, ...options } = build(args); return openWindow(content, { ...options, restore: { kind, args } }) }
 }
 
-/** Opens what was open last time. Once, before the first render, after every windowKind is registered. */
-export function restoreWindows() {
+/** Opens what was open last time. Once, before the first render. `code` loads the windowKinds that aren't registered yet. */
+export async function restoreWindows(code: Record<string, () => Promise<unknown>> = {}) {
   let kept: Kept[] = []
   try { kept = JSON.parse(localStorage.getItem(KEPT) ?? '[]') } catch { /* unreadable: start empty */ }
+  const missing = new Set(kept.map(k => k.restore?.kind).filter(kind => !kinds.has(kind) && Object.hasOwn(code, kind)))
+  if (missing.size) await Promise.allSettled([...missing].map(kind => code[kind]()))
   let side = false
   const list: Win[] = []
   for (const k of [...kept].sort((a, b) => a.z - b.z)) {

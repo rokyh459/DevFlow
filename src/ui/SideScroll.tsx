@@ -55,7 +55,7 @@ export function SideScroll({ label, className, children, onView, ...rest }: { la
       <div {...rest} ref={ref} className="side-scroll-view" data-can={at.can || undefined} role="group" aria-label={label} tabIndex={at.can ? 0 : undefined}
         onScroll={e => { measure(); rest.onScroll?.(e) }}
         onPointerDown={e => { if (at.can && e.pointerType === 'mouse' && e.button === 0) { e.preventDefault(); drag.current = { x: e.clientX, left: ref.current!.scrollLeft }; e.currentTarget.setPointerCapture(e.pointerId) } }}
-        onPointerMove={e => { if (drag.current) ref.current!.scrollLeft = drag.current.left - (e.clientX - drag.current.x) }}
+        onPointerMove={e => { if (drag.current) ref.current!.scrollLeft = drag.current.left - (e.clientX - drag.current.x); rest.onPointerMove?.(e) }}
         onPointerUp={drop} onPointerCancel={drop}>
         {children}
       </div>
