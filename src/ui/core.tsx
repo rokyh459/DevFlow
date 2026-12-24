@@ -51,6 +51,9 @@ export function usePlaceAgain(open: boolean, isPositioned: boolean, update: () =
  */
 const PortalTarget = createContext<HTMLElement | null>(null)
 export const PortalProvider = PortalTarget.Provider
+/** Puts a part's own controls in a row its parent already has, so that they don't take a line of their own. The row gives its element once it is there. */
+export const InRow = ({ row, children }: { row: HTMLElement | null; children: ReactNode }) => (row ? createPortal(children, row) : null)
+
 export function Portal({ children }: { children: ReactNode }) {
   const target = useContext(PortalTarget)
   return createPortal(children, target ?? document.body)
