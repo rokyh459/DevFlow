@@ -5,7 +5,7 @@
  */
 const ORIGIN = 'https://www.youtube-nocookie.com/*'
 const RULE = 4153
-const SITE = 'https://sami999khan999.github.io/devflow-site/'
+const SITE = 'https://devflow.prodigycorp.workers.dev/'
 
 const api = () => (typeof chrome !== 'undefined' && chrome.permissions && chrome.declarativeNetRequest ? chrome : null)
 
