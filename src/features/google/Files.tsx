@@ -82,7 +82,7 @@ export function Files({ service, google }: { service: Service; google: GoogleAcc
 export function newGoogleFile(what: 'folder' | 'sheet' | 'doc', service: GoogleService = 'docs', here = 'root') {
   const [title, action] = what === 'folder' ? ['New folder', 'drive.folder'] : what === 'sheet' ? ['New Google Sheet', 'sheets.create'] : ['New Google Doc', 'docs.create']
   openForm({
-    title, submitLabel: 'Create', fields: [{ key: 'name', label: 'Name', required: true }],
+    title, submitLabel: `Create ${what}`, fields: [{ key: 'name', label: 'Name', required: true }],
     onSubmit: async ({ name }) => {
       const made = await googleAct(action, what === 'folder' ? { name, folderId: here } : { title: name }, { quiet: true })
       if (!made) return 'It wasn’t created.'

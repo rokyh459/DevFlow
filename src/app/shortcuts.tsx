@@ -7,7 +7,7 @@ import { overridesOf, resolve, type Lost, type Overrides, type Bindings } from '
 import { COMMAND, COMMANDS, type Command } from '../core/shortcuts/commands'
 import { ASKED } from '../core/shortcuts/outside'
 import { capsOf, sayKeys, strokeOf, strokesOf, worksInText } from '../core/shortcuts/keys'
-import { getShortcuts, newerShortcuts, SHORTCUTS_KEY, shareShortcuts } from '../core/shortcuts/prefs'
+import { getShortcuts, newerShortcuts, SHORTCUTS_KEY, shareShortcuts, type ShortcutPrefs } from '../core/shortcuts/prefs'
 import { currentWorkspace } from '../core/workspace/scope'
 import { setKV } from '../database/db'
 import { Button, Kbd, openWindow, WindowPanel, closeWindow } from '../ui'
@@ -37,11 +37,17 @@ export function Keys({ keys }: { keys: string }) {
   return <span className="keys" role="img" aria-label={sayKeys(keys, mac)}>{strokesOf(keys).map((s, i) => <React.Fragment key={i}>{i > 0 && <span className="keys-then" aria-hidden="true">then</span>}{capsOf(s, mac).map(c => <Kbd key={c}>{c}</Kbd>)}</React.Fragment>)}</span>
 }
 
+const use = (prefs: ShortcutPrefs) => { const overrides = overridesOf(prefs.keys); useBindings.setState({ overrides, ...resolve(overrides) }) }
+/** Saved, and in use at once: whoever is told that a key works can press it. */
+async function set(keys: Overrides) {
+  if (!(await act('shortcuts.set', { keys }, { quiet: true, undo: false }))) return false
+  use(await getShortcuts())
+  return true
+}
 /** Saves the person's shortcuts. Says what changed, with a way back. */
 export async function saveShortcuts(next: Overrides, said: string) {
   const before = useBindings.getState().overrides
-  if (!(await act('shortcuts.set', { keys: next }, { quiet: true, undo: false }))) return
-  useUi.getState().toast({ text: said, action: { label: 'Undo', run: () => void act('shortcuts.set', { keys: before }, { quiet: true, undo: false }) } })
+  if (await set(next)) useUi.getState().toast({ text: said, action: { label: 'Undo', run: () => void set(before) } })
 }
 
 /* ── What a page can do while it is open ── */
@@ -155,8 +161,7 @@ function useSavedKeys(on: boolean) {
     let first = true
     const tell = (workspace: string) => chrome?.runtime?.sendMessage?.({ type: 'devflow:changed', tables: ['kv'], workspace })?.catch?.(() => {})
     const sub = liveQuery(getShortcuts).subscribe(prefs => {
-      const overrides = overridesOf(prefs.keys)
-      useBindings.setState({ overrides, ...resolve(overrides) })
+      use(prefs)
       // Changed while this is open: the other workspaces follow. Before that, the one that was changed last is right.
       const job = first
         ? newerShortcuts().then(async newer => { if (newer) { await setKV(SHORTCUTS_KEY, newer); emitChange('kv'); tell(currentWorkspace()) } })

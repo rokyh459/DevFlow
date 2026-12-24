@@ -46,7 +46,7 @@ export function AccountPage() {
     <Page title={nav.label} icon={nav.icon} count={count || undefined}
       actions={<><IconButton small label="Get the latest from GitHub" onClick={refreshAccount}><RefreshCw size={15} className={p.loading ? 'spin' : undefined} /></IconButton>
         <ButtonLink size="s" href={`https://${THERE[nav.path](auth.login)}`} target="_blank" rel="noreferrer" icon={<ExternalLink size={13} />}>Open on GitHub</ButtonLink>
-        {page === 'projects' && !route.path[2] && <Button size="s" icon={<Plus size={13} />} onClick={newBoard}>New board</Button>}</>}>
+        {page === 'projects' && !route.path[2] && <Button size="s" variant="primary" icon={<Plus size={13} />} aria-label="New board" onClick={newBoard}>New<span className="hide-narrow">&nbsp;board</span></Button>}</>}>
       <div key={page} className="stack">
         {body[page] ? body[page]()
           : p.error && !d ? <Problem error={p.error} retry={p.reload} />

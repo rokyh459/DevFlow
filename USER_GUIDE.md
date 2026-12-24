@@ -425,7 +425,7 @@ along. When they would be written over, nothing happens and DevFlow says which f
 - With git you see the branch, what isn't committed (with the changes, new files too), what isn't pushed, and other worktrees.
   It is read again when you come back to DevFlow.
 - **Services** lists the scripts in `package.json` (those of a workspace's packages too) and the containers of the Compose file.
-  Start and stop them, open the port they are on, and follow their log. A script keeps running when you close the browser, and
+  Start and stop them, open the port they are on, and follow their log, where you can also find lines, open links, clear, stop and restart. A script keeps running when you close the browser, and
   DevFlow stops only the scripts it started. Unlinking the folder stops them.
 - **.env** compares each `.env` (with `.env.local`) to its `.env.example` and names the keys that are missing from either. **Copy**
   gives you the missing lines to paste, without values. DevFlow never reads a value out of these files or changes them.
@@ -474,18 +474,22 @@ back. It uses the same helper as Databases, so a server's CORS rules don't get i
 
 It works the way Postman does, and reads and writes Postman's files.
 
-- **Import** takes a Postman collection or environment, an **OpenAPI** or Swagger file, or a cURL command. A cURL command can also be
-  pasted into the address. In Postman, export a collection as v2.1. Files to send have to be chosen again.
+- **Import** takes a Postman collection or environment, an **OpenAPI** or Swagger file or its address, a `.env` file, or a cURL command.
+  Paste it, or drop one or more files; it says what it found before anything is saved. A cURL command can also be pasted into the address. In Postman, export a collection as v2.1. Files to send have to be chosen again.
 - **Collections** hold folders and requests. ⋯ on one adds to it, runs it, duplicates it or exports it for Postman. Drag to move or
   reorder. **Edit** sets a sign-in, variables and scripts for everything in it.
 - The page opens with a request to write in: type an address and press **Send**. **+** beside the open requests starts another.
 - **Params** is the address's query as a table: a tick turns one off without losing it. `/:id` in the address gets its own field.
+  Params, headers and form fields can be pasted several at once into an empty **Name**, and form data takes files dropped on it.
+- **Headers** also lists what is added when it is sent: the sign-in, the kind of body, cookies and DevFlow's own.
 - **Auth**: bearer token, basic, API key, OAuth 2.0 (client credentials, password, or a sign-in window with PKCE), JWT, digest and AWS
   Signature. The sign-in window opens only in the browser extension, not in the desktop app.
 - **Body**: JSON, form data with files (30 MB together), URL-encoded form, GraphQL, text, XML, HTML or a file.
 - Write `{{name}}` anywhere for a **variable**; typing `{{` suggests them. An environment (Local, Staging) has its own values, chosen at
   the top. They win over the collection's, and those win over the variables of every environment. `{{$guid}}`, `{{$timestamp}}`,
   `{{$randomEmail}}` and the like are made up each time.
+- **Variables** opens them all: each environment is a tab, **Use for requests** picks the one that counts, and a pasted `.env` fills the
+  rows. The lock hides a value and keeps it out of exports; the eye shows it for a moment.
 - **Scripts** run before and after a request, in JavaScript with Postman's `pm`: `pm.test`, `pm.expect`, `pm.environment.set`,
   `pm.sendRequest` and so on. They run in a sandbox, apart from DevFlow. `require` isn't there, so neither are libraries like CryptoJS.
 - **Send**, or Ctrl Enter from any field. The answer has its body (pretty, raw or as a page, with a search), cookies, headers, tests,

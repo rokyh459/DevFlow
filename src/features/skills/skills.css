@@ -9,7 +9,7 @@
 /* When to use it is what tells one skill from another, so it gets two lines, at a width that reads well. */
 .skill-main p, .skill-card > p { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font: var(--t-meta); color: var(--text-muted); max-width: 90ch; text-wrap: pretty; }
 .skill-link { font: var(--t-strong); color: inherit; text-decoration: none; white-space: nowrap; }
-.skill-cell { display: block; max-width: 34rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
+.skill-cell { display: block; max-width: 34rem; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; color: var(--text-muted); }
 td > .skill-facts { justify-content: flex-start; flex-wrap: nowrap; }
 .skill-facts { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--s-1) var(--s-3); font: var(--t-meta); color: var(--text-muted); }
 .skill-fact { display: inline-flex; align-items: center; gap: var(--s-1); white-space: nowrap; }
@@ -80,7 +80,7 @@ td > .skill-facts { justify-content: flex-start; flex-wrap: nowrap; }
 .skill-use { display: grid; gap: var(--s-3); padding: var(--s-4); }
 .skill-use > header { display: flex; align-items: center; gap: var(--s-3); }
 .skill-use > header > div { flex: 1; min-width: 0; display: grid; }
-.skill-use > header a { font: var(--t-strong); color: inherit; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skill-use > header a { font: var(--t-strong); color: inherit; text-decoration: none; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .skill-use > header a:hover { text-decoration: underline; }
 .skill-use > header div > span { font: var(--t-meta); color: var(--text-muted); white-space: nowrap; }
 .skill-use code { font: var(--t-mono); }

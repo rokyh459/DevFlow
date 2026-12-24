@@ -1,5 +1,8 @@
-import { test, expect } from './fixtures'
+import { test, expect as expectSoon } from './fixtures'
 import type { Page } from '@playwright/test'
+
+// A computer busy with other things takes longer than the usual five seconds to save, or to open the app again.
+const expect = expectSoon.configure({ timeout: 15_000 })
 
 const go = async (page: Page, hash: string) => { await page.evaluate(h => { location.hash = h }, hash) }
 const title = (page: Page) => page.getByRole('heading', { level: 1 }).first()

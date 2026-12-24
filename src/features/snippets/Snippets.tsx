@@ -49,15 +49,15 @@ export function Snippets() {
     { id: 'trash', label: 'Move to Trash', icon: <Trash2 size={15} />, danger: true, run: async (some, clear) => { if (await actMany('snippet.delete', some.map(s => ({ id: s.id })), n => `Moved ${plural(n, 'snippet')} to Trash`)) clear() } },
   ], table: { Title: s => s.title, Language: s => s.language, Tags: s => s.tags.join(', '), Project: s => projects.find(p => p.id === s.projectId)?.name ?? '', Code: s => s.body } })
   return (
-    <Page title="Snippets" icon={Code2} count={snippets?.length} actions={<>
-      {!!shown?.length && <Menu label={narrowed ? 'Download the snippets shown' : 'Download all snippets'} placement="bottom-end" items={recordFormats({ type: 'snippet', items: shown })} onPick={as => void downloadRecords({ type: 'snippet', items: shown }, as)}
-        trigger={p => <Button icon={<Download size={14} />} {...p}>{narrowed ? `Download ${shown.length}` : 'Download all'}</Button>} />}
-      <Button variant="primary" icon={<Plus size={14} />} onClick={() => openSnippet()}>New snippet</Button></>}>
-      {(!snippets || snippets.length > 0) && <div className="toolbar">{ticks.all}<SearchField wrapperClassName="toolbar-search" value={search} onChange={setSearch} placeholder="Find code…" aria-label="Find a snippet" />
-        {(languages.length > 1 || language) && <Select size="s" className="toolbar-pick" label="Language" prefix={language ? undefined : 'Language'} allowEmpty="Any" value={language} options={languages} onChange={setLanguage} />}
-        {(tags.length > 0 || tag) && <Select size="s" className="toolbar-pick" label="Tag" prefix={tag ? undefined : 'Tag'} allowEmpty="Any" value={tag} options={tags} onChange={setTag} />}
-        {(used.length > 0 || projectId) && <Select size="s" className="toolbar-pick" label="Project" prefix={projectId ? undefined : 'Project'} allowEmpty="Any" value={projectId} options={projectOptions(used)} onChange={setProjectId} />}
+    <Page title="Snippets" icon={Code2} count={snippets?.length} actions={<Button variant="primary" icon={<Plus size={14} />} onClick={() => openSnippet()}>New snippet</Button>}>
+      {(!snippets || snippets.length > 0) && <div className="toolbar">{ticks.all}<SearchField size="s" wrapperClassName="toolbar-search" value={search} onChange={setSearch} placeholder="Find code…" aria-label="Find a snippet" />
+        {(languages.length > 1 || language) && <Select size="s" variant="ghost" className="dt-filter" label="Language" prefix="Language" allowEmpty="Any" value={language} options={languages} onChange={setLanguage} />}
+        {(tags.length > 0 || tag) && <Select size="s" variant="ghost" className="dt-filter" label="Tag" prefix="Tag" allowEmpty="Any" value={tag} options={tags} onChange={setTag} />}
+        {(used.length > 0 || projectId) && <Select size="s" variant="ghost" className="dt-filter" label="Project" prefix="Project" allowEmpty="Any" value={projectId} options={projectOptions(used)} onChange={setProjectId} />}
         {(language || tag || projectId) && <Button small variant="ghost" onClick={() => { setLanguage(null); setTag(null); setProjectId(null) }}>Clear</Button>}
+        <span className="page-spacer" />
+        {!!shown?.length && <Menu label={narrowed ? 'Download the snippets shown' : 'Download all snippets'} placement="bottom-end" items={recordFormats({ type: 'snippet', items: shown })} onPick={as => void downloadRecords({ type: 'snippet', items: shown }, as)}
+        trigger={p => <Button size="s" variant="ghost" icon={<Download size={14} />} {...p}>{narrowed ? `Download ${shown.length}` : 'Download all'}</Button>} />}
       </div>}
       <Ghost on={!shown}>{!shown || shown.length ? (
         <div className="stack"><div className="snippet-grid">

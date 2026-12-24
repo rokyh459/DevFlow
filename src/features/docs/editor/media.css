@@ -56,7 +56,7 @@
 .ed-media-kept { max-width: calc(100% - 1rem); }
 .ed-media-kept > .ed-media-action { position: static; gap: 0.3125rem; max-width: 100%; padding: 0 0.5rem; color: var(--fg-muted); white-space: nowrap; }
 .ed-media-kept > .ed-media-action > svg { flex: none; }
-.ed-media-kept > .ed-media-action > span { overflow: hidden; min-width: 0; color: var(--fg); text-overflow: ellipsis; }
+.ed-media-kept > .ed-media-action > span { overflow: hidden; min-width: 0; color: var(--fg); animation: fade-end linear both; animation-timeline: scroll(self inline); }
 /* On a small picture only where it is kept, as an icon: the name is in its tooltip and its menu. */
 .ed-resize { container-type: inline-size; }
 :is(td, th) .ed-resize { container-type: normal; }
@@ -78,7 +78,7 @@
 /* The picture a chip holds, small (app/Thumb.tsx): the page's own styles don't reach in here. */
 .ed-chip .thumb { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; flex: none; width: 1.125rem; height: 1.125rem; border-radius: 4px; }
 .ed-chip .thumb img { width: 100%; height: 100%; margin: 0; border-radius: inherit; object-fit: cover; }
-.ed-chip-name { overflow: hidden; min-width: 0; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.ed-chip-name { overflow: hidden; min-width: 0; font-weight: 500; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .ed-chip-meta { flex: none; color: var(--fg-muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
 .ed-chip-more { display: grid; place-items: center; flex: none; width: 1.375rem; height: 1.375rem; padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--fg-muted); cursor: pointer; }
 .ed-chip-more:hover, .ed-chip-more[aria-expanded='true'] { background: var(--muted); color: var(--fg); }

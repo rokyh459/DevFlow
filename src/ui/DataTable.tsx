@@ -866,7 +866,7 @@ const Step = ({ label, disabled, onClick, children }: { label: string; disabled:
 
 const somethingOpen = () => !!document.querySelector('[role="menu"], [role="dialog"]:not(.dt-dock), [role="listbox"], dialog[open]')
 
-/** Ticks every row or card there is, or none. It stands in the list's own bar, before the search; its words show only in a page's or section's heading. */
+/** Ticks every row or card there is, or none. It stands in the list's own bar, before the search, or in the heading; its words are in its tooltip. */
 export function SelectAll({ count, total, noun, onChange }: { count: number; total: number; noun: readonly [string, string]; onChange: (on: boolean) => void }) {
   const name = !total ? 'Select all' : total === 1 ? `Select the ${noun[0]}` : `Select all ${plural(total, noun)}`
   return (

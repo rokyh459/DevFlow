@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ExternalLink, Keyboard, Plus, RotateCcw, Search as Glass, TriangleAlert, X } from 'lucide-react'
+import { ExternalLink, Keyboard, Plus, RotateCcw, TriangleAlert, X } from 'lucide-react'
 import { replaceKeys, sharedWith, swapKeys, takenBy, withKeys, type Overrides } from '../../core/shortcuts/bindings'
 import { COMMAND, COMMANDS, type Command } from '../../core/shortcuts/commands'
 import { caution, clash, refusal, sayKeys, strokeOf, worksInText } from '../../core/shortcuts/keys'
 import { plural } from '../../app/format'
 import { FIXED, Keys, mac, recording, saveShortcuts, useBindings } from '../../app/shortcuts'
 import { useUi } from '../../app/state'
-import { Button, cx, EmptyState, IconButton, Input, Kbd, Segmented, Tooltip } from '../../ui'
+import { Button, cx, EmptyState, IconButton, Kbd, SearchField, Segmented, Tooltip } from '../../ui'
 import { KeyboardPicture } from './KeyboardPicture'
 import { SetGroup, SetNote, SetSection } from './parts'
 import './shortcuts.css'
@@ -133,8 +133,8 @@ export function ShortcutsPanel() {
       <div className="sc-bar">
         {asking ? <div className="rec-row sc-ask"><Recorder done={keys => { setPressed(keys); setQ(''); setAsking(false); return null }} cancel={() => setAsking(false)} /></div>
           : pressed ? <div className="sc-pressed"><Keys keys={pressed} /><span>{shown.length ? plural(shown.length, 'shortcut') : 'Free'}</span><IconButton small label="Show all" onClick={() => setPressed(null)}><X size={14} /></IconButton></div>
-            : <Input type="search" aria-label="Search shortcuts" placeholder="Search by name or keys" leading={<Glass size={14} />} value={q} onChange={e => setQ(e.target.value)} />}
-        {!asking && !pressed && <Tooltip content="Press keys to see what they do"><Button icon={<Keyboard size={14} />} onClick={() => { setEditing(null); setAsking(true) }}>Press keys</Button></Tooltip>}
+            : <SearchField size="s" aria-label="Search shortcuts" placeholder="Search by name or keys" value={q} onChange={setQ} />}
+        {!asking && !pressed && <Tooltip content="Press keys to see what they do"><Button size="s" icon={<Keyboard size={14} />} onClick={() => { setEditing(null); setAsking(true) }}>Press keys</Button></Tooltip>}
         <span className="page-spacer" />
         <Segmented<Show> size="s" label="Show" value={show} onChange={setShow} options={[{ value: 'all', label: 'All' }, { value: 'changed', label: changed ? `Changed ${changed}` : 'Changed' }, { value: 'none', label: none ? `Not set ${none}` : 'Not set' }]} />
       </div>

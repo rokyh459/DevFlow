@@ -183,7 +183,7 @@ function TableList({ model, hidden, setHidden, pick }: { model: Model; hidden: S
     <div className="db-dia-list">
       <SearchField size="s" autoFocus value={find} onChange={setFind} placeholder="Table, or a column’s name" aria-label="Find a table" onKeyDown={e => { if (e.key === 'Enter' && list[0]) { e.preventDefault(); pick(list[0].id) } }} />
       <ul className="edge-y">
-        {list.slice(0, 300).map(c => <li key={c.id}><Checkbox aria-label={`Show ${c.title}`} checked={!hidden.has(c.id)} onChange={() => toggle(c.id)} /><button type="button" onClick={() => pick(c.id)}>{c.title}</button></li>)}
+        {list.slice(0, 300).map(c => <li key={c.id}><Checkbox aria-label={`Show ${c.title}`} checked={!hidden.has(c.id)} onChange={() => toggle(c.id)} /><button type="button" onClick={() => pick(c.id)}><span className="fade-end">{c.title}</span></button></li>)}
         {!list.length && <li className="db-dia-none">No table matches</li>}
         {list.length > 300 && <li className="db-dia-none">{(list.length - 300).toLocaleString()} more: type a name</li>}
       </ul>

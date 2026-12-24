@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ChevronRight, Code, Cookie, Copy, FileInput, History, MoreHorizontal, Pencil, Plus, Save, Send, SlidersHorizontal, SquareTerminal, Trash2, TriangleAlert, Unplug, Webhook, WandSparkles, X } from 'lucide-react'
-import { addSent, changeApi, forgetApi, variablesOf, type ApiAnswer, type ApiSettings } from '../../core/api/client'
+import { ArrowLeft, BookOpen, BookmarkPlus, ChevronRight, Code, Cookie, Copy, FileInput, History, MoreHorizontal, Pencil, Plus, RotateCcw, Save, Send, SlidersHorizontal, SquareTerminal, Trash2, TriangleAlert, Unplug, WandSparkles, Webhook, X } from 'lucide-react'
+import { addSent, changeApi, cookiesFor, forgetApi, variablesOf, type ApiAnswer, type ApiSettings } from '../../core/api/client'
 import { fromCurl } from '../../core/api/import'
 import { paramsOf, pathsOf, withParams } from '../../core/api/params'
-import { blankRequest, draftOf, foldersOf, hideSecrets, toCurl, toWire, type RequestDraft } from '../../core/api/request'
+import { blankRequest, draftOf, foldersOf, hideSecrets, PLAIN_SETTINGS, toCurl, toWire, type RequestDraft } from '../../core/api/request'
 import { runRequest } from '../../core/api/run'
 import { fill } from '../../core/api/variables'
 import { REQUEST_METHOD, type ApiRequest, type Collection } from '../../core/model/schemas'
@@ -11,13 +11,14 @@ import { act, useMedia, useProjects, useRecords } from '../../app/hooks'
 import { setParam, setParams, useRoute } from '../../app/router'
 import { Page } from '../../app/Shell'
 import { useUi } from '../../app/state'
-import { Button, Checkbox, EmptyState, Field, Fold, Ghost, IconButton, Input, Menu, NumberField, Segmented, Select, TextArea } from '../../ui'
+import { Button, Checkbox, EmptyState, Field, Fold, Ghost, IconButton, Input, Menu, NumberField, Pill, Segmented, Select, TextArea } from '../../ui'
+import { Markdown } from '../../ui/Markdown'
 import { reducedMotion } from '../../ui/core'
 import { HelperSetup } from '../databases/Databases'
 import { useHelper } from '../databases/shared'
-import { Answer, typeOf } from './Answer'
+import { Answer, CodeText, languageFor, toneOf, typeOf } from './Answer'
 import { AuthForm } from './Auth'
-import { CodeField, FilePick, HEADERS, Pairs, VarInput, VarsProvider } from './fields'
+import { AddedHeaders, CodeField, FilePick, HEADERS, headerValues, Pairs, Tools, ToolSlot, VarInput, VarsProvider } from './fields'
 import { Method, Sidebar } from './Sidebar'
 import { SocketPanel, useSocket } from './Socket'
 import { becomes, closeTab, isNew, openTab, restoreOpen, setBusy, setDraft, setResult, useApiSettings, useWork } from './state'
@@ -129,7 +130,7 @@ const bodiless = (method: string) => method === 'GET' || method === 'HEAD'
 const first = (d: RequestDraft): Part => (d.bodyKind !== 'none' && !bodiless(d.method) ? 'body' : paramsOf(d.url, d.params).length || pathsOf(d.url, d.paths).length ? 'params' : d.headers.length ? 'headers' : 'params')
 
 function Editor({ id, saved, draft: d, settings, folders: every, alone }: { id: string; saved?: ApiRequest; draft: RequestDraft; settings: ApiSettings; folders: Collection[]; alone: boolean }) {
-  const [part, setPart] = useState<Part>(() => first(d)), [shown, setShown] = useState<number | null>(null)
+  const [part, setPart] = useState<Part>(() => first(d)), [shown, setShown] = useState<number | null>(null), [slot, setSlot] = useState<HTMLElement | null>(null), [reads, setReads] = useState(!!d.about.trim())
   const result = useWork(s => s.results[id]), busy = useWork(s => s.busy[id]) !== undefined, changed = useWork(s => !!s.drafts[id])
   // From what is typed now: two changes can come before the page is drawn again.
   const set = (p: Partial<RequestDraft>) => setDraft(id, { ...(useWork.getState().drafts[id] ?? d), ...p })
@@ -138,11 +139,13 @@ function Editor({ id, saved, draft: d, settings, folders: every, alone }: { id: 
   const { wire, missing: gone } = toWire(d, vars, auth), scripted = [d.pre, ...folders.map(f => f.pre)].some(s => s.trim())
   // What a script before it gives a value isn't missing yet.
   const missing = scripted ? gone.filter(m => m.startsWith(':')) : gone, names = missing.filter(m => !m.startsWith(':')), paths = missing.filter(m => m.startsWith(':'))
+  const unusual = !d.settings.follow || !d.settings.verify || !d.settings.cookies || d.settings.timeout !== PLAIN_SETTINGS.timeout
   const sends = !bodiless(d.method), params = paramsOf(d.url, d.params), parts = pathsOf(d.url, d.paths)
   const toast = (text: string) => useUi.getState().toast({ text })
   const ws = /^wss?:\/\//i.test(wire.url), socket = useSocket(wire.url)
 
-  const answer = useRef<HTMLDivElement>(null)
+  const answer = useRef<HTMLDivElement>(null), tabs = useRef<HTMLDivElement>(null)
+  useEffect(() => { tabs.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [part])
   const go = async () => {
     if (ws) { if (socket.state === 'closed' && !missing.length) socket.open(); return }
     if (!wire.url || missing.length) return
@@ -187,7 +190,19 @@ function Editor({ id, saved, draft: d, settings, folders: every, alone }: { id: 
     setPart(first(curl))
     toast('Filled in from the cURL command')
   }
-  const example = (a: ApiAnswer) => { set({ examples: [...d.examples, { name: `${a.status} ${a.statusText}`.trim(), status: a.status, type: typeOf(a), body: (a.text ?? '').slice(0, 100_000) }] }); setPart('about'); toast('Kept as an example. Save the request to keep it.') }
+  /** What goes out besides what is typed: the sign-in, the kind of body, and what the helper adds. */
+  const added = () => {
+    const typed = new Set(d.headers.filter(h => h.on).map(h => h.name.trim().toLowerCase())), out: { name: string; value: string; from: string }[] = []
+    const put = (name: string, value: string, from: string) => { if (!typed.has(name.toLowerCase())) out.push({ name, value, from }) }
+    for (const [name, value] of wire.headers) if (!typed.has(name.toLowerCase())) put(name, name === 'Content-Type' ? value : value.replace(/^(\S+ )?(.{0,3}).*$/s, '$1$2…'), name === 'Content-Type' ? 'Body' : 'Auth')
+    if (['oauth2', 'jwt', 'digest', 'aws'].includes(auth.kind)) put('Authorization', 'made when it is sent', 'Auth')
+    if (wire.parts) put('Content-Type', 'multipart/form-data', 'Body')
+    const jar = d.settings.cookies ? cookiesFor(wire.url, settings.cookies) : []
+    if (jar.length) put('Cookie', jar.map(c => c.name).join(', '), 'Cookies')
+    put('User-Agent', 'DevFlow', 'DevFlow'); put('Accept', '*/*', 'DevFlow'); put('Accept-Encoding', 'gzip, deflate, br', 'DevFlow')
+    return out
+  }
+  const example = (a: ApiAnswer) => { set({ examples: [...(useWork.getState().drafts[id] ?? d).examples, { name: `${a.status} ${a.statusText}`.trim(), status: a.status, type: typeOf(a), body: (a.text ?? '').slice(0, 100_000) }] }); setPart('about'); toast('Saved as an example. Save the request to keep it.') }
   const count = (n: number) => (n ? <span className="count">{n}</span> : null), dot = (on: boolean) => on && <span className="api-dot" role="img" aria-label="Set" />
   const kind = d.bodyKind, code = { json: 'json', xml: 'markup', html: 'markup', text: 'text' }[kind as 'json'] as 'json' | 'markup' | 'text' | undefined
   const tidy = () => { try { set({ body: tidyJson(d.body) }) } catch { toast('This isn’t valid JSON, so it stays as it is') } }
@@ -213,38 +228,46 @@ function Editor({ id, saved, draft: d, settings, folders: every, alone }: { id: 
         {names.length > 0 && <Missing names={names} label={names.length === 1 ? 'Set it' : 'Set them'} onSet={() => openEnvironments(names)} />}
         {paths.length > 0 && <Missing names={paths} label="Fill in" onSet={() => { setPart('params'); requestAnimationFrame(() => document.querySelector<HTMLElement>(`[aria-label="Value of ${paths[0].slice(1)}"]`)?.focus()) }} />}
         {ws ? <SocketPanel socket={socket} message={d.body} onMessage={body => set({ body })} fill={t => fill(t, vars)} /> : <>
-          <div className="api-parts" data-glass-scroll="hidden"><Segmented<Part> size="s" label="Part of the request" value={part} onChange={setPart} options={[
+          <div className="api-parts"><div ref={tabs} className="api-parts-tabs" data-glass-scroll="hidden"><Segmented<Part> size="s" label="Part of the request" value={part} onChange={setPart} options={[
             { value: 'params', label: <>Params {count(params.filter(p => p.on && p.name).length + parts.length)}</> }, { value: 'auth', label: <>Auth {dot(auth.kind !== 'none')}</> }, { value: 'headers', label: <>Headers {count(d.headers.filter(h => h.on && h.name).length)}</> },
-            { value: 'body', label: <>Body {dot(sends && kind !== 'none')}</> }, { value: 'scripts', label: <>Scripts {dot(!!(d.pre.trim() || d.post.trim()))}</> }, { value: 'settings', label: <>Settings {dot(!d.settings.follow || !d.settings.verify || !d.settings.cookies || d.settings.timeout !== 30)}</> }, { value: 'about', label: <>Docs {count(d.examples.length)}</> }]} /></div>
+            { value: 'body', label: <>Body {dot(sends && kind !== 'none')}</> }, { value: 'scripts', label: <>Scripts {dot(!!(d.pre.trim() || d.post.trim()))}</> }, { value: 'settings', label: <>Settings {dot(unusual)}</> }, { value: 'about', label: <>Docs {d.examples.length ? count(d.examples.length) : dot(!!d.about.trim())}</> }]} /></div>
+            <div ref={setSlot} className="api-parts-tools" /></div>
+          <ToolSlot value={slot}><div className="api-part">
           {part === 'params' ? <>
+            {parts.length > 0 && <Pairs noun="part" fixed="In the path" list={parts} onChange={list => set({ paths: list })} />}
             <Pairs noun="parameter" list={params} onChange={list => set({ params: list, url: withParams(d.url, list) })} />
-            {parts.length > 0 && <section className="api-paths"><h3>In the path</h3><Pairs noun="part" fixed list={parts} onChange={list => set({ paths: list })} /></section>}
           </>
-            : part === 'headers' ? <Pairs noun="header" list={d.headers} words={HEADERS} onChange={headers => set({ headers })} />
+            : part === 'headers' ? <Pairs noun="header" list={d.headers} words={HEADERS} values={headerValues} onChange={headers => set({ headers })}><AddedHeaders list={added()} /></Pairs>
             : part === 'auth' ? <AuthForm auth={d.auth} onChange={a => set({ auth: a })} inherit={!!d.collectionId || d.auth.kind === 'inherit'} from={from} vars={vars} settings={settings} />
-            : part === 'scripts' ? <Scripts pre={d.pre} post={d.post} onChange={set} />
-            : part === 'settings' ? <div className="form-grid">
-              <Field label="Give up after" className="half" hint="Seconds, up to 600"><NumberField value={d.settings.timeout} min={1} max={600} onChange={v => set({ settings: { ...d.settings, timeout: v ?? 30 } })} /></Field>
-              <div className="api-checks">
-                <Checkbox label="Follow redirects" checked={d.settings.follow} onChange={follow => set({ settings: { ...d.settings, follow } })} />
-                <Checkbox label="Check the server’s certificate" checked={d.settings.verify} onChange={verify => set({ settings: { ...d.settings, verify } })} />
-                <Checkbox label="Send and keep cookies" checked={d.settings.cookies} onChange={cookies => set({ settings: { ...d.settings, cookies } })} />
-                <div><Button size="s" icon={<Cookie size={14} />} onClick={openCookies}>Show the cookies</Button></div>
+            : part === 'scripts' ? <Scripts pre={d.pre} post={d.post} onChange={set} above={[...folders].reverse()} />
+            : part === 'settings' ? <>
+              <Tools>{unusual && <Button size="s" variant="ghost" icon={<RotateCcw size={14} />} onClick={() => set({ settings: PLAIN_SETTINGS })}>Back to the usual</Button>}<Button size="s" variant="ghost" icon={<Cookie size={14} />} onClick={openCookies}>Cookies</Button></Tools>
+              <div className="api-settings">
+                <label className="api-setting"><span className="check-text"><span>Give up after</span><span className="check-desc">At most 600</span></span><NumberField size="s" unit="s" aria-label="Seconds until it gives up" value={d.settings.timeout} min={1} max={600} onChange={v => set({ settings: { ...d.settings, timeout: v ?? 30 } })} /></label>
+                <Checkbox label="Follow redirects" description="Go on to where the server sends it" checked={d.settings.follow} onChange={follow => set({ settings: { ...d.settings, follow } })} />
+                <Checkbox label="Check the server’s certificate" description="Turn off for one you made yourself" checked={d.settings.verify} onChange={verify => set({ settings: { ...d.settings, verify } })} />
+                <Checkbox label="Send and keep cookies" description="Those this server set before" checked={d.settings.cookies} onChange={cookies => set({ settings: { ...d.settings, cookies } })} />
               </div>
-            </div>
-            : part === 'about' ? <div className="form-grid">
-              <Field label="About this request"><TextArea autosize rows={3} value={d.about} onChange={e => set({ about: e.target.value })} /></Field>
-              {d.examples.map((x, i) => <div key={i} className="api-example"><div className="api-example-top"><IconButton small label={`${shown === i ? 'Hide' : 'Show'} ${x.name}`} aria-expanded={shown === i} onClick={() => setShown(shown === i ? null : i)}><ChevronRight size={14} className="api-chevron" /></IconButton><span className="mono">{x.status}</span><Input ghost size="s" value={x.name} aria-label={`Name of example ${i + 1}`} onChange={e => set({ examples: d.examples.map((y, n) => (n === i ? { ...y, name: e.target.value } : y)) })} /><IconButton small label={`Remove ${x.name}`} onClick={() => set({ examples: d.examples.filter((_, n) => n !== i) })}><X size={14} /></IconButton></div><Fold open={shown === i}><pre className="api-code mono">{x.body}</pre></Fold></div>)}
-              {!d.examples.length && <p className="field-hint">No examples yet. Save one from an answer.</p>}
-            </div>
-            : !sends ? <p className="muted">A {d.method} request has no body.</p>
-            : <div className="form-grid">
-              <div className="api-body-kind"><Select label="Kind of body" searchable={false} value={kind} options={BODIES} onChange={bodyKind => bodyKind && set({ bodyKind })} />{kind === 'json' && d.body.trim() && <Button size="s" variant="ghost" icon={<WandSparkles size={14} />} onClick={tidy}>Tidy up</Button>}</div>
+            </>
+            : part === 'about' ? <>
+              <Tools>{result?.answer?.text !== undefined && <Button size="s" variant="ghost" icon={<BookmarkPlus size={14} />} onClick={() => example(result.answer!)}>Save as an example</Button>}{!!d.about.trim() && <Button size="s" variant="ghost" icon={reads ? <Pencil size={14} /> : <BookOpen size={14} />} onClick={() => setReads(!reads)}>{reads ? 'Edit' : 'Read'}</Button>}</Tools>
+              {reads && d.about.trim() ? <Markdown source={d.about} onDoubleClick={() => setReads(false)} /> : <TextArea autosize rows={2} className="api-about" value={d.about} aria-label="About this request" placeholder="What it does and what it needs, in Markdown" onChange={e => set({ about: e.target.value })} />}
+              {d.examples.length > 0 && <div className="api-examples">{d.examples.map((x, i) => <div key={i} className="api-example"><div className="api-example-top">
+                <IconButton small label={`${shown === i ? 'Hide' : 'Show'} ${x.name}`} aria-expanded={shown === i} onClick={() => setShown(shown === i ? null : i)}><ChevronRight size={14} className="api-chevron" /></IconButton><Pill tone={toneOf(x.status)}>{x.status}</Pill>
+                <Input ghost size="s" value={x.name} aria-label={`Name of example ${i + 1}`} onChange={e => set({ examples: d.examples.map((y, n) => (n === i ? { ...y, name: e.target.value } : y)) })} />
+                <span className="faint">{x.type.split(';')[0]}</span><IconButton small label={`Copy ${x.name}`} onClick={() => void navigator.clipboard.writeText(x.body).then(() => toast('Copied the example'))}><Copy size={14} /></IconButton><IconButton small label={`Remove ${x.name}`} onClick={() => { setShown(null); set({ examples: d.examples.filter((_, n) => n !== i) }) }}><X size={14} /></IconButton>
+              </div><Fold open={shown === i}><CodeText text={x.body} language={languageFor(x.type, x.body)} label={x.name} /></Fold></div>)}</div>}
+            </>
+            : !sends ? <p className="api-say muted">A {d.method} request has no body.<Button size="s" onClick={() => set({ method: 'POST', ...(kind === 'none' ? { bodyKind: 'json' as const } : {}) })}>Make it a POST</Button></p>
+            : <>
+              <Tools>{kind === 'json' && d.body.trim() && <Button size="s" variant="ghost" icon={<WandSparkles size={14} />} onClick={tidy}>Tidy up</Button>}<Select size="s" className="api-kind" label="Kind of body" searchable={false} value={kind} options={BODIES} onChange={bodyKind => bodyKind && set({ bodyKind })} /></Tools>
               {kind === 'form' || kind === 'multipart' ? <Pairs noun="field" files={kind === 'multipart'} list={d.form} onChange={form => set({ form })} />
-                : kind === 'file' ? <FilePick file={d.file} label="The file to send" onChange={file => set({ file: file ?? null })} />
-                : kind === 'graphql' ? <><Field label="Query"><CodeField kind="graphql" label="Query" value={d.body} hint="query { orders { id } }" onChange={body => set({ body })} /></Field><Field label="Variables" error={wrongJson(d.graphql && fill(d.graphql, vars))}><CodeField kind="json" label="Variables" value={d.graphql} hint={'{ "id": "{{id}}" }'} onChange={graphql => set({ graphql })} /></Field></>
-                : code && <Field label="Body" hideLabel error={kind === 'json' ? wrongJson(wire.body) : undefined} hint={SECRET.test(d.body) ? 'There may be a password in it, and saving puts it in your backup. A {{variable}} stays on this computer.' : undefined}><CodeField kind={code} label="Body" value={d.body} onChange={body => set({ body })} /></Field>}
-            </div>}
+                : kind === 'file' ? <FilePick wide file={d.file} label="The file to send" onChange={file => set({ file: file ?? null })} />
+                : kind === 'graphql' ? <div className="api-two"><Field label="Query"><CodeField kind="graphql" label="Query" value={d.body} hint="query { orders { id } }" onChange={body => set({ body })} /></Field><Field label="Variables" error={wrongJson(d.graphql && fill(d.graphql, vars))}><CodeField kind="json" label="Variables" value={d.graphql} hint={'{ "id": "{{id}}" }'} onChange={graphql => set({ graphql })} /></Field></div>
+                : code ? <Field label="Body" hideLabel error={kind === 'json' ? wrongJson(wire.body) : undefined} hint={SECRET.test(d.body) ? 'There may be a password in it, and saving puts it in your backup. A {{variable}} stays on this computer.' : undefined}><CodeField kind={code} label="Body" value={d.body} hint={kind === 'json' ? '{ "name": "{{name}}" }' : ''} onChange={body => set({ body })} /></Field>
+                : <p className="muted">It is sent without a body.</p>}
+            </>}
+          </div></ToolSlot>
         </>}
       </form>
       {!ws && <div ref={answer} className="api-answer-place"><Answer result={result} busy={busy} first={alone} onExample={example} /></div>}
@@ -263,20 +286,29 @@ const SNIPPETS: { when: 'pre' | 'post'; label: string; code: string }[] = [
   { when: 'pre', label: 'Set a variable', code: "pm.environment.set('started', new Date().toISOString())" }, { when: 'pre', label: 'Add a header', code: "pm.request.headers.upsert({ key: 'X-Request-Id', value: pm.variables.replaceIn('{{$guid}}') })" },
   { when: 'pre', label: 'Send another request first', code: "const answer = await pm.sendRequest('https://example.com/token')\npm.variables.set('token', answer.json().token)" },
 ]
-/** What runs before and after, in Postman's words. The same for a request and a folder. */
-export function Scripts({ pre, post, onChange }: { pre: string; post: string; onChange: (p: { pre?: string; post?: string }) => void }) {
-  const [when, setWhen] = useState<'pre' | 'post'>(pre.trim() && !post.trim() ? 'pre' : 'post'), text = when === 'pre' ? pre : post
-  return <div className="form-grid">
-    <div className="api-body-kind"><Segmented size="s" label="When it runs" value={when} onChange={setWhen} options={[{ value: 'pre', label: 'Before' }, { value: 'post', label: 'After, tests' }]} />
-      <Menu label="Snippets" placement="bottom-end" onPick={(code: string) => onChange({ [when]: text.trim() ? `${text.trimEnd()}\n\n${code}\n` : `${code}\n` })} items={SNIPPETS.filter(s => s.when === when).map(s => ({ value: s.code, label: s.label }))} trigger={p => <Button size="s" variant="ghost" icon={<Plus size={14} />} {...p}>Snippet</Button>} /></div>
+/** What runs before and after, in Postman's words. The same for a request and a folder. `above`: the folders it is in, the outermost first. */
+export function Scripts({ pre, post, onChange, above = [] }: { pre: string; post: string; onChange: (p: { pre?: string; post?: string }) => void; above?: Collection[] }) {
+  const [when, setWhen] = useState<'pre' | 'post'>(pre.trim() && !post.trim() ? 'pre' : 'post'), text = when === 'pre' ? pre : post, first = above.filter(f => f[when].trim()).map(f => f.title)
+  const dot = (code: string) => !!code.trim() && <span className="api-dot" role="img" aria-label="Set" />
+  return <>
+    <Tools>
+      <Menu label="Snippets" placement="bottom-end" onPick={(code: string) => onChange({ [when]: text.trim() ? `${text.trimEnd()}\n\n${code}\n` : `${code}\n` })} items={SNIPPETS.filter(s => s.when === when).map(s => ({ value: s.code, label: s.label }))} trigger={p => <Button size="s" variant="ghost" icon={<Plus size={14} />} {...p}>Snippet</Button>} />
+      <Segmented size="s" label="When it runs" value={when} onChange={setWhen} options={[{ value: 'pre', label: <>Before {dot(pre)}</> }, { value: 'post', label: <>After, tests {dot(post)}</> }]} />
+    </Tools>
+    {first.length > 0 && <p className="field-hint">{first.length === 1 ? `The script of ${first[0]} runs first.` : `The scripts of ${first.join(', then ')} run first.`}</p>}
     <CodeField key={when} kind="javascript" label={when === 'pre' ? 'Script before the request' : 'Script after the request'} value={text} hint={when === 'pre' ? 'JavaScript with Postman’s pm, before it is sent' : "pm.test('Status is 200', () => pm.response.to.have.status(200))"} onChange={v => onChange({ [when]: v })} />
-  </div>
+  </>
 }
 
+/** Where the browser's own words say it goes wrong. */
+function lineOf(message: string, body: string) {
+  const line = /line (\d+)/.exec(message)?.[1] ?? (/end of JSON/.test(message) ? body.trimEnd().split('\n').length : null), at = /position (\d+)/.exec(message)?.[1]
+  return line ? `: look at line ${line}` : at ? `: look at line ${body.slice(0, Number(at)).split('\n').length}` : ''
+}
 /** With its variables filled in: `{"id": {{id}}}` is right once it is sent. */
 function wrongJson(body?: string) {
   if (!body?.trim()) return undefined
-  try { JSON.parse(body) } catch { return 'This isn’t valid JSON. It is sent as it is.' }
+  try { JSON.parse(body) } catch (e) { return `This isn’t valid JSON${lineOf((e as Error).message, body)}. It is sent as it is.` }
 }
 /** Also with a variable in the place of a value: it stands in as a text for a moment. */
 export function tidyJson(body: string) {

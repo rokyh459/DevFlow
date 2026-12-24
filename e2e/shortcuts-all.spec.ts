@@ -216,7 +216,7 @@ test('what is made by key is saved, in the right place', async ({ app }) => {
 
   await press(app, 'C Shift+D')
   await win.getByLabel('Name').fill('Report')
-  await win.getByRole('button', { name: 'Create', exact: true }).click()
+  await win.getByRole('button', { name: 'Create doc', exact: true }).click()
   await expect(app).toHaveURL(/google\/docs\/file\//)
 })
 

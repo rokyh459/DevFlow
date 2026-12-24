@@ -41,7 +41,11 @@
 /* Details: what's in the title bar replaces the title, and the contents scroll inside the card. */
 .win-slot { display: none; flex: 1; align-items: center; gap: var(--s-1); min-width: 0; }
 .win-slot:not(:empty) { display: flex; }
-.win-bar:has(> .win-slot:not(:empty)) > :is(h2, .win-icon) { display: none; }
+.win-bar:has(> .win-slot:not(:empty)):not(:has(.win-beside)) > :is(h2, .win-icon) { display: none; }
+.win-slot:has(> .win-beside) { flex: none; }
+.win-beside { display: flex; align-items: center; gap: var(--s-1); }
+.win-panel:has(+ .win-foot) { margin-bottom: 0; }
+.win-panel + .win-foot { margin: 0 var(--win-gap) var(--win-gap); }
 .win-slot .icon-btn, .win-slot .btn.ghost { color: var(--text-muted); }
 .win-panel { flex: 1; display: flex; flex-direction: column; margin: 0 var(--win-gap) var(--win-gap); container: sheet / inline-size; }
 .sheet-scroll { flex: 1; min-height: 0; }

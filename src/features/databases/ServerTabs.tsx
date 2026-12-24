@@ -36,12 +36,12 @@ export function ActivityView({ server }: { server: DbServer }) {
       <Facts waiting={!s.data} items={[['Running for', lasted(d.uptime ?? null)], ['Connections', d.connections ?? '—', d.maxConnections && `of ${d.maxConnections}`], ['Size', d.size ? fileSize(d.size) : '—'], ['Read from memory', d.cacheHits === null ? '—' : `${d.cacheHits}%`, 'over 95% is good']]} />
       <section aria-labelledby="db-running">
         <header><h3 id="db-running" className="label">Connections now</h3></header>
-        <Ghost quiet on={!s.data}>{!d.running.length ? <p className="muted">Nobody else is connected.</p> : (
+        <Ghost quiet on={!s.data}>{!d.running.length ? <p className="db-none">Nobody else is connected.</p> : (
           <div className="db-grid-wrap"><table className="db-table">
             <thead><tr><th className="end">ID</th><th>User</th><th>Database</th><th>State</th><th className="end">For</th><th>Statement</th>{!server.readOnly && <th><span className="sr-only">Actions</span></th>}</tr></thead>
             <tbody>{d.running.map(r => (
               <tr key={r.id}><td className="num">{r.id}</td><td>{r.user}</td><td>{r.database ?? <span className="faint">—</span>}</td><td>{/^(active|query|execute)$/i.test(r.state) ? <Pill tone="green">{r.state}</Pill> : <span className="muted">{r.state || '—'}</span>}</td><td className="num">{lasted(r.seconds)}</td>
-                <td className="mono" title={r.query}>{r.query || <span className="faint">—</span>}</td>
+                <td className="mono"><span className="fade-end">{r.query || <span className="faint">—</span>}</span></td>
                 {!server.readOnly && <td className="db-struct-do"><IconButton small label={`Stop the statement of ${r.id}`} onClick={() => stop(r.id, false)}><Ban size={13} /></IconButton>
                   <IconButton small label={`Close connection ${r.id}`} onClick={() => confirmAction(`Close connection ${r.id}?`, 'What it is doing is undone, and its app has to connect again.', 'Close connection', () => stop(r.id, true))}><OctagonX size={13} /></IconButton></td>}</tr>
             ))}</tbody>
@@ -51,7 +51,7 @@ export function ActivityView({ server }: { server: DbServer }) {
       <section aria-labelledby="db-settings">
         <header><h3 id="db-settings" className="label">Settings</h3><SearchField size="s" value={find} onChange={setFind} placeholder="Find a setting…" aria-label="Find a setting" /></header>
         <Ghost quiet on={!s.data}><div className="db-grid-wrap db-settings"><table className="db-table"><thead><tr><th>Name</th><th>Value</th><th>What it does</th></tr></thead>
-          <tbody>{settings.map(x => <tr key={x.name}><td className="mono">{x.name}</td><td className="mono" title={x.value}>{x.value || <span className="faint">empty</span>}</td><td className="muted" title={x.about}>{x.about}</td></tr>)}</tbody></table></div></Ghost>
+          <tbody>{settings.map(x => <tr key={x.name}><td className="mono">{x.name}</td><td className="mono"><span className="fade-end">{x.value || <span className="faint">empty</span>}</span></td><td className="muted"><span className="fade-end">{x.about}</span></td></tr>)}</tbody></table></div></Ghost>
       </section>
     </div>
   )

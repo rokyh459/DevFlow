@@ -230,7 +230,7 @@
 }
 .quick-hints li { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); height: 2rem; padding: 0 var(--s-2); border-radius: var(--r-xs); font: var(--t-body); cursor: pointer; }
 .quick-hints li.on { background: var(--bg-hover); }
-.quick-hints span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-hints span { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .quick-hints code { flex: none; font: var(--t-mono); font-size: 0.75rem; color: var(--text-faint); }
 /* The six dots at the end of a row that can be put in order. */
 .row:has(> .row-grip) { padding-right: calc(1.75rem + var(--s-2)); }

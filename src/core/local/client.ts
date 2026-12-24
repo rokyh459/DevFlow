@@ -59,9 +59,9 @@ export const local = {
   start: (folder: string, s: ScriptRef) => ask<ScriptRun | null>('start', { folder, dir: s.dir, name: s.name }),
   stop: (folder: string, s: ScriptRef) => ask<ScriptRun | null>('stop', { folder, dir: s.dir, name: s.name }),
   /** `from`: where the last answer ended (`next`). */
-  log: (folder: string, s: ScriptRef, from?: number) => ask<{ text: string; next: number; startedAt: string | null; running: boolean }>('log', { folder, dir: s.dir, name: s.name, from }),
+  log: (folder: string, s: ScriptRef, from?: number) => ask<{ text: string; next: number; startedAt: string | null; running: boolean } & Partial<Pick<ScriptRun, 'code' | 'stopped' | 'lost'>>>('log', { folder, dir: s.dir, name: s.name, from }),
   container: (folder: string, service: string, action: 'start' | 'stop') => ask('container', { folder, service, action }),
-  containerLog: (folder: string, service: string) => ask<{ text: string; running: boolean; startedAt: string | null }>('containerLog', { folder, service }),
+  containerLog: (folder: string, service: string) => ask<{ text: string; running: boolean; startedAt: string | null } & Partial<Pick<LocalService, 'code' | 'health'>>>('containerLog', { folder, service }),
   env: (folder: string) => ask<{ places: EnvPlace[] }>('env', { folder }),
   map: (folder: string, { have, quick }: { have?: string | null; quick?: boolean } = {}) => ask<LocalMap>('map', { folder, have: have ?? undefined, quick }),
   mapScan: (folder: string) => ask<LocalMap>('mapScan', { folder }),

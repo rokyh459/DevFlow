@@ -51,6 +51,18 @@ export function Menu<T>({ trigger, items: all, onPick, label, placement = 'botto
   const start = (at: 'first' | 'last', pointer: boolean) => { setInside(null); left.current = null; setByPointer(pointer); setOpen(at) }
   const close = (focus = true) => { setOpen(false); if (focus) triggerEl.current?.focus({ preventScroll: true }) }
   useOutsidePress(!!open, [triggerEl, menuRef], () => close(false))
+  // Focus can leave without a press (its button is hidden when the window gets narrow): Escape still closes it, and so does another page.
+  useEffect(() => {
+    if (!open) return
+    const key = (e: KeyboardEvent) => {
+      const at = document.activeElement
+      if (e.key !== 'Escape' || menuRef.current?.contains(at) || triggerEl.current?.contains(at)) return
+      e.preventDefault(); e.stopPropagation(); setOpen(false)
+    }
+    const away = () => setOpen(false)
+    document.addEventListener('keydown', key, true); window.addEventListener('hashchange', away)
+    return () => { document.removeEventListener('keydown', key, true); window.removeEventListener('hashchange', away) }
+  }, [open])
 
   const buttons = () => [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]:not([aria-disabled="true"])') ?? [])]
   useEffect(() => {

@@ -88,9 +88,9 @@
 @media (min-width: 46rem) { .tpl { grid-template-columns: 17rem minmax(0, 1fr); } }
 .tpl-list { display: grid; gap: var(--s-4); }
 .tpl-list fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-.tpl-list legend { padding: 0 var(--s-3) var(--s-1); font: var(--t-meta); color: var(--text-muted); }
+.tpl-list legend { padding: 0 var(--s-3) var(--s-1); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
 .tpl-item { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr) auto; align-items: center; gap: var(--s-2); position: relative; min-height: 2.25rem; padding: 0 var(--s-3); border-radius: var(--r-control); font: var(--t-body); cursor: pointer; }
-.tpl-item > :nth-child(3) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tpl-item > :nth-child(3) { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .tpl-item > :last-child { font: var(--t-meta); color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tpl-item:has(:checked) { background: var(--accent-soft); font-weight: 500; }
 .tpl-item:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
@@ -118,13 +118,13 @@
 .tpl-line > :nth-child(2) { flex: 1 1 11rem; }
 .tpl-line > :first-child { flex: 0 0 3.25rem; }
 .tpl-line > :last-child { flex: none; }
-.routine-single h2 { margin-bottom: var(--s-2); font: var(--t-strong); color: var(--text-muted); }
+.routine-single h2 { margin-bottom: var(--s-2); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
 
 /* Today: the parts of the day, each with its routines. */
 .day { display: grid; gap: var(--s-6); }
 .day-nav { display: inline-flex; align-items: center; gap: 2px; }
 .day-part { display: grid; gap: var(--s-3); }
-.day-part > h2 { display: flex; align-items: center; gap: var(--s-2); font: var(--t-strong); color: var(--text-muted); }
+.day-part > h2 { display: flex; align-items: center; gap: var(--s-2); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
 .routine-text h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-2); font: var(--t-title); overflow-wrap: anywhere; }
 .day-left { flex: none; display: inline-flex; align-items: center; gap: var(--s-1); font: var(--t-meta); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .day-left[data-done] { color: var(--green); font-weight: 500; }
@@ -195,7 +195,7 @@ button.habit-check:focus-visible { outline: 2px solid var(--focus); outline-offs
 .focus-pill > svg { flex: none; color: var(--accent-text); }
 .focus-pill[data-break] > svg { color: var(--green); }
 .focus-pill-text { flex: 1; min-width: 0; display: grid; padding-inline: var(--s-2); }
-.focus-pill-text > span { font: var(--t-meta); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.focus-pill-text > span { font: var(--t-meta); color: var(--text-muted); overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .focus-clock { font: var(--t-strong); font-variant-numeric: tabular-nums; }
 
 /* A guided run: one habit at a time. */
@@ -279,17 +279,17 @@ button.habit-check:focus-visible { outline: 2px solid var(--focus); outline-offs
 .plan-strip i[data-now] { width: 2px; background: var(--red); }
 .plan-strip p { display: flex; justify-content: space-between; margin-top: var(--s-1); font: var(--t-meta); font-size: var(--fs-2xs); color: var(--text-faint); }
 .plan-hours { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); margin-bottom: calc(-1 * var(--s-2)); font: var(--t-meta); color: var(--text-faint); }
-.plan-hours h3 { font: var(--t-meta); font-weight: 500; color: var(--text-muted); }
+.plan-hours h3 { font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
 .plan-tray { display: grid; justify-items: start; gap: var(--s-1); margin-inline: calc(-1 * var(--s-2)); }
-.plan-tray h3 > span { margin-left: auto; font-weight: 400; color: var(--text-faint); text-align: right; }
-.plan-tray h3 { display: flex; gap: var(--s-3); width: 100%; padding-inline: var(--s-2); font: var(--t-meta); font-weight: 500; color: var(--text-muted); }
+.plan-tray h3 > span { margin-left: auto; font: var(--t-meta); text-transform: none; letter-spacing: 0; color: var(--text-faint); text-align: right; }
+.plan-tray h3 { display: flex; gap: var(--s-3); width: 100%; padding-inline: var(--s-2); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
 .plan-tray ul { display: grid; width: 100%; margin: 0; padding: 0; list-style: none; }
 .plan-tray li { display: flex; align-items: center; gap: var(--s-2); min-height: 2.25rem; padding: 0 var(--s-1) 0 var(--s-2); border-radius: var(--r-control); }
 .plan-tray li[draggable='true'] { cursor: grab; }
 .plan-tray li > .routine-meta { flex: none; font-variant-numeric: tabular-nums; }
 .plan-tray [data-late] { color: var(--red); }
 .plan-tray [data-done] .plan-name { color: var(--text-muted); }
-.plan-name { flex: 1; min-width: 0; padding: var(--s-1) 0; border: 0; border-radius: 4px; background: none; color: var(--text); font: var(--t-body); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.plan-name { flex: 1; min-width: 0; padding: var(--s-1) 0; border: 0; border-radius: 4px; background: none; color: var(--text); font: var(--t-body); text-align: left; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; cursor: pointer; }
 .plan-name .key { margin-right: var(--s-2); }
 .plan-name:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 @media (hover: hover) { .plan-tray li:hover { background: var(--bg-hover); } }
@@ -297,7 +297,7 @@ button.habit-check:focus-visible { outline: 2px solid var(--focus); outline-offs
 .plan-tray li:has(> .home-sign) + li::before { content: ''; position: absolute; top: 0; left: var(--s-2); right: var(--s-2); height: 1px; background: var(--border-muted); }
 .plan-tray li { position: relative; }
 .plan-task { flex: 1; min-width: 0; display: grid; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--text); font: var(--t-body); text-align: left; cursor: pointer; }
-.plan-task > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-task > span { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .plan-task > :first-child { font-weight: 500; }
 .plan-task > :last-child { font: var(--t-meta); color: var(--text-muted); }
 .plan-task:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -320,7 +320,7 @@ button.habit-check:focus-visible { outline: 2px solid var(--focus); outline-offs
 .plan-block[data-fixed] { cursor: pointer; }
 .plan-block[data-kind='event'] { border-left-style: dotted; }
 .plan-block[data-kind='habit'] { --tone: var(--green); }
-.plan-block strong { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.plan-block strong { font-weight: 500; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
 .plan-block > span { color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
 .plan-block[data-short] { display: flex; align-items: center; gap: var(--s-2); padding-block: 0; }
 .plan-block[data-short] strong { white-space: nowrap; }
@@ -357,7 +357,7 @@ button.habit-check:focus-visible { outline: 2px solid var(--focus); outline-offs
 .journal-facts .journal-habits { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-4); }
 .journal-facts .journal-habits li { min-height: 0; }
 .journal-habits li { max-width: 100%; }
-.journal-habits button > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.journal-habits button > span:last-child { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .journal-habits .journal-more { background: none; color: var(--text); font-weight: 500; }
 .journal-habits button { max-width: 100%; display: inline-flex; align-items: center; gap: 6px; padding: 5px var(--s-3); border: 0; border-radius: var(--r-pill); background: var(--track); color: var(--text-muted); font: var(--t-meta); cursor: pointer; }
 .journal-habits :is([data-state='done'], [data-state='kept']) button { background: color-mix(in oklab, var(--green) 16%, transparent); color: color-mix(in oklab, var(--green) 70%, var(--text)); }
@@ -382,7 +382,7 @@ button.habit-check:focus-visible { outline: 2px solid var(--focus); outline-offs
 .journal-month > p { font: var(--t-meta); color: var(--text-muted); }
 .journal-month > p b { font-weight: 600; color: var(--text); }
 .journal-month > div button[data-week] { box-shadow: inset 0 0 0 1.5px var(--accent); }
-.journal-facts h3 { margin-top: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--border-muted); font: var(--t-meta); font-weight: 500; color: var(--text-muted); }
+.journal-facts h3 { margin-top: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--border-muted); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
 .journal-facts ul { display: grid; margin: var(--s-1) 0 0; padding: 0; list-style: none; }
 .journal-facts li { display: flex; align-items: center; gap: var(--s-2); min-height: 2rem; }
 .journal-facts > .btn { justify-self: start; margin-left: calc(-1 * var(--s-2)); }
@@ -417,7 +417,7 @@ button.habit-check:focus-visible { outline: 2px solid var(--focus); outline-offs
 .journal-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); font: var(--t-meta); color: var(--text-muted); }
 .journal-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
 .journal-list > .btn { justify-self: start; }
-.journal-list h3 { padding: var(--s-3) 0 var(--s-1) var(--s-2); font: var(--t-meta); font-weight: 500; color: var(--text-muted); }
+.journal-list h3 { padding: var(--s-3) 0 var(--s-1) var(--s-2); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
 .journal-list ul { display: grid; gap: 2px; margin: 0 calc(-1 * var(--s-2)); padding: 0; list-style: none; }
 .journal-list li button { display: flex; align-items: flex-start; gap: var(--s-3); width: 100%; padding: var(--s-2); border: 0; border-radius: var(--r-control); background: none; color: var(--text); font: var(--t-body); text-align: left; cursor: pointer; }
 .journal-list li b { font: var(--t-strong); }

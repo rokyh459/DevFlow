@@ -33,7 +33,7 @@ export function Approvals() {
   const wanted = route.params.get('id')
   const sorted = [...waiting].sort((a, b) => Number(b.id === wanted) - Number(a.id === wanted))
   return (
-    <Page title="Approvals" icon={ShieldCheck} narrow>
+    <Page title="Approvals" icon={ShieldCheck}>
       {sorted.length ? sorted.map(a => <ApprovalCard key={a.id} approval={a} />) : (
         <EmptyState art="approvals" title="Nothing is waiting">When an agent wants to change a project’s GitHub repo, your GitHub account or a connected Google service, it asks here first.</EmptyState>
       )}

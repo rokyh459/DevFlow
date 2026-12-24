@@ -271,11 +271,16 @@ export function WindowForm({ title, name, description, children, footer, size = 
 }
 
 /** Details in a window: `header` goes in the title bar, the contents scroll. They adapt with `@container sheet (min-width: …)`. */
-export function WindowPanel({ label, name, header, children, className, bare, width, height }: {
+export function WindowPanel({ label, name, header, tools, footer, children, className, bare, width, height }: {
   label: string
   /** What tells it apart in the dock. Default: `label`. */
   name?: string
+  /** Replaces the title. */
   header?: ReactNode
+  /** Beside the title, which stays. */
+  tools?: ReactNode
+  /** The window's own buttons, as a form has them. */
+  footer?: ReactNode
   children: ReactNode
   className?: string
   /** The contents scroll by themselves. */
@@ -286,10 +291,11 @@ export function WindowPanel({ label, name, header, children, className, bare, wi
   const here = useContext(Here)!
   useMeta(here.id, label, name?.trim() || label, width, height)
   return <>
-    {header && here.slot && createPortal(header, here.slot)}
+    {(header || tools) && here.slot && createPortal(header ?? <span className="win-beside">{tools}</span>, here.slot)}
     <div className={cx('win-card win-panel', className)}>
       {bare ? children : <ScrollArea className="sheet-scroll" innerClassName="sheet-body" focusable={false}>{children}</ScrollArea>}
     </div>
+    {footer && <footer className="win-foot">{footer}</footer>}
   </>
 }
 

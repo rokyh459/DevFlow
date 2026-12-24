@@ -42,7 +42,7 @@ export function PhotosPage() {
   const pick = async () => { setBusy(true); await fromPhotos(into); setBusy(false) }
   const add = useAddPhotos(into)
   const upload = <Button icon={<Upload size={14} />} loading={add.busy} onClick={() => void add.choose()}>Add from this computer</Button>
-  const button = <Button variant="primary" icon={<Plus size={14} />} loading={busy} onClick={pick}>Pick from Google Photos</Button>
+  const button = <Button variant="primary" icon={<Plus size={14} />} loading={busy} aria-label="Pick from Google Photos" onClick={pick}>Pick<span className="hide-narrow">&nbsp;from Google Photos</span></Button>
   return (
     <Page title="Photos" icon={Image} count={shown?.length || undefined}
       actions={<><ButtonLink variant="ghost" href="https://photos.google.com/" target="_blank" rel="noreferrer" icon={<ArrowUpRight size={13} />}>Open Google Photos</ButtonLink>

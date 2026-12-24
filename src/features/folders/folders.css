@@ -2,7 +2,7 @@
 .folder-path ol { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); margin: 0; padding: 0; list-style: none; font: var(--t-strong); }
 .folder-path li { display: inline-flex; align-items: center; gap: var(--s-1); min-width: 0; }
 .folder-path a { color: var(--text-muted); text-decoration: none; border-radius: var(--r-control); }
-.folder-path [aria-current] { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-path [aria-current] { color: var(--text); font-weight: 600; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 @media (hover: hover) { .folder-path a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 2px; } }
 
 /* Folders come before what is in the open one: smaller than a card, one line each, in the same grid. */
@@ -11,7 +11,7 @@
 .folder-tile > .row-open { position: absolute; inset: 0; border: 0; background: none; cursor: pointer; border-radius: inherit; }
 .folder-tile > .dt-card-tile { width: 2rem; height: 2rem; }
 .folder-tile-text { display: grid; flex: 1; min-width: 0; pointer-events: none; }
-.folder-tile-name { overflow: hidden; font: var(--t-strong); text-overflow: ellipsis; white-space: nowrap; }
+.folder-tile-name { overflow: hidden; font: var(--t-strong); animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .folder-tile-meta { font: var(--t-meta); color: var(--text-muted); }
 .folder-tile > :is(button, [role='button']):not(.row-open) { position: relative; z-index: 1; }
 

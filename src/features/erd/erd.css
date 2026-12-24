@@ -7,7 +7,7 @@
 .erd-none { display: grid; gap: var(--s-2); }
 .erd-none p { margin: 0; color: var(--text-muted); }
 .erd-none div { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-.erd-of { min-width: 0; margin-right: var(--s-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-title); }
+.erd-of { min-width: 0; margin-right: var(--s-2); overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; font: var(--t-title); }
 .erd { height: 100%; display: flex; flex-direction: column; gap: var(--s-3); min-height: 0; }
 .erd-bar { display: flex; align-items: center; gap: var(--s-2); flex: none; }
 .erd-bar-gap { flex: 1; }
@@ -48,7 +48,7 @@
 .erd-new { display: flex; align-items: center; gap: var(--s-1); } .erd-new > .control { flex: 1; min-width: 0; } .erd-new input { font: var(--t-mono); }
 .erd .erd-relations { gap: var(--s-2); margin-inline: 0; }
 .erd-relations li { display: grid; grid-template-columns: fit-content(38%) auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-1) var(--s-2); padding: var(--s-1) var(--s-1) var(--s-2) var(--s-3); border: 1px solid var(--border-muted); border-radius: var(--r-control); }
-.erd-end, .db-dia-side .erd-relations .erd-goto { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.erd-end, .db-dia-side .erd-relations .erd-goto { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .erd-end, .erd-goto strong { font: var(--t-body); font-weight: 600; }
 .db-dia-side .erd-relations .erd-goto { display: block; width: fit-content; max-width: 100%; padding: 2px var(--s-1); margin-inline: calc(var(--s-1) * -1); border-radius: var(--r-control); text-align: start; }
 .erd-goto span { color: var(--text-muted); } .erd-goto:hover strong { text-decoration: underline; text-underline-offset: 3px; }
@@ -69,7 +69,7 @@
 .erd-pick-box .check-row { position: relative; align-items: center; min-height: 2.5rem; padding: var(--s-2) var(--s-3); }
 .erd-pick-box .checkbox { margin-top: 0; }
 .erd-pick-box .check-text { flex: 1; display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-4); }
-.erd-pick-box .check-text label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.erd-pick-box .check-text label { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .erd-pick-box .check-text label::after { content: ''; position: absolute; inset: 0; }
 .erd-pick-box .check-desc { flex: none; font-variant-numeric: tabular-nums; }
 @media (hover: hover) { .erd-pick-box .check-row:hover { background: var(--bg-hover); } }
