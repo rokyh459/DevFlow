@@ -36,3 +36,23 @@ export const fillPaths = (url: string, paths: Pair[], fill: (t: string) => strin
   const { path } = split(url)
   return path.replace(PART, (all, name: string) => { const v = fill(paths.find(p => p.name === name)?.value ?? ''); if (!v) { missing.add(`:${name}`); return all } return `/${encodeURIComponent(v)}` }) + url.slice(path.length)
 }
+
+/** One of several lines of names and values, as `.env` files, copied headers, a query or a JSON object have them. Null when there are none. */
+export function pairsFrom(text: string): Pair[] | null {
+  const t = text.trim(), pair = (name: string, value: string, on = true): Pair => ({ name, value, on })
+  if (/^\{(?!\{)/.test(t)) {
+    try { const list = Object.entries(JSON.parse(t) as Record<string, unknown>).map(([k, v]) => pair(k, typeof v === 'string' ? v : JSON.stringify(v))); return list.length ? list : null } catch { return null }
+  }
+  // a=1&b=2
+  if (!/[\s:]/.test(t) && /^\??[^=&]+=[^&]*&/.test(t)) return t.replace(/^\?/, '').split('&').filter(Boolean).map(p => { const at = p.indexOf('='); return at < 0 ? pair(plain(p), '') : pair(plain(p.slice(0, at)), plain(p.slice(at + 1))) })
+  const out: Pair[] = []
+  for (const raw of t.split(/\r?\n/)) {
+    const off = /^\s*\/\//.test(raw), l = raw.replace(/^\s*\/\//, '').trim()
+    // Notes, and what HTTP/2 puts before the headers (:authority).
+    if (!l || l.startsWith('#') || l.startsWith(':')) continue
+    const m = /^(?:export\s+)?([^\s:=]+)\s*[:=]\s*(.*)$/.exec(l)
+    if (!m || m[2].startsWith('//')) return null
+    out.push(pair(m[1], m[2].replace(/^(["'])(.*)\1$/, '$2'), !off))
+  }
+  return out.length ? out : null
+}

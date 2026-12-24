@@ -33,6 +33,9 @@ export async function sendRequest({ file, parts, ...wire }: WireRequest): Promis
 /* ── Environments and history: on this computer only, sealed like database passwords ── */
 
 export interface Environment { id: string; name: string; vars: Variable[] }
+/** Those that go with a request to this address. */
+export const cookiesFor = (url: string, jar: Cookie[] = []) => { try { const h = new URL(url).hostname; return jar.filter(c => (c.expires === null || c.expires > Date.now()) && (h === c.domain || (!c.hostOnly && h.endsWith(`.${c.domain}`)))) } catch { return [] } }
+
 /** `shared`: variables of every environment. An environment's own win. */
 export interface Token { access: string; refresh?: string; kind?: string; expires: number | null }
 export interface ApiSettings {

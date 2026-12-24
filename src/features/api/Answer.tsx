@@ -5,7 +5,8 @@ import type { Outcome } from '../../core/api/run'
 import { highlightCode } from '../../core/docs/highlight'
 import { download, fileSize, plural } from '../../app/format'
 import { useUi } from '../../app/state'
-import { Card, EmptyState, IconButton, Pill, Popover, SearchField, Segmented } from '../../ui'
+import { IconButton, Pill, Popover, SearchField, Segmented } from '../../ui'
+import { ToolSlot, Tools } from './fields'
 
 const header = (a: ApiAnswer, name: string) => a.headers.find(([k]) => k.toLowerCase() === name)?.[1] ?? ''
 export const typeOf = (a: ApiAnswer) => header(a, 'content-type').split(';')[0].trim().toLowerCase()
@@ -18,8 +19,8 @@ const span = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000
 type View = 'body' | 'cookies' | 'headers' | 'tests' | 'console'
 
 export function Answer({ result, busy, first, onExample }: { /** Nothing was made here yet. */ first?: boolean; result: Outcome | undefined; busy: boolean; onExample?: (a: ApiAnswer) => void }) {
-  const [asked, setView] = useState<View>('body')
-  if (!result) return <div className="api-answer">{busy ? <p className="muted" role="status">Waiting for the answer…</p> : first ? <EmptyState compact art="link" title="Type an address and press Send">A cURL command can be pasted there too. Import takes Postman collections and OpenAPI files.</EmptyState> : <p className="muted">The answer comes here.</p>}</div>
+  const [asked, setView] = useState<View>('body'), [slot, setSlot] = useState<HTMLElement | null>(null)
+  if (!result) return <div className="api-answer">{busy ? <p className="muted" role="status">Waiting for the answer…</p> : <p className="muted">{first ? 'Type an address and press Send. A cURL command can be pasted there too, and Import takes Postman and OpenAPI files.' : 'The answer comes here.'}</p>}</div>
   const a = result.answer, failed = result.tests.filter(t => !t.ok).length, cookies = a?.headers.filter(([k]) => k.toLowerCase() === 'set-cookie') ?? []
   const count = (n: number) => (n ? <span className="count">{n}</span> : null)
   const views: { value: View; label: React.ReactNode }[] = [
@@ -34,20 +35,22 @@ export function Answer({ result, busy, first, onExample }: { /** Nothing was mad
       {result.error && <p className="notice red" role="alert"><span>{result.error}</span></p>}
       {(a || views.length > 0) && <div className="api-facts">
         {views.length > 0 && <Segmented<View> size="s" label="Part of the answer" value={view!} onChange={setView} options={views} />}
+        <span ref={setSlot} className="api-facts-tools" />
         {a && <span className="api-numbers">
           <Pill tone={toneOf(a.status)}>{a.status} {a.statusText}</Pill>
           {a.timing ? <Popover label="Where the time went" trigger={p => <button type="button" className="api-fact" {...p}>{span(a.ms)}</button>}><Times t={a.timing} secure={a.url.startsWith('https:')} /></Popover> : <span>{span(a.ms)}</span>}
           <span>{fileSize(a.size)}</span>
           {a.redirects.length > 0 && <Popover label="Redirects" trigger={p => <button type="button" className="api-fact" {...p}>{plural(a.redirects.length, 'redirect')}</button>}><ol className="api-hops">{a.redirects.map((r, i) => <li key={i}><Pill tone="blue">{r.status}</Pill><span className="mono">{r.url}</span></li>)}<li><Pill tone={toneOf(a.status)}>{a.status}</Pill><span className="mono">{a.url}</span></li></ol></Popover>}
-          {onExample && a.text !== undefined && <IconButton small label="Save as an example" onClick={() => onExample(a)}><BookmarkPlus size={14} /></IconButton>}
         </span>}
       </div>}
       {a?.cut && <p className="notice amber"><span>{CUT[a.cut]}</span></p>}
-      {a && view === 'headers' && <Card className="api-headers"><dl>{a.headers.map(([k, v], i) => <React.Fragment key={i}><dt>{k}</dt><dd className="mono">{v}</dd></React.Fragment>)}</dl></Card>}
-      {a && view === 'cookies' && <Card className="api-headers"><dl>{cookies.map(([, v], i) => { const [first, ...rest] = v.split(';'), at = first.indexOf('='); return <React.Fragment key={i}><dt>{first.slice(0, at)}</dt><dd className="mono">{first.slice(at + 1)}{rest.length > 0 && <span className="faint"> {rest.join(' · ')}</span>}</dd></React.Fragment> })}</dl></Card>}
-      {view === 'tests' && <ul className="api-tests">{result.tests.map((t, i) => <li key={i} data-ok={t.skipped ? undefined : t.ok}>{t.skipped ? <CircleSlash size={15} aria-label="Skipped" /> : t.ok ? <CircleCheck size={15} aria-label="Passed" /> : <CircleX size={15} aria-label="Failed" />}<span>{t.name}{t.error && <span className="muted">{t.error}</span>}</span></li>)}</ul>}
+      <ToolSlot value={slot}>
+      {a && view === 'headers' && <><Tools><CopyIt what="headers" text={a.headers.map(([k, v]) => `${k}: ${v}`).join('\n')} /></Tools><dl className="api-headers">{a.headers.map(([k, v], i) => <div key={i}><dt className="mono">{k}</dt><dd className="mono">{v}</dd></div>)}</dl></>}
+      {a && view === 'cookies' && <><Tools><CopyIt what="cookies" text={cookies.map(([, v]) => v).join('\n')} /></Tools><dl className="api-headers">{cookies.map(([, v], i) => { const [first, ...rest] = v.split(';'), at = first.indexOf('='); return <div key={i}><dt className="mono">{first.slice(0, at)}</dt><dd className="mono">{first.slice(at + 1)}{rest.length > 0 && <span className="faint"> {rest.join(' · ')}</span>}</dd></div> })}</dl></>}
+      {view === 'tests' && <><Tools><CopyIt what="test results" text={result.tests.map(t => `${t.skipped ? 'Skipped' : t.ok ? 'Passed' : 'Failed'}: ${t.name}${t.error ? ` (${t.error})` : ''}`).join('\n')} /></Tools><ul className="api-tests">{result.tests.map((t, i) => <li key={i} data-ok={t.skipped ? undefined : t.ok}>{t.skipped ? <CircleSlash size={15} aria-label="Skipped" /> : t.ok ? <CircleCheck size={15} aria-label="Passed" /> : <CircleX size={15} aria-label="Failed" />}<span>{t.name}{t.error && <span className="muted">{t.error}</span>}</span></li>)}</ul></>}
       {view === 'console' && <Console result={result} />}
-      {a && view === 'body' && <Body key={`${a.url}${a.size}${a.ms}`} answer={a} type={typeOf(a)} />}
+      {a && view === 'body' && <Body key={`${a.url}${a.size}${a.ms}`} answer={a} type={typeOf(a)} onExample={onExample} />}
+      </ToolSlot>
     </section>
   )
 }
@@ -58,11 +61,15 @@ function Times({ t, secure }: { t: Timing; secure: boolean }) {
   return <div className="api-times">{rows.map(([label, from, to]) => <React.Fragment key={label}><span>{label}</span><span className="api-times-bar" aria-hidden="true"><i style={{ marginLeft: `${(from / t.end) * 100}%`, width: `${Math.max(1, ((to - from) / t.end) * 100)}%` }} /></span><span className="mono">{(to - from).toFixed(1)} ms</span></React.Fragment>)}</div>
 }
 
+const CopyIt = ({ what, text }: { what: string; text: string }) => <IconButton small label={`Copy the ${what}`} onClick={() => void navigator.clipboard.writeText(text).then(() => useUi.getState().toast({ text: `Copied the ${what}` }))}><Copy size={14} /></IconButton>
+
 /** What was really sent, and what the scripts wrote. */
 function Console({ result: { wire: w, logs } }: { result: Outcome }) {
+  const sent = w && `${w.method} ${w.url}\n${w.headers.map(([k, v]) => `${k}: ${/^(proxy-)?authorization$/i.test(k) ? v.replace(/(\S+\s+)?(.{4}).*/, '$1$2…') : v}`).join('\n')}${w.body !== undefined ? `\n\n${w.body.slice(0, 20_000)}` : w.parts ? `\n\n${w.parts.map(p => `${p.name}: ${p.file ? `(${p.file.name})` : p.value}`).join('\n')}` : w.file ? `\n\n(${w.file.name})` : ''}`
   return <div className="api-console">
-    {logs.map((l, i) => <pre key={i} className="mono" data-level={l.level}>{l.text}</pre>)}
-    {w && <pre className="api-code mono" tabIndex={0} aria-label="The request as it was sent">{`${w.method} ${w.url}\n${w.headers.map(([k, v]) => `${k}: ${/^(proxy-)?authorization$/i.test(k) ? v.replace(/(\S+\s+)?(.{4}).*/, '$1$2…') : v}`).join('\n')}${w.body !== undefined ? `\n\n${w.body.slice(0, 20_000)}` : w.parts ? `\n\n${w.parts.map(p => `${p.name}: ${p.file ? `(${p.file.name})` : p.value}`).join('\n')}` : w.file ? `\n\n(${w.file.name})` : ''}`}</pre>}
+    <Tools><CopyIt what="console" text={[...logs.map(l => l.text), ...(sent ? [sent] : [])].join('\n')} /></Tools>
+    {logs.length > 0 && <div className="api-code mono">{logs.map((l, i) => <pre key={i} data-level={l.level}>{l.text}</pre>)}</div>}
+    {w && <pre className="api-code mono" tabIndex={0} aria-label="The request as it was sent">{sent}</pre>}
   </div>
 }
 
@@ -93,8 +100,16 @@ function useMarks(box: React.RefObject<HTMLElement | null>, words: string, again
   return { ...state, go: (d: number) => setState(s => ({ ...s, at: s.n ? (s.at + d + s.n) % s.n : 0 })) }
 }
 
+/** How a body of this type is coloured. */
+export const languageFor = (type: string, text: string) => (/json/.test(type) || /^\s*[[{]/.test(text) ? 'json' : /html|xml|svg/.test(type) ? 'xml' : /css/.test(type) ? 'css' : /javascript/.test(type) ? 'javascript' : null)
+export function CodeText({ text, language, label }: { text: string; language: string | null; label: string }) {
+  const [html, setHtml] = useState<string | null>(null)
+  useEffect(() => { let live = true; setHtml(null); if (text.length < MAX_COLOUR) highlightCode(text, language).then(h => { if (live) setHtml(h) }, () => {}); return () => { live = false } }, [text, language])
+  return <pre className="api-code mono" tabIndex={0} aria-label={label}>{html ? <code className="hl" dangerouslySetInnerHTML={{ __html: html }} /> : <code>{text}</code>}</pre>
+}
+
 type Look = 'pretty' | 'raw' | 'preview'
-function Body({ answer: a, type }: { answer: ApiAnswer; type: string }) {
+function Body({ answer: a, type, onExample }: { answer: ApiAnswer; type: string; onExample?: (a: ApiAnswer) => void }) {
   const page = /html|svg/.test(type), [look, setLook] = useState<Look>('pretty'), [find, setFind] = useState(''), pre = useRef<HTMLPreElement>(null)
   const { text, language } = useMemo(() => {
     const raw = a.text ?? ''
@@ -113,15 +128,16 @@ function Body({ answer: a, type }: { answer: ApiAnswer; type: string }) {
   const picture = a.base64 && /^image\/(png|jpeg|gif|webp|avif|x-icon|vnd\.microsoft\.icon)$/.test(type)
   return (
     <div className="api-body">
-      <div className="api-body-tools">
+      <Tools>
         {a.text !== undefined && <>
           <Segmented<Look> size="s" label="How to show it" value={look} onChange={setLook} options={[{ value: 'pretty', label: 'Pretty' }, { value: 'raw', label: 'Raw' }, ...(page ? [{ value: 'preview' as const, label: 'Preview' }] : [])]} />
           {look !== 'preview' && <span className="api-find"><SearchField size="s" value={find} onChange={setFind} placeholder="Find" aria-label="Find in the answer" onKeyDown={e => { if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); marks.go(e.shiftKey ? -1 : 1) } }} />
             {find.trim() && <><span className="faint" role="status">{marks.n ? `${marks.at + 1} of ${marks.n}` : 'None'}</span><IconButton small label="The one before" disabled={!marks.n} onClick={() => marks.go(-1)}><ChevronUp size={14} /></IconButton><IconButton small label="The next one" disabled={!marks.n} onClick={() => marks.go(1)}><ChevronDown size={14} /></IconButton></>}</span>}
-          <IconButton small label="Copy the answer" onClick={() => void navigator.clipboard.writeText(text).then(() => useUi.getState().toast({ text: 'Copied the answer' }))}><Copy size={14} /></IconButton>
+          <CopyIt what="answer" text={text} />
         </>}
         <IconButton small label="Download the answer" onClick={save}><Download size={14} /></IconButton>
-      </div>
+        {onExample && a.text !== undefined && <IconButton small label="Save as an example" onClick={() => onExample(a)}><BookmarkPlus size={14} /></IconButton>}
+      </Tools>
       {picture ? <img src={`data:${type};base64,${a.base64}`} alt="The answer" />
         : a.text === undefined ? <p className="muted">This isn’t text ({type || 'of an unknown kind'}). Download it to open it.</p>
         // Somebody else's page: drawn with no scripts, and on an origin of its own.
