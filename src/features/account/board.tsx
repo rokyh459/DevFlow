@@ -70,7 +70,7 @@ export function BoardPage({ id }: { id: string }) {
         <IconButton small label="Open this board on GitHub" onClick={() => visit(b.url)}><ExternalLink size={14} /></IconButton>
       </div>
       {b.total > b.items.length && b.items.length >= 500 && <p className="notice">Only the first 500 items are shown here.</p>}
-      {!b.items.length ? r.data && <EmptyState art="timeline" title="Nothing on this board yet" actions={b.canEdit && <Button small icon={<Plus size={14} />} onClick={() => addTo(b)}>Add item</Button>}>Put issues and pull requests of any repo on it, or drafts.</EmptyState> : (
+      {!b.items.length ? r.data && <EmptyState art="timeline" title="Nothing on this board yet" actions={b.canEdit && <Button variant="primary" icon={<Plus size={14} />} onClick={() => addTo(b)}>Add item</Button>}>Put issues and pull requests of any repo on it, or drafts.</EmptyState> : (
         <ScrollArea axis="x" className="board-scroll" innerClassName="board" role="list" aria-label={b.title} focusable={false}>
           {columns.map(name => {
             const items = shown.filter(i => at(i) === name), key = name ?? ''
