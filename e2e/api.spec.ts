@@ -77,10 +77,11 @@ test('it opens ready to type, shows the answer under a long body, and Cancel sen
   await page.getByLabel('Method').click(); await page.getByRole('option', { name: 'POST' }).click()
   await page.getByLabel('Body', { exact: true }).fill(`{\n${Array.from({ length: 25 }, (_, i) => `"n${i}": ${i}`).join(',\n')}\n}`)
   await page.keyboard.press('Control+Enter')
-  await expect(answer.getByText(/^\d{3} /)).toBeInViewport({ ratio: 1 })
+  await expect(answer.getByText(/^\d{3} (?!ms)/)).toBeInViewport({ ratio: 1 })
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'Save request' }).getByLabel('Name')).toHaveValue('orders')
   await page.getByRole('dialog', { name: 'Save request' }).getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('dialog', { name: 'Save request' })).toHaveCount(0)
 
   await address.fill(`${at}/slow`)
   await send.click()
