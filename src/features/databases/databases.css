@@ -9,7 +9,7 @@
 .db-section { display: grid; gap: var(--s-3); }
 .db-file-picker { display: flex; align-items: center; gap: var(--s-3); min-width: 0; grid-column: 1 / -1; }
 .db-file-picker > button { flex: none; }
-.db-file-picker > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-file-picker > span { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .db-section-head { display: flex; align-items: center; gap: var(--s-2); }
 .db-section-head .label { margin-right: auto; }
 .db-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr)); gap: var(--s-3); }
@@ -26,8 +26,8 @@
 .db-card .stretched { position: absolute; inset: 0; border-radius: inherit; z-index: 0; }
 .db-card header { display: flex; align-items: flex-start; gap: var(--s-3); min-width: 0; }
 .db-card-title { flex: 1; min-width: 0; }
-.db-card-title h3 { font: var(--t-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.db-card-title p { font: var(--t-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.db-card-title h3 { font: var(--t-strong); white-space: nowrap; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
+.db-card-title p { font: var(--t-meta); white-space: nowrap; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
 .db-card-menu, .db-raise { position: relative; z-index: 1; }
 .db-card-foot { display: flex; align-items: center; gap: var(--s-3); min-width: 0; font: var(--t-meta); }
 .db-source { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; white-space: nowrap; }
@@ -44,12 +44,12 @@
 .db-pick li + li { border-top: 1px solid var(--border-muted); }
 .db-pick .check-row { flex: 1; min-width: 0; flex-direction: row-reverse; align-items: center; justify-content: space-between; }
 .db-pick .checkbox { margin-top: 0; }
-.db-pick :is(.check-text label, .check-desc) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-pick :is(.check-text label, .check-desc) { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .db-pick .check-text label::after { content: ''; position: absolute; inset: 0; }
 @media (hover: hover) { .db-pick li:hover { background: var(--bg-hover); } }
 
 /* What a server is doing: a dot in its colour, then the words. */
-.db-state { --dot: var(--text-faint); display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.db-state { --dot: var(--text-faint); display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-muted); white-space: nowrap; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
 .db-state::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--dot); }
 .db-state.green { --dot: var(--green); } .db-state.amber { --dot: var(--amber); } .db-state.red { --dot: var(--red); color: var(--red); }
 
@@ -57,8 +57,8 @@
 .db-found-row { position: relative; display: flex; align-items: center; gap: var(--s-3); min-height: 3.25rem; padding: var(--s-2) var(--s-3); border-radius: 10px; }
 .db-found-row + .db-found-row::before { content: ''; position: absolute; top: 0; left: var(--s-3); right: var(--s-3); height: 1px; background: var(--border-muted); }
 .db-found-text { flex: 1; min-width: 0; display: grid; }
-.db-found-text strong { font: var(--t-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.db-found-text span { font: var(--t-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.db-found-text strong { font: var(--t-strong); white-space: nowrap; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
+.db-found-text span { font: var(--t-meta); white-space: nowrap; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
 .db-found-actions { display: flex; gap: var(--s-1); }
 @media (max-width: 34rem) { .db-found-row .pill { display: none; } }
 
@@ -95,7 +95,7 @@
 .dbx-row { position: relative; }
 .dbx-row > .dbx-item { padding-right: 2.25rem; }
 .dbx-row > .fold-toggle { position: absolute; top: 1px; right: var(--s-1); }
-.dbx-row > .dbx-new { position: absolute; top: 1px; right: var(--s-1); width: 1.75rem; height: 1.75rem; min-height: 0; }
+.dbx-row > .dbx-new { position: absolute; top: 0; right: var(--s-1); width: var(--control-h-s); height: var(--control-h-s); min-height: 0; }
 .dbx-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
 .dbx-count { font: var(--t-mono); font-size: 0.6875rem; color: var(--text-faint); font-variant-numeric: tabular-nums; }
 .dbx-none { padding: var(--s-1) var(--s-2); font: var(--t-meta); color: var(--text-faint); }
@@ -111,12 +111,19 @@
 .dbx-head-tools > .dt-head { flex-wrap: wrap; justify-content: flex-end; }
 .dbx-head-tools .dt-filters { flex: 0 1 auto; order: 0; margin: 0; }
 .dbx-head-tools .dt-tools { margin-left: 0; }
+.dbx-head-tools > .dt-head > .dt-search { flex: 1 1 auto; width: 9rem; min-width: 8rem; max-width: 17rem; }
+@container dbx (max-width: 72rem) { .dbx-head-views ~ .dbx-head-tools .dt-download span { display: none; } }
 .dbx-head-icon { display: grid; place-items: center; color: var(--text-muted); }
-.dbx-head h2 { min-width: 0; font: var(--t-title); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dbx-head h2 { min-width: 0; font: var(--t-title); white-space: nowrap; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
 .dbx-head-sub { display: inline-flex; align-items: center; gap: var(--s-2); font: var(--t-meta); color: var(--text-muted); }
 
 @container dbx (max-width: 46rem) {
   .dbx { grid-template-columns: minmax(0, 1fr); }
+  /* The name and its menu on the first line, then its views, then the table's tools. */
+  .dbx-head > .dbx-head-views { order: 1; flex: 1 1 100%; margin-left: 0; }
+  .dbx-head > .dbx-head-tools { order: 2; flex-basis: 100%; }
+  .dbx-head > .dbx-head-tools:empty { display: none; }
+  .dbx-head > .dbx-head-tools + * { margin-left: auto; }
   .dbx-tree { position: static; max-height: 15rem; padding-bottom: var(--s-3); border-bottom: 1px solid var(--border-muted); }
 }
 
@@ -144,13 +151,15 @@
 .db-table { width: 100%; border-collapse: separate; border-spacing: 0; font: var(--t-body); font-size: 0.8125rem; }
 .db-table th {
   position: sticky; top: 0; z-index: 1; padding: 0 var(--s-3); height: 2.25rem; text-align: left; white-space: nowrap;
-  background: var(--bg); border-bottom: 1px solid var(--border); font: var(--t-meta); font-weight: 600; color: var(--text-muted);
+  background: color-mix(in oklch, var(--bg-sunk) 70%, var(--bg-raised)); border-bottom: 1px solid var(--border-muted); font: var(--t-meta); font-weight: 500; color: var(--text-muted);
 }
 .db-table th.end, .db-table td.num { text-align: right; }
 .db-table td {
-  max-width: 22rem; padding: 0.4375rem var(--s-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: top;
+  max-width: 22rem; padding: 0.4375rem var(--s-3); white-space: nowrap; overflow: hidden; vertical-align: top;
   border-bottom: 1px solid var(--border-muted);
 }
+.db-table td > .fade-end { display: block; }
+.db-table td > .fade-end:has(+ .db-follow) { display: inline-block; max-width: calc(100% - 1.5rem); vertical-align: top; }
 .db-table tbody tr:last-child td { border-bottom: 0; }
 .db-table td.num, .db-table td.mono { font: var(--t-mono); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
 .db-table tbody tr { transition: background-color var(--dur-1); }
@@ -198,7 +207,7 @@ button.db-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 .db-stopped { display: grid; gap: var(--s-2); justify-items: start; }
 .db-stopped > :last-child { width: 100%; }
 .db-lock { display: inline-flex; align-items: center; gap: 4px; }
-.db-source { min-width: 0; } .db-source span { overflow: hidden; text-overflow: ellipsis; }
+.db-source { min-width: 0; } .db-source span { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
 
 /* ── Credentials ── */
 /* A connection: what to paste, then the server, the sign-in and what DevFlow calls it, each a group. */
@@ -229,7 +238,7 @@ button.db-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 .db-follow { display: inline-grid; place-items: center; width: 1.125rem; height: 1.125rem; margin-left: 4px; vertical-align: -3px; border-radius: 5px; color: var(--accent-text); }
 .db-follow:hover { background: var(--accent-soft); }
 .db-table .db-struct-do { width: 1%; white-space: nowrap; padding-block: 0.1875rem; text-align: right; }
-.db-struct-do .btn { width: 1.75rem; height: 1.75rem; min-height: 0; }
+.db-struct-do .btn { width: var(--control-h-s); height: var(--control-h-s); min-height: 0; }
 .db-items td.db-wrap { max-width: none; white-space: pre-wrap; overflow-wrap: anywhere; }
 .db-items td:first-child { white-space: nowrap; }
 
@@ -242,8 +251,9 @@ button.db-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 
 /* ── Structure, activity, users ── */
 .db-structure section { min-width: 0; }
+.db-structure section > header .label { flex: none; } .db-none { font: var(--t-meta); color: var(--text-muted); }
 .db-structure section > header { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: var(--control-h-s); }
-.db-indexes li .btn { margin-left: auto; width: 1.75rem; height: 1.75rem; min-height: 0; }
+.db-indexes li .btn { margin-left: auto; width: var(--control-h-s); height: var(--control-h-s); min-height: 0; }
 .db-indexes li { min-height: 2.5rem; }
 .db-settings { max-height: 26rem; } .db-settings td { max-width: 15rem; }
 @media (max-width: 40rem) { .page-head .db-meta, .db-meta { display: none; } }
@@ -258,7 +268,7 @@ button.db-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 .db-objects summary { display: flex; align-items: center; gap: var(--s-2); min-height: 2.25rem; padding: 0 var(--s-2); border-radius: var(--r-xs); cursor: pointer; }
 .db-objects summary:hover { background: var(--bg-hover); }
 .db-objects summary svg { flex: none; color: var(--text-faint); }
-.db-objects summary .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-meta); }
+.db-objects summary .muted { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; font: var(--t-meta); }
 
 /* ── Schema forms ── */
 .mono-text { font: var(--t-mono); font-size: 0.8125rem; }
@@ -285,7 +295,7 @@ button.db-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 .db-picks li { display: flex; align-items: center; min-width: 0; }
 .db-picks li > button:first-child { flex: 1; min-width: 0; display: grid; gap: 1px; padding: var(--s-2); border: 0; border-radius: var(--r-xs); background: none; color: var(--text); text-align: left; font: var(--t-meta); cursor: pointer; }
 .db-picks li > button:first-child:hover { background: var(--bg-hover); }
-.db-picks code { padding: 0; background: none; font: var(--t-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.db-picks code { padding: 0; background: none; font: var(--t-mono); white-space: nowrap; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
 .db-picks-none { padding: var(--s-3); font: var(--t-meta); }
 
 /* ── Documents ── */
@@ -327,7 +337,7 @@ button.db-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 .db-drop { border-radius: var(--r-item); } .db-drop.over { outline: 2px dashed var(--accent); outline-offset: var(--s-2); background: var(--accent-soft); }
 .db-uploads { list-style: none; margin: 0; padding: var(--s-2) var(--s-3); display: grid; gap: var(--s-1); border: 1px solid var(--border-muted); border-radius: var(--r-item); background: var(--bg); font: var(--t-meta); }
 .db-uploads li { display: flex; align-items: center; gap: var(--s-3); min-height: 1.75rem; } .db-uploads progress { width: 8rem; height: 6px; accent-color: var(--accent); }
-.db-object-title { font: var(--t-strong); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-object-title { font: var(--t-body); font-weight: 600; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .db-object { display: grid; gap: var(--s-4); }
 .db-object { grid-template-columns: minmax(0, 1fr); }
 /* The viewers of a doc's page, in a window: as high as leaves the details in reach. */

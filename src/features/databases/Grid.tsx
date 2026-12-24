@@ -113,4 +113,4 @@ const kindClass = (c: DbColumn) => (c.type === 'number' ? 'num' : c.type === 'da
 const YES: Record<string, string> = { t: 'true', f: 'false', 1: 'true', 0: 'false' }
 export const Value = ({ v, type }: { v: string | null; type?: DbColumn['type'] }) =>
   type === 'bool' && v !== null && YES[v] ? <span className={v === 't' || v === '1' ? undefined : 'faint'}>{YES[v]}</span> :
-  v === null ? <span className="db-null">NULL</span> : v === '' ? <span className="db-empty">empty</span> : <>{v.length > 300 ? `${v.slice(0, 300)}…` : v}</>
+  v === null ? <span className="db-null">NULL</span> : v === '' ? <span className="db-empty">empty</span> : v.length > 30 ? <span className="fade-end">{v.slice(0, 300)}</span> : <>{v}</>

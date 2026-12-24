@@ -32,7 +32,7 @@ export function MongoPage({ server }: { server: DbServer }) {
   const writable = !server.readOnly
 
   const newCollection = (into: string | null) => openForm({
-    title: into ? 'New collection' : 'New database', icon: <Plus size={16} />, submitLabel: 'Create', description: into ? undefined : 'MongoDB makes a database with its first collection.',
+    title: into ? 'New collection' : 'New database', icon: <Plus size={16} />, submitLabel: into ? 'Create collection' : 'Create database', description: into ? undefined : 'MongoDB makes a database with its first collection.',
     fields: [...(into ? [] : [{ key: 'db', label: 'Database', required: true, placeholder: 'my_app' }]), { key: 'name', label: into ? 'Name' : 'First collection', required: true, placeholder: 'users' }],
     onSubmit: async v => { const name = into ?? v.db; if (!(await change(() => db.manage(server, name, 'createCollection', { name: v.name }), `Created ${v.name}`))) return 'It wasn’t created.'; go({ db: name, table: v.name }) },
   })
@@ -98,7 +98,7 @@ function MongoDatabases({ server, databases, loading, open, make }: { server: Db
   return <DataTable label="Databases" noun={['database', 'databases']} data={databases ?? []} loading={loading && !databases} columns={columns} getRowId={d => d.name} onRowOpen={d => open(d.name)} searchPlaceholder="Find a database…" persistKey="db-mongo-databases" cards={false} defaultState={{ pageSize: 50 }} actions={button}
     rowActions={d => <Menu label={`Actions for ${d.name}`} placement="bottom-end" onPick={(v: string) => (v === 'open' ? open(d.name) : v === 'backup' ? backUp(server, d.name) : dropDatabase(server, d.name))}
       items={[{ value: 'open', label: 'Open', icon: <Database size={14} /> }, { value: 'backup', label: 'Back up…', icon: <DatabaseBackup size={14} /> }, ...(server.readOnly ? [] : ['divider' as const, { value: 'drop', label: 'Drop database…', icon: <Trash2 size={14} />, danger: true, disabled: d.system }])]} trigger={p => <IconButton small label={`Actions for ${d.name}`} {...p}><MoreHorizontal size={15} /></IconButton>} />}
-    empty={{ art: 'repo', title: 'No databases yet', body: 'Make the first one, or let your app write to it.', action: button }} />
+    empty={{ art: 'repo', title: 'No databases yet', body: 'Make the first one, or let your app write to it.', action: !server.readOnly && <Button variant="primary" icon={<Plus size={14} />} onClick={make}>New database</Button> }} />
 }
 
 function Collections({ server, database, tables, loading, error, open, make, actions }: { server: DbServer; database: string; tables?: DbTable[]; loading: boolean; error?: string; open: (t: DbTable) => void; make: () => void; actions?: (t: DbTable) => React.ReactNode }) {
@@ -109,7 +109,7 @@ function Collections({ server, database, tables, loading, error, open, make, act
   ], [server, database])
   const button = !server.readOnly && <Button size="s" icon={<Plus size={13} />} onClick={make}>New collection</Button>
   return <DataTable label={`Collections in ${database}`} noun={['collection', 'collections']} data={tables ?? []} loading={loading && !tables} error={error} columns={columns} getRowId={t => t.name} onRowOpen={open} searchPlaceholder="Find a collection…" persistKey="db-collections" cards={false} defaultState={{ pageSize: 50 }} actions={button} rowActions={actions}
-    empty={{ art: 'repo', title: 'No collections yet', body: 'Make the first one, or let your app write to it.', action: button }} />
+    empty={{ art: 'repo', title: 'No collections yet', body: 'Make the first one, or let your app write to it.', action: !server.readOnly && <Button variant="primary" icon={<Plus size={14} />} onClick={make}>New collection</Button> }} />
 }
 
 /* ── Documents ── */

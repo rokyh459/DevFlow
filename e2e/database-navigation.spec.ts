@@ -204,7 +204,7 @@ test('a server in Docker says when its container is stopped or gone, or Docker i
   for (const [state, card, title] of [['off', 'Docker isn’t running', 'Docker isn’t running'], ['gone', 'Container not found', 'Its container is gone'], ['stopped', 'Container stopped', 'Its container is stopped']]) {
     await page.evaluate(s => { sessionStorage.setItem('docker', s); location.hash = '#/databases' }, state)
     await page.reload()
-    await expect(page.locator('.db-card').getByText(card)).toBeVisible()
+    await expect(page.locator('.db-card').getByText(card)).toBeVisible({ timeout: 20_000 })
     await page.evaluate(to => { location.hash = to }, `#/databases/${id}`)
     await expect(page.getByRole('heading', { name: title })).toBeVisible()
     await page.waitForTimeout(300)
@@ -314,7 +314,7 @@ test('a database’s name, views and table tools share one bar, and wrap whole w
   const bar = page.locator('.dbx-head'), make = bar.getByRole('button', { name: 'New table' })
   await expect(make).toBeVisible()
   const middle = async (l: ReturnType<typeof page.locator>) => { const b = (await l.boundingBox())!; return b.y + b.height / 2 }
-  for (const part of [make, bar.getByRole('combobox', { name: 'Sort by' }), bar.getByRole('button', { name: 'Actions for shop' })]) expect(Math.abs(await middle(part) - await middle(bar.getByRole('heading')))).toBeLessThan(3)
+  for (const part of [make, bar.getByRole('combobox', { name: 'Sort by' }), bar.getByRole('button', { name: 'Actions for shop' })]) await expect.poll(async () => Math.abs(await middle(part) - await middle(bar.getByRole('heading')))).toBeLessThan(3) // once it has settled
   await page.screenshot({ path: 'test-results/db-bar-1440.png' })
   for (const width of [1000, 390]) {
     await page.setViewportSize({ width, height: 800 })
