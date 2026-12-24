@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import type { Locator } from '@playwright/test'
 import { expect } from './fixtures'
 import { shot, test } from './local'
 
@@ -12,6 +13,7 @@ test.beforeAll(async () => {
     for await (const c of q) body += c
     seen.push({ method: q.method!, url: q.url!, auth: q.headers.authorization, body, cookie: q.headers.cookie })
     if (q.url === '/login') { r.setHeader('Set-Cookie', 'sid=c-1; Path=/'); r.setHeader('Content-Type', 'application/json'); return r.end(JSON.stringify({ token: 'hush-hush' })) }
+    if (q.url === '/docs/openapi.json') { r.setHeader('Content-Type', 'application/json'); return r.end(JSON.stringify({ openapi: '3.0.0', info: { title: 'Shop API' }, servers: [{ url: '/v1' }], paths: { '/orders': { get: { summary: 'List orders' } } } })) }
     if (q.url === '/page') { r.setHeader('Content-Type', 'text/html'); return r.end('<h1>Welcome</h1><p>shop shop</p><script>document.body.innerHTML = "ran"</script>') }
     if (q.url === '/slow') await new Promise(ok => setTimeout(ok, 6000))
     r.setHeader('Content-Type', 'application/json')
@@ -251,4 +253,63 @@ test('a WebSocket is talked to, and variables are suggested', async ({ page }) =
   await page.getByRole('button', { name: 'Send the message' }).click()
   await expect(said).toContainText('you said hi')
   await shot(page, 'postman-socket')
+})
+
+const paste = (field: Locator, text: string) => field.evaluate((el, text) => { const data = new DataTransfer(); data.setData('text', text); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })) }, text)
+
+test('several headers and a .env are pasted at once, and a GET can become a POST', async ({ page }) => {
+  await page.getByLabel('Address').fill(`{{base}}/orders`)
+  const parts = page.getByRole('group', { name: 'Part of the request' })
+  await parts.getByRole('button', { name: /^Headers/ }).click()
+  await paste(page.getByLabel('Name of header 1'), 'Accept: text/csv\nX-Trace: 1')
+  await expect(page.getByLabel('Name of header 2')).toHaveValue('X-Trace'); await expect(page.getByLabel('Value of header 1')).toHaveValue('text/csv')
+  // What is typed isn't added a second time.
+  await page.getByRole('button', { name: '2 more are added when it is sent' }).click()
+  await expect(page.getByText('gzip, deflate, br')).toBeVisible()
+  await parts.getByRole('button', { name: /^Body/ }).click()
+  await page.getByRole('button', { name: 'Make it a POST' }).click()
+  await expect(page.getByLabel('Method')).toHaveText('POST')
+  await page.getByLabel('Body', { exact: true }).fill('{\n"a": 1,,\n}')
+  await expect(page.getByText('This isn’t valid JSON: look at line 2.')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Set it' }).click()
+  const vars = page.getByRole('dialog', { name: 'Variables', exact: true })
+  await vars.getByRole('button', { name: 'New environment' }).click()
+  await paste(vars.getByLabel('Name of variable 1'), `# here\nbase=http://${at}\nAPI_TOKEN="hush-hush"`)
+  // What looks like a secret is hidden, and can be looked at.
+  await expect(vars.getByLabel('Value of API_TOKEN')).toHaveAttribute('type', 'password')
+  await vars.getByRole('button', { name: 'Show it' }).click()
+  await expect(vars.getByLabel('Value of API_TOKEN')).toHaveValue('hush-hush'); await expect(vars.getByLabel('Value of API_TOKEN')).toHaveAttribute('type', 'text')
+  await expect(vars.getByLabel('Use for requests')).toBeChecked()
+  // Closing it with something typed asks first.
+  await vars.getByLabel('Name of the environment').fill('Local')
+  await vars.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.getByRole('dialog', { name: /^Close/ }).getByRole('button', { name: 'Cancel' }).click()
+  await vars.getByRole('button', { name: 'Every environment' }).click()
+  await vars.getByLabel('Remove base').click()
+  await vars.getByRole('button', { name: 'Save' }).click()
+  await expect(vars).toHaveCount(0)
+  await expect(page.getByLabel('Environment', { exact: true })).toHaveText('Local')
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Answer' })).toContainText('401')
+  expect(seen.map(s => [s.method, s.url])).toEqual([['POST', '/orders']])
+})
+
+test('Import says what it found: files, and an OpenAPI file by its address', async ({ page }) => {
+  await page.getByRole('button', { name: 'Import', exact: true }).click()
+  const form = page.getByRole('dialog', { name: 'Import' }), list = form.getByRole('list', { name: 'To import' })
+  await form.getByLabel('What to import').fill(`http://${at}/docs/openapi.json`)
+  await form.getByRole('button', { name: 'Read the file' }).click()
+  await expect(list).toContainText('OpenAPI: Shop API, 1 request')
+  await form.getByLabel('Files to import').setInputFiles([{ name: '.env.staging', mimeType: 'text/plain', buffer: Buffer.from('who=ada') }, { name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{"a":') }])
+  await expect(list).toContainText('The environment staging, with 1 variable'); await expect(list).toContainText('This JSON can’t be read')
+  await expect(form.getByRole('button', { name: 'Import 1 request' })).toBeDisabled()
+  await form.getByRole('button', { name: 'Take out broken.json' }).click()
+  await form.getByRole('button', { name: 'Import 1 request' }).click()
+  await expect(form).toHaveCount(0)
+  await expect(page.getByLabel('Environment', { exact: true })).toHaveText('staging')
+  await page.getByRole('button', { name: 'GET List orders' }).click()
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Answer' })).toContainText('401')
+  expect(seen.map(s => s.url)).toEqual(['/docs/openapi.json', '/v1/orders'])
 })
