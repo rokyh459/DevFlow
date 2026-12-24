@@ -119,3 +119,53 @@ test('a backup repo that is gone can be left', async ({ blank: page, github, ext
   await expect(page.getByText('Personal now backs up to octo/devflow-backup')).toBeVisible()
   await backedUp(github, 'octo/devflow-backup')
 })
+
+/** What DevFlow keeps in a backup repo for a workspace, enough to find it by. The format is written out: importing it loads the database code before seed.ts has IndexedDB ready. */
+const backupOf = (id: string, name: string) => ({ 'devflow.json': JSON.stringify({ app: 'devflow', format: 3, workspace: { id, name } }) })
+
+test('signing in brings in the account’s other workspaces', async ({ blank: page, github, extensionId }) => {
+  test.setTimeout(120_000)
+  github.addRepo('octo/devflow-backup', { files: backupOf('default', 'Personal') })
+  github.addRepo('octo/devflow-backup-work', { files: backupOf('work12345678', 'Work') })
+  await signIn(page, extensionId)
+  await expect(page.getByText('Also brought in Work')).toBeVisible()
+  await page.locator('.ws-switch').click()
+  await page.getByRole('menuitemradio', { name: 'Work' }).click()
+  await page.getByRole('heading', { level: 1, name: 'Home' }).waitFor()
+  await expect(page.locator('.ws-switch')).toContainText('Work')
+})
+
+test('a workspace of another GitHub account is connected, after signing in to it', async ({ blank: page, github, extensionId }) => {
+  test.setTimeout(120_000)
+  await signIn(page, extensionId)
+  await backedUp(github, 'octo/devflow-backup')
+  github.addRepo('bob/devflow-backup', { files: backupOf('default', 'Personal') })
+  github.addRepo('bob/devflow-backup-clients', { files: backupOf('clients12345', 'Clients') })
+  github.login = 'bob'
+  const shot = async (name: string) => {
+    if (!process.env.OUT) return
+    for (const theme of ['light', 'dark']) for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 860 })
+      await page.evaluate(t => { document.documentElement.dataset.theme = t }, theme)
+      await page.waitForTimeout(400)
+      await page.screenshot({ path: `${process.env.OUT}/${name}-${theme}-${width}.png` })
+    }
+    await page.setViewportSize({ width: 1280, height: 860 })
+  }
+  await page.locator('.ws-switch').click()
+  await page.getByRole('menuitem', { name: 'New workspace…' }).click()
+  await shot('new')
+  await page.getByRole('button', { name: 'Connect existing' }).click()
+  await shot('account')
+  await page.getByRole('button', { name: /Another GitHub account/ }).click()
+  await expect(page.getByText('ABCD-1234')).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Clients' })).toBeChecked()
+  await page.getByRole('checkbox', { name: 'Clients' }).uncheck()
+  await shot('pick')
+  await page.locator('.win').getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(page.getByText('Connected Personal (bob).')).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'Open Personal (bob)' }).click()
+  await expect(page.locator('.ws-switch')).toContainText('Personal (bob)')
+  await page.evaluate(() => { location.hash = '#/settings/account' })
+  await expect(page.getByText('@bob · signed in with GitHub')).toBeVisible()
+})
