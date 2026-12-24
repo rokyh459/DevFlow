@@ -115,7 +115,7 @@ function Keys({ server, index, sure, elsewhere, run, open }: { server: DbServer;
       <Tree label="Keys" head={<>
         <SearchField size="s" value={find} onChange={setFind} placeholder="Name, or user:*" aria-label="Find keys" />
         <div className="db-keys-bar">
-          <Select label="Type" searchable={false} value={type || 'all'} onChange={t => setType(!t || t === 'all' ? '' : t)} options={[{ value: 'all', label: 'Every type' }, ...Object.keys(NAMES).map(value => ({ value, label: NAMES[value] }))]} />
+          <Select size="s" label="Type" searchable={false} value={type || 'all'} onChange={t => setType(!t || t === 'all' ? '' : t)} options={[{ value: 'all', label: 'Every type' }, ...Object.keys(NAMES).map(value => ({ value, label: NAMES[value] }))]} />
           {!server.readOnly && <IconButton small label="New key" onClick={add}><Plus size={15} /></IconButton>}
           {!server.readOnly && (asked || type) && keys.length > 0 && <IconButton small label="Delete the keys listed" onClick={removeAll}><Trash2 size={14} /></IconButton>}
         </div>
@@ -278,10 +278,10 @@ function ServerView({ server }: { server: DbServer }) {
     <div className="db-structure">
       <Facts waiting={!info.data} items={[['Memory', all.used_memory ? fileSize(Number(all.used_memory)) : '—', Number(all.maxmemory) ? `of ${fileSize(Number(all.maxmemory))}` : 'no limit set'], ['Commands a second', all.instantaneous_ops_per_sec ?? '—'], ['Clients', all.connected_clients ?? '—'], ['Found when asked', hits + misses ? `${Math.round((hits / (hits + misses)) * 100)}%` : '—', 'of the keys read'], ['Running for', all.uptime_in_seconds ? lasted(Number(all.uptime_in_seconds)) : '—', `version ${all.valkey_version ?? all.redis_version ?? '?'}`]]} />
       <section aria-labelledby="db-slow"><header><h3 id="db-slow" className="label">Slowest commands lately</h3></header>
-        <Ghost quiet on={!info.data}>{!info.data?.slow.length ? <p className="muted">None: every command was quick.</p> : <div className="db-grid-wrap"><table className="db-table"><thead><tr><th>When</th><th className="end">Took</th><th>Command</th></tr></thead><tbody>{info.data.slow.map(s => <tr key={s.id}><td>{new Date(s.at * 1000).toLocaleString()}</td><td className="num">{(s.us / 1000).toLocaleString()} ms</td><td className="mono" title={s.command}>{s.command}</td></tr>)}</tbody></table></div>}</Ghost>
+        <Ghost quiet on={!info.data}>{!info.data?.slow.length ? <p className="db-none">None: every command was quick.</p> : <div className="db-grid-wrap"><table className="db-table"><thead><tr><th>When</th><th className="end">Took</th><th>Command</th></tr></thead><tbody>{info.data.slow.map(s => <tr key={s.id}><td>{new Date(s.at * 1000).toLocaleString()}</td><td className="num">{(s.us / 1000).toLocaleString()} ms</td><td className="mono"><span className="fade-end">{s.command}</span></td></tr>)}</tbody></table></div>}</Ghost>
       </section>
       <section aria-labelledby="db-info"><header><h3 id="db-info" className="label">Everything it says</h3><SearchField size="s" value={find} onChange={setFind} placeholder="Find…" aria-label="Find a fact" /></header>
-        <Ghost quiet on={!info.data}><div className="db-grid-wrap db-settings"><table className="db-table"><thead><tr><th>Name</th><th>Value</th></tr></thead><tbody>{Object.entries(all).filter(([k]) => !looked || k.includes(looked)).map(([k, v]) => <tr key={k}><td className="mono">{k}</td><td className="mono" title={v}>{v}</td></tr>)}</tbody></table></div></Ghost>
+        <Ghost quiet on={!info.data}><div className="db-grid-wrap db-settings"><table className="db-table"><thead><tr><th>Name</th><th>Value</th></tr></thead><tbody>{Object.entries(all).filter(([k]) => !looked || k.includes(looked)).map(([k, v]) => <tr key={k}><td className="mono">{k}</td><td className="mono"><span className="fade-end">{v}</span></td></tr>)}</tbody></table></div></Ghost>
       </section>
     </div>
   )

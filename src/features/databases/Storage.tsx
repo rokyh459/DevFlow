@@ -40,7 +40,7 @@ export function StoragePage({ server }: { server: DbServer }) {
   const link = (b: string) => href(`storage/${server.id}`, { bucket: b })
   const go = (b: string | null) => navigate(`storage/${server.id}`, { bucket: b })
   const create = () => openForm({
-    title: 'New bucket', icon: <Archive size={16} />, submitLabel: 'Create', fields: [{ key: 'name', label: 'Name', required: true, placeholder: 'my-app-uploads', hint: '3 to 63 small letters, numbers and dashes.' }],
+    title: 'New bucket', icon: <Archive size={16} />, submitLabel: 'Create bucket', fields: [{ key: 'name', label: 'Name', required: true, placeholder: 'my-app-uploads', hint: '3 to 63 small letters, numbers and dashes.' }],
     onSubmit: async ({ name }) => { if (!/^[a-z\d][a-z\d.-]{1,61}[a-z\d]$/.test(name)) return 'Use 3 to 63 small letters, numbers and dashes, starting and ending with a letter or number.'; if (!(await change(() => s3.createBucket(server, name), `Created ${name}`))) return 'It wasn’t created.'; go(name) },
   })
   useCommands({ 'data.database': writable && !server.bucket && create, 'data.refresh': refreshDb })
@@ -75,7 +75,7 @@ export function StoragePage({ server }: { server: DbServer }) {
               : <><PaneHead icon={<Archive size={16} />} title="Buckets" />
                 <DataTable label="Buckets" noun={['bucket', 'buckets']} data={buckets.data ?? []} loading={buckets.loading && !buckets.data} columns={columns} getRowId={b => b.name} onRowOpen={b => go(b.name)} searchPlaceholder="Find a bucket…" persistKey="db-buckets" cards={false} defaultState={{ pageSize: 50 }} actions={button}
                   rowActions={writable ? b => <Menu label={`Actions for ${b.name}`} placement="bottom-end" onPick={() => drop(b.name)} items={[{ value: 'drop', label: 'Delete bucket…', icon: <Trash2 size={14} />, danger: true }]} trigger={p => <IconButton small label={`Actions for ${b.name}`} {...p}><MoreHorizontal size={15} /></IconButton>} /> : undefined}
-                  empty={{ art: 'repo', title: 'No buckets yet', body: 'A bucket holds files, like a drive. Make the first one.', action: button }} /></>}
+                  empty={{ art: 'repo', title: 'No buckets yet', body: 'A bucket holds files, like a drive. Make the first one.', action: writable && !server.bucket && <Button variant="primary" icon={<Plus size={14} />} onClick={create}>New bucket</Button> }} /></>}
         </Pane></section>
       </div></div>
     </Page>
@@ -172,7 +172,7 @@ function Bucket({ server, bucket, prefix, drop }: { server: DbServer; bucket: st
     refreshDb()
   }
   const remove = (some: Entry[], clear?: () => void) => confirmAction(some.length === 1 ? `Delete “${nameOf(some[0].key)}”?` : `Delete ${plural(some.length, 'item')}?`, `${some.some(e => e.folder) ? 'Folders go with everything in them. ' : ''}They are deleted from the bucket, for good.`, 'Delete', async () => { if (await change(() => s3.remove(server, bucket, { keys: some.map(e => e.key) }), some.length === 1 ? `Deleted ${nameOf(some[0].key)}` : `Deleted ${plural(some.length, 'item')}`)) clear?.() })
-  const newFolder = () => openForm({ title: 'New folder', icon: <FolderPlus size={16} />, submitLabel: 'Create', fields: [{ key: 'name', label: 'Name', required: true }], onSubmit: async ({ name }) => { const key = `${prefix}${name.replace(/^\/+|\/+$/g, '')}/`; if (!(await change(() => s3.put(server, bucket, { key, data: '' }), `Created ${name}`))) return 'It wasn’t created.' } })
+  const newFolder = () => openForm({ title: 'New folder', icon: <FolderPlus size={16} />, submitLabel: 'Create folder', fields: [{ key: 'name', label: 'Name', required: true }], onSubmit: async ({ name }) => { const key = `${prefix}${name.replace(/^\/+|\/+$/g, '')}/`; if (!(await change(() => s3.put(server, bucket, { key, data: '' }), `Created ${name}`))) return 'It wasn’t created.' } })
   useCommands({ 'data.folder': writable && newFolder, 'data.upload': writable && (() => picker.current?.click()) })
   const setAccess = (open: boolean) => {
     const go = () => change(() => s3.access(server, bucket, { open }), open ? 'Anyone can read this bucket now' : 'This bucket is private now')
@@ -212,7 +212,7 @@ function Bucket({ server, bucket, prefix, drop }: { server: DbServer; bucket: st
           items={[...(e.folder ? [{ value: 'download', label: 'Download', icon: <Download size={14} /> }, { value: 'usage', label: 'Measure', icon: <Scale size={14} /> }] : [{ value: 'download', label: 'Download', icon: <Download size={14} /> }, { value: 'share', label: 'Share link…', icon: <Link2 size={14} /> }]),
             ...(writable ? ['divider' as const, { value: 'rename', label: 'Rename…', icon: <Pencil size={14} /> }, { value: 'move', label: 'Move…', icon: <FolderInput size={14} /> }, { value: 'copy', label: 'Copy…', icon: <Copy size={14} /> }, 'divider' as const, { value: 'delete', label: 'Delete…', icon: <Trash2 size={14} />, danger: true }] : [])]}
           trigger={p => <IconButton small label={`Actions for ${nameOf(e.key)}`} {...p}><MoreHorizontal size={15} /></IconButton>} />}
-        empty={{ art: 'repo', title: prefix ? 'This folder is empty' : 'This bucket is empty', body: writable ? 'Drop files here, or choose them.' : 'Files your apps store show up here.', action: writable && <Button icon={<Upload size={14} />} onClick={() => picker.current?.click()}>Upload</Button> }} />
+        empty={{ art: 'repo', title: prefix ? 'This folder is empty' : 'This bucket is empty', body: writable ? 'Drop files here, or choose them.' : 'Files your apps store show up here.', action: writable && <Button variant="primary" icon={<Upload size={14} />} onClick={() => picker.current?.click()}>Upload</Button> }} />
       {next && <div className="db-rows-bar"><Button size="s" variant="ghost" loading={busy} onClick={more}>Load more</Button><Button size="s" variant="ghost" onClick={() => openForm({ title: 'Find in the bucket', submitLabel: 'Find', fields: [{ key: 'q', label: 'Name starts with', required: true }], onSubmit: ({ q }) => setSearch(q) })}>Find by first letters…</Button></div>}
     </Pane>
   )

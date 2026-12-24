@@ -75,7 +75,7 @@ export function ServerPage({ server }: { server: DbServer }) {
           actions={<Menu label={`Actions for ${database}`} placement="bottom-end" onPick={(v: string) => {
             if (v === 'new-table') make()
             if (v === 'new-view') newView(server, database, t => go({ db: database, schema: t.schema, table: t.table }))
-            if (v === 'new-schema') openForm({ title: 'New schema', icon: <FolderPlus size={16} />, submitLabel: 'Create', fields: [{ key: 'name', label: 'Name', required: true }], onSubmit: ({ name }) => alter(server, database, { action: 'createSchema', name }, `Created ${name}`) })
+            if (v === 'new-schema') openForm({ title: 'New schema', icon: <FolderPlus size={16} />, submitLabel: 'Create schema', fields: [{ key: 'name', label: 'Name', required: true }], onSubmit: ({ name }) => alter(server, database, { action: 'createSchema', name }, `Created ${name}`) })
             if (v === 'backup') backUp(server, database)
             if (v === 'restore') restore(server, database)
             if (v === 'drop') dropDatabase(server, database, () => go({}))
@@ -223,7 +223,7 @@ function DatabaseList({ server, databases, loading, open }: { server: DbServer; 
 
 function newDatabase(server: DbServer, then?: (name: string) => void) {
   openForm({
-    title: 'New database', icon: <Database size={16} />, submitLabel: 'Create',
+    title: 'New database', icon: <Database size={16} />, submitLabel: 'Create database',
     description: isPg(server) ? undefined : 'Made with utf8mb4, so it holds any text, emoji included.',
     fields: [{ key: 'name', label: 'Name', required: true, placeholder: 'my_app' }],
     onSubmit: async ({ name }) => {
@@ -297,6 +297,6 @@ function TableList({ server, database, tables, loading, error, open, newTable: o
       actions={!server.readOnly && <Button size="s" icon={<Plus size={13} />} onClick={onNew}>New table</Button>}
       rowActions={t => <Menu label={`Actions for ${t.name}`} placement="bottom-end" onPick={(v: string) => (!['data', 'structure', 'sql'].includes(v) ? tableAction(server, database, { schema: t.schema, table: t.name, kind: t.kind }, v) : open(t, v === 'data' ? undefined : v))}
         items={tableItems(server, t.kind)} trigger={p => <IconButton small label={`Actions for ${t.name}`} {...p}><MoreHorizontal size={15} /></IconButton>} />}
-      empty={{ art: 'repo', title: 'No tables yet', body: 'Make the first one column by column, or run your migrations.', action: <Button icon={<Plus size={14} />} onClick={onNew}>New table</Button> }} />
+      empty={{ art: 'repo', title: 'No tables yet', body: 'Make the first one column by column, or run your migrations.', action: !server.readOnly && <Button variant="primary" icon={<Plus size={14} />} onClick={onNew}>New table</Button> }} />
   )
 }

@@ -199,7 +199,7 @@
 /* Empty / no match / error */
 .dt-empty {
   display: grid; justify-items: center; gap: var(--s-2); padding: var(--s-12) var(--s-6); text-align: center;
-  border: 1px dashed var(--border); border-radius: var(--r-card); background: color-mix(in oklch, var(--bg-raised) 50%, transparent);
+  border: 1px dashed var(--border); border-radius: var(--r-card);
 }
 .dt-empty-icon { display: grid; place-items: center; width: 2.75rem; aspect-ratio: 1; border-radius: 14px; background: var(--bg-sunk); color: var(--text-muted); box-shadow: var(--inset); margin-bottom: var(--s-1); }
 .dt-empty[data-tone='red'] .dt-empty-icon { background: color-mix(in oklch, var(--red) 14%, transparent); color: var(--red); box-shadow: none; }
@@ -369,11 +369,10 @@
 .tick-row { position: relative; min-width: 0; }
 .tick-row > .dt-pick { position: absolute; top: 50%; left: var(--s-3); translate: 0 -50%; }
 .tick-row > :not(.dt-pick) { padding-left: calc(var(--s-3) + 1.125rem + var(--s-3)); }
-/* “Select all”: first in the list's bar, in line with the boxes under it. A heading has room for its words. */
+/* “Select all”: first in the list's bar, in line with the boxes under it. A box alone everywhere: its words are in its tooltip. */
 .dt-all { display: flex; flex: none; align-items: center; padding: 0 var(--s-1) 0 calc(var(--s-3) + 1px); }
 .dt-all .checkbox input { inset: -7px; width: calc(100% + 14px); height: calc(100% + 14px); }
 .dt-all .check-text { display: none; }
-:is(.page-views, .section-actions) .dt-all .check-text { display: block; white-space: nowrap; }
 :is(.page-views, .section-actions, .card-actions, .gh-files-head) .dt-all { padding-left: 0; }
 .page-views:has(> .dt-all) { display: flex; align-items: center; gap: var(--s-3); }
 .dt-all .check-row { align-items: center; gap: var(--s-2); }
@@ -386,7 +385,7 @@
 .dt-saved-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; max-height: 14rem; overflow-y: auto; }
 .dt-saved-list li { display: flex; align-items: center; }
 .dt-saved-list .dt-opt { flex: 1; min-width: 0; }
-.dt-saved-list .dt-opt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dt-saved-list .dt-opt span { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .dt-saved-list .dt-opt[aria-pressed='true'], .dt-saved-list .dt-opt[aria-pressed='true'] svg { color: var(--accent-text); }
 .dt-saved-new { display: flex; gap: var(--s-2); }
 .dt-saved-new .input { min-width: 0; flex: 1; height: var(--control-h-s); }
