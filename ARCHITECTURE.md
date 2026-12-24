@@ -399,7 +399,7 @@ the connection's id. The helper makes the key once, keeps it in `~/.devflow/data
 to DevFlow's own id (`allowed_origins`); in the browser it is only in chrome.storage.session. Without the key nothing is
 written in the clear: saving fails. Passwords from before are sealed on first read, and `flushStorage` makes LevelDB drop the
 old text. Anything marked `data-secret` (password fields, a pasted URL, shown credentials) is left out of the reload picture and
-the popup's drafts, and statements that set a password out of the SQL history. `externally_connectable` is empty. The key is no
+the popup's drafts, and statements that set a password out of the SQL history. `externally_connectable` names only DevFlow itself, so no other extension or site can connect (empty does the same, but Chrome warns about it). The key is no
 record type, so neither it nor a connection can reach the backup or the app link; `tests/credentials.test.ts` and
 `e2e/credentials.spec.ts` look for marked passwords in the backup, in every file of the profile, and from another extension.
 
