@@ -1,33 +1,19 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ChevronsUpDown, Plus, Settings as SettingsIcon } from 'lucide-react'
-import { createWorkspace } from '../core/workspace/registry'
+import { ChevronsUpDown, CloudDownload, Plus, Settings as SettingsIcon } from 'lucide-react'
 import { currentWorkspace } from '../core/workspace/scope'
 import { shared } from '../database/shared'
 import { Menu, type MenuItem } from '../ui'
 import logo from '../image/logo-48.png'
-import { openForm } from './FormDialog'
 import { navigate } from './router'
 import { openWorkspace, useWorkspaces } from './workspace'
 import { WorkspaceMark } from './WorkspaceMark'
 
-/** A new, empty workspace: it opens at once, on its own sign-in. */
-export function newWorkspace() {
-  openForm({
-    title: 'New workspace', icon: <Plus size={16} />,
-    description: 'A workspace has its own projects, GitHub and Google sign-ins and backup repo. It can use the same accounts as another one; its backup is a repo of its own.',
-    fields: [
-      { key: 'name', label: 'Name', required: true, placeholder: 'Work' },
-      { key: 'emoji', label: 'Emoji', placeholder: 'The first letter of the name', hint: 'Optional. A picture and a colour can be set in its settings.' },
-    ],
-    submitLabel: 'Create and open',
-    onSubmit: async v => {
-      const ws = await createWorkspace({ name: v.name, logo: { emoji: v.emoji?.trim() ? [...v.emoji.trim()].slice(0, 2).join('') : null } })
-      await openWorkspace(ws.id)
-    },
-  })
-}
+/** A new, empty workspace, or one that is backed up on GitHub already. */
+const add = (how: 'new' | 'connect') => import('../features/onboarding/AddWorkspace').then(m => m.addWorkspace(how))
+export const newWorkspace = () => add('new')
+export const connectWorkspace = () => add('connect')
 
-type Pick = { go: string } | 'new' | 'settings'
+type Pick = { go: string } | 'new' | 'connect' | 'settings'
 
 /**
  * The top of the sidebar: the workspace open here, and the way to the others. The menu always lists the workspaces,
@@ -55,8 +41,9 @@ export function WorkspaceSwitcher({ rail }: { rail: boolean }) {
     <Menu<Pick> label="Workspaces" placement="bottom-start"
       items={[...(items.length ? [{ heading: 'Workspaces' }, ...items, 'divider' as const] : []),
         { value: 'new', label: 'New workspace…', icon: <Plus size={15} /> },
+        { value: 'connect', label: 'Connect existing workspace…', icon: <CloudDownload size={15} /> },
         { value: 'settings', label: `${ws?.name ?? 'Workspace'} settings`, icon: <SettingsIcon size={15} /> }]}
-      onPick={p => { if (p === 'new') newWorkspace(); else if (p === 'settings') navigate('settings/workspace'); else void openWorkspace(p.go) }}
+      onPick={p => { if (p === 'new') void newWorkspace(); else if (p === 'connect') void connectWorkspace(); else if (p === 'settings') navigate('settings/workspace'); else void openWorkspace(p.go) }}
       trigger={t => (
         <button {...t} type="button" className="brand ws-switch" aria-label={`Workspace: ${ws ? ws.name : 'DevFlow'}. Switch or add one`}>
           {ws ? <WorkspaceMark ws={ws} size="l" /> : <img src={logo} alt="" />}

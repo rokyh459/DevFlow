@@ -10,7 +10,7 @@ account and keeps everything in it. On another computer, sign in and it is all t
 
 Keep work and personal projects apart, or one client from another: each workspace has its own projects, tasks, notes
 and docs, its own GitHub and Google sign-ins, and its own backup repo. Click the name at the top of the sidebar to
-switch, or choose **New workspace…**. A new workspace opens on its own sign-in screen. There you can sign in with
+switch, or choose **New workspace…** or **Connect existing workspace…**. A new workspace opens on its own sign-in screen. There you can sign in with
 another GitHub account, or use the account of a workspace you already have.
 
 If that account has no DevFlow backup repo yet, DevFlow creates one, `devflow-backup-<name>`, without asking. If it
@@ -19,7 +19,16 @@ already has one, DevFlow asks where the new workspace should back up: in that re
 backup stays on the repo's main branch, exactly as before, and the two never touch each other's files.
 
 The same screen also offers the account's DevFlow backups that no workspace on this computer uses, to restore one
-instead. That is how a workspace you made on another computer comes here too.
+instead.
+
+**Workspaces you already have** come to this computer in two ways:
+
+- **When you sign in**, or sign in again, DevFlow looks for the account's other workspaces in its backup repos and
+  brings them in by itself. One you deleted here stays away until you connect it.
+- **Connect existing workspace…** brings in one from any GitHub account. Choose an account you use here already, or
+  **Another GitHub account**: DevFlow then asks you to sign in to it, and lists its workspaces to pick from. They stay
+  signed in with that account and back up there; your other workspaces keep their own sign-ins. When a name is taken,
+  the account is added to it, as in "Personal (bob)".
 
 To move a workspace's backup later, use **Change** next to the repo in **Settings → Backup**. You can pick another of
 your DevFlow backup repos, a new private repo, or any private repo you can write to. What is waiting is backed up to
@@ -423,6 +432,9 @@ along. When they would be written over, nothing happens and DevFlow says which f
 - **Map** draws how the code hangs together: folders, and arrows to what they import from. Press the arrow on a folder (or double-click it) to see its files,
   click a file for what it uses and what uses it, and press **Show what it affects** for all that a change could reach. **Find** goes
   to a file by name. It reads TypeScript, JavaScript, PHP (Laravel) and Rust (Laravel Rust), again whenever files changed.
+  - **Expand all** and **Collapse all**, top right, do that for every folder at once.
+  - The panel on the right shows the project's numbers, what is worth a look and the most used files, or the folder or file you
+    picked. The last button at the top right hides and shows it.
   - **Problems** lists cycles, files nothing imports, exports nobody uses, and the most used files. Look before you delete: something may
     start a file by a name DevFlow can't see.
   - **Routes** (when there are any) shows each route's handler, its sign-in check, and where the project calls it.
@@ -432,9 +444,6 @@ along. When they would be written over, nothing happens and DevFlow says which f
   **Start it in a worktree** makes a second folder beside the first (`shop.worktrees/…`), so the first stays as it is. The task
   is then In Progress.
 - DevFlow never commits, pushes or throws anything away there. **Unlink the folder** only removes the link.
-  - **Expand all** and **Collapse all**, top right, do that for every folder at once.
-  - The panel on the right shows the project's numbers, what is worth a look and the most used files, or the folder or file you
-    picked. The last button at the top right hides and shows it.
 
 If the folder is from another GitHub repo than the project's, the page says so, and both keep working. The link is on
 this computer only, not in your backup. Agents can ask for one thing: the map (`code_map`), which has names of files, routes and
