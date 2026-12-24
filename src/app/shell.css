@@ -367,6 +367,8 @@ html.nav-dragging .nav-edit-btn { visibility: hidden; }
 .approval-banner-what { flex: 1 1 0; min-width: 0; color: var(--text-muted); overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
 .approval-banner-time { flex: none; font: var(--t-meta); color: var(--text-faint); font-variant-numeric: tabular-nums; }
 .section-actions { display: flex; align-items: center; gap: var(--s-1); }
+/* The hint stands beside its title, and under it only where there is no room. */
+.section-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-3); min-width: 0; }
 .section-hint { font: var(--t-meta); color: var(--text-muted); }
 /* Page header: one slim line with a hairline under it (Sandbox "C2"). Nothing that doesn't earn its space. */
 .page-head {
