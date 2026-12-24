@@ -1,29 +1,59 @@
 /* The map of a folder's code. The canvas and its panel are the database diagram's (databases/diagram/diagram.css). */
 .map-page { container: dbx / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
-.map-top, .map-with { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
-.map-top { justify-content: space-between; }
-.map-age { display: flex; align-items: center; gap: var(--s-1); font: var(--t-meta); font-variant-numeric: tabular-nums; }
+/* In the row of the folder's views: which part of the map, what it is compared with, and at the end how old it is. */
+.map-top, .map-with { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-width: 0; }
+.map-age { margin-left: auto; display: flex; align-items: center; gap: var(--s-1); font: var(--t-meta); font-variant-numeric: tabular-nums; }
 .map-lost { font: var(--t-meta); overflow-wrap: anywhere; }
 .map-first { display: grid; gap: var(--s-2); justify-items: center; align-content: center; min-height: 18rem; text-align: center; }
 .map-first strong { font: var(--t-title); }
 .map-first progress { width: min(20rem, 100%); margin-top: var(--s-2); }
 .map-stage { container: dbx / inline-size; }
 /* What is above it on the page, so that all of it is on screen. */
-.map-stage:not(.full) { height: calc(100dvh - 24.5rem); min-height: 28rem; }
-.map-stage .db-dia-bar { right: 8.5rem; overflow: auto hidden; scrollbar-width: none; padding: 3px; margin: -3px; }
+.map-stage:not(.full) { height: calc(100dvh - 21rem); min-height: 28rem; }
+.map-stage .db-dia-bar { right: 23rem; overflow: auto hidden; scrollbar-width: none; padding: 3px; margin: -3px; }
 .map-stage .db-dia-bar > * { flex: none; }
 .map-dot { display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--dot); }
-.map-dot[data-kind='screen'] { --dot: var(--blue); } .map-dot[data-kind='server'] { --dot: var(--green); } .map-dot[data-kind='data'] { --dot: var(--amber); } .map-dot[data-kind='test'] { --dot: var(--violet); }
-.map-side > header { align-items: start; padding-top: var(--s-3); }
+.map-dot { flex: none; }
+:is(.map-dot, .map-mix > i) { --dot: var(--text-faint); }
+:is(.map-dot, .map-mix > i)[data-kind='screen'] { --dot: var(--blue); } :is(.map-dot, .map-mix > i)[data-kind='server'] { --dot: var(--green); } :is(.map-dot, .map-mix > i)[data-kind='data'] { --dot: var(--amber); } :is(.map-dot, .map-mix > i)[data-kind='test'] { --dot: var(--violet); }
+.map-stage .db-dia-map { right: calc(var(--beside, 0px) + var(--s-3)); }
+.db-dia-side.map-side { width: min(var(--side-w, 20rem), calc(100% - 4rem)); }
+.map-side > header { justify-content: start; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4); border-bottom: 1px solid var(--border-muted); }
+.map-side > header > div { flex: 1; min-width: 0; }
+.map-side > header > .btn { align-self: start; }
+.map-sign { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: var(--r-control); background: var(--bg-hover); color: var(--text-muted); }
+.db-dia-side.map-side > div { gap: var(--s-4); padding-block: var(--s-4); }
+.map-side section { display: grid; gap: var(--s-1); }
+.db-dia-side.map-side h4 { display: flex; align-items: baseline; gap: var(--s-2); margin: 0; }
+.map-side h4 .count { font-family: var(--ff-mono); letter-spacing: 0; color: var(--text-faint); }
+.map-side h4 small { margin-left: auto; font: var(--t-meta); text-transform: none; letter-spacing: 0; color: var(--text-faint); }
+.map-side section > .btn { justify-self: start; margin-left: calc(-1 * var(--s-2)); }
+.map-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(3.5rem, 1fr)); }
+.db-dia-side .map-numbers { gap: var(--s-2); }
+.map-numbers > div { display: flex; flex-direction: column-reverse; }
+.db-dia-side .map-numbers dt { color: var(--text-muted); font-weight: 400; }
+.db-dia-side .map-numbers dd { font: var(--t-title); color: var(--text); font-variant-numeric: tabular-nums; }
+.map-mix { display: flex; gap: 2px; height: 0.375rem; margin-bottom: var(--s-1); }
+.map-mix > i { min-width: 3px; border-radius: 2px; background: var(--dot); }
+.db-dia-side ul.map-legend { display: flex; flex-wrap: wrap; gap: 0 var(--s-1); }
+.db-dia-side .map-legend :is(button, p) { display: flex; align-items: center; gap: 6px; width: auto; min-height: 1.75rem; padding: 2px var(--s-2); font: var(--t-meta); color: var(--text-muted); }
+.db-dia-side .map-legend span { color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.db-dia-side .map-legend button[aria-pressed='true'] { background: var(--accent-soft); color: var(--text); }
+.map-side li button > svg:last-child { margin-left: auto; }
+.db-dia-side .map-warn { display: grid; } .db-dia-side .map-warn svg, .map-say svg { flex: none; color: var(--amber); }
+.map-say { display: flex; gap: var(--s-2); font: var(--t-meta); color: var(--text-muted); } .map-say svg { margin-top: 2px; }
+.map-share { flex: none; width: 3rem; height: 3px; border-radius: 2px; background: var(--bg-hover); overflow: hidden; }
+.map-share > i { display: block; height: 100%; border-radius: inherit; background: var(--text-faint); }
+.map-end { flex: none; min-width: 1.75rem; text-align: right; font-variant-numeric: tabular-nums; }
 .map-side > header p { font: var(--t-meta); overflow-wrap: anywhere; }
 .db-dia-side.map-side h3 { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 .map-side > footer { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .map-side > footer .btn { flex: 1 1 auto; }
 .map-side section { min-width: 0; }
-.map-side li button { justify-content: space-between; }
-.map-side li button > span:last-child:not(.map-file) { flex: none; }
+.map-side li button { gap: var(--s-2); }
 .map-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-.map-file { display: grid; min-width: 0; }
+.map-file { display: grid; flex: 1; min-width: 0; }
+.db-dia-side .map-file strong { color: var(--text); }
 .map-file small, .map-find small { color: var(--text-muted); font: var(--t-meta); overflow-wrap: anywhere; }
 .map-side ul.map-words { margin: 0; display: grid; gap: var(--s-1); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .map-exports { font-size: var(--fs-xs); color: var(--text-muted); overflow-wrap: anywhere; }
@@ -34,5 +64,7 @@
 .map-path { overflow-wrap: anywhere; }
 .map-change { color: var(--text-muted); font: var(--t-meta); } .map-change[data-added='true'] { color: var(--green); }
 @media (pointer: coarse) { .map-side li button { min-height: 2.75rem; } }
-@container dbx (max-width: 34rem) { .map-stage .db-dia-bar { right: var(--s-3); } .map-side.db-dia-side { max-height: 60%; } }
+/* No room for words on the tools: their pictures, with the words as a tip. */
+@container dbx (max-width: 54rem) { .map-stage .db-dia-bar { right: 12rem; } .map-all.btn { width: var(--control-h-s); padding: 0; } .map-all > span { display: none; } }
+@container dbx (max-width: 34rem) { .map-stage .db-dia-bar { right: var(--s-3); } .db-dia-side.map-side { width: auto; max-height: 60%; } }
 .dropdown-trigger.map-ref { width: max-content; max-width: min(100%, 22rem); }

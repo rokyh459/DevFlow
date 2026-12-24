@@ -8,13 +8,15 @@ import { tableName } from '../sql'
 
 export type Mode = 'all' | 'keys' | 'names'
 export interface Field { name: string; type: string; nullable: boolean; primary: boolean; foreign: boolean }
-export interface Card { id: string; title: string; schema: string | null; name: string; comment: string; fields: Field[]; shown: Field[]; w: number; h: number; /** Eraser's name for a colour, or #rrggbb: for its bar. */ color?: string | null; /** A word at the end of its bar: how many files a folder has. */ note?: string }
+export interface Card { id: string; title: string; schema: string | null; name: string; comment: string; fields: Field[]; shown: Field[]; w: number; h: number; /** Eraser's name for a colour, or #rrggbb: for its bar. */ /** It can be opened and closed at the arrow before its name. */ fold?: 'open' | 'shut'; color?: string | null; /** A word at the end of its bar: how many files a folder has. */ note?: string }
 /** `from` is the table pointed at, `to` the one with the foreign key: indexes into `cards`. */
 export interface Tie { id: string; from: number; to: number; target: string; column: string; many: boolean; /** Many to many. */ manyFrom?: boolean; /** Instead of a foreign key's ends: an arrow at `from`, and a stronger line the more it stands for. */ arrow?: number }
 export interface Model { cards: Card[]; ties: Tie[]; index: Map<string, number>; near: number[][] }
 export type Places = Record<string, [number, number]>
 
 export const WIDTH = 264, HEAD = 40, ROW = 26, FOOT = 6
+/** How wide the place of a card's arrow is, from its left side. */
+export const FOLD = 34
 const idOf = (t: { schema: string | null; name: string }) => `${t.schema ?? ''}.${t.name}`
 export const heightOf = (rows: number) => HEAD + (rows ? rows * ROW + FOOT : 0)
 export const shownIn = (fields: Field[], mode: Mode) => (mode === 'names' ? [] : mode === 'keys' ? fields.filter(f => f.primary || f.foreign) : fields)

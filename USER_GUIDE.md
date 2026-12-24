@@ -420,7 +420,7 @@ along. When they would be written over, nothing happens and DevFlow says which f
   DevFlow stops only the scripts it started. Unlinking the folder stops them.
 - **.env** compares each `.env` (with `.env.local`) to its `.env.example` and names the keys that are missing from either. **Copy**
   gives you the missing lines to paste, without values. DevFlow never reads a value out of these files or changes them.
-- **Map** draws how the code hangs together: folders, and arrows to what they import from. Double-click a folder to see its files,
+- **Map** draws how the code hangs together: folders, and arrows to what they import from. Press the arrow on a folder (or double-click it) to see its files,
   click a file for what it uses and what uses it, and press **Show what it affects** for all that a change could reach. **Find** goes
   to a file by name. It reads TypeScript, JavaScript, PHP (Laravel) and Rust (Laravel Rust), again whenever files changed.
   - **Problems** lists cycles, files nothing imports, exports nobody uses, and the most used files. Look before you delete: something may
@@ -432,6 +432,9 @@ along. When they would be written over, nothing happens and DevFlow says which f
   **Start it in a worktree** makes a second folder beside the first (`shop.worktrees/…`), so the first stays as it is. The task
   is then In Progress.
 - DevFlow never commits, pushes or throws anything away there. **Unlink the folder** only removes the link.
+  - **Expand all** and **Collapse all**, top right, do that for every folder at once.
+  - The panel on the right shows the project's numbers, what is worth a look and the most used files, or the folder or file you
+    picked. The last button at the top right hides and shows it.
 
 If the folder is from another GitHub repo than the project's, the page says so, and both keep working. The link is on
 this computer only, not in your backup. Agents can ask for one thing: the map (`code_map`), which has names of files, routes and

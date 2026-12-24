@@ -49,7 +49,7 @@ function Linked({ project, folder }: { project: Project; folder: string }) {
   // It changes outside of DevFlow: read again when the person comes back from their editor.
   useEffect(() => { addEventListener('focus', reload); return () => removeEventListener('focus', reload) }, [reload])
   const scripts = useLoad(`folder-scripts:${folder}`, () => local.scripts(folder)), compose = useLoad(`folder-compose:${folder}`, () => local.containers(folder)), env = useLoad(`folder-env:${folder}`, () => local.env(folder))
-  const [find, setFind] = useState('')
+  const [find, setFind] = useState(''), [row, setRow] = useState<HTMLElement | null>(null)
   if (error) return <EmptyState art="missing" title="This folder can’t be read" actions={<><Button variant="primary" icon={<FolderSync size={14} />} onClick={() => openFolderPicker(project, null)}>Choose folder</Button><Button icon={<RefreshCw size={14} />} loading={loading} onClick={reload}>Try again</Button></>}>{error.message}</EmptyState>
   // Without git there are no changes to begin with.
   const first: View = data && !data.git ? 'services' : 'changes', view = VIEWS.find(v => v === asked) ?? first
@@ -65,8 +65,9 @@ function Linked({ project, folder }: { project: Project; folder: string }) {
           { value: 'env', label: <>.env<Count n={missing} says="missing" tone="amber" /></> },
           { value: 'map', label: 'Map' }]} />
         {view === 'services' && (scripts.data?.length ?? 0) > MANY && <SearchField size="s" value={find} onChange={setFind} placeholder="Find a script" aria-label="Find a script" />}
+        {view === 'map' && <div ref={setRow} className="map-top" />}
       </div>
-      {view === 'services' ? <Services folder={folder} scripts={scripts} compose={compose} find={find} clear={() => setFind('')} /> : view === 'env' ? <Env {...env} /> : view === 'map' ? <Suspense fallback={null}><MapPage key={folder} folder={folder} git={data.git} /></Suspense>
+      {view === 'services' ? <Services folder={folder} scripts={scripts} compose={compose} find={find} clear={() => setFind('')} /> : view === 'env' ? <Env {...env} /> : view === 'map' ? <Suspense fallback={null}><MapPage key={folder} folder={folder} git={data.git} row={row} /></Suspense>
         : data.git ? <Git git={data.git} folder={folder} /> : <p className="notice"><GitBranch size={15} /><span>Git doesn’t follow this folder, so there are no branches or changes to show.</span></p>}
     </div>
   )

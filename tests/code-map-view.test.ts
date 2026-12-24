@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { foldersOf, shortNames, type GraphDocument } from '../packages/code-map/src/graph'
-import { affectedBy, codeMap, glowOf, modelOf, opened, openFor, settle } from '../src/features/local/map/model'
+import { allOpen, mixOf, affectedBy, codeMap, glowOf, modelOf, opened, openFor, settle } from '../src/features/local/map/model'
 
 const doc = (files: string[], edges: [string, string][]): GraphDocument => ({
   version: 1, meta: { analyzer: '1', generatedAt: '2026-01-01T00:00:00.000Z', repositories: [{ name: 'shop', commit: null, branch: null }], timings: { totalMs: 1 } }, languages: [], frameworks: [],
@@ -12,6 +12,15 @@ const FILES = ['index.ts', 'src/ui/Button.tsx', 'src/ui/Card.tsx', 'src/core/db.
 const TIES: [string, string][] = [['src/pages/Home.tsx', 'src/ui/Button.tsx'], ['src/pages/Home.tsx', 'src/ui/Card.tsx'], ['src/ui/Card.tsx', 'src/ui/Button.tsx'], ['src/ui/Card.tsx', 'src/core/api.ts'], ['src/core/api.ts', 'src/core/db.ts']]
 
 describe('the code map as a diagram', () => {
+  it('opens every folder, and those a big one comes apart into', () => {
+    const many = Array.from({ length: 60 }, (_, i) => Array.from({ length: 20 }, (_, n) => `src/a${i}/b${n % 2}/f${n}.ts`)).flat()
+    const map = codeMap(doc(many, [])), all = allOpen(map), now = opened(map, all)
+    expect(now.folders.length).toBeGreaterThan(map.folders.length)
+    expect(now.folders.every(f => all.has(f.dir))).toBe(true)
+    expect(modelOf(now, all, null, 'x').cards.every(c => c.fold === 'open' && c.shown.length > 0)).toBe(true)
+    expect(modelOf(map, new Set(), null, 'x').cards.every(c => c.fold === 'shut')).toBe(true)
+    expect(mixOf(map, many)).toEqual([['other', many.length]])
+  })
   it('takes big folders apart and keeps to the most that show', () => {
     const many = Array.from({ length: 400 }, (_, i) => `src/a${i % 20}/b${i % 7}/f${i}.ts`)
     const got = foldersOf([...many, 'docs/x.ts', 'docs/deep/y.ts'], 36)
