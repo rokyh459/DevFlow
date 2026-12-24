@@ -42,7 +42,8 @@ export function runHost({ agents = true } = {}) {
     }
     // DevFlow's own pages: a browser can't open sockets to a database or read a project's folder, so the helper does it here.
     if (message.type === 'db') {
-      ;(isLocal(message) ? handleLocal(message) : handleDb(message)).then(
+      const { own, ...rest } = message, request = { ...rest, id: undefined, type: undefined, ...own }
+      ;(isLocal(request) ? handleLocal(request) : handleDb(request)).then(
         result => toChrome({ type: 'db-result', id: message.id, ok: true, result }),
         error => toChrome({ type: 'db-result', id: message.id, ok: false, error: error.message || String(error) }),
       )

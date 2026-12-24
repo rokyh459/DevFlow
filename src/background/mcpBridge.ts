@@ -144,7 +144,9 @@ export async function dbRequest(request: { op: string } & Record<string, unknown
       reject(request.op === 'ping' ? new DbFailure(`The helper on this computer is too old for databases. ${UPDATE}`, 'old-helper') : new DbFailure('The helper didn’t answer in time.', 'failed'))
     }, ms)
     pendingDb.set(id, { resolve, reject, timer })
-    try { p.postMessage({ ...request, type: 'db', id }) } catch (error) { clearTimeout(timer); pendingDb.delete(id); reject(new DbFailure((error as Error).message, 'no-helper')) }
+    // The message's own `type` and `id` would hide the request's (a kind of Redis key, a file's type, a connection to close): those go beside them.
+    const own = Object.fromEntries(['type', 'id'].filter(k => request[k] !== undefined).map(k => [k, request[k]]))
+    try { p.postMessage({ ...request, own, type: 'db', id }) } catch (error) { clearTimeout(timer); pendingDb.delete(id); reject(new DbFailure(/disconnected port/i.test((error as Error).message) ? 'DevFlow’s helper stopped answering.' : (error as Error).message, 'no-helper')) }
   })
 }
 
@@ -191,6 +193,8 @@ export async function connectBridge(forDatabases = false) {
   const auth = await getAuth(homeWorkspace())
   const ws = await getWorkspace(homeWorkspace())
   const many = (await listWorkspaces()).length > 1
+  // Not installed: it was gone while that was read.
+  if (port !== p) return
   p.postMessage({
     type: 'hello',
     version: chrome.runtime.getManifest().version,

@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import net from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
@@ -135,6 +136,27 @@ test('agent ⇄ server ⇄ host ⇄ DevFlow', async () => {
   fakeExtension()
   await until(isUp)
   assert.equal(client.notes.length, told)
+})
+
+test('a database request keeps a type and an id of its own', async () => {
+  // A Redis that writes down what it is asked.
+  const asked = []
+  const redis = net.createServer(socket => socket.on('data', data => {
+    const words = String(data).split('\r\n').filter(w => w && !/^[*$]\d+$/.test(w))
+    asked.push(words)
+    socket.write(words[0] === 'SCAN' ? '*2\r\n$1\r\n0\r\n*0\r\n' : '$0\r\n\r\n')
+  }))
+  await new Promise(done => redis.listen(0, '127.0.0.1', done))
+  const { host, seen } = fakeExtension()
+  const scan = (id, own) => host.stdin.write(encode({ op: 'redis.scan', server: { engine: 'redis', host: '127.0.0.1', port: redis.address().port }, database: 0, own, type: 'db', id }))
+  try {
+    scan('db1', {})
+    await until(() => seen.some(m => m.id === 'db1'))
+    scan('db2', { type: 'hash' })
+    await until(() => seen.some(m => m.id === 'db2'))
+    assert.ok(seen.filter(m => m.type === 'db-result').every(m => m.ok))
+    assert.deepEqual(asked.filter(w => w[0] === 'SCAN').map(w => w.slice(4)), [[], ['TYPE', 'hash']])
+  } finally { host.stdin.end(); redis.close() }
 })
 
 test('a request over 1 MB goes to Chrome in parts that join back', async () => {
