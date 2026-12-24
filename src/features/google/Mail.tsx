@@ -116,7 +116,7 @@ export function MailPage({ google }: { google: GoogleAccount }) {
         </section>
         <section className="g-mail-read" aria-label="Conversation">
           {openId ? <Conversation key={openId} id={openId} google={google} inTrash={inTrash} onBack={() => go()} onMark={mark} onBin={() => bin({ id: openId })} onWrite={compose} />
-            : <div className="g-mail-none"><MailOpen size={28} strokeWidth={1.4} /><p>Pick a conversation to read it here.</p></div>}
+            : <EmptyState art="notes" title="No conversation open">Pick one on the left to read it here.</EmptyState>}
         </section>
       </div>
       {ticks.dock}

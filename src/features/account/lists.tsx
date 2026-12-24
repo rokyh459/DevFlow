@@ -82,7 +82,7 @@ export function Repositories({ login }: { login: string }) {
   const r = useAccount('repos', () => account.repos())
   const seen = useSeen('repos', r.data, REPOS), items = r.data ?? seen
   const filters = useMemo(() => repoFilters(items, login), [items, login])
-  const create = <Button small icon={<Plus size={14} />} onClick={newRepo}>New repository</Button>
+  const create = <Button small={items.length > 0} variant={items.length ? undefined : 'primary'} icon={<Plus size={14} />} onClick={newRepo}>New repository</Button>
   if (r.error && !r.data) return <Problem error={r.error} retry={r.reload} />
   return <Ghost on={!r.data}>{!items.length ? r.data && <EmptyState art="repo" title="No repositories yet" actions={create}>Yours, and those you were invited to, show up here.</EmptyState> : <GhList id="repos" projectId="account" noun={['repository', 'repositories']} items={items} columns={repoColumns} filters={filters} rowId={x => x.fullName} open={x => visit(x.url)} actions={create}
     icon={() => ({ icon: <BookMarked size={18} /> })} row={x => <RepoRow key={x.fullName} repo={x} login={login} />} />}</Ghost>
@@ -102,7 +102,7 @@ export function Stars() {
 export function Gists() {
   const r = useAccount('gists', () => account.gists())
   const seen = useSeen('gists', r.data, GISTS), items = r.data ?? seen
-  const create = <Button small icon={<Plus size={14} />} onClick={() => openGist()}>New gist</Button>
+  const create = <Button small={items.length > 0} variant={items.length ? undefined : 'primary'} icon={<Plus size={14} />} onClick={() => openGist()}>New gist</Button>
   const columns = useMemo<TableColumn<account.Gist>[]>(() => [
     { id: 'title', header: 'Title', hideable: false, card: 'title', sortValue: g => account.gistTitle(g).toLowerCase(), searchValue: g => `${g.description} ${g.files.map(f => f.name).join(' ')}`, cell: g => account.gistTitle(g) },
     { id: 'updated', header: 'Updated', sortValue: g => date(g.updatedAt), searchValue: () => '', cell: g => ago(g.updatedAt) },

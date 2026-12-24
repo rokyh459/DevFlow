@@ -65,7 +65,7 @@ export function CompareDetail({ projectId, spec }: { projectId: string; spec: st
   const { project, snap } = useRepo(projectId)
   const [base, head] = spec.includes('...') ? spec.split('...') : [snap?.defaultBranch ?? 'main', spec]
   const c = useRead(project?.repo && base && head ? readKey(project.repo, 'compare', base, head, snap?.at) : null, () => readCompare(project!.repo!, base, head))
-  const header = <span className="detail-crumb"><ArrowLeftRight size={15} /><span className="mono">{base} … {head}</span></span>
+  const header = <span className="detail-crumb"><ArrowLeftRight size={15} /><span className="mono fade-end">{head} → {base}</span></span>
   if (!project || !snap) return <WindowPanel label="Compare" header={header}><Ghost><Compared data={COMPARE} base={base} head={head} /></Ghost></WindowPanel>
   const pull = snap.pulls.find(p => p.state === 'open' && p.head === head && p.base === base)
   const go = (b: string, h: string) => setParam('compare', `${b}...${h}`)

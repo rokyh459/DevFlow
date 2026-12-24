@@ -9,7 +9,7 @@ import { repoAct } from '../../app/hooks'
 import { useUi } from '../../app/state'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { setParam, setParams, useRoute } from '../../app/router'
-import { Button, DataTable, Ghost, IconButton, Menu, Pill, Segmented, pageViewKey, type CardTone, type TableColumn, type TableFilter, TickRow } from '../../ui'
+import { Button, DataTable, Ghost, IconButton, Menu, Pill, Segmented, pageViewKey, type CardTone, type TableColumn, type TableFilter, TickRow, type ArtName } from '../../ui'
 import { newBranch, newRelease, newTag } from './details'
 import { newPull } from './NewPull'
 import { useMorePages, usePages } from './useRead'
@@ -27,10 +27,11 @@ interface ListProps<T> {
   rowActions?: (item: T) => React.ReactNode
   /** Before the actions: a switch that picks what the list holds (open / closed). */
   lead?: React.ReactNode
+  empty?: { art: ArtName; title: string; body: string; action?: React.ReactNode }
 }
-export function GhList<T>({ id, projectId, noun, items, columns, filters, rowId, row, open, actions, icon, more, pageKey, rowActions, lead }: ListProps<T>) {
+export function GhList<T>({ id, projectId, noun, items, columns, filters, rowId, row, open, actions, icon, more, pageKey, rowActions, lead, empty }: ListProps<T>) {
   return <DataTable label={noun[1]} noun={noun} data={items} columns={columns} filters={filters} getRowId={rowId} searchPlaceholder={`Find ${noun[1]}…`} persistKey={pageViewKey(`github-${id}`, projectId)}
-    actions={actions} lead={lead} more={more} pageKey={pageKey} rowActions={rowActions} table={false} cards={false}
+    actions={actions} empty={empty} lead={lead} more={more} pageKey={pageKey} rowActions={rowActions} table={false} cards={false}
     cardIcon={icon} defaultView="list" defaultState={{ pageSize: 25 }} onRowOpen={open}
     views={[{ id: 'list', label: 'List', icon: <List size={14} />, paged: true, render: (shown, { tick }) => <div className="rows">{shown.map(x => <TickRow key={rowId(x)} box={tick(x)}>{row(x)}</TickRow>)}</div> }]} />
 }
@@ -210,7 +211,7 @@ export function Tags({ project, snap, releases, lead }: { project: Project; snap
   ]
   if (!pages.loaded && pages.busy) return <Ghost><Tags project={project} snap={snap} releases={releases} lead={lead} /></Ghost>
   if (pages.error && !pages.items.length) return <p className="notice amber">{pages.error} <button type="button" className="link-btn" onClick={pages.retry}>Try again</button></p>
-  return <Ghost on={false}><GhList lead={lead} id="tags" projectId={project.id} noun={['tag', 'tags']} items={pages.items} columns={columns} filters={[]} rowId={t => t.name} open={t => setParam('commit', t.sha)}
+  return <Ghost on={false}><GhList lead={lead} id="tags" projectId={project.id} noun={['tag', 'tags']} empty={{ art: 'tasks', title: 'No tags yet', body: 'A tag names one commit, such as the one a version was built from.', action: snap.canPush && <Button variant="primary" icon={<Plus size={14} />} onClick={() => newTag(project, { from: snap.defaultBranch ?? undefined })}>New tag</Button> }} items={pages.items} columns={columns} filters={[]} rowId={t => t.name} open={t => setParam('commit', t.sha)}
     more={pages.more ? { load: pages.loadMore, loading: pages.busy, failed: !!pages.error } : null} rowActions={menu}
     actions={snap.canPush && <Button small icon={<Plus size={14} />} onClick={() => newTag(project, { from: snap.defaultBranch ?? undefined })}>New tag</Button>}
     icon={() => ({ icon: <Tag size={18} /> })} row={t => (

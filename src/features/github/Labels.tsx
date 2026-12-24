@@ -55,9 +55,7 @@ export function Labels({ project, snap }: { project: Project; snap: RepoSnapshot
     },
   })
 
-  const add = tab === 'labels'
-    ? <Button small icon={<Plus size={14} />} onClick={() => labelForm()}>New label</Button>
-    : <Button small icon={<Plus size={14} />} onClick={() => milestoneForm()}>New milestone</Button>
+  const add = (first = false) => <Button small={!first} variant={first ? 'primary' : undefined} icon={<Plus size={14} />} onClick={() => (tab === 'labels' ? labelForm() : milestoneForm())}>{tab === 'labels' ? 'New label' : 'New milestone'}</Button>
   const labelTicks = useTicks({ items: labels.data ?? [], loading: !labels.data, idOf: l => l.name, noun: ['label', 'labels'], name: `${snap.repo.split('/')[1]} labels`, table: { Name: l => l.name, Colour: l => `#${l.color}`, Description: l => l.description ?? '', 'Open issues': l => counts.get(l.name) ?? 0 } })
   const milestoneTicks = useTicks({ items: milestones.data ?? [], loading: !milestones.data, idOf: m => String(m.number), noun: ['milestone', 'milestones'], name: `${snap.repo.split('/')[1]} milestones`, table: { Title: m => m.title, State: m => m.state, Due: m => m.due?.slice(0, 10) ?? '', Open: m => m.open, Closed: m => m.closed, Link: m => m.url } })
   return (
@@ -69,10 +67,10 @@ export function Labels({ project, snap }: { project: Project; snap: RepoSnapshot
           { value: 'milestones', label: <>Milestones{milestones.data && <span className="tab-count">{milestones.data.filter(m => m.state === 'open').length}</span>}</> },
         ]} />
         <span className="page-spacer" />
-        {snap.canPush && add}
+        {snap.canPush && add()}
       </div>
       {tab === 'labels' ? (
-        labels.error ? <p className="notice amber">{labels.error}</p> : <Ghost on={!labels.data}>{labels.data && !labels.data.length ? <EmptyState art="repo" title="No labels" actions={snap.canPush && add}>Labels sort issues by kind: bug, feature, question.</EmptyState> : (
+        labels.error ? <p className="notice amber">{labels.error}</p> : <Ghost on={!labels.data}>{labels.data && !labels.data.length ? <EmptyState art="repo" title="No labels" actions={snap.canPush && add(true)}>Labels sort issues by kind: bug, feature, question.</EmptyState> : (
           <div className="stack"><div className="rows">{(labels.data ?? LABELS).map(l => (
             <div key={l.name} className="row gh-row">
               <button type="button" className="row-open" aria-label={`Open issues labelled ${l.name}`} onClick={() => setParams({ show: 'issues' })} />
@@ -87,7 +85,7 @@ export function Labels({ project, snap }: { project: Project; snap: RepoSnapshot
             </div>))}</div>{labelTicks.dock}</div>
         )}</Ghost>
       ) : (
-        milestones.error ? <p className="notice amber">{milestones.error}</p> : <Ghost on={!milestones.data}>{milestones.data && !milestones.data.length ? <EmptyState art="repo" title="No milestones" actions={snap.canPush && add}>A milestone groups issues toward a goal, with a due date and its progress.</EmptyState> : (
+        milestones.error ? <p className="notice amber">{milestones.error}</p> : <Ghost on={!milestones.data}>{milestones.data && !milestones.data.length ? <EmptyState art="repo" title="No milestones" actions={snap.canPush && add(true)}>A milestone groups issues toward a goal, with a due date and its progress.</EmptyState> : (
           <div className="stack"><div className="rows">{[...(milestones.data ?? MILESTONES)].sort((a, b) => Number(a.state === 'closed') - Number(b.state === 'closed')).map(m => {
             const total = m.open + m.closed, pct = total ? Math.round((m.closed / total) * 100) : 0
             const late = m.state === 'open' && m.due && Date.parse(m.due) < Date.now()
@@ -119,7 +117,7 @@ export function Labels({ project, snap }: { project: Project; snap: RepoSnapshot
           })}</div>{milestoneTicks.dock}</div>
         )}</Ghost>
       )}
-      <p className="faint">Checked {ago(snap.at)}.</p>
+      <p className="toolbar-note">Checked {ago(snap.at)}.</p>
     </div>
   )
 }
