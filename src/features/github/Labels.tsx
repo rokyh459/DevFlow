@@ -63,6 +63,7 @@ export function Labels({ project, snap }: { project: Project; snap: RepoSnapshot
   return (
     <div className="stack">
       <div className="toolbar">
+        {tab === 'labels' ? labelTicks.all : milestoneTicks.all}
         <Segmented size="s" label="Show" value={tab} onChange={setTab} options={[
           { value: 'labels', label: <>Labels{labels.data && <span className="tab-count">{labels.data.length}</span>}</> },
           { value: 'milestones', label: <>Milestones{milestones.data && <span className="tab-count">{milestones.data.filter(m => m.state === 'open').length}</span>}</> },
@@ -72,7 +73,7 @@ export function Labels({ project, snap }: { project: Project; snap: RepoSnapshot
       </div>
       {tab === 'labels' ? (
         labels.error ? <p className="notice amber">{labels.error}</p> : <Ghost on={!labels.data}>{labels.data && !labels.data.length ? <EmptyState art="repo" title="No labels" actions={snap.canPush && add}>Labels sort issues by kind: bug, feature, question.</EmptyState> : (
-          <div className="stack">{labelTicks.all}<div className="rows">{(labels.data ?? LABELS).map(l => (
+          <div className="stack"><div className="rows">{(labels.data ?? LABELS).map(l => (
             <div key={l.name} className="row gh-row">
               <button type="button" className="row-open" aria-label={`Open issues labelled ${l.name}`} onClick={() => setParams({ show: 'issues' })} />
               {labelTicks.box(l)}
@@ -87,7 +88,7 @@ export function Labels({ project, snap }: { project: Project; snap: RepoSnapshot
         )}</Ghost>
       ) : (
         milestones.error ? <p className="notice amber">{milestones.error}</p> : <Ghost on={!milestones.data}>{milestones.data && !milestones.data.length ? <EmptyState art="repo" title="No milestones" actions={snap.canPush && add}>A milestone groups issues toward a goal, with a due date and its progress.</EmptyState> : (
-          <div className="stack">{milestoneTicks.all}<div className="rows">{[...(milestones.data ?? MILESTONES)].sort((a, b) => Number(a.state === 'closed') - Number(b.state === 'closed')).map(m => {
+          <div className="stack"><div className="rows">{[...(milestones.data ?? MILESTONES)].sort((a, b) => Number(a.state === 'closed') - Number(b.state === 'closed')).map(m => {
             const total = m.open + m.closed, pct = total ? Math.round((m.closed / total) * 100) : 0
             const late = m.state === 'open' && m.due && Date.parse(m.due) < Date.now()
             return (

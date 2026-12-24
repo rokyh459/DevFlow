@@ -27,7 +27,6 @@ export function CommitGraph({ snap, branch, details }: { snap: RepoSnapshot; bra
   if (!pages.items.length) return <p className="faint">No commits on {branch}.</p>
   return (
     <Ghost on={false}><div className="stack">
-      {ticks.all}
       <ol className="graph" aria-label={`Commits on ${branch}`}>
         {pages.items.map((c, i) => <GraphRowItem key={c.sha} box={ticks.box(c)} commit={c} row={rows[i]} width={width} details={details} />)}
       </ol>

@@ -167,7 +167,6 @@ function Agenda({ days, list, waiting, onAdd }: { days: string[]; list: Entry[];
     { id: 'download', label: 'Download', icon: <Download size={15} />, formats: EVENT_FORMATS, run: async (some, clear, as) => { if (await downloadEvents(some.map(asEvent), as)) clear() } }] })
   return <Ghost on={waiting}>{!filled.length ? <EmptyState art="clear" title="Nothing in these 30 days" actions={<Button icon={<Plus size={14} />} onClick={onAdd}>New event</Button>}>No events in the calendars you have ticked.</EmptyState> : (
     <div className="g-agenda">
-      {ticks.all}
       {filled.map(({ d, here }) => (
         <section key={d} data-today={d === today || undefined}>
           <h3><b>{Number(d.slice(8))}</b><span>{d === today ? 'Today' : d === plusDays(today, 1) ? 'Tomorrow' : noon(d).toLocaleDateString(undefined, { weekday: 'long' })}</span><span className="faint">{noon(d).toLocaleDateString(undefined, { month: 'long' })}</span></h3>

@@ -149,7 +149,7 @@ function Short<T>({ id, sample, read, rows, none, idOf, noun, table }: { idOf: (
   const seen = useSeen(id, read.data, sample), items = read.data ?? seen
   const ticks = useTicks<T>({ items: read.data ?? [], loading: !read.data, idOf, noun, table })
   if (read.error && !read.data) return <Problem error={read.error} retry={read.reload} />
-  return <Ghost on={!read.data}>{items.length ? <div className="stack">{ticks.all}<div className="rows">{items.map(x => <TickRow key={idOf(x)} box={ticks.box(x)}>{rows([x])}</TickRow>)}</div>{ticks.dock}</div> : read.data && none}</Ghost>
+  return <Ghost on={!read.data}>{items.length ? <div className="stack"><div className="rows">{items.map(x => <TickRow key={idOf(x)} box={ticks.box(x)}>{rows([x])}</TickRow>)}</div>{ticks.dock}</div> : read.data && none}</Ghost>
 }
 
 export function Boards() {

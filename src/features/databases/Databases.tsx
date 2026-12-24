@@ -76,7 +76,7 @@ function Overview({ kind, servers }: { kind: ServiceKind; servers: DbServer[] | 
   const waiting = !servers || (!servers.length && !scan.found && !scan.error)
   return (
     <Page title={about.title} icon={about.icon} count={servers?.length}
-      views={many && <Segmented size="s" label="Engine" value={filter} onChange={setOnly} options={[{ value: 'all', label: 'All' }, ...engines.map(e => ({ value: e, label: ENGINES[e].label }))]} />}
+      views={!!shown?.length && <>{ticks.all}{many && <Segmented size="s" label="Engine" value={filter} onChange={setOnly} options={[{ value: 'all', label: 'All' }, ...engines.map(e => ({ value: e, label: ENGINES[e].label }))]} />}</>}
       actions={<>
         <Menu label="Scanning" placement="bottom-end" onPick={(what: string) => { if (what === 'scan') again(); else void setScan({ auto: !auto }).then(again) }}
           items={[{ value: 'scan', label: 'Scan this computer again', icon: <RefreshCw size={14} /> },
@@ -86,7 +86,7 @@ function Overview({ kind, servers }: { kind: ServiceKind; servers: DbServer[] | 
       </>}>
       {scan.error && <p className="notice amber" role="alert"><TriangleAlert size={15} /><span>The scan failed: {scan.error}</span></p>}
       <Ghost on={waiting}>{waiting ? <CardGhosts kind={kind} />
-        : shown!.length > 0 ? <div className="stack">{ticks.all}<div className="db-grid">{shown!.map(s => <ServerCard key={s.id} box={ticks.box(s)} server={s} found={found.find(f => isFound(s, f))} />)}</div>{ticks.dock}</div>
+        : shown!.length > 0 ? <div className="stack"><div className="db-grid">{shown!.map(s => <ServerCard key={s.id} box={ticks.box(s)} server={s} found={found.find(f => isFound(s, f))} />)}</div>{ticks.dock}</div>
         : scan.found && <EmptyState art="link" title={about.none} actions={<Button icon={<Plus size={14} />} onClick={add}>{about.add}</Button>}>{about.how}</EmptyState>}</Ghost>
       {running.length > 0 && <section className="db-section" aria-labelledby="db-running">
         <h2 className="label" id="db-running">Found, not connected</h2>

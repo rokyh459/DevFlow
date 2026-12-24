@@ -219,8 +219,7 @@ function Earlier({ journals, kind, date, onOpen }: { journals: Journal[]; kind: 
   if (!written.some(j => j.kind !== kind || j.date !== date)) return null
   return (
     <Card className="journal-list" aria-label="Entries">
-      <CardHeader title={<>Entries<span className="home-count">{written.length}</span></>} actions={<Input size="s" type="search" aria-label="Search the journal" placeholder="Search the journal" value={q} onChange={e => { setQ(e.target.value); setMany(FEW) }} />} />
-      {ticks.all}
+      <CardHeader title={<>Entries<span className="home-count">{written.length}</span></>} actions={<>{ticks.all}<Input size="s" type="search" aria-label="Search the journal" placeholder="Search the journal" value={q} onChange={e => { setQ(e.target.value); setMany(FEW) }} /></>} />
       {found.length ? <ul>{found.slice(0, many).map((j, i, list) => {
         const Icon = j.mood ? MOODS[j.mood - 1].icon : NotebookPen, month = monthOf(j.date), body = plain(j.body), text = [body, ...j.answers.map(a => a.answer)].filter(Boolean)
         return <li key={j.id}>{(!i || monthOf(list[i - 1].date) !== month) && <h3>{month}</h3>}<TickRow box={ticks.box(j)}><button type="button" aria-current={(j.kind === kind && j.date === date) || undefined} onClick={() => { onOpen(j); document.querySelector('.journal')?.scrollIntoView({ block: 'start' }) }}>

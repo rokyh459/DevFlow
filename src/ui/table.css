@@ -369,12 +369,17 @@
 .tick-row { position: relative; min-width: 0; }
 .tick-row > .dt-pick { position: absolute; top: 50%; left: var(--s-3); translate: 0 -50%; }
 .tick-row > :not(.dt-pick) { padding-left: calc(var(--s-3) + 1.125rem + var(--s-3)); }
-/* “Select all”, in line with the boxes under it. */
-.dt-all { display: flex; padding: 0 var(--s-3); min-height: 1.75rem; align-items: center; }
-.dt-all .check-row { align-items: center; }
+/* “Select all”: first in the list's bar, in line with the boxes under it. A heading has room for its words. */
+.dt-all { display: flex; flex: none; align-items: center; padding: 0 var(--s-1) 0 calc(var(--s-3) + 1px); }
+.dt-all .checkbox input { inset: -7px; width: calc(100% + 14px); height: calc(100% + 14px); }
+.dt-all .check-text { display: none; }
+:is(.page-views, .section-actions) .dt-all .check-text { display: block; white-space: nowrap; }
+:is(.page-views, .section-actions, .card-actions, .gh-files-head) .dt-all { padding-left: 0; }
+.page-views:has(> .dt-all) { display: flex; align-items: center; gap: var(--s-3); }
+.dt-all .check-row { align-items: center; gap: var(--s-2); }
 .dt-all .checkbox { margin-top: 0; }
-.dt-all .check-label, .dt-all label { font: var(--t-meta); color: var(--text-muted); }
-@media (pointer: coarse) { .dt-all { min-height: 2.75rem; } }
+.dt-all label { font: var(--t-meta); color: var(--text-muted); }
+@media (pointer: coarse) { .dt-all .checkbox input { inset: -13px; width: calc(100% + 26px); height: calc(100% + 26px); } }
 .dt-saved[data-on] { background: var(--accent-soft); color: var(--accent-text); }
 
 /* ── Saved filters ── */

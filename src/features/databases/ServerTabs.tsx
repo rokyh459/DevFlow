@@ -108,8 +108,8 @@ export function ObjectsView({ server, database }: { server: DbServer; database: 
   })
   return (
     <div className="db-structure">
-      <SearchField size="s" value={find} onChange={setFind} placeholder="Find by name…" aria-label="Find by name" />
-      {ticks.all}{ticks.dock}
+      <div className="toolbar">{ticks.all}<SearchField wrapperClassName="toolbar-search" size="s" value={find} onChange={setFind} placeholder="Find by name…" aria-label="Find by name" /></div>
+      {ticks.dock}
       <Ghost on={!objects.data}>{KINDS.map(([kind, title]) => {
         const all = (objects.data ?? OBJECTS).filter(o => o.kind === kind && (!words || o.name.toLowerCase().includes(words)))
         if (!all.length) return null

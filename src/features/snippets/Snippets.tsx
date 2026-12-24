@@ -53,14 +53,14 @@ export function Snippets() {
       {!!shown?.length && <Menu label={narrowed ? 'Download the snippets shown' : 'Download all snippets'} placement="bottom-end" items={recordFormats({ type: 'snippet', items: shown })} onPick={as => void downloadRecords({ type: 'snippet', items: shown }, as)}
         trigger={p => <Button icon={<Download size={14} />} {...p}>{narrowed ? `Download ${shown.length}` : 'Download all'}</Button>} />}
       <Button variant="primary" icon={<Plus size={14} />} onClick={() => openSnippet()}>New snippet</Button></>}>
-      {(!snippets || snippets.length > 0) && <div className="toolbar"><SearchField wrapperClassName="toolbar-search" value={search} onChange={setSearch} placeholder="Find code…" aria-label="Find a snippet" />
+      {(!snippets || snippets.length > 0) && <div className="toolbar">{ticks.all}<SearchField wrapperClassName="toolbar-search" value={search} onChange={setSearch} placeholder="Find code…" aria-label="Find a snippet" />
         {(languages.length > 1 || language) && <Select size="s" className="toolbar-pick" label="Language" prefix={language ? undefined : 'Language'} allowEmpty="Any" value={language} options={languages} onChange={setLanguage} />}
         {(tags.length > 0 || tag) && <Select size="s" className="toolbar-pick" label="Tag" prefix={tag ? undefined : 'Tag'} allowEmpty="Any" value={tag} options={tags} onChange={setTag} />}
         {(used.length > 0 || projectId) && <Select size="s" className="toolbar-pick" label="Project" prefix={projectId ? undefined : 'Project'} allowEmpty="Any" value={projectId} options={projectOptions(used)} onChange={setProjectId} />}
         {(language || tag || projectId) && <Button small variant="ghost" onClick={() => { setLanguage(null); setTag(null); setProjectId(null) }}>Clear</Button>}
       </div>}
       <Ghost on={!shown}>{!shown || shown.length ? (
-        <div className="stack">{ticks.all}<div className="snippet-grid">
+        <div className="stack"><div className="snippet-grid">
           {(shown ?? STAND_IN.snippet).map(s => (
             <article key={s.id} className="item-card snippet-card">
               <header>

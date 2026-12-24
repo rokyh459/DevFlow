@@ -30,9 +30,9 @@ export function Projects() {
   ], table: { Name: p => p.name, Status: p => p.status, Goal: p => p.goal, Repository: p => p.repo ?? '', Due: p => p.targetDate ?? '', Tasks: p => tasks?.list.filter(t => t.projectId === p.id && t.status !== 'Cancelled').length ?? 0, Done: p => tasks?.list.filter(t => t.projectId === p.id && t.status === 'Done').length ?? 0 } })
   return (
     <Page title="Projects" icon={FolderKanban} count={list?.length} actions={<>{!!projects?.length && <Button icon={<Download size={14} />} onClick={() => void openDownload()}>Download…</Button>}<Button variant="primary" icon={<Plus size={14} />} onClick={newProject}>New project</Button></>}
-      views={finished > 0 && <Segmented size="s" label="Show" value={show} onChange={setShow} options={[{ value: 'open', label: 'Open' }, { value: 'all', label: 'All' }]} />}>
+      views={(!!list?.length || finished > 0) && <>{!!list?.length && ticks.all}{finished > 0 && <Segmented size="s" label="Show" value={show} onChange={setShow} options={[{ value: 'open', label: 'Open' }, { value: 'all', label: 'All' }]} />}</>}>
       <Ghost on={!list || !tasks}>{!list || !tasks || list.length ? (
-        <div className="stack">{ticks.all}<div className="project-grid">
+        <div className="stack"><div className="project-grid">
           {(tasks && list || STAND_IN.project).map(p => {
             const mine = (tasks && list ? tasks.list : TASKS).filter(t => t.projectId === p.id && t.status !== 'Cancelled')
             const progress = progressOf(mine)

@@ -125,10 +125,10 @@ export function Trash() {
   return (
     <Page title="Trash" icon={Trash2} count={items?.length} actions={!!items?.length && <Button variant="danger" onClick={() =>
       confirmAction('Delete everything in Trash?', `${plural(items.length, 'item')} will be deleted for good, here and in the backup.`, 'Delete forever', () => act('trash.empty', {}))}>Empty Trash</Button>}>
-      {!!items?.length && <div className="toolbar"><SearchField wrapperClassName="toolbar-search" value={search} onChange={setSearch} placeholder="Find in Trash…" aria-label="Find in Trash" />
+      {!!items?.length && <div className="toolbar">{ticks.all}<SearchField wrapperClassName="toolbar-search" value={search} onChange={setSearch} placeholder="Find in Trash…" aria-label="Find in Trash" />
         <p className="muted trash-note">{days ? `Things are deleted for good after ${days} days here. ` : 'Things stay here until you delete them. '}<a href={href('settings/data')}>Change</a></p></div>}
       <Ghost on={!items}>{items && items.length > 0 && !shown!.length ? <EmptyState art="search" title="Nothing in Trash matches">Try another word, or a kind like “task”.</EmptyState> : !items || items.length ? (
-        <div className="stack">{ticks.all}<div className="rows">
+        <div className="stack"><div className="rows">
           {(shown ?? TRASHED).map(({ type, record }) => (
             <div key={record.id} className="row">
               {ticks.box({ type, record })}

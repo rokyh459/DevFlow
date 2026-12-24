@@ -52,11 +52,10 @@ export function PhotosPage() {
       <Ghost on={!shown}>{shown && !shown.length ? (
         <EmptyState art="docs" title={only ? 'No photos here yet' : 'No photos in DevFlow yet'}>Google lets apps have only the photos you pick, not your whole library. Pick some in Google’s window, and they show up here{name ? ` and in ${name}’s docs` : ''}.</EmptyState>
       ) : <>
-        <div className="g-photo-bar"><p className="faint g-note">Photos and videos you brought into DevFlow. Google doesn’t let apps list the rest of your library.</p>
+        <div className="g-photo-bar">{ticks.all}<p className="faint g-note">Photos and videos you brought into DevFlow. Google doesn’t let apps list the rest of your library.</p>
           {!!shown?.length && (pictureFormats(shown).length
             ? <Menu label="Download all photos" placement="bottom-end" items={pictureFormats(shown)} onPick={as => void downloadPhotos(shown, as)} trigger={p => <Button size="s" variant="ghost" icon={<Download size={14} />} {...p}>Download all</Button>} />
             : <Button size="s" variant="ghost" icon={<Download size={14} />} onClick={() => void downloadPhotos(shown)}>Download all</Button>)}</div>
-        {ticks.all}
         <ul ref={listRef} className="g-photos">{(shown ?? PHOTOS).slice(0, limit).map(d => <Photo key={d.id} doc={d} project={projects?.find(p => p.id === d.projectId)?.name ?? 'Unsorted'} box={ticks.box(d)} />)}</ul>
         {shown && shown.length > limit && <div className="g-more"><Button size="s" onClick={() => setLimit(limit + STEP)}>Show {plural(Math.min(STEP, shown.length - limit), 'more')}</Button></div>}
       </>}</Ghost>
