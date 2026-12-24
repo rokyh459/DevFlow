@@ -316,18 +316,18 @@ const expiring = (a: GitHubAuth) => !!a.refreshToken && !!a.expiresAt && a.expir
 const alone = <T>(run: () => Promise<T>): Promise<T> =>
   typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('devflow-renew', run) as Promise<T> : run()
 
-/** The sign-in with a token that still works for a while. */
-export async function freshAuth(fetchImpl: typeof fetch = (...a) => fetch(...a)): Promise<GitHubAuth> {
-  const current = await getAuth()
+/** The sign-in of a workspace, with a token that still works for a while. */
+export async function freshAuth(fetchImpl: typeof fetch = (...a) => fetch(...a), workspace = currentWorkspace()): Promise<GitHubAuth> {
+  const current = await getAuth(workspace)
   if (!current) throw new GitHubError('Sign in with GitHub first.', 401)
   if (!expiring(current)) return current
   return alone(async () => {
-    const auth = await getAuth()
+    const auth = await getAuth(workspace)
     if (!auth) throw new GitHubError('Sign in with GitHub first.', 401)
     if (!expiring(auth)) return auth
     // The desktop app has this sign-in too, and a refresh token works once: while both run, the app renews for both.
-    const theirs = await askPeer('github', { login: auth.login }, currentWorkspace()) as GitHubAuth | null
-    if (theirs?.token && theirs.login === auth.login && !expiring(theirs)) { await setAuth(theirs); return theirs }
+    const theirs = await askPeer('github', { login: auth.login }, workspace) as GitHubAuth | null
+    if (theirs?.token && theirs.login === auth.login && !expiring(theirs)) { await setAuth(theirs, workspace); return theirs }
     let r: any
     try {
       const res = await fetchImpl(`${GITHUB_WEB}/login/oauth/access_token`, {
@@ -343,13 +343,16 @@ export async function freshAuth(fetchImpl: typeof fetch = (...a) => fetch(...a))
     if (!r.access_token) throw new GitHubError('Your GitHub sign-in has run out. Sign out in Settings and sign in again.', 401)
     const next: GitHubAuth = { ...auth, token: r.access_token, refreshToken: undefined, expiresAt: undefined, ...renewal(r) }
     // Signed out or switched accounts meanwhile: leave that as it is.
-    if ((await getAuth())?.refreshToken !== auth.refreshToken) throw new GitHubError('Sign in with GitHub first.', 401)
-    await setAuth(next)
+    if ((await getAuth(workspace))?.refreshToken !== auth.refreshToken) throw new GitHubError('Sign in with GitHub first.', 401)
+    await setAuth(next, workspace)
     return next
   })
 }
 
+/** A client for an account that isn't any workspace's yet. */
+export const githubWith = (token: string) => factory(token)
+
 /** A client for the signed-in account. */
-export async function github(): Promise<GitHub> {
-  return factory((await freshAuth()).token)
+export async function github(workspace = currentWorkspace()): Promise<GitHub> {
+  return factory((await freshAuth(undefined, workspace)).token)
 }
