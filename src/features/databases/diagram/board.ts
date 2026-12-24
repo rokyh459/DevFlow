@@ -1,4 +1,4 @@
-import { HEAD, ROW, type Model, type Places } from './model'
+import { FOLD, HEAD, ROW, type Model, type Places } from './model'
 import { BLOCK, curve, DOTS, PLAIN, trace, type Colors, type Glow, type Scene } from './paint'
 import type { Ask } from './paint.worker'
 
@@ -207,16 +207,19 @@ export class Board {
   /* ── Moving about ── */
 
   fit(still = false) { this.go(this.toFit(this.box, 1.1), still); this.fitted = true }
+  /** How much of the right side something lies over: what is shown goes in the rest. */
+  private covered = 0
+  cover(px: number) { if (px === this.covered) return; this.covered = px; if (this.fitted) this.fit() }
   /** Everything is shown because that was asked for, and nobody moved the view since. */
   private fitted = false
-  private showsAll(v: View) { const b = this.box; return b.x * v.k + v.x >= 0 && b.y * v.k + v.y >= 0 && (b.x + b.w) * v.k + v.x <= this.w && (b.y + b.h) * v.k + v.y <= this.h }
+  private showsAll(v: View) { const b = this.box; return b.x * v.k + v.x >= 0 && b.y * v.k + v.y >= 0 && (b.x + b.w) * v.k + v.x <= this.w - this.covered && (b.y + b.h) * v.k + v.y <= this.h }
   /** A table in the middle, or one of its rows, large enough to read, with the ones it is tied to around it. */
   focus(id: string, row?: string) {
     const i = this.model.index.get(id)
     if (i === undefined) return
     const c = this.model.cards[i], k = clamp(Math.max(this.view.k, 0.75), 0.75, 1.25)
     // The details open over the right side.
-    const aside = this.w > 640 ? 140 : 0
+    const aside = this.covered ? this.covered / 2 : this.w > 640 ? 140 : 0
     const n = row === undefined ? -1 : c.shown.findIndex(f => f.name === row), tall = c.h * k > this.h - 128
     const y = n >= 0 && tall ? this.h / 2 - (HEAD + n * ROW) * k : Math.max(64, this.h / 2 - (c.h / 2) * k)
     this.go({ k, x: this.w / 2 - aside - (this.xs[i] + c.w / 2) * k, y: y - this.ys[i] * k })
@@ -227,8 +230,8 @@ export class Board {
   }
   pan(dx: number, dy: number) { this.go({ ...this.view, x: this.view.x + dx, y: this.view.y + dy }, true) }
   private toFit(b: { x: number; y: number; w: number; h: number }, most: number): View {
-    const pad = Math.min(56, this.w * 0.06), k = clamp(Math.min((this.w - pad * 2) / b.w, (this.h - pad * 2) / b.h), MIN, most)
-    return { k, x: this.w / 2 - (b.x + b.w / 2) * k, y: this.h / 2 - (b.y + b.h / 2) * k }
+    const w = this.w - this.covered, pad = Math.min(56, w * 0.06), k = clamp(Math.min((w - pad * 2) / b.w, (this.h - pad * 2) / b.h), MIN, most)
+    return { k, x: w / 2 - (b.x + b.w / 2) * k, y: this.h / 2 - (b.y + b.h / 2) * k }
   }
   go(to: View, still = false) {
     this.fitted = false
@@ -470,6 +473,8 @@ export class Board {
 
   private mapView() { const pad = 6, w = this.map.clientWidth, h = this.map.clientHeight, b = this.box, k = Math.min((w - pad * 2) / b.w, (h - pad * 2) / b.h); return { w, h, k, x: (w - b.w * k) / 2 - b.x * k, y: (h - b.h * k) / 2 - b.y * k } }
   private drawMap() {
+    // Beside a panel room is short: the small map only shows while there is more than what is on screen.
+    this.map.classList.toggle('spare', this.covered > 0 && this.showsAll(this.view))
     const { map, dpr, colors: c, model: { cards } } = this, m = this.mapView()
     if (!m.w) return
     if (map.width !== Math.round(m.w * dpr)) { map.width = Math.round(m.w * dpr); map.height = Math.round(m.h * dpr); this.mapImage = null }
@@ -506,6 +511,12 @@ export class Board {
     const x = (px - this.view.x) / this.view.k, y = (py - this.view.y) / this.view.k, { cards } = this.model
     for (let i = cards.length - 1; i >= 0; i--) if (x >= this.xs[i] && x <= this.xs[i] + cards[i].w && y >= this.ys[i] && y <= this.ys[i] + cards[i].h && !this.hidden.has(cards[i].id)) return i
     return -1
+  }
+
+  /** Whether a point is on the arrow that opens and closes its card. Seen from too far there is none to aim at. */
+  private onFold(card: number, px: number, py: number) {
+    const { x, y, k } = this.view, c = this.model.cards[card]
+    return !!c?.fold && k >= 0.25 && (px - x) / k - this.xs[card] < FOLD - 2 && (py - y) / k - this.ys[card] < HEAD
   }
 
   private catchUp() { const { late } = this; this.late = null; if (late) this.update(late.model, late.places) }
@@ -577,7 +588,8 @@ export class Board {
       if (grip.moved && grip.card >= 0) { this.held = -1; this.bounds(); this.landing = { card: grip.card, version: this.version + 1 }; this.changed(); this.hooks.moved(this.places()) }
       else if (!grip.moved && e.type === 'pointerup') {
         const card = this.model.cards[grip.card], row = card ? this.rowOf(grip.card, (spot(e)[1] - this.view.y) / this.view.k) : null
-        this.hooks.select(card?.id ?? null, row === null ? null : card.shown[row].name)
+        if (this.onFold(grip.card, ...spot(e))) this.hooks.open(card.id)
+        else this.hooks.select(card?.id ?? null, row === null ? null : card.shown[row].name)
       }
       grip = null
       canvas.style.cursor = this.hover < 0 ? '' : 'pointer'
@@ -586,7 +598,7 @@ export class Board {
     on(canvas, 'pointerup', release)
     on(canvas, 'pointercancel', release)
     on(canvas, 'pointerleave', () => { if (!grip && !this.pull && (this.hover >= 0 || this.row)) { this.hover = -1; this.row = null; this.onEnd = false; this.next() } })
-    on(canvas, 'dblclick', e => { const i = this.at(...spot(e)); if (i >= 0) this.hooks.open(this.model.cards[i].id); else { const p = spot(e); this.hooks.edit?.add((p[0] - this.view.x) / this.view.k, (p[1] - this.view.y) / this.view.k) } })
+    on(canvas, 'dblclick', e => { const i = this.at(...spot(e)); if (this.onFold(i, ...spot(e))) return; if (i >= 0) this.hooks.open(this.model.cards[i].id); else { const p = spot(e); this.hooks.edit?.add((p[0] - this.view.x) / this.view.k, (p[1] - this.view.y) / this.view.k) } })
     on(canvas, 'wheel', e => {
       e.preventDefault()
       const unit = e.deltaMode === 1 ? 16 : 1

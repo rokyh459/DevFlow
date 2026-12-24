@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronsDownUp, FileCode2, Folder, Maximize, Maximize2, Minimize2, Minus, Plus, RefreshCw, Search, WandSparkles } from 'lucide-react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ChevronsDownUp, ChevronsUpDown, FileCode2, Folder, Maximize, Maximize2, Minimize2, Minus, PanelRight, Plus, RefreshCw, Search, WandSparkles } from 'lucide-react'
 import { folderName } from '../../../core/local/client'
 import { plural } from '../../../app/format'
 import { setParams, useRoute } from '../../../app/router'
@@ -10,8 +10,8 @@ import { read, write } from '../../databases/diagram/Diagram'
 import type { Places } from '../../databases/diagram/model'
 import { quick } from '../../databases/diagram/layout'
 import { crowded, placeNew } from '../../databases/diagram/place'
-import { affectedBy, dirOf, glowOf, KIND_LABELS, kindOf, modelOf, nameOf, opened, openFor, settle, type CodeMap, type Kind } from './model'
-import { FilePanel, FolderPanel } from './Panels'
+import { affectedBy, allOpen, dirOf, glowOf, KIND_LABELS, kindOf, modelOf, nameOf, opened, openFor, settle, type CodeMap, type Kind } from './model'
+import { FilePanel, FolderPanel, Overview } from './Panels'
 
 /** The address has no empty values: "." stands for the project's own folder. */
 const TOP = '.'
@@ -40,12 +40,21 @@ function Stage({ map: all, folder, full, setFull, view }: { map: CodeMap; folder
   const reached = useMemo(() => (reaches ? affectedBy(map, file!) : []), [map, file, reaches])
 
   const canvas = useRef<HTMLCanvasElement>(null), small = useRef<HTMLCanvasElement>(null), board = useRef<Board | null>(null)
-  const [zoom, setZoom] = useState(1), [busy, setBusy] = useState(false), places = useRef<Places | null>(null)
+  const [zoom, setZoom] = useState(1), [busy, setBusy] = useState(true), places = useRef<Places | null>(null)
   const toggle = (id: string) => { const next = new Set(open); if (!next.delete(id)) next.add(id); setOpen(next) }
-  const now = useRef({ map, model, toggle, file })
-  now.current = { map, model, toggle, file }
+  // Beside a narrow map there is no room for what nobody asked for.
+  const [details, setDetailsNow] = useState(() => innerWidth >= 900 && read<boolean>('devflow-map:details') !== false)
+  const setDetails = (on: boolean) => { setDetailsNow(on); write('devflow-map:details', on) }
+  // Places of folders that were taken apart are kept beside those of the whole ones, which come back as they were.
+  const base = `${key}:places`, slot = map === all ? base : `${base}:apart`
+  const now = useRef({ map, model, toggle, file, slot })
+  now.current = { map, model, toggle, file, slot }
+  /** All of it is to be shown once it is drawn: every folder opened or closed. */
+  const whole = useRef(false)
+  const every = useMemo(() => allOpen(all), [all]), allShown = [...every].every(d => open.has(d))
+  const setAll = (next: Set<string>) => { whole.current = true; setOpen(next) }
   // What a pick from a list waits for: its folder may have to open first.
-  const going = useRef<string | null>(null)
+  const going = useRef<{ file: string } | { dir: string } | null>(null)
 
   useEffect(() => {
     const b = new Board(canvas.current!, small.current!, {
@@ -63,11 +72,11 @@ function Stage({ map: all, folder, full, setFull, view }: { map: CodeMap; folder
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const stood = useRef('')
-  const keep = () => write(`${key}:places`, { parts: stood.current, places: places.current })
+  const keep = () => write(now.current.slot, { parts: stood.current, places: places.current })
   const lay = async (fresh: boolean, live: () => boolean) => {
-    const b = board.current!, saved = read<{ parts: string; places: Places }>(`${key}:places`), first = !places.current
+    const b = board.current!, saved = [now.current.slot, base].map(k => read<{ parts: string; places: Places }>(k)).find(s => s?.places && apart(s.parts ?? '', parts) < 4), first = !places.current
     // A folder taken apart makes another map; a file or two more don't.
-    const had = !fresh && saved?.places && apart(saved.parts ?? '', parts) < 4 ? saved.places : {}
+    const had = !fresh && saved ? saved.places : {}
     if (crowded(shut, had) && shut.ties.length > TANGLED) { setBusy(false); places.current = quick(shut) } else if (crowded(shut, had)) {
       setBusy(true)
       try { places.current = await b.arrange(shut) } catch (e) { if (live()) useUi.getState().toast({ text: (e as Error).message, tone: 'error' }); places.current ??= placeNew(shut, had) }
@@ -79,10 +88,13 @@ function Stage({ map: all, folder, full, setFull, view }: { map: CodeMap; folder
     const { model } = now.current, at = settle(model, places.current)
     if (first) b.show(model, at); else b.update(model, at)
     const anew = !Object.keys(had).length
-    if (first && view.current) b.go(view.current, true); else if (first || anew) b.fit(first)
+    if (first && view.current) b.go(view.current, true); else if (first || anew || whole.current) b.fit(first)
+    whole.current = false
     view.current = null
-    mark()
-    if (going.current || (now.current.file && (first || anew))) focus(going.current ?? now.current.file!)
+    // By now something else may be picked than when this began.
+    marks.current()
+    const to = going.current ?? (now.current.file && (first || anew) ? { file: now.current.file } : null)
+    if (to) focus(to)
     going.current = null
   }
   const mark = () => {
@@ -91,12 +103,21 @@ function Stage({ map: all, folder, full, setFull, view }: { map: CodeMap; folder
     if (file) b.mark(glowOf(map, model, new Set(reached.map(r => r.path)), file, reaches))
     else { b.mark(null); b.activate(dir) }
   }
-  const focus = (path: string) => { const id = now.current.map.folderOf.get(path)!; board.current?.focus(id, path.slice(id ? id.length + 1 : 0)) }
+  const marks = useRef(mark)
+  marks.current = mark
+  const focus = (to: { file: string } | { dir: string }) => {
+    if ('dir' in to) return board.current?.focus(to.dir)
+    const id = now.current.map.folderOf.get(to.file)!
+    board.current?.focus(id, to.file.slice(id ? id.length + 1 : 0))
+  }
+  /** Goes there, once its folders have their places. */
+  const goTo = (to: { file: string } | { dir: string }) => { if (stood.current === parts) focus(to); else going.current = to }
   useEffect(() => { let live = true; void lay(false, () => live); return () => { live = false } }, [shut]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // Of other folders: `lay` is at it.
     if (!places.current || stood.current !== parts) return
     board.current?.update(model, settle(model, places.current))
+    if (whole.current) { whole.current = false; board.current?.fit() }
     if (going.current) { focus(going.current); going.current = null }
   }, [model]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(mark, [model, file, dir, reached]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -111,12 +132,23 @@ function Stage({ map: all, folder, full, setFull, view }: { map: CodeMap; folder
   const goFile = (path: string) => {
     setParams({ file: path, dir: null, affects: null, ...(kind && kindOf(map.files.get(path)!.role) !== kind ? { kind: null } : {}) })
     const next = openFor(all, open, path)
-    if (next.size > open.size || (kind && kindOf(map.files.get(path)!.role) !== kind)) { going.current = path; setOpen(next) } else focus(path)
+    if (next.size > open.size || (kind && kindOf(map.files.get(path)!.role) !== kind)) { going.current = { file: path }; setOpen(next) } else goTo({ file: path })
   }
-  const goFolder = (id: string) => { pickFolder(id); board.current?.focus(id) }
+  const goFolder = (id: string) => { pickFolder(id); goTo({ dir: id }) }
   const folderCard = dir === null ? undefined : map.folders.find(f => f.dir === dir)
+  const side = !!file || !!folderCard || details, section = useRef<HTMLElement>(null)
+  // The panel lies over the map's right side: what is shown, and the small map, stand left of it.
+  useLayoutEffect(() => {
+    const el = section.current!, panel = el.querySelector<HTMLElement>('.map-side')
+    const measure = () => { const px = panel && panel.offsetWidth < el.clientWidth * 0.7 ? panel.offsetWidth + 12 : 0; el.style.setProperty('--beside', `${px}px`); board.current?.cover(px) }
+    measure()
+    if (!panel) return
+    const ro = new ResizeObserver(measure)
+    ro.observe(panel); ro.observe(el)
+    return () => ro.disconnect()
+  }, [side, file, folderCard?.dir])
   return (
-    <section className={cx('db-diagram map-stage', full && 'full')} aria-label="Map of the code">
+    <section ref={section} className={cx('db-diagram map-stage', full && 'full')} aria-label="Map of the code">
       <canvas ref={canvas} tabIndex={0} role="img" aria-label={`${plural(model.cards.length, 'folder')} and what they import from each other. Arrow keys move, + and - zoom, 0 shows everything. The Find button lists all files.`} />
       <div className="db-dia-bar">
         <Popover label="Find a file or folder" placement="bottom-start" width="22rem" trigger={p => <Button size="s" icon={<Search size={14} />} {...p}>Find</Button>}>
@@ -126,9 +158,11 @@ function Stage({ map: all, folder, full, setFull, view }: { map: CodeMap; folder
           options={[{ value: 'all', label: 'All' }, ...(['screen', 'server', 'data', 'test'] as const).filter(k => kinds.includes(k)).map(k => ({ value: k, label: <><i className="map-dot" data-kind={k} aria-hidden="true" />{KIND_LABELS[k]}</> }))]} />}
       </div>
       <div className="db-dia-tools">
-        {open.size > 0 && <IconButton small label="Close all folders" onClick={() => setOpen(new Set())}><ChevronsDownUp size={14} /></IconButton>}
+        <Button size="s" variant="ghost" className="map-all" aria-label="Expand all folders" icon={<ChevronsUpDown size={14} />} disabled={allShown} onClick={() => setAll(every)}><span>Expand all</span></Button>
+        <Button size="s" variant="ghost" className="map-all" aria-label="Collapse all folders" icon={<ChevronsDownUp size={14} />} disabled={!open.size} onClick={() => setAll(new Set())}><span>Collapse all</span></Button>
         <IconButton small label="Arrange again" onClick={() => { void lay(true, () => !!board.current) }}><WandSparkles size={14} /></IconButton>
         <IconButton small label={full ? 'Leave full screen' : 'Full screen'} onClick={() => setFull(!full)}>{full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</IconButton>
+        <IconButton small label={details ? 'Hide the details' : 'Show the details'} aria-pressed={details} onClick={() => { setDetails(!details); if (details) pickFolder(null) }}><PanelRight size={14} /></IconButton>
       </div>
       <div className="db-dia-zoom">
         <IconButton small label="Zoom out" onClick={() => board.current?.zoomBy(1 / 1.4)}><Minus size={14} /></IconButton>
@@ -136,10 +170,11 @@ function Stage({ map: all, folder, full, setFull, view }: { map: CodeMap; folder
         <IconButton small label="Zoom in" onClick={() => board.current?.zoomBy(1.4)}><Plus size={14} /></IconButton>
         <IconButton small label="Show everything" onClick={() => board.current?.fit()}><Maximize size={14} /></IconButton>
       </div>
-      <canvas ref={small} className={cx('db-dia-map', (file !== null || folderCard) && 'aside')} aria-hidden="true" />
+      <canvas ref={small} className="db-dia-map" aria-hidden="true" />
       {busy && <p className="db-dia-busy" role="status"><RefreshCw size={14} className="spin" /> Arranging {plural(shut.cards.length, 'folder')}…</p>}
       {file ? <FilePanel key={file} map={map} folder={folder} path={file} reached={reaches ? reached : null} go={goFile} close={() => pickFolder(null)} />
-        : folderCard && <FolderPanel map={map} dir={folderCard.dir} name={folderCard.dir || project} open={open.has(folderCard.dir)} deep={folderCard.deep} within={[...open].filter(d => d && folderCard.dir.startsWith(`${d}/`) && !map.folders.some(f => f.dir === d && f.deep)).sort((a, b) => b.length - a.length)[0]} fold={d => { toggle(d); pickFolder(d) }} toggle={() => toggle(folderCard.dir)} go={goFile} goFolder={goFolder} close={() => pickFolder(null)} />}
+        : folderCard ? <FolderPanel key={folderCard.dir} map={map} dir={folderCard.dir} project={project} open={open.has(folderCard.dir)} deep={folderCard.deep} within={[...open].filter(d => d && folderCard.dir.startsWith(`${d}/`) && !map.folders.some(f => f.dir === d && f.deep)).sort((a, b) => b.length - a.length)[0]} fold={d => { toggle(d); pickFolder(d) }} toggle={() => toggle(folderCard.dir)} go={goFile} goFolder={goFolder} close={() => pickFolder(null)} />
+        : details && <Overview map={all} project={project} kind={kind} pick={k => setParams({ kind: k })} go={goFile} close={() => setDetails(false)} />}
     </section>
   )
 }

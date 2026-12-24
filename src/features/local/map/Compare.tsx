@@ -6,7 +6,7 @@ import { ago, plural } from '../../../app/format'
 import { openForm } from '../../../app/FormDialog'
 import { setParam, useRoute } from '../../../app/router'
 import { Section } from '../../../app/Shell'
-import { Button, Card, Dropdown, EmptyState, Paged } from '../../../ui'
+import { Button, Card, Dropdown, EmptyState, InRow, Paged } from '../../../ui'
 import { ListItem } from '../../home/cards'
 import { showFile } from './MapPage'
 import { dirOf, nameOf, type CodeMap } from './model'
@@ -16,7 +16,7 @@ const COMMIT = '..commit'
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 /** The folder as it is now beside another branch or commit: which files, imports, routes and cycles came and went. */
-export function Compare({ folder, git, map }: { folder: string; git: LocalGit | null; map: CodeMap }) {
+export function Compare({ folder, git, map, row }: { folder: string; git: LocalGit | null; map: CodeMap; row: HTMLElement | null }) {
   const asked = useRoute().params.get('with'), [branches, setBranches] = useState<LocalBranch[] | null>(null)
   const [got, setGot] = useState<{ ref: string; doc?: GraphDocument; commit?: string; error?: string; read?: number; total?: number } | null>(null), [again, setAgain] = useState(0)
   useEffect(() => { let live = true; if (git) void local.branches(folder).then(all => { if (live) setBranches(all) }, () => { if (live) setBranches([]) }); return () => { live = false } }, [folder, git])
@@ -49,11 +49,11 @@ export function Compare({ folder, git, map }: { folder: string; git: LocalGit | 
   const listed = branches?.some(b => b.name === ref) || ref === 'HEAD'
   return (
     <div className="stack">
-      <div className="map-with"><span className="muted">What this folder has now, beside</span>
+      <InRow row={row}><span className="muted">with</span>
         <Dropdown size="s" className="map-ref" label="Compare with" icon={<GitBranch size={13} />} value={ref} disabled={!branches} searchPlaceholder="Find a branch" onChange={pick} options={[
           { value: 'HEAD', label: 'The last commit', description: git.branch ?? git.head.slice(0, 7) }, ...(ref && !listed ? [{ value: ref, label: ref }] : []),
           ...(branches ?? []).map(b => ({ value: b.name, label: b.name, description: ago(b.date) })), { value: COMMIT, label: 'A commit…', icon: <GitCommitHorizontal size={14} />, divided: true }]} />
-      </div>
+      </InRow>
       {got?.error ? <EmptyState compact art="missing" title="That version can’t be read" actions={<Button onClick={() => { setGot(null); setAgain(n => n + 1) }}>Try again</Button>}>{got.error}</EmptyState>
         : !diff ? <div className="map-first" role="status"><strong>Reading {ref === 'HEAD' ? 'the last commit' : ref ?? 'the branches'}</strong><span className="muted">{got?.total ? `${(got.read ?? 0).toLocaleString()} of ${plural(got.total, 'file')}. ` : ''}It is read from git: your files and branch stay as they are.</span><progress max={got?.total || 1} value={got?.total ? got.read ?? 0 : undefined} aria-label="Files read" /></div>
         : <Changes diff={diff} name={ref === 'HEAD' ? 'the last commit' : ref!} folder={folderName(folder)} />}

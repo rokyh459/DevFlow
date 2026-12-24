@@ -45,6 +45,22 @@ export function openFor(map: CodeMap, open: ReadonlySet<string>, path: string): 
   }
 }
 
+/** Every folder open, and those they come apart into. */
+export function allOpen(map: CodeMap): Set<string> {
+  const all = new Set<string>()
+  for (;;) {
+    const more = opened(map, all).folders.filter(f => !all.has(f.dir))
+    if (!more.length) return all
+    for (const f of more) all.add(f.dir)
+  }
+}
+/** How many files of each kind, most first; the rest last. */
+export function mixOf(map: CodeMap, files: readonly string[]): [Kind, number][] {
+  const n = new Map<Kind, number>()
+  for (const p of files) { const k = kindOf(map.files.get(p)!.role); n.set(k, (n.get(k) ?? 0) + 1) }
+  return [...n].sort((a, b) => Number(a[0] === 'other') - Number(b[0] === 'other') || b[1] - a[1])
+}
+
 /** `open`: the folders whose files show. `kind`: only files of this kind, and the folders that have some. */
 export function modelOf(map: CodeMap, open: ReadonlySet<string>, kind: Kind | null, project: string): Model {
   const kept = (path: string) => !kind || kindOf(map.files.get(path)!.role) === kind
@@ -59,7 +75,7 @@ export function modelOf(map: CodeMap, open: ReadonlySet<string>, kind: Kind | nu
     // A row's name is its path within the folder: two files below it may be called alike.
     const fields = files.map(p => ({ name: p.slice(inside), type: map.files.get(p)!.role === 'source' ? '' : map.files.get(p)!.role, nullable: map.unused.has(p), primary: false, foreign: false }))
     const shown = open.has(f.dir) ? fields : []
-    cards.push({ id: f.dir, title: f.dir ? map.names.get(f.dir)! : project, schema: null, name: f.dir || project, comment: '', fields, shown, w: WIDTH, h: heightOf(shown.length), color: n * 2 > files.length ? COLORS[most] : null, note: String(files.length) })
+    cards.push({ id: f.dir, title: f.dir ? map.names.get(f.dir)! : project, schema: null, name: f.dir || project, comment: '', fields, shown, w: WIDTH, h: heightOf(shown.length), fold: shown.length ? 'open' : 'shut', color: n * 2 > files.length ? COLORS[most] : null, note: String(files.length) })
   }
   const index = new Map(cards.map((c, i) => [c.id, i])), near = cards.map(() => new Set<number>()), ties = new Map<string, Tie & { arrow: number }>()
   for (const e of map.doc.edges) {
