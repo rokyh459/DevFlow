@@ -425,7 +425,7 @@ along. When they would be written over, nothing happens and DevFlow says which f
 - With git you see the branch, what isn't committed (with the changes, new files too), what isn't pushed, and other worktrees.
   It is read again when you come back to DevFlow.
 - **Services** lists the scripts in `package.json` (those of a workspace's packages too) and the containers of the Compose file.
-  Start and stop them, open the port they are on, and follow their log. A script keeps running when you close the browser, and
+  Start and stop them, open the port they are on, and follow their log, where you can also find lines, open links, clear, stop and restart. A script keeps running when you close the browser, and
   DevFlow stops only the scripts it started. Unlinking the folder stops them.
 - **.env** compares each `.env` (with `.env.local`) to its `.env.example` and names the keys that are missing from either. **Copy**
   gives you the missing lines to paste, without values. DevFlow never reads a value out of these files or changes them.

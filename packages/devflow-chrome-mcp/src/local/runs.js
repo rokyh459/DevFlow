@@ -161,7 +161,8 @@ export function log(root, dir, name, from) {
     for (let i = 1; i <= 3 && i <= end; i++) { const b = data[end - i]; if (b >= 0xc0) { if (i < (b >= 0xf0 ? 4 : b >= 0xe0 ? 3 : 2)) end -= i; break } if (b < 0x80) break }
     text = plain(data.subarray(0, end).toString('utf8')); next = cut + begin + end
   } finally { closeSync(fd) }
-  return { text, next, startedAt: job.at, running: stateOf(at).running }
+  const { running, code, stopped, lost } = stateOf(at)
+  return { text, next, startedAt: job.at, running, code, stopped, lost }
 }
 
 /** Runs of a folder that is no longer linked: stopped, and forgotten. */
@@ -227,5 +228,5 @@ export async function containerLog(root, service) {
   const c = await serviceOf(root, service)
   if (!c.container) return { text: '', running: false, startedAt: null }
   const { stdout, stderr } = await docker(['logs', '--tail', '1000', c.container])
-  return { text: plain(stdout + stderr).slice(-LOG_PART), running: c.running, startedAt: c.startedAt }
+  return { text: plain(stdout + stderr).slice(-LOG_PART), running: c.running, startedAt: c.startedAt, code: c.code, health: c.health }
 }
