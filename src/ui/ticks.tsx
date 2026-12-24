@@ -1,16 +1,16 @@
-import React, { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import React, { useCallback, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Download, Files } from 'lucide-react'
 import { Checkbox } from './fields'
-import { Ghost } from './Ghost'
 import { SelectAll, SelectionDock, type BulkAction } from './DataTable'
 import { saveRows, tableFormats } from './table-files'
 
 /**
  * Tick boxes for a list a screen draws by itself: the same boxes, “Select all” and bar as a DataTable has, and the list
- * as a table to download. Put `box(item)` in each row or card, `all` above them, and `dock` anywhere.
+ * as a table to download. Put `box(item)` in each row or card, `all` first in the
+ * bar or heading the list has (without one leave it out: the dock can select all too), and `dock` beside the list.
  */
 export function useTicks<T>({ items, idOf, noun, actions, table, name, anchor, loading }: {
-  /** Being read: the line above the list has its place already. */
+  /** Being read: `all` has its place already, but can't be pressed. */
   loading?: boolean
   /** What is shown: a tick on what isn't there any more doesn't count. */
   items: T[]; idOf: (item: T) => string; noun: readonly [string, string]; actions?: (rows: T[]) => BulkAction<T>[]
@@ -18,11 +18,12 @@ export function useTicks<T>({ items, idOf, noun, actions, table, name, anchor, l
   table?: Record<string, (item: T) => unknown>
   /** What that file is called. */
   name?: string
-  /** What the bar is centred over; else what holds `all`. */
+  /** What the bar is centred over; else what holds `dock`. */
   anchor?: RefObject<HTMLElement | null>
 }) {
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
-  const last = useRef<string | null>(null), shift = useRef(false), own = useRef<HTMLDivElement>(null)
+  const last = useRef<string | null>(null), shift = useRef(false), own = useRef<HTMLElement | null>(null)
+  const mark = useCallback((el: HTMLElement | null) => { own.current = el?.parentElement ?? null }, [])
   const rows = useMemo(() => items.filter(i => ticked.has(idOf(i))), [items, ticked])
   const clear = () => { setTicked(new Set()); last.current = null }
   const tick = (id: string, on: boolean) => {
@@ -44,9 +45,9 @@ export function useTicks<T>({ items, idOf, noun, actions, table, name, anchor, l
   }
   return {
     box, clear, rows, isTicked: (item: T) => ticked.has(idOf(item)),
-    all: <div ref={own} className="dt-all-slot">{loading && !items.length ? <Ghost quiet><SelectAll count={0} total={12} noun={noun} onChange={() => {}} /></Ghost> : items.length > 0 && <SelectAll count={rows.length} total={items.length} noun={noun} onChange={on => (on ? setTicked(new Set(items.map(idOf))) : clear())} />}</div>,
-    dock: <SelectionDock anchor={anchor ?? own} count={rows.length} total={items.length} noun={noun} rows={rows} onClear={clear}
-      onSelectAll={rows.length < items.length ? () => setTicked(new Set(items.map(idOf))) : undefined} actions={!all ? list : save ? list.map(a => (a === save ? all : a)) : [...list, all]} />,
+    all: <SelectAll count={rows.length} total={loading ? 0 : items.length} noun={noun} onChange={on => (on ? setTicked(new Set(items.map(idOf))) : clear())} />,
+    dock: <><span hidden ref={mark} /><SelectionDock anchor={anchor ?? own} count={rows.length} total={items.length} noun={noun} rows={rows} onClear={clear}
+      onSelectAll={rows.length < items.length ? () => setTicked(new Set(items.map(idOf))) : undefined} actions={!all ? list : save ? list.map(a => (a === save ? all : a)) : [...list, all]} /></>,
   }
 }
 

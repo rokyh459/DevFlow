@@ -437,7 +437,7 @@ a.gi-chip:hover { border-color: var(--border); color: var(--text); background: v
 .g-pick-note { margin: 0; color: var(--text-muted); font-size: 0.8125rem; }
 
 .g-mail-find { display: flex; align-items: center; gap: var(--s-1); }
-.g-mail-find > :first-child { flex: 1; min-width: 0; }
+.g-mail-find > :not(.dt-all) { flex: 1; min-width: 0; }
 .g-photo-bar { display: flex; align-items: center; gap: var(--s-1); }
 .g-photo-bar > p { flex: 1; margin-block: 0; }
 .g-photo-bar { margin-bottom: var(--s-3); }

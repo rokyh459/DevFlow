@@ -104,8 +104,8 @@ export function NotificationsPage() {
           options={[{ value: 'all', label: 'All' }, { value: 'unread', label: <>Unread{unread > 0 && <span className="notif-count">{unread}</span>}</> }, { value: 'app', label: SOURCE_LABEL.app }, { value: 'github', label: SOURCE_LABEL.github }]} />
         {pickWs}
       </div> : <div className="notif-bar">
-        <Segmented<From> size="s" label="From" value={from} onChange={v => setParams({ from: v === 'all' ? null : v }, true)}
-          options={[{ value: 'all', label: fromLabel('all', 'Everything') }, ...(['app', 'github', 'google'] as const).map(s => ({ value: s, label: fromLabel(s, SOURCE_LABEL[s]) }))]} />
+        <div className="notif-bar-end">{ticks.all}<Segmented<From> size="s" label="From" value={from} onChange={v => setParams({ from: v === 'all' ? null : v }, true)}
+          options={[{ value: 'all', label: fromLabel('all', 'Everything') }, ...(['app', 'github', 'google'] as const).map(s => ({ value: s, label: fromLabel(s, SOURCE_LABEL[s]) }))]} /></div>
         <div className="notif-bar-end">
           {pickWs}
           <Segmented<Show> size="s" label="Show" value={show} onChange={v => setParams({ show: v === 'all' ? null : v }, true)} options={[{ value: 'all', label: 'All' }, { value: 'unread', label: 'Unread' }]} />
@@ -118,7 +118,6 @@ export function NotificationsPage() {
       )}
       {days.length > 0 && (
         <div className="notif-list">
-          {!onPhone() && ticks.all}
           {lines.map(({ day, items, groups }) => (
             <section key={day} className="notif-day" aria-label={day}>
               <h2 className="notif-day-head"><span>{day}</span><span className="notif-day-count">{plural(items.length, 'notification')}</span></h2>
