@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Page } from '@playwright/test'
-import { EXTENSION, extensionIdOf, launch, signIn, test as base } from './fixtures'
+import { EXTENSION, extensionIdOf, launch, signIn, test as base, remove } from './fixtures'
 
 /** A project without a repo, with the real helper and a home folder of its own. The editor is a script that writes down what it was given. */
 const BIN = resolve('packages/devflow-chrome-mcp/bin/devflow-mcp.js')
@@ -16,7 +16,7 @@ export const test = base.extend<{ home: string; page: Page }>({
     mkdirSync(join(home, 'bin')); mkdirSync(join(home, 'code/shop'), { recursive: true }); mkdirSync(join(home, 'code/plain'))
     writeFileSync(join(home, 'bin/code'), `#!/bin/sh\necho "$PWD|$1" >> "${home}/opened"\n`); chmodSync(join(home, 'bin/code'), 0o755)
     await use(home)
-    rmSync(home, { recursive: true, force: true })
+    await remove(home)
   },
   page: async ({ github, home }, use) => {
     void github
@@ -35,7 +35,7 @@ export const test = base.extend<{ home: string; page: Page }>({
     await page.getByRole('navigation', { name: 'Project' }).waitFor()
     await use(page)
     await context.close()
-    rmSync(profile, { recursive: true, force: true })
+    await remove(profile)
   },
 })
 test.skip(process.platform === 'win32', 'the manifest goes in the registry on Windows')

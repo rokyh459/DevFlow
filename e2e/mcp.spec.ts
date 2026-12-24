@@ -1,9 +1,9 @@
 import { spawn, execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { EXTENSION, expect, extensionIdOf, launch, signIn, test } from './fixtures'
+import { EXTENSION, expect, extensionIdOf, launch, signIn, test, remove } from './fixtures'
 
 /** The real thing: the native helper in a throwaway profile, and two agents talking to DevFlow through it. */
 const BIN = resolve('packages/devflow-chrome-mcp/bin/devflow-mcp.js')
@@ -107,6 +107,6 @@ test('agents plan, work, hand off, and ask before touching GitHub', async ({ git
   } finally {
     one.child.kill(); two.child.kill()
     await context.close()
-    rmSync(home, { recursive: true, force: true }); rmSync(profile, { recursive: true, force: true })
+    await remove(home); await remove(profile)
   }
 })

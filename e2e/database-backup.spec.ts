@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Page } from '@playwright/test'
 import { DatabaseSync } from 'node:sqlite'
-import { EXTENSION, expect, extensionIdOf, launch, signIn, test as base } from './fixtures'
+import { EXTENSION, expect, extensionIdOf, launch, signIn, test as base, remove } from './fixtures'
 
 /** Backing up and restoring with the real helper, from the menu to the file and back. PostgreSQL needs DB_LIVE=1 and the container of the helper's own live tests. */
 const BIN = resolve('packages/devflow-chrome-mcp/bin/devflow-mcp.js')
@@ -14,7 +14,7 @@ const idOf = (path: string) => [...createHash('sha256').update(path).digest('hex
 const shots = process.env.SHOTS_DIR
 
 const test = base.extend<{ home: string; open: (server: object) => Promise<Page> }>({
-  home: async ({}, use) => { const home = mkdtempSync(join(tmpdir(), 'dfb-')); mkdirSync(join(home, 'Downloads')); await use(home); rmSync(home, { recursive: true, force: true }) },
+  home: async ({}, use) => { const home = mkdtempSync(join(tmpdir(), 'dfb-')); mkdirSync(join(home, 'Downloads')); await use(home); await remove(home) },
   open: async ({ github, home }, use) => {
     void github
     const profile = mkdtempSync(join(tmpdir(), 'devflow-backup-e2e-'))
@@ -31,7 +31,7 @@ const test = base.extend<{ home: string; open: (server: object) => Promise<Page>
       return page
     })
     await context.close()
-    rmSync(profile, { recursive: true, force: true })
+    await remove(profile)
   },
 })
 test.skip(process.platform === 'win32', 'the manifest goes in the registry on Windows')
