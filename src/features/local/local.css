@@ -29,10 +29,15 @@
 /* What it runs. */
 .folder-views { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); }
 .folder-views > :not(.segmented) { flex: 0 1 16rem; }
+.folder-views > .map-top { flex: 1 1 24rem; }
+.folder-page.stack { gap: var(--s-4); }
 .folder-views .tab-count[data-tone='green'] { background: color-mix(in oklch, var(--green) 18%, transparent); color: var(--green); }
 .folder-views .tab-count[data-tone='amber'] { background: color-mix(in oklch, var(--amber) 18%, transparent); color: var(--amber); }
 /* These lists have no heading of their own: as much room above the rows as below. */
 .folder-page .home-list > .rows { margin-top: calc(-1 * var(--s-2)); }
+/* The same for a list in pages. */
+.folder-page .home-list > .paged > .rows { margin: calc(-1 * var(--s-2)) calc(-1 * var(--s-3)) 0; }
+.folder-page .home-list > .paged > .rows:last-child { margin-bottom: calc(-1 * var(--s-2)); }
 /* Words with its chevron, not only a number: as large as the text around it. */
 .folder-rest { width: max-content; padding: 0 var(--s-2); color: var(--text-muted); font: var(--t-body); }
 .folder-more { display: grid; gap: var(--s-3); padding-top: var(--s-2); }

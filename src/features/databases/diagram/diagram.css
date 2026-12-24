@@ -8,7 +8,7 @@
 .db-dia-tools, .db-dia-zoom { gap: 2px; padding: 3px; border: 1px solid var(--border-muted); border-radius: var(--r-control); background: var(--bg-raised); box-shadow: var(--shadow-s); }
 .db-dia-zoom > button:not(.btn) { min-width: 3rem; border: 0; background: none; color: var(--text-muted); font: var(--t-meta); font-variant-numeric: tabular-nums; cursor: pointer; }
 .db-dia-map { position: absolute; right: var(--s-3); bottom: var(--s-3); width: 11rem; height: 7.5rem; border: 1px solid var(--border-muted); border-radius: var(--r-control); background: var(--bg-raised); box-shadow: var(--shadow-s); cursor: pointer; touch-action: none; }
-.db-dia-map.aside { visibility: hidden; }
+:is(.db-dia-map.aside, .db-dia-map.spare) { visibility: hidden; }
 .db-dia-bar .segmented { background: var(--bg-raised); box-shadow: var(--shadow-s), inset 0 0 0 1px var(--border-muted); }
 @keyframes db-late { from { opacity: 0; } }
 .db-dia-none { padding: var(--s-1) var(--s-2); font: var(--t-meta); color: var(--text-faint); }

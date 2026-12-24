@@ -1,6 +1,7 @@
 import { GITHUB_CLIENT_ID, GITHUB_WEB, OAUTH_SCOPE } from './config'
 import { GitHub, renewal } from './client'
-import { setAuth, type GitHubAuth } from '../session'
+import { BRING_IN_KEY, setAuth, setLocal, type GitHubAuth } from '../session'
+import { wsKey } from '../workspace/scope'
 
 /** Signing in with GitHub's device flow: DevFlow shows a code, the person enters it on github.com. */
 
@@ -26,8 +27,8 @@ export async function requestCode(fetchImpl = realFetch): Promise<DeviceCode> {
   return { deviceCode: r.device_code, userCode: r.user_code, verificationUri: r.verification_uri, expiresAt: Date.now() + r.expires_in * 1000, interval: r.interval ?? 5 }
 }
 
-/** Wait until the person has entered the code. Resolves with the signed-in account. */
-export async function waitForToken(code: DeviceCode, signal: AbortSignal, fetchImpl = realFetch, sleep = (ms: number) => new Promise(r => setTimeout(r, ms))): Promise<GitHubAuth> {
+/** Wait until the person has entered the code. Resolves with the signed-in account; `use` says what is done with it. */
+export async function waitForToken(code: DeviceCode, signal: AbortSignal, fetchImpl = realFetch, sleep = (ms: number) => new Promise(r => setTimeout(r, ms)), use = signIn): Promise<GitHubAuth> {
   let interval = code.interval
   while (!signal.aborted) {
     await sleep(interval * 1000)
@@ -42,7 +43,7 @@ export async function waitForToken(code: DeviceCode, signal: AbortSignal, fetchI
     })
     if (r.access_token) {
       // GitHub gives the token once, so this is worth a few tries.
-      for (let left = 5; ; left--) try { return await signIn(r.access_token, 'oauth', fetchImpl, renewal(r)) } catch (e) {
+      for (let left = 5; ; left--) try { return await use(r.access_token, 'oauth', fetchImpl, renewal(r)) } catch (e) {
         if (!left || signal.aborted) throw e
         await sleep(2_000)
       }
@@ -56,11 +57,19 @@ export async function waitForToken(code: DeviceCode, signal: AbortSignal, fetchI
   throw new Error('Cancelled')
 }
 
-export async function signIn(token: string, method: GitHubAuth['method'], fetchImpl = realFetch, renew: ReturnType<typeof renewal> = {}): Promise<GitHubAuth> {
+/** Whose token it is, without signing any workspace in. */
+export async function identify(token: string, method: GitHubAuth['method'], fetchImpl = realFetch, renew: ReturnType<typeof renewal> = {}): Promise<GitHubAuth> {
   const trimmed = token.trim()
   if (method === 'token' && !/^(github_pat_|ghp_|gho_)/.test(trimmed)) throw new Error('That doesn’t look like a GitHub token. It starts with github_pat_ or ghp_.')
   const user = await new GitHub(trimmed, fetchImpl).getUser()
-  const auth: GitHubAuth = { token: trimmed, method, ...user, ...renew }
+  return { token: trimmed, method, ...user, ...renew }
+}
+
+/** Sign in the workspace being worked in. */
+export async function signIn(...how: Parameters<typeof identify>): Promise<GitHubAuth> {
+  const auth = await identify(...how)
+  // Before the sign-in itself: pages act on that at once, and look for the account's other workspaces then.
+  await setLocal(wsKey(BRING_IN_KEY), true)
   await setAuth(auth)
   return auth
 }

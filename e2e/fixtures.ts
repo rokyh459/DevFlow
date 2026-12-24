@@ -5,6 +5,14 @@ import { tmpdir, homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { FakeGitHub } from '../tests/fakeGitHub'
 
+/** Remove a test's own folder. The browser and the helper may still be writing in it as they stop, so it is tried for a while. */
+export async function remove(dir: string) {
+  for (let left = 30; ; left--) try { return rmSync(dir, { recursive: true, force: true }) } catch (e) {
+    if (!left) throw e
+    await new Promise(r => setTimeout(r, 100))
+  }
+}
+
 /** The build that talks to the fake GitHub below (npm run build:e2e). */
 export const EXTENSION = resolve('dist-e2e-extension')
 const PORT = 4599

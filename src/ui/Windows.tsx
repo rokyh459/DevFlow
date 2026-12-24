@@ -448,6 +448,12 @@ function WindowFrame({ win: w, front, sideWidth }: { win: Win; front: boolean; s
     const a = requestAnimationFrame(() => { b = requestAnimationFrame(() => setDrawn(true)) })
     return () => { cancelAnimationFrame(a); cancelAnimationFrame(b) }
   }, [])
+  // Chrome sometimes never starts a motion that was held: the window would stay at its first frame, which can't be seen.
+  // Given its start time, it doesn't wait for one.
+  useLayoutEffect(() => {
+    if (!drawn) return
+    for (const a of ref.current!.getAnimations()) if (a instanceof CSSAnimation && a.pending) a.startTime = document.timeline.currentTime
+  }, [drawn])
 
   return (
     <section ref={ref} data-window={id} data-drawing={drawn ? undefined : ''} role={side ? 'complementary' : 'dialog'} aria-label={w.title} tabIndex={-1} className="win" data-place={w.place} data-still={still || undefined}

@@ -1,5 +1,5 @@
 import React from 'react'
-import { AtSign, Building2, Clock, Cog, ExternalLink, GitFork, Link2, Lock, MapPin, RefreshCw, Smile, Star, Users } from 'lucide-react'
+import { AtSign, Building2, Clock, Cog, ExternalLink, GitFork, Link2, Lock, MapPin, Plus, RefreshCw, Smile, Star, Users } from 'lucide-react'
 import * as account from '../../core/github/account'
 import { useAuth, useNow } from '../../app/format'
 import { GITHUB, navPath } from '../../app/nav'
@@ -10,7 +10,7 @@ import { Avatar, Button, ButtonLink, IconButton, Ghost, Pill } from '../../ui'
 import { HeatmapCard } from '../home/github'
 import { editProfile, editStatus } from './forms'
 import { Boards, Gists, Organizations, Packages, People, Repositories, Stars } from './lists'
-import { BoardPage } from './board'
+import { BoardPage, newBoard } from './board'
 import { Notifications, Work } from './inbox'
 import { Search } from './search'
 import { AccountSettings } from './AccountSettings'
@@ -45,7 +45,8 @@ export function AccountPage() {
   return (
     <Page title={nav.label} icon={nav.icon} count={count || undefined}
       actions={<><IconButton small label="Get the latest from GitHub" onClick={refreshAccount}><RefreshCw size={15} className={p.loading ? 'spin' : undefined} /></IconButton>
-        <ButtonLink size="s" href={`https://${THERE[nav.path](auth.login)}`} target="_blank" rel="noreferrer" icon={<ExternalLink size={13} />}>Open on GitHub</ButtonLink></>}>
+        <ButtonLink size="s" href={`https://${THERE[nav.path](auth.login)}`} target="_blank" rel="noreferrer" icon={<ExternalLink size={13} />}>Open on GitHub</ButtonLink>
+        {page === 'projects' && !route.path[2] && <Button size="s" icon={<Plus size={13} />} onClick={newBoard}>New board</Button>}</>}>
       <div key={page} className="stack">
         {body[page] ? body[page]()
           : p.error && !d ? <Problem error={p.error} retry={p.reload} />

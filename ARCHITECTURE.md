@@ -100,7 +100,11 @@ from **Change** in Settings → Backup) gets `workspace/<name>`, whose first com
 client), so the branches share no history. A workspace's branch is in its backup config; "taken" means repo and branch.
 `newBackupRepo` moves a workspace to a fresh repo. Renaming a workspace renames its repo (`renameBackupRepo`), but never
 a repo with workspace branches. `findBackups` lists the account's backups, per branch, that no workspace here uses, to
-restore one as a workspace with its own id (`restoreWorkspace`, given `owner/repo#branch`). Each run reads what changed, merges it field by field against the last common version, and pushes one
+bring in as a workspace with its own id (`sync/bring.ts`): `bringIn` adds them with their backup config and sign-in, and `fill`
+runs their first backup. `signIn` leaves `devflow_bring_in` for its workspace, and the app then brings in the account's others
+(`bringInOthers`), except those deleted here (`devflow_workspaces_removed`). A first workspace's id is `default` on every account, so
+another account's gets an id of its own here and keeps `default` in its repo (`Workspace.backupId`); `identityOf` tells them
+apart by account. Each run reads what changed, merges it field by field against the last common version, and pushes one
 commit; if someone pushed meanwhile it starts over. When both sides changed the same field, this device's value stays
 and the other waits as a conflict in Settings. Files that don't match the schema are set aside and listed, not applied.
 If the repo becomes public, backup pauses.
@@ -399,7 +403,7 @@ the connection's id. The helper makes the key once, keeps it in `~/.devflow/data
 to DevFlow's own id (`allowed_origins`); in the browser it is only in chrome.storage.session. Without the key nothing is
 written in the clear: saving fails. Passwords from before are sealed on first read, and `flushStorage` makes LevelDB drop the
 old text. Anything marked `data-secret` (password fields, a pasted URL, shown credentials) is left out of the reload picture and
-the popup's drafts, and statements that set a password out of the SQL history. `externally_connectable` is empty. The key is no
+the popup's drafts, and statements that set a password out of the SQL history. `externally_connectable` names only DevFlow itself, so no other extension or site can connect (empty does the same, but Chrome warns about it). The key is no
 record type, so neither it nor a connection can reach the backup or the app link; `tests/credentials.test.ts` and
 `e2e/credentials.spec.ts` look for marked passwords in the backup, in every file of the profile, and from another extension.
 

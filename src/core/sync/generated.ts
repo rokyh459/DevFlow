@@ -5,13 +5,13 @@ import { statusName } from '../model/status'
 import { ENTITY_META, ENTITY_SCHEMAS, ENTITY_TYPES } from '../model/schemas'
 import { FORMAT_VERSION, pathFor } from './files'
 import { currentWorkspace } from '../workspace/scope'
-import { getWorkspace } from '../workspace/registry'
+import { backupIdOf, getWorkspace } from '../workspace/registry'
 
 /** Which workspace the repo is the backup of, so no other workspace ever uses it, and how it looks for a restore. */
 async function workspaceMeta() {
   const id = currentWorkspace()
   const ws = await getWorkspace(id)
-  return { id, name: ws?.name ?? 'Personal', emoji: ws?.logo.emoji ?? null, image: ws?.logo.image ?? null, color: ws?.color ?? 'blue' }
+  return { id: ws ? backupIdOf(ws) : id, name: ws?.name ?? 'Personal', emoji: ws?.logo.emoji ?? null, image: ws?.logo.image ?? null, color: ws?.color ?? 'blue' }
 }
 
 /** Files DevFlow writes into the backup repo for people and agents reading it there. */

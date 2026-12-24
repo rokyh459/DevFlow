@@ -70,7 +70,7 @@ export const COMMANDS: readonly Command[] = [
     ['new.request', 'New API request', 'C Q', { find: 'create add http curl' }],
     ['new.review', 'Weekly review', 'C Shift+E', { find: 'create new week report shipped stuck summary' }],
     ['new.status', 'New task status', 'C Shift+S', { find: 'create add' }],
-    ['new.workspace', 'New workspace', 'C Shift+W', { find: 'create add' }],
+    ['new.workspace', 'New workspace', 'C Shift+W', { find: 'create add connect existing restore' }],
   ]),
   ...of('Go to', 'app', ([
     ['home', 'Home', 'G H'], ['routine', 'Today', ['T', 'G Y'], 'routine habits day'], ['projects', 'Projects', 'G P'], ['inbox', 'All tasks', 'G T', 'inbox unsorted'], ['inbox/docs', 'All docs', 'G D'], ['inbox/notes', 'All notes', 'G N'],

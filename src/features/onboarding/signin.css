@@ -103,6 +103,8 @@
   transition: border-color var(--dur-2), background var(--dur-2);
 }
 .signin-choice span { color: var(--text-muted); font-size: var(--fs-s); }
+.signin-choice strong > svg { margin-right: var(--s-2); vertical-align: -2px; }
+.win-body .signin-choices { margin-top: 0; }
 .signin-choice:disabled { opacity: 0.6; cursor: default; }
 @media (hover: hover) { .signin-choice:not(:disabled):hover { border-color: var(--accent); } }
 .signin-or { margin-top: var(--s-6); color: var(--text-muted); font-size: var(--fs-s); }

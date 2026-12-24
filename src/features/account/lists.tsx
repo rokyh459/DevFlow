@@ -12,7 +12,6 @@ import { newProjectFrom } from '../projects/NewProject'
 import { GhList } from '../github/lists'
 import { ScopeNotice } from '../github/ScopeNotice'
 import { usePages } from '../github/useRead'
-import { newBoard } from './board'
 import { followSomeone, forkRepo, newRepo, openGist, repoSettings, watchRepo } from './forms'
 import { accountAct, Language, Problem, useAccount, useAccountKey, useProjectOf, useSeen } from './shared'
 import { BOARDS, GISTS, INVITATIONS, ORGS, PACKAGES, PEOPLE, REPOS } from './samples'
@@ -156,7 +155,6 @@ export function Boards() {
   const r = useAccount('boards', () => account.boards())
   return <>
     <ScopeNotice scope="project" />
-    <div className="toolbar"><span className="page-spacer" /><Button small icon={<Plus size={14} />} onClick={newBoard}>New board</Button></div>
     <Short id="boards" idOf={b => b.url} noun={['project', 'projects']} table={{ Title: b => b.title, Items: b => b.items, Private: b => b.private, Updated: b => new Date(b.updatedAt), Link: b => b.url }} sample={BOARDS} read={r} none={<EmptyState art="timeline" title="No GitHub Projects">Boards you make on GitHub show up here.</EmptyState>} rows={list => list.map(b => (
       <Row key={b.url} icon={<SquareKanban size={16} className="gh" />} label={`Open ${b.title}`} onOpen={() => navigate(`github/projects/${encodeURIComponent(b.id)}`)} title={<>{b.title}{b.private && <Pill outline><Lock size={11} />Private</Pill>}{b.closed && <Pill>Closed</Pill>}</>} about={b.about}>
         <span>{plural(b.items, 'item')}</span><span className="acc-when">{ago(b.updatedAt)}</span>

@@ -1,4 +1,4 @@
-import { HEAD, ROW, WIDTH, type Card, type Model, type Tie } from './model'
+import { FOLD, HEAD, ROW, WIDTH, type Card, type Model, type Tie } from './model'
 
 /** How the diagram looks, for any part of it at any size. Runs in the worker (paint.worker.ts), off the page's own thread. */
 export interface Colors { page: string; card: string; head: string; border: string; line: string; text: string; muted: string; faint: string; accent: string; soft: string; key: string; dot: string; /** Colours a table's bar can have, by name. */ tones: Record<string, string>; sans: string; mono: string }
@@ -175,7 +175,7 @@ function byStrength(ties: Tie[]) {
 
 /** The name grows a little as the table shrinks, so it can be read for longer, but never out of its bar. */
 /** What its name has room for. */
-const roomOf = (card: Card) => card.w - 28 - (card.note ? card.note.length * 7 + 10 : 0)
+const roomOf = (card: Card) => card.w - 28 - (card.fold ? FOLD - 14 : 0) - (card.note ? card.note.length * 7 + 10 : 0)
 const titleSize = (card: Card, detail: number) => clamp(Math.min(14 * (TEXT / detail) ** 0.7, roomOf(card) / (card.title.length * 0.58)), 14, 32)
 
 /** The columns as lines: as long as their names and types, where those are. Fewer when they would run into each other. */
@@ -214,7 +214,18 @@ function drawCard(ctx: Ctx, card: Card, words: number, detail: number, c: Colors
   ctx.fillStyle = c.text
   const size = Math.round(titleSize(card, detail))
   ctx.font = `600 ${size}px ${c.sans}`
-  ctx.fillText(fitText(ctx, card.title, roomOf(card), size), 14, HEAD / 2 + 1)
+  ctx.fillText(fitText(ctx, card.title, roomOf(card), size), card.fold ? FOLD : 14, HEAD / 2 + 1)
+  if (card.fold) {
+    // Like the name, larger as the card shrinks, as far as it has room.
+    const r = Math.min(7, size * 0.3), x = 19.5, y = HEAD / 2
+    ctx.beginPath()
+    if (card.fold === 'open') { ctx.moveTo(x - r, y - r / 2); ctx.lineTo(x, y + r / 2); ctx.lineTo(x + r, y - r / 2) } else { ctx.moveTo(x - r / 2, y - r); ctx.lineTo(x + r / 2, y); ctx.lineTo(x - r / 2, y + r) }
+    ctx.lineWidth = Math.max(1.75, 1 / s)
+    ctx.lineCap = ctx.lineJoin = 'round'
+    ctx.strokeStyle = c.muted
+    ctx.stroke()
+    ctx.lineCap = 'butt'; ctx.lineJoin = 'miter'
+  }
   if (card.note) { ctx.font = `400 11px ${c.mono}`; ctx.fillStyle = c.muted; ctx.textAlign = 'right'; ctx.fillText(card.note, card.w - 14, HEAD / 2 + 1); ctx.textAlign = 'left' }
   if (words > 0) {
     ctx.globalAlpha = alpha * words

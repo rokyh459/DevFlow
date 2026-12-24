@@ -1,5 +1,5 @@
 import { LOGO_MAX_LENGTH } from '../model/logo'
-import { DEFAULT_WORKSPACE, dropDatabase, keyWorkspace, wsKey } from './scope'
+import { databaseOf, DEFAULT_WORKSPACE, dropDatabase, keyWorkspace, wsKey } from './scope'
 
 /*
  * The workspaces on this computer, in chrome.storage.local. Each has its own database, GitHub and Google sign-ins
@@ -20,10 +20,21 @@ export interface Workspace {
   /** One of WORKSPACE_COLORS. */
   color: string
   createdAt: string
+  /**
+   * The id its backup has, when that isn't its own. Every account's first workspace is `default`, so the first one of
+   * another account gets an id of its own here and keeps `default` in its repo, where its other computers look for it.
+   */
+  backupId?: string
 }
+/** The id this workspace has in devflow.json. */
+export const backupIdOf = (ws: Pick<Workspace, 'id' | 'backupId'>) => ws.backupId ?? ws.id
+/** Tells backed-up workspaces apart: by id, and the first ones, which all have the same, by their account too. */
+export const identityOf = (backupId: string, account: string) => (backupId === DEFAULT_WORKSPACE ? `${backupId}@${account.toLowerCase()}` : backupId)
 
 export const LIST_KEY = 'devflow_workspaces'
 export const ACTIVE_KEY = 'devflow_workspace'
+/** The identities of workspaces deleted here: signing in doesn't bring those back by itself. */
+const REMOVED_KEY = 'devflow_workspaces_removed'
 /** Colours a workspace can have, by their hue. */
 export const WORKSPACE_HUES = { blue: 250, violet: 300, green: 155, amber: 65, red: 25, teal: 195, pink: 350, gray: null } as const
 export const WORKSPACE_COLORS = Object.keys(WORKSPACE_HUES) as (keyof typeof WORKSPACE_HUES)[]
@@ -84,8 +95,8 @@ const tidy = (w: Partial<Pick<Workspace, 'name' | 'logo' | 'color'>>) => {
   return out
 }
 
-/** A new, empty workspace. `id` is given when it comes from a backup made elsewhere. */
-export async function createWorkspace(input: { name: string; logo?: WorkspaceLogo; color?: string; id?: string }): Promise<Workspace> {
+/** A new, empty workspace. `id` or `backupId` is given when it comes from a backup made elsewhere. */
+export async function createWorkspace(input: { name: string; logo?: WorkspaceLogo; color?: string; id?: string; backupId?: string }): Promise<Workspace> {
   const list = await listWorkspaces()
   if (input.id && list.some(w => w.id === input.id)) throw new Error('That workspace is already on this computer.')
   const used = new Set(list.map(w => w.color))
@@ -93,6 +104,7 @@ export async function createWorkspace(input: { name: string; logo?: WorkspaceLog
     id: input.id ?? crypto.randomUUID().replace(/-/g, '').slice(0, 12),
     name: 'Workspace', logo: {}, color: WORKSPACE_COLORS.find(c => c !== 'gray' && !used.has(c)) ?? 'gray', createdAt: new Date().toISOString(),
     ...tidy({ name: input.name, logo: input.logo ?? {}, ...(input.color ? { color: input.color } : {}) }),
+    ...(input.backupId ? { backupId: input.backupId } : {}),
   }
   if (list.some(w => w.name.toLowerCase() === ws.name.toLowerCase())) throw new Error(`There is already a workspace called ${ws.name}.`)
   await save([...list, ws])
@@ -109,8 +121,12 @@ export async function updateWorkspace(id: string, patch: Partial<Pick<Workspace,
   return next
 }
 
+export const removedHere = () => read<string[]>(REMOVED_KEY, [])
+/** It is wanted here again. */
+export const forgetRemoved = async (identity: string) => write(REMOVED_KEY, (await removedHere()).filter(r => r !== identity))
+
 /** Keys in chrome.storage.local that each workspace has its own of; deleting a workspace removes its ones. */
-export const WORKSPACE_LOCAL_KEYS = ['devflow_auth', 'devflow_google', 'devflow_sync_minutes', 'devflow_sync_state', 'devflow_deadline_calendar', 'devflow_file_store']
+export const WORKSPACE_LOCAL_KEYS = ['devflow_auth', 'devflow_google', 'devflow_sync_minutes', 'devflow_sync_state', 'devflow_deadline_calendar', 'devflow_file_store', 'devflow_bring_in']
 export const WORKSPACE_SESSION_KEYS = ['google_token']
 
 /**
@@ -135,14 +151,16 @@ export async function handOverAuth(id: string) {
 
 /**
  * Delete a workspace from this computer: its database, sign-ins and timers. Its backup repo and what it made in
- * Google stay, so it can be restored. The last workspace can't be deleted.
+ * Google stay, so it can be restored. The last workspace can't be deleted. `next` opens if this one was open.
  */
-export async function deleteWorkspace(id: string) {
+export async function deleteWorkspace(id: string, next?: string) {
   const list = await listWorkspaces()
   if (!list.some(w => w.id === id)) return
   if (list.length === 1) throw new Error('This is the only workspace. Make another one before deleting it.')
   const rest = list.filter(w => w.id !== id)
   const wasActive = (await activeWorkspaceId()) === id
+  const config = await databaseOf(id).backup.get('backup').catch(() => undefined)
+  if (config) await write(REMOVED_KEY, [...new Set([...await removedHere(), identityOf(backupIdOf(list.find(w => w.id === id)!), config.account ?? config.owner)])])
   await save(rest)
   const s = local()
   await handOverAuth(id)
@@ -150,36 +168,11 @@ export async function deleteWorkspace(id: string) {
   if (typeof chrome !== 'undefined' && chrome.storage?.session) await chrome.storage.session.remove(WORKSPACE_SESSION_KEYS.map(k => wsKey(k, id)))
   await dropDatabase(id)
   // Last: pages reload when the active workspace changes, and this page may be one of them.
-  if (wasActive) await switchWorkspace(rest[0].id)
+  if (wasActive) await switchWorkspace(next ?? rest[0].id)
 }
 
 /** The colour of a workspace, as CSS. */
 export function workspaceColor(w: Pick<Workspace, 'color'>) {
   const hue = WORKSPACE_HUES[w.color as keyof typeof WORKSPACE_HUES]
   return hue === null || hue === undefined ? 'oklch(0.55 0.015 260)' : `oklch(0.6 0.14 ${hue})`
-}
-
-/** A repo picked to restore into a workspace that has just been made for it; its backup setup reads it once. */
-export const RESTORE_KEY = 'devflow_restore'
-
-/**
- * Restore a backup made elsewhere as a workspace here, with the id, name and look it has there, so both computers
- * back up to the same repo as the same workspace. `from`, a workspace just made and still empty, hands over its
- * GitHub sign-in and goes away.
- */
-export async function restoreWorkspace(from: string, repo: string, meta: { id: string; name: string; emoji?: string | null; image?: string | null; color?: string }) {
-  const list = await listWorkspaces()
-  if (list.some(w => w.id === meta.id)) throw new Error(`${meta.name} is already on this computer.`)
-  // The name may be taken here by the empty workspace itself, or another: the restored one gets a free one.
-  let name = meta.name
-  for (let n = 2; list.some(w => w.id !== from && w.name.toLowerCase() === name.toLowerCase()); n++) name = `${meta.name} ${n}`
-  const s = local()
-  const fromAuth = wsKey('devflow_auth', from)
-  const auth = s ? (await s.get(fromAuth))[fromAuth] : null
-  if (list.find(w => w.id === from)?.name.toLowerCase() === name.toLowerCase()) await updateWorkspace(from, { name: `${name} (empty)` })
-  const ws = await createWorkspace({ id: meta.id, name, logo: { emoji: meta.emoji ?? null, image: meta.image ?? null }, color: meta.color })
-  if (s && auth) await s.set({ [wsKey('devflow_auth', ws.id)]: auth, [wsKey(RESTORE_KEY, ws.id)]: repo })
-  await switchWorkspace(ws.id)
-  if (from !== DEFAULT_WORKSPACE || list.length > 1) await deleteWorkspace(from).catch(() => {})
-  return ws
 }

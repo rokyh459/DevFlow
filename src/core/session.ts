@@ -58,9 +58,9 @@ export async function getAuth(workspace?: string): Promise<GitHubAuth | null> {
   return isLink(shared) ? null : shared
 }
 /** Signing out of a shared sign-in signs out only this workspace, whichever of them signed in; renewing it renews it for both. */
-export async function setAuth(auth: GitHubAuth | null) {
-  if (auth === null) { await handOverAuth(currentWorkspace()); return setLocal(wsKey(AUTH_KEY), null) }
-  return setLocal(await authKeyOf(), auth)
+export async function setAuth(auth: GitHubAuth | null, workspace = currentWorkspace()) {
+  if (auth === null) { await handOverAuth(workspace); return setLocal(wsKey(AUTH_KEY, workspace), null) }
+  return setLocal(await authKeyOf(workspace), auth)
 }
 /** This workspace uses another one's GitHub sign-in: the one really kept, when that one uses another's itself. */
 export const shareAuth = async (from: string) => setLocal(wsKey(AUTH_KEY), { sameAs: await authSharedWith(from) ?? from } satisfies SameAs)
@@ -74,4 +74,6 @@ export async function authSharedWith(workspace?: string) {
   const stored = await getLocal<unknown>(wsKey(AUTH_KEY, workspace), null)
   return isLink(stored) ? stored.sameAs : null
 }
+/** Per workspace: somebody has just signed in to it, and the account's other workspaces haven't been looked for yet (sync/bring.ts). */
+export const BRING_IN_KEY = 'devflow_bring_in'
 export const currentLogin = async () => (await getAuth())?.login ?? null

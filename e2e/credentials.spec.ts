@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium } from '@playwright/test'
-import { chromiumPath, EXTENSION, expect, signIn, test } from './fixtures'
+import { chromiumPath, EXTENSION, expect, signIn, test, remove } from './fixtures'
 
 /** Database passwords with the real helper: nothing on disk has them in the clear, and another extension in the same browser gets nothing. */
 const BIN = resolve('packages/devflow-chrome-mcp/bin/devflow-mcp.js')
@@ -102,5 +102,5 @@ test('passwords stay out of the browser’s files and out of reach of other exte
     await page.getByRole('menuitem', { name: 'View credentials' }).click()
     await page.getByRole('button', { name: 'Show secrets' }).click()
     await expect(page.getByText(OLD, { exact: true })).toBeVisible()
-  } finally { await context.close().catch(() => {}); rmSync(dir, { recursive: true, force: true }) }
+  } finally { await context.close().catch(() => {}); await remove(dir) }
 })

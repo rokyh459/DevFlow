@@ -8,7 +8,7 @@ import { useGhosted } from './Ghost'
  * one in every state. Tokens live in tokens.css, styles in ui.css.
  */
 export { Art, type ArtName } from './Art'
-export { cx, Portal, PortalProvider, usePresence } from './core'
+export { cx, InRow, Portal, PortalProvider, usePresence } from './core'
 export { Button, ButtonLink, IconButton, type ButtonProps, type ButtonVariant } from './Button'
 export { Tooltip, AutoTooltips, type TooltipSide } from './Tooltip'
 export { Modal, Dialog, type ModalProps } from './Modal'
