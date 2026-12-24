@@ -13,6 +13,7 @@ test.beforeAll(async () => {
     seen.push({ method: q.method!, url: q.url!, auth: q.headers.authorization, body, cookie: q.headers.cookie })
     if (q.url === '/login') { r.setHeader('Set-Cookie', 'sid=c-1; Path=/'); r.setHeader('Content-Type', 'application/json'); return r.end(JSON.stringify({ token: 'hush-hush' })) }
     if (q.url === '/page') { r.setHeader('Content-Type', 'text/html'); return r.end('<h1>Welcome</h1><p>shop shop</p><script>document.body.innerHTML = "ran"</script>') }
+    if (q.url === '/slow') await new Promise(ok => setTimeout(ok, 6000))
     r.setHeader('Content-Type', 'application/json')
     r.statusCode = q.headers.authorization === 'Bearer hush-hush' ? 201 : 401
     r.end(JSON.stringify(r.statusCode === 201 ? { order: { id: 7, lines: [{ sku: 'A-1', count: 2 }] } } : { error: 'Sign in first' }))
@@ -35,7 +36,6 @@ test.beforeEach(async ({ page }) => {
 
 test('a pasted cURL command is sent, saved without its secret, and sent again after a reload', async ({ page }) => {
   await shot(page, 'api-empty')
-  await page.getByRole('button', { name: 'New request' }).first().click()
   const address = page.getByLabel('Address')
   await address.evaluate((el, text) => { const data = new DataTransfer(); data.setData('text', text); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })) },
     `curl 'http://${at}/orders?full=1' -H 'Authorization: Bearer hush-hush' -H 'Content-Type: application/json' --data-raw '{"sku":"A-1"}'`)
@@ -70,12 +70,34 @@ test('a pasted cURL command is sent, saved without its secret, and sent again af
   await shot(page, 'api-history')
 })
 
+test('it opens ready to type, shows the answer under a long body, and Cancel sends nothing more', async ({ page }) => {
+  const address = page.getByLabel('Address'), answer = page.getByRole('region', { name: 'Answer' }), send = page.getByRole('button', { name: 'Send', exact: true })
+  await expect(address).toBeFocused()
+  await address.fill(`${at}/orders`)
+  await page.getByLabel('Method').click(); await page.getByRole('option', { name: 'POST' }).click()
+  await page.getByLabel('Body', { exact: true }).fill(`{\n${Array.from({ length: 25 }, (_, i) => `"n${i}": ${i}`).join(',\n')}\n}`)
+  await page.keyboard.press('Control+Enter')
+  await expect(answer.getByText(/^\d{3} /)).toBeInViewport({ ratio: 1 })
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Save request' }).getByLabel('Name')).toHaveValue('orders')
+  await page.getByRole('dialog', { name: 'Save request' }).getByRole('button', { name: 'Cancel' }).click()
+
+  await address.fill(`${at}/slow`)
+  await send.click()
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(send).toBeVisible()
+  await page.waitForTimeout(1500)
+  expect(seen.filter(s => s.url === '/slow')).toHaveLength(1)
+})
+
 test('an OpenAPI file becomes requests, and what has no value yet is asked for', async ({ page }) => {
   await page.getByRole('button', { name: 'Import', exact: true }).click()
   const form = page.getByRole('dialog', { name: 'Import' })
   await form.getByLabel('What to import').fill(`openapi: 3.0.0\ninfo: { title: Shop API }\nservers: [{ url: 'http://${at}' }]\npaths:\n  /orders/{id}:\n    get: { summary: Read an order }\n    delete: { summary: Delete an order }\n`)
   await form.getByRole('button', { name: 'Import' }).click()
   await page.getByRole('button', { name: 'GET Read an order' }).click()
+  // The empty one that was open made way for it.
+  await expect(page.getByRole('group', { name: 'Open requests' }).getByRole('button', { name: /^GET/ })).toHaveCount(1)
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled()
   // A part of the path is filled in in the request; its server is a variable of the collection.
   await page.getByRole('button', { name: 'Fill in' }).click()
@@ -164,19 +186,17 @@ test('requests are dragged between folders, and a folder signs in for all in it'
 })
 
 test('params, files, cookies and code work as in Postman, and what is open stays open', async ({ page }) => {
-  await page.getByRole('button', { name: 'New request' }).first().click()
   const address = page.getByLabel('Address'), answer = page.getByRole('region', { name: 'Answer' }), send = page.getByRole('button', { name: 'Send', exact: true })
   await address.fill(`http://${at}/orders?a=1`)
-  await page.getByRole('button', { name: 'Add parameter' }).click()
   await page.getByLabel('Name of parameter 2').fill('q'); await page.getByLabel('Value of parameter 2').fill('x y')
   await expect(address).toHaveValue(`http://${at}/orders?a=1&q=x%20y`)
   await page.getByLabel('Send a').uncheck()
   await expect(address).toHaveValue(`http://${at}/orders?q=x%20y`)
   await shot(page, 'postman-params')
   await page.getByLabel('Method').click(); await page.getByRole('option', { name: 'POST' }).click()
-  await page.getByRole('button', { name: 'Body', exact: true }).first().click()
+  // One that sends something starts with JSON.
+  await expect(page.getByLabel('Kind of body')).toHaveText('JSON')
   await page.getByLabel('Kind of body').click(); await page.getByRole('option', { name: /Form data/ }).click()
-  await page.getByRole('button', { name: 'Add field' }).click()
   await page.getByLabel('Name of field 1').fill('photo')
   const chooser = page.waitForEvent('filechooser')
   await page.getByRole('button', { name: 'Choose a file for photo' }).click()
@@ -194,7 +214,7 @@ test('params, files, cookies and code work as in Postman, and what is open stays
   await shot(page, 'postman-code')
   await code.getByRole('button', { name: 'Close' }).click()
 
-  await page.getByRole('button', { name: 'Open another' }).click()
+  await page.getByRole('button', { name: 'New request', exact: true }).click()
   await address.fill(`http://${at}/page`)
   await send.click()
   await answer.getByLabel('Find in the answer').fill('shop')
@@ -217,7 +237,6 @@ test('params, files, cookies and code work as in Postman, and what is open stays
 })
 
 test('a WebSocket is talked to, and variables are suggested', async ({ page }) => {
-  await page.getByRole('button', { name: 'New request' }).first().click()
   const address = page.getByLabel('Address')
   await address.fill('x{{$gu')
   await expect(page.getByRole('option', { name: /\$guid/ })).toBeVisible()

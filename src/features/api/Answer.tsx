@@ -17,13 +17,13 @@ const ofBase64 = (data: string) => Uint8Array.from(atob(data), c => c.charCodeAt
 const span = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`)
 type View = 'body' | 'cookies' | 'headers' | 'tests' | 'console'
 
-export function Answer({ result, busy, onExample }: { result: Outcome | undefined; busy: boolean; onExample?: (a: ApiAnswer) => void }) {
+export function Answer({ result, busy, first, onExample }: { /** Nothing was made here yet. */ first?: boolean; result: Outcome | undefined; busy: boolean; onExample?: (a: ApiAnswer) => void }) {
   const [asked, setView] = useState<View>('body')
-  if (!result) return <div className="api-answer">{busy ? <p className="muted" role="status">Waiting for the answer…</p> : <EmptyState compact art="clear" title="No answer yet">Press Send, or Ctrl Enter from any field.</EmptyState>}</div>
+  if (!result) return <div className="api-answer">{busy ? <p className="muted" role="status">Waiting for the answer…</p> : first ? <EmptyState compact art="link" title="Type an address and press Send">A cURL command can be pasted there too. Import takes Postman collections and OpenAPI files.</EmptyState> : <p className="muted">The answer comes here.</p>}</div>
   const a = result.answer, failed = result.tests.filter(t => !t.ok).length, cookies = a?.headers.filter(([k]) => k.toLowerCase() === 'set-cookie') ?? []
   const count = (n: number) => (n ? <span className="count">{n}</span> : null)
   const views: { value: View; label: React.ReactNode }[] = [
-    ...(a ? [{ value: 'body' as const, label: 'Body' }, { value: 'cookies' as const, label: <>Cookies {count(cookies.length)}</> }, { value: 'headers' as const, label: <>Headers {count(a.headers.length)}</> }] : []),
+    ...(a ? [{ value: 'body' as const, label: 'Body' }, ...(cookies.length ? [{ value: 'cookies' as const, label: <>Cookies {count(cookies.length)}</> }] : []), { value: 'headers' as const, label: <>Headers {count(a.headers.length)}</> }] : []),
     ...(result.tests.length ? [{ value: 'tests' as const, label: <>Tests <span className="count" data-tone={failed ? 'red' : 'green'}>{result.tests.length - failed}/{result.tests.length}</span></> }] : []),
     ...(result.wire || result.logs.length ? [{ value: 'console' as const, label: <>Console {count(result.logs.length)}</> }] : []),
   ]
@@ -44,7 +44,7 @@ export function Answer({ result, busy, onExample }: { result: Outcome | undefine
       </div>}
       {a?.cut && <p className="notice amber"><span>{CUT[a.cut]}</span></p>}
       {a && view === 'headers' && <Card className="api-headers"><dl>{a.headers.map(([k, v], i) => <React.Fragment key={i}><dt>{k}</dt><dd className="mono">{v}</dd></React.Fragment>)}</dl></Card>}
-      {a && view === 'cookies' && (cookies.length ? <Card className="api-headers"><dl>{cookies.map(([, v], i) => { const [first, ...rest] = v.split(';'), at = first.indexOf('='); return <React.Fragment key={i}><dt>{first.slice(0, at)}</dt><dd className="mono">{first.slice(at + 1)}{rest.length > 0 && <span className="faint"> {rest.join(' · ')}</span>}</dd></React.Fragment> })}</dl></Card> : <p className="muted">It set no cookies.</p>)}
+      {a && view === 'cookies' && <Card className="api-headers"><dl>{cookies.map(([, v], i) => { const [first, ...rest] = v.split(';'), at = first.indexOf('='); return <React.Fragment key={i}><dt>{first.slice(0, at)}</dt><dd className="mono">{first.slice(at + 1)}{rest.length > 0 && <span className="faint"> {rest.join(' · ')}</span>}</dd></React.Fragment> })}</dl></Card>}
       {view === 'tests' && <ul className="api-tests">{result.tests.map((t, i) => <li key={i} data-ok={t.skipped ? undefined : t.ok}>{t.skipped ? <CircleSlash size={15} aria-label="Skipped" /> : t.ok ? <CircleCheck size={15} aria-label="Passed" /> : <CircleX size={15} aria-label="Failed" />}<span>{t.name}{t.error && <span className="muted">{t.error}</span>}</span></li>)}</ul>}
       {view === 'console' && <Console result={result} />}
       {a && view === 'body' && <Body key={`${a.url}${a.size}${a.ms}`} answer={a} type={typeOf(a)} />}

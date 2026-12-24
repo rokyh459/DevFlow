@@ -41,13 +41,14 @@ export function Security({ project, snap }: { project: Project; snap: RepoSnapsh
     <div className="stack">
       <ScopeNotice scope="security_events" />
       <div className="toolbar">
+        {ticks.all}
         <Segmented size="s" label="Show" value={closed ? 'closed' : 'open'} onChange={v => setParam('state', v === 'open' ? null : v)} options={[{ value: 'open', label: <>Open{r.data && <span className="tab-count">{all.filter(a => a.open).length}</span>}</> }, { value: 'closed', label: 'Closed' }]} />
         <span className="page-spacer" />
         {snap.canPush && off.includes('dependency') && <Button small icon={<ShieldCheck size={14} />} onClick={enable}>Turn on Dependabot alerts</Button>}
       </div>
       <Ghost on={!r.data}>{!list.length ? r.data && <EmptyState art="approvals" title={off.length === 3 ? 'Security alerts are off' : closed ? 'Nothing was closed' : 'No open alerts'}>
         {off.length === 3 ? 'GitHub can watch the dependencies, the code and leaked secrets of this repo.' : closed ? 'Fixed and dismissed alerts show up here.' : `GitHub looked at ${(Object.keys(KIND) as AlertKind[]).filter(k => !off.includes(k)).map(k => KIND[k].name.toLowerCase()).join(', ')}.`}</EmptyState> : (
-        <div className="stack">{ticks.all}<div className="rows">{list.map(a => {
+        <div className="stack"><div className="rows">{list.map(a => {
           const Icon = KIND[a.kind].icon
           return (
             <div key={`${a.kind}${a.number}`} className="row gh-row">

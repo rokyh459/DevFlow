@@ -466,6 +466,7 @@ It works the way Postman does, and reads and writes Postman's files.
   pasted into the address. In Postman, export a collection as v2.1. Files to send have to be chosen again.
 - **Collections** hold folders and requests. ⋯ on one adds to it, runs it, duplicates it or exports it for Postman. Drag to move or
   reorder. **Edit** sets a sign-in, variables and scripts for everything in it.
+- The page opens with a request to write in: type an address and press **Send**. **+** beside the open requests starts another.
 - **Params** is the address's query as a table: a tick turns one off without losing it. `/:id` in the address gets its own field.
 - **Auth**: bearer token, basic, API key, OAuth 2.0 (client credentials, password, or a sign-in window with PKCE), JWT, digest and AWS
   Signature. The sign-in window opens only in the browser extension, not in the desktop app.
@@ -479,7 +480,7 @@ It works the way Postman does, and reads and writes Postman's files.
   and a console with what was really sent. Press the time to see where it went. An answer can be kept as an example.
 - **Run** on a collection sends its requests in order, for a number of rounds or once for each row of a CSV or JSON file.
 - A `ws://` or `wss://` address is a **WebSocket**: connect, send messages and read what comes back.
-- ⋯ → **Show as code** writes the request in ten languages. **Cookies** are kept and sent back by themselves. **History** keeps the
+- ⋯ → **Show as code** writes the request in ten languages. **Cookies** are kept and sent back by themselves; a request's Settings show them. **History** keeps the
   last 100 requests. Requests stay open side by side, also after a reload, with what isn't saved yet.
 - Saved requests and collections are in your backup. Tokens and passwords aren't: saving turns them into variables, which stay
   encrypted on this computer, and so do cookies, the history and what isn't saved. A body, a script and an example are saved as they

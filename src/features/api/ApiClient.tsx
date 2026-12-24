@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ChevronRight, Code, Cookie, Copy, FileInput, FolderPlus, History, MoreHorizontal, Pencil, Plus, Save, Send, SlidersHorizontal, SquareTerminal, Trash2, TriangleAlert, Unplug, Webhook, WandSparkles, X } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Code, Cookie, Copy, FileInput, History, MoreHorizontal, Pencil, Plus, Save, Send, SlidersHorizontal, SquareTerminal, Trash2, TriangleAlert, Unplug, Webhook, WandSparkles, X } from 'lucide-react'
 import { addSent, changeApi, forgetApi, variablesOf, type ApiAnswer, type ApiSettings } from '../../core/api/client'
 import { fromCurl } from '../../core/api/import'
 import { paramsOf, pathsOf, withParams } from '../../core/api/params'
@@ -7,11 +7,12 @@ import { blankRequest, draftOf, foldersOf, hideSecrets, toCurl, toWire, type Req
 import { runRequest } from '../../core/api/run'
 import { fill } from '../../core/api/variables'
 import { REQUEST_METHOD, type ApiRequest, type Collection } from '../../core/model/schemas'
-import { act, useProjects, useRecords } from '../../app/hooks'
-import { setParam, useRoute } from '../../app/router'
+import { act, useMedia, useProjects, useRecords } from '../../app/hooks'
+import { setParam, setParams, useRoute } from '../../app/router'
 import { Page } from '../../app/Shell'
 import { useUi } from '../../app/state'
 import { Button, Checkbox, EmptyState, Field, Fold, Ghost, IconButton, Input, Menu, NumberField, Segmented, Select, TextArea } from '../../ui'
+import { reducedMotion } from '../../ui/core'
 import { HelperSetup } from '../databases/Databases'
 import { useHelper } from '../databases/shared'
 import { Answer, typeOf } from './Answer'
@@ -21,51 +22,47 @@ import { Method, Sidebar } from './Sidebar'
 import { SocketPanel, useSocket } from './Socket'
 import { becomes, closeTab, isNew, openTab, restoreOpen, setBusy, setDraft, setResult, useApiSettings, useWork } from './state'
 import { adoptGroups } from './tree'
-import { openCode, openCookies, openEnvironments, openFolder, openHistory, openImport, openSaveRequest } from './windows'
+import { openCode, openCookies, openEnvironments, openHistory, openImport, openSaveRequest } from './windows'
 import './api.css'
 
 /** Opens something typed or pasted as a new request, beside those that are open. */
-export function startRequest(draft: RequestDraft) {
+export function startRequest(draft: RequestDraft, replace = false) {
   const { tabs, drafts } = useWork.getState()
   let id = 'new'
   // A new one nobody wrote in yet is used.
   for (let n = 2; tabs.includes(id) && drafts[id]?.url; n++) id = `new-${n}`
-  setDraft(id, draft); setResult(id, undefined); openTab(id); setParam('request', id)
+  setDraft(id, draft); setResult(id, undefined); openTab(id); setParams({ request: id }, replace)
 }
 
 /** Data › API: every saved request. */
 export function ApiPage() {
   const { helper, check } = useHelper(), ready = helper.state === 'ready'
   return (
-    <Page title="API" icon={Webhook} actions={ready && <Tools projectId={null} />}>
-      {!ready && helper.state !== 'checking' ? <HelperSetup helper={helper} check={check} /> : <div className="stack">{ready && <Values />}<Client ready={ready} projectId={null} /></div>}
+    <Page title="API" icon={Webhook} actions={ready && <ApiTools projectId={null} />}>
+      {!ready && helper.state !== 'checking' ? <HelperSetup helper={helper} check={check} /> : <Client ready={ready} projectId={null} />}
     </Page>
   )
 }
 /** The same in a project: its own requests. */
 export function ProjectApi({ projectId, ready }: { projectId: string; ready: boolean }) {
-  return <div className="stack">{ready && <div className="api-tools"><Values /><Tools projectId={projectId} /></div>}<Client ready={ready} projectId={projectId} /></div>
+  return <Client ready={ready} projectId={projectId} />
 }
 
 const NONE = '-'
-/** Whose values the variables have. */
-function Values() {
+/** Whose values the variables have, what was sent before, and what comes from elsewhere. */
+export function ApiTools({ projectId }: { projectId: string | null }) {
   const { data } = useApiSettings(true)
-  return <div className="api-values">
+  return <>
     {!!data?.environments.length && <Select size="s" className="toolbar-pick" label="Environment" value={data.active ?? NONE} options={[{ value: NONE, label: 'No environment' }, ...data.environments.map(e => ({ value: e.id, label: e.name }))]}
       onChange={v => void changeApi(s => ({ ...s, active: v === NONE ? null : v }))} />}
     <Button size="s" icon={<SlidersHorizontal size={14} />} onClick={() => openEnvironments()}>Variables</Button>
-  </div>
-}
-function Tools({ projectId }: { projectId: string | null }) {
-  return <>
-    <IconButton label="Cookies" onClick={openCookies}><Cookie size={16} /></IconButton>
-    <IconButton label="History" onClick={() => openHistory(startRequest)}><History size={16} /></IconButton>
-    <IconButton label="Import from Postman, cURL or OpenAPI" onClick={() => openImport(projectId, startRequest)}><FileInput size={16} /></IconButton>
-    <Button variant="primary" icon={<Plus size={14} />} onClick={() => startRequest(blankRequest(projectId))}>New request</Button>
+    <Button size="s" icon={<History size={14} />} onClick={() => openHistory(startRequest)}>History</Button>
+    <Button size="s" icon={<FileInput size={14} />} onClick={() => openImport(projectId, startRequest)}>Import</Button>
   </>
 }
 
+/** A password or key written out in a body, and not as a variable. */
+const SECRET = /(password|passwd|secret|token|api_?key)[\w-]*"?\s*[:=]\s*"?(?!\{\{|null|true|false)[^\s",&}]{3,}/i
 const SAMPLES = ['Create an order', 'List orders', 'Sign in', 'Health'].map((title, i) => ({ ...blankRequest(), id: `${i}`, title, method: i % 2 ? 'GET' : 'POST', order: i }) as unknown as ApiRequest)
 const nothing = () => ''
 
@@ -76,31 +73,31 @@ function Client({ projectId, ready }: { projectId: string | null; ready: boolean
   useEffect(() => { if (all && folders) void adoptGroups(all, folders) }, [all, folders])
   const saved = list?.find(r => r.id === asked), draft = asked ? drafts[asked] ?? (saved && draftOf(saved)) ?? (isNew(asked) ? blankRequest(projectId) : undefined) : undefined
   const there = !!draft
+  // Those of another project stay open there.
+  const shown = tabs.filter(t => (isNew(t) ? !!drafts[t] && (!projectId || drafts[t].projectId === projectId) : !!list?.some(r => r.id === t)))
+  // There is always one to write in, except where the list takes the whole width.
+  const empty = !list?.length && !mine?.length, wide = useMedia('(min-width: 64rem)'), idle = !asked && (wide || empty), last = shown.at(-1), able = loaded && !!list && !!mine && !!settings.data
+  useEffect(() => { if (!idle || !able) return; if (last) setParams({ request: last }, true); else startRequest(blankRequest(projectId), true) }, [idle, able, last, projectId])
   useEffect(() => { if (loaded && asked && there) openTab(asked) }, [loaded, asked, there])
   if (settings.error) return <EmptyState art="missing" title="The variables can’t be opened" actions={<><Button variant="primary" onClick={settings.reload}>Try again</Button><Button onClick={() => void forgetApi().then(settings.reload)}>Start with none</Button></>}>
     {settings.error.message || 'The key they were saved with isn’t on this computer any more.'} Your saved requests are all still there.
   </EmptyState>
-  if (!list || !mine || !settings.data || !loaded) return <Ghost><div className="api-split"><Sidebar folders={[]} requests={SAMPLES} open={null} drafts={{}} projectId={null} nameOf={nothing} /></div></Ghost>
-  const empty = !list.length && !mine.length
-  // Those of another project stay open there.
-  const shown = tabs.filter(t => (isNew(t) ? !!drafts[t] && (!projectId || drafts[t].projectId === projectId) : list.some(r => r.id === t)))
-  if (empty && !draft && !shown.length) return <EmptyState art="link" title="Call an API from here" actions={<><Button variant="primary" icon={<Plus size={14} />} onClick={() => startRequest(blankRequest(projectId))}>New request</Button><Button icon={<FileInput size={14} />} onClick={() => openImport(projectId, startRequest)}>Import</Button><Button icon={<FolderPlus size={14} />} onClick={() => openFolder(null, { projectId, parentId: null })}>New collection</Button></>}>
-    Send requests to your own server or any other and see what comes back. Paste a cURL command, or import a Postman collection or an OpenAPI file.
-  </EmptyState>
+  if (!list || !mine || !settings.data || !loaded) return <Ghost><div className="api-split"><Sidebar folders={[]} requests={SAMPLES} open={null} drafts={{}} projectId={null} onNew={nothing} nameOf={nothing} /></div></Ghost>
+  const fresh = () => startRequest(blankRequest(projectId))
   return (
     <div className="api-split" data-open={draft ? true : undefined}>
-      {!empty && <Sidebar folders={mine} requests={list} open={asked} drafts={drafts} projectId={projectId} nameOf={id => projects.find(p => p.id === id)?.name ?? ''} />}
+      {!empty && <Sidebar folders={mine} requests={list} open={asked} drafts={drafts} projectId={projectId} onNew={fresh} nameOf={id => projects.find(p => p.id === id)?.name ?? ''} />}
       <div className="api-work">
-        {shown.length > 0 && <Tabs tabs={shown} open={asked} list={list} drafts={drafts} onNew={() => startRequest(blankRequest(projectId))} />}
+        {shown.length > 0 && <Tabs tabs={shown} open={asked} list={list} drafts={drafts} alone={empty} onNew={fresh} />}
         {draft ? <Editor key={asked} id={asked!} saved={saved} draft={draft} settings={settings.data} folders={folders!} alone={empty} />
-          : <div className="api-none">{asked && !isNew(asked) ? <EmptyState art="missing" title="This request isn’t here">It was deleted, or it belongs to another project.</EmptyState> : <EmptyState art="link" title="Choose a request">Or start a new one.</EmptyState>}</div>}
+          : asked && !isNew(asked) && <EmptyState art="missing" title="This request isn’t here" actions={<Button onClick={fresh}>New request</Button>}>It was deleted, or it belongs to another project.</EmptyState>}
       </div>
     </div>
   )
 }
 
 /** The open requests, side by side. */
-function Tabs({ tabs, open, list, drafts, onNew }: { tabs: string[]; open: string | null; list: ApiRequest[]; drafts: Record<string, RequestDraft>; onNew: () => void }) {
+function Tabs({ tabs, open, list, drafts, alone, onNew }: { alone: boolean; tabs: string[]; open: string | null; list: ApiRequest[]; drafts: Record<string, RequestDraft>; onNew: () => void }) {
   const row = useRef<HTMLDivElement>(null)
   useEffect(() => { row.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [open, tabs.length])
   const close = (id: string) => {
@@ -109,15 +106,17 @@ function Tabs({ tabs, open, list, drafts, onNew }: { tabs: string[]; open: strin
     // Nothing typed is lost with it.
     if (draft?.url) useUi.getState().toast({ text: `Closed ${draft.title || 'the new request'}, which wasn’t saved`, action: { label: 'Undo', run: () => { back(); setParam('request', id) } } })
   }
+  const blank = tabs.length === 1 && isNew(tabs[0]) && !drafts[tabs[0]]?.url
   return <div className="api-tabs">
+    {!alone && <span className="api-back"><IconButton small label="All requests" onClick={() => setParam('request', null)}><ArrowLeft size={16} /></IconButton></span>}
     <div ref={row} className="api-tabs-row" role="group" aria-label="Open requests" data-glass-scroll="hidden">{tabs.map(id => {
       const r = list.find(x => x.id === id), d = drafts[id], name = d?.title || r?.title || d?.url.replace(/^[a-z]+:\/\//i, '') || 'New request'
       return <span key={id} className="api-tab" data-open={id === open || undefined} onAuxClick={e => { if (e.button === 1) { e.preventDefault(); close(id) } }}>
         <button type="button" aria-current={id === open || undefined} onClick={() => setParam('request', id)}><Method method={(d ?? r)!.method} url={(d ?? r)!.url} /><span className="api-tab-name">{name}</span>{d && (r || d.url) && <span className="api-dot" role="img" aria-label="Not saved" />}</button>
-        <IconButton small label={`Close ${name}`} onClick={() => close(id)}><X size={13} /></IconButton>
+        {!blank && <IconButton small label={`Close ${name}`} onClick={() => close(id)}><X size={13} /></IconButton>}
       </span>
     })}</div>
-    <IconButton small label="Open another" onClick={onNew}><Plus size={15} /></IconButton>
+    <IconButton small label="New request" onClick={onNew}><Plus size={15} /></IconButton>
   </div>
 }
 
@@ -126,7 +125,8 @@ let turn = 0
 const BODIES: { value: RequestDraft['bodyKind']; label: string }[] = [
   { value: 'none', label: 'None' }, { value: 'json', label: 'JSON' }, { value: 'multipart', label: 'Form data, with files' }, { value: 'form', label: 'Form, URL-encoded' }, { value: 'graphql', label: 'GraphQL' }, { value: 'text', label: 'Text' }, { value: 'xml', label: 'XML' }, { value: 'html', label: 'HTML' }, { value: 'file', label: 'A file' },
 ]
-const first = (d: RequestDraft): Part => (d.bodyKind !== 'none' ? 'body' : paramsOf(d.url, d.params).length || pathsOf(d.url, d.paths).length ? 'params' : d.headers.length ? 'headers' : 'params')
+const bodiless = (method: string) => method === 'GET' || method === 'HEAD'
+const first = (d: RequestDraft): Part => (d.bodyKind !== 'none' && !bodiless(d.method) ? 'body' : paramsOf(d.url, d.params).length || pathsOf(d.url, d.paths).length ? 'params' : d.headers.length ? 'headers' : 'params')
 
 function Editor({ id, saved, draft: d, settings, folders: every, alone }: { id: string; saved?: ApiRequest; draft: RequestDraft; settings: ApiSettings; folders: Collection[]; alone: boolean }) {
   const [part, setPart] = useState<Part>(() => first(d)), [shown, setShown] = useState<number | null>(null)
@@ -138,10 +138,11 @@ function Editor({ id, saved, draft: d, settings, folders: every, alone }: { id: 
   const { wire, missing: gone } = toWire(d, vars, auth), scripted = [d.pre, ...folders.map(f => f.pre)].some(s => s.trim())
   // What a script before it gives a value isn't missing yet.
   const missing = scripted ? gone.filter(m => m.startsWith(':')) : gone, names = missing.filter(m => !m.startsWith(':')), paths = missing.filter(m => m.startsWith(':'))
-  const sends = d.method !== 'GET' && d.method !== 'HEAD', params = paramsOf(d.url, d.params), parts = pathsOf(d.url, d.paths)
+  const sends = !bodiless(d.method), params = paramsOf(d.url, d.params), parts = pathsOf(d.url, d.paths)
   const toast = (text: string) => useUi.getState().toast({ text })
   const ws = /^wss?:\/\//i.test(wire.url), socket = useSocket(wire.url)
 
+  const answer = useRef<HTMLDivElement>(null)
   const go = async () => {
     if (ws) { if (socket.state === 'closed' && !missing.length) socket.open(); return }
     if (!wire.url || missing.length) return
@@ -149,7 +150,11 @@ function Editor({ id, saved, draft: d, settings, folders: every, alone }: { id: 
     setBusy(id, my)
     const mine = () => useWork.getState().busy[id] === my
     const outcome = await runRequest(now, { name: now.title, id: saved?.id ?? '', folders })
-    if (mine()) { setResult(id, outcome); setBusy(id, undefined) }
+    if (mine()) {
+      setResult(id, outcome); setBusy(id, undefined)
+      // Under a long body the answer would come where nobody sees it.
+      requestAnimationFrame(() => { const el = answer.current; if (el && el.getBoundingClientRect().top > innerHeight - 240) el.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' }) })
+    }
     void addSent({ request: now, requestId: saved?.id ?? null, status: outcome.answer?.status ?? null, ms: outcome.answer?.ms ?? null, error: outcome.error ?? null }).catch(() => {})
   }
   /** Passwords and keys become variables on this computer first: what is saved goes to the backup. */
@@ -190,29 +195,26 @@ function Editor({ id, saved, draft: d, settings, folders: every, alone }: { id: 
     <VarsProvider value={vars}><div className="api-main">
       <form className="api-form" onSubmit={e => { e.preventDefault(); void go() }}
         onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void go() } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); save() } }}>
-        <div className="api-title">
-          {!alone && <span className="api-back"><IconButton small label="All requests" onClick={() => setParam('request', null)}><ArrowLeft size={16} /></IconButton></span>}
-          <div className="api-name">{folders.length > 0 && <span className="faint">{[...folders].reverse().map(f => f.title).join(' / ')}</span>}<h2>{d.title || 'New request'}</h2></div>
-          {changed && saved && <span className="faint">Not saved</span>}
-          <Button size="s" icon={<Save size={14} />} disabled={!!saved && !changed || !d.url.trim()} onClick={save}>Save</Button>
+        <h2 className="visually-hidden">{d.title || 'New request'}</h2>
+        <div className="api-line" data-socket={ws || undefined}>
+          {!ws && <Select className="api-verb" label="Method" searchable={false} value={d.method} options={[...REQUEST_METHOD]} onChange={m => { if (!m) return; const starts = bodiless(d.method) && /^P/.test(m); set({ method: m, ...(starts && kind === 'none' ? { bodyKind: 'json' as const } : {}) }); if (starts) setPart('body') }} />}
+          <VarInput value={d.url} aria-label="Address" placeholder="localhost:3000/api/orders" autoFocus={!d.url} onPaste={paste} onValue={url => set({ url, params: paramsOf(url, d.params) })} />
+          {/* A key each: as one button, the press that cancels would also send, since it is Send by the time it ends. */}
+          {ws ? (socket.state === 'closed' ? <Button key="connect" type="submit" variant="primary" disabled={missing.length > 0}>Connect</Button> : <Button key="disconnect" icon={<Unplug size={14} />} onClick={socket.close}>Disconnect</Button>)
+            : busy ? <Button key="cancel" onClick={() => setBusy(id, undefined)}>Cancel</Button> : <Button key="send" type="submit" variant="primary" icon={<Send size={14} />} disabled={!d.url.trim() || missing.length > 0}>Send</Button>}
+          <Button icon={<Save size={14} />} disabled={!!saved && !changed || !d.url.trim()} onClick={save}>Save</Button>
           <Menu label="Request actions" placement="bottom-end" onPick={pick} items={[
             ...(saved ? [{ value: 'edit', label: 'Rename or move…', icon: <Pencil size={14} /> }, { value: 'copy', label: 'Duplicate', icon: <Copy size={14} /> }] : []),
             { value: 'code', label: 'Show as code…', icon: <Code size={14} />, disabled: !d.url.trim() || ws }, { value: 'curl', label: 'Copy as cURL', icon: <SquareTerminal size={14} />, disabled: !d.url.trim() || ws },
             ...(saved && changed ? [{ value: 'revert', label: 'Undo the changes', icon: <X size={14} /> }] : []),
             ...(saved ? ['divider' as const, { value: 'trash', label: 'Move to Trash', icon: <Trash2 size={14} />, danger: true }] : [])]}
-            trigger={p => <IconButton small label="Request actions" {...p}><MoreHorizontal size={16} /></IconButton>} />
-        </div>
-        <div className="api-line" data-socket={ws || undefined}>
-          {!ws && <Select className="api-verb" label="Method" searchable={false} value={d.method} options={[...REQUEST_METHOD]} onChange={m => m && set({ method: m })} />}
-          <VarInput value={d.url} aria-label="Address" placeholder="localhost:3000/api/orders" autoFocus={!d.url} onPaste={paste} onValue={url => set({ url, params: paramsOf(url, d.params) })} />
-          {ws ? (socket.state === 'closed' ? <Button type="submit" variant="primary" disabled={missing.length > 0}>Connect</Button> : <Button icon={<Unplug size={14} />} onClick={socket.close}>Disconnect</Button>)
-            : busy ? <Button onClick={() => setBusy(id, undefined)}>Cancel</Button> : <Button type="submit" variant="primary" icon={<Send size={14} />} disabled={!d.url.trim() || missing.length > 0}>Send</Button>}
+            trigger={p => <IconButton label="Request actions" {...p}><MoreHorizontal size={16} /></IconButton>} />
         </div>
         {names.length > 0 && <Missing names={names} label={names.length === 1 ? 'Set it' : 'Set them'} onSet={() => openEnvironments(names)} />}
         {paths.length > 0 && <Missing names={paths} label="Fill in" onSet={() => { setPart('params'); requestAnimationFrame(() => document.querySelector<HTMLElement>(`[aria-label="Value of ${paths[0].slice(1)}"]`)?.focus()) }} />}
         {ws ? <SocketPanel socket={socket} message={d.body} onMessage={body => set({ body })} fill={t => fill(t, vars)} /> : <>
           <div className="api-parts" data-glass-scroll="hidden"><Segmented<Part> size="s" label="Part of the request" value={part} onChange={setPart} options={[
-            { value: 'params', label: <>Params {count(params.filter(p => p.on && p.name).length + parts.length)}</> }, { value: 'auth', label: <>Auth {dot(auth.kind !== 'none')}</> }, { value: 'headers', label: <>Headers {count(d.headers.filter(h => h.on).length)}</> },
+            { value: 'params', label: <>Params {count(params.filter(p => p.on && p.name).length + parts.length)}</> }, { value: 'auth', label: <>Auth {dot(auth.kind !== 'none')}</> }, { value: 'headers', label: <>Headers {count(d.headers.filter(h => h.on && h.name).length)}</> },
             { value: 'body', label: <>Body {dot(sends && kind !== 'none')}</> }, { value: 'scripts', label: <>Scripts {dot(!!(d.pre.trim() || d.post.trim()))}</> }, { value: 'settings', label: <>Settings {dot(!d.settings.follow || !d.settings.verify || !d.settings.cookies || d.settings.timeout !== 30)}</> }, { value: 'about', label: <>Docs {count(d.examples.length)}</> }]} /></div>
           {part === 'params' ? <>
             <Pairs noun="parameter" list={params} onChange={list => set({ params: list, url: withParams(d.url, list) })} />
@@ -227,6 +229,7 @@ function Editor({ id, saved, draft: d, settings, folders: every, alone }: { id: 
                 <Checkbox label="Follow redirects" checked={d.settings.follow} onChange={follow => set({ settings: { ...d.settings, follow } })} />
                 <Checkbox label="Check the server’s certificate" checked={d.settings.verify} onChange={verify => set({ settings: { ...d.settings, verify } })} />
                 <Checkbox label="Send and keep cookies" checked={d.settings.cookies} onChange={cookies => set({ settings: { ...d.settings, cookies } })} />
+                <div><Button size="s" icon={<Cookie size={14} />} onClick={openCookies}>Show the cookies</Button></div>
               </div>
             </div>
             : part === 'about' ? <div className="form-grid">
@@ -240,11 +243,11 @@ function Editor({ id, saved, draft: d, settings, folders: every, alone }: { id: 
               {kind === 'form' || kind === 'multipart' ? <Pairs noun="field" files={kind === 'multipart'} list={d.form} onChange={form => set({ form })} />
                 : kind === 'file' ? <FilePick file={d.file} label="The file to send" onChange={file => set({ file: file ?? null })} />
                 : kind === 'graphql' ? <><Field label="Query"><CodeField kind="graphql" label="Query" value={d.body} hint="query { orders { id } }" onChange={body => set({ body })} /></Field><Field label="Variables" error={wrongJson(d.graphql && fill(d.graphql, vars))}><CodeField kind="json" label="Variables" value={d.graphql} hint={'{ "id": "{{id}}" }'} onChange={graphql => set({ graphql })} /></Field></>
-                : code && <Field label="Body" hideLabel error={kind === 'json' ? wrongJson(wire.body) : undefined} hint="Kept in your backup. Put passwords in a variable."><CodeField kind={code} label="Body" value={d.body} onChange={body => set({ body })} /></Field>}
+                : code && <Field label="Body" hideLabel error={kind === 'json' ? wrongJson(wire.body) : undefined} hint={SECRET.test(d.body) ? 'There may be a password in it, and saving puts it in your backup. A {{variable}} stays on this computer.' : undefined}><CodeField kind={code} label="Body" value={d.body} onChange={body => set({ body })} /></Field>}
             </div>}
         </>}
       </form>
-      {!ws && <Answer result={result} busy={busy} onExample={example} />}
+      {!ws && <div ref={answer} className="api-answer-place"><Answer result={result} busy={busy} first={alone} onExample={example} /></div>}
     </div></VarsProvider>
   )
 }

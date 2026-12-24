@@ -95,11 +95,11 @@ export function ProjectGoogleTab({ project }: { project: Project }) {
   return (
     <div className="stack">
       {missing.length > 0 && <p className="notice">Connect {missing.join(' and ')} in <a href={href('settings/connections')}>Settings → Connections</a> to see these as Google has them now. Until then they show by their saved titles.</p>}
-      {events > 0 && <Section title="Calendar" count={events}>
-        {ticks.all}{g.coming.length > 0 && <ItemList box={ticks.box} project={project} items={g.coming} made={g.made} onRemove={remove} />}
+      {events > 0 && <Section title="Calendar" count={events} actions={ticks.all}>
+        {g.coming.length > 0 && <ItemList box={ticks.box} project={project} items={g.coming} made={g.made} onRemove={remove} />}
         {g.earlier.length > 0 && <><h3 className="gi-group">Earlier</h3><ItemList box={ticks.box} project={project} items={g.earlier} made={g.made} onRemove={remove} /></>}
       </Section>}
-      {g.mail.length > 0 && <Section title="Mail" count={g.mail.length}>{!events && ticks.all}<ItemList box={ticks.box} project={project} items={g.mail} made={g.made} onRemove={remove} /></Section>}
+      {g.mail.length > 0 && <Section title="Mail" count={g.mail.length} actions={!events && ticks.all}><ItemList box={ticks.box} project={project} items={g.mail} made={g.made} onRemove={remove} /></Section>}
       {ticks.dock}
     </div>
   )

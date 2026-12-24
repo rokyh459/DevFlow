@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Code as CodeIcon, Cookie as CookieIcon, Copy, Download, FileInput, Folder, History, Play, Plus, SlidersHorizontal, Trash2, Webhook, X } from 'lucide-react'
+import { Code as CodeIcon, Cookie as CookieIcon, Copy, Download, FileInput, Folder, History, MoreHorizontal, Play, Plus, SlidersHorizontal, Trash2, Webhook, X } from 'lucide-react'
 import { changeApi, clearHistory, loadApi, newEnvironment, variablesOf, type Cookie, type Environment } from '../../core/api/client'
 import { LANGUAGES, toCode, type Language } from '../../core/api/codegen'
 import { readRows } from '../../core/api/data'
@@ -14,7 +14,7 @@ import { ago, download, plural } from '../../app/format'
 import { act, useProjects, useRecords } from '../../app/hooks'
 import { projectOptions } from '../../app/options'
 import { useUi } from '../../app/state'
-import { Button, Checkbox, EmptyState, Field, Ghost, IconButton, Input, NumberField, Pill, SearchField, Segmented, Select, TextArea, WindowForm, WindowPanel, openWindow } from '../../ui'
+import { Button, Checkbox, EmptyState, Field, Ghost, IconButton, Input, Menu, NumberField, Pill, SearchField, Segmented, Select, TextArea, WindowForm, WindowPanel, openWindow } from '../../ui'
 import { Answer, toneOf } from './Answer'
 import { Scripts } from './ApiClient'
 import { AuthForm } from './Auth'
@@ -29,8 +29,10 @@ const NEW = '+'
 const placeOptions = (folders: Collection[], projects: Project[]) => inOrder(folders).map(f => ({ value: f.id, label: pathOf(f, folders), description: projects.find(p => p.id === f.projectId)?.name })).sort((a, b) => a.label.localeCompare(b.label))
 export const openSaveRequest = (draft: RequestDraft, title: string, onSave: (d: RequestDraft) => Promise<boolean>) =>
   openWindow(close => <SaveRequest draft={draft} title={title} onSave={onSave} close={close} />, { icon: <Webhook size={16} /> })
+/** What a request is called until somebody says otherwise: the end of its address. */
+const nameFor = (d: RequestDraft) => d.title || d.url.split(/[?#]/)[0].replace(/^[a-z]+:\/\//i, '').replace(/^[^/]*\/(?=.)/, '').replace(/\/+$/, '').slice(0, 200)
 function SaveRequest({ draft, title, onSave, close }: { draft: RequestDraft; title: string; onSave: (d: RequestDraft) => Promise<boolean>; close: () => void }) {
-  const projects = useProjects() ?? [], folders = useRecords('collection') ?? [], [v, setV] = useState({ title: draft.title, projectId: draft.projectId, collectionId: draft.collectionId }), [fresh, setFresh] = useState(''), [busy, setBusy] = useState(false)
+  const projects = useProjects() ?? [], folders = useRecords('collection') ?? [], [v, setV] = useState({ title: nameFor(draft), projectId: draft.projectId, collectionId: draft.collectionId }), [fresh, setFresh] = useState(''), [busy, setBusy] = useState(false)
   const inside = folders.find(f => f.id === v.collectionId), making = v.collectionId === NEW
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true)
@@ -45,10 +47,10 @@ function SaveRequest({ draft, title, onSave, close }: { draft: RequestDraft; tit
   return (
     <WindowForm title={title} onSubmit={submit} onClose={close} footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button type="submit" variant="primary" loading={busy} disabled={!v.title.trim() || (making && !fresh.trim())}>Save</Button></>}>
       <div className="form-grid">
-        <Field label="Name" required><Input autoFocus value={v.title} onChange={e => setV({ ...v, title: e.target.value })} /></Field>
+        <Field label="Name" required><Input autoFocus value={v.title} onFocus={e => e.target.select()} onChange={e => setV({ ...v, title: e.target.value })} /></Field>
         <Field label="Collection"><Select label="Collection" value={v.collectionId} allowEmpty="None" options={[...placeOptions(folders, projects), { value: NEW, label: 'New collection…', divided: true }]} onChange={collectionId => setV({ ...v, collectionId })} /></Field>
         {making && <Field label="Name of the collection" required><Input autoFocus value={fresh} onChange={e => setFresh(e.target.value)} /></Field>}
-        {!inside && <Field label="Project"><Select label="Project" value={v.projectId} allowEmpty="None" options={projectOptions(projects)} onChange={projectId => setV({ ...v, projectId })} /></Field>}
+        {!inside && (draft.title || !draft.projectId) && <Field label="Project"><Select label="Project" value={v.projectId} allowEmpty="None" options={projectOptions(projects)} onChange={projectId => setV({ ...v, projectId })} /></Field>}
       </div>
     </WindowForm>
   )
@@ -87,7 +89,7 @@ function FolderForm({ folder, at, close }: { folder: Collection | null; at: { pr
           <Field label="About"><TextArea autosize rows={3} value={v.about} onChange={e => set({ about: e.target.value })} /></Field>
           {!at.parentId && <Field label="Project"><Select label="Project" value={v.projectId} allowEmpty="None" options={projectOptions(projects)} onChange={projectId => set({ projectId })} /></Field>}
         </> : part === 'auth' ? <AuthForm auth={v.auth} onChange={auth => set({ auth })} inherit from={above.find(f => f.auth.kind !== 'inherit')} vars={vars} settings={settings} />
-          : part === 'vars' ? <><p className="field-hint">Kept in your backup. An environment’s own value wins.</p><VarRows list={v.vars} onChange={vars => set({ vars: vars.map(x => ({ name: x.name, value: x.value })) })} /></>
+          : part === 'vars' ? <><VarRows list={v.vars} onChange={vars => set({ vars: vars.map(x => ({ name: x.name, value: x.value })) })} /></>
           : <Scripts pre={v.pre} post={v.post} onChange={set} />}
       </div></VarsProvider>
     </WindowForm>
@@ -105,16 +107,16 @@ function Environments({ missing, close }: { missing: string[]; close: () => void
   return <EnvironmentForm start={{ shared: data.shared, environments: data.environments }} active={data.active} missing={missing} close={close} />
 }
 /** `secrets`: a value can be hidden. */
-function VarRows({ list, onChange, secrets }: { list: Variable[]; onChange: (l: Variable[]) => void; secrets?: boolean }) {
-  const edit = (i: number, p: Partial<Variable>) => onChange(list.map((x, n) => (n === i ? { ...x, ...p } : x)))
+function VarRows({ list, onChange, secrets, focus }: { focus?: string; list: Variable[]; onChange: (l: Variable[]) => void; secrets?: boolean }) {
+  const end = list.at(-1), rows = end && !end.name && !end.value ? list : [...list, { name: '', value: '' }]
+  const edit = (i: number, p: Partial<Variable>) => onChange(rows.map((x, n) => (n === i ? { ...x, ...p } : x)).slice(0, Math.max(list.length, i + 1)))
   return <div className="api-pairs">
-    {list.map((x, i) => <div key={i} className="api-pair api-variable" data-plain={!secrets || undefined}>
+    {rows.map((x, i) => <div key={i} className="api-pair api-variable" data-blank={(!x.name && !x.value) || undefined} data-plain={!secrets || undefined}>
       <Input className="mono" value={x.name} aria-label={`Name of variable ${i + 1}`} placeholder="Name" spellCheck={false} autoComplete="off" onChange={e => edit(i, { name: e.target.value })} />
-      <Input className="mono" type={x.secret ? 'password' : 'text'} value={x.value} aria-label={`Value of ${x.name || `variable ${i + 1}`}`} placeholder="Value" spellCheck={false} autoComplete="off" onChange={e => edit(i, { value: e.target.value })} />
+      <Input className="mono" type={x.secret ? 'password' : 'text'} value={x.value} aria-label={`Value of ${x.name || `variable ${i + 1}`}`} placeholder="Value" autoFocus={!!focus && x.name === focus} spellCheck={false} autoComplete="off" onChange={e => edit(i, { value: e.target.value })} />
       {secrets && <Checkbox checked={!!x.secret} label="Hide" onChange={secret => edit(i, { secret })} />}
       <IconButton small label={`Remove ${x.name || `variable ${i + 1}`}`} onClick={() => onChange(list.filter((_, n) => n !== i))}><X size={14} /></IconButton>
     </div>)}
-    <div><Button size="s" icon={<Plus size={14} />} onClick={() => onChange([...list, { name: '', value: '' }])}>Add variable</Button></div>
   </div>
 }
 function EnvironmentForm({ start, active, missing, close }: { start: { shared: Variable[]; environments: Environment[] }; active: string | null; missing: string[]; close: () => void }) {
@@ -146,11 +148,14 @@ function EnvironmentForm({ start, active, missing, close }: { start: { shared: V
         </div>
         {env && <div className="api-envs">
           <Field label="Name"><Input value={env.name} onChange={e => setV(s => ({ ...s, environments: s.environments.map(x => (x.id === env.id ? { ...x, name: e.target.value } : x)) }))} /></Field>
-          <Button icon={<Trash2 size={14} />} onClick={() => { setV(s => ({ ...s, environments: s.environments.filter(x => x.id !== env.id) })); setAt(SHARED) }}>Remove</Button>
+          <Menu label="Environment actions" placement="bottom-end" onPick={(x: string) => {
+            if (x === 'copy') { const e = newEnvironment(`${env.name} copy`, env.vars); setV(s => ({ ...s, environments: [...s.environments, e] })); setAt(e.id) }
+            else if (x === 'remove') { setV(s => ({ ...s, environments: s.environments.filter(y => y.id !== env.id) })); setAt(SHARED) }
+            else { download(`${env.name.replace(/[^\w.-]+/g, '-')}.postman_environment.json`, JSON.stringify(toPostmanEnvironment(env), null, 2), 'application/json'); if (env.vars.some(y => y.secret)) useUi.getState().toast({ text: 'Exported, without the hidden values' }) }
+          }} items={[{ value: 'copy', label: 'Duplicate', icon: <Copy size={14} /> }, { value: 'export', label: 'Export for Postman', icon: <Download size={14} /> }, 'divider', { value: 'remove', label: 'Remove', icon: <Trash2 size={14} />, danger: true }]}
+            trigger={p => <IconButton label="Environment actions" {...p}><MoreHorizontal size={16} /></IconButton>} />
         </div>}
-        {env && env.vars.length > 0 && <div className="api-pairs-end"><Button size="s" variant="ghost" icon={<Copy size={14} />} onClick={() => { const e = newEnvironment(`${env.name} copy`, env.vars); setV(s => ({ ...s, environments: [...s.environments, e] })); setAt(e.id) }}>Duplicate</Button>
-          <Button size="s" variant="ghost" icon={<Download size={14} />} onClick={() => download(`${env.name.replace(/[^\w.-]+/g, '-')}.postman_environment.json`, JSON.stringify(toPostmanEnvironment(env), null, 2), 'application/json')}>Export for Postman, without hidden values</Button></div>}
-        <VarRows secrets list={vars} onChange={setVars} />
+        <VarRows key={at} secrets focus={missing[0]} list={vars} onChange={setVars} />
         {bad && <p className="notice red" role="alert"><span>{!bad.name.trim() ? 'Give every variable a name.' : NAME.test(bad.name.trim()) ? `There are two variables called ${bad.name.trim()}.` : `“${bad.name}” can’t be a name. Use letters, numbers, dots, - and _.`}</span></p>}
       </div>
     </WindowForm>

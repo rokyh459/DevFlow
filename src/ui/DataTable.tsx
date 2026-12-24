@@ -481,12 +481,12 @@ function KeyedTable<T>(props: DataTableProps<T>) {
         density={prefs.density} onDensity={density => setPref({ density })}
         expand={renderDetail && view === 'table' ? { all: () => setExpanded(new Set(pageIds)), none: () => setExpanded(new Set()), any: expanded.size > 0 } : undefined}
         actions={actions} lead={leadSlot}
+        all={selectable && view !== 'table' && <SelectAll count={selectedRows.length} total={loading || standIn || error ? 0 : total} noun={noun} onChange={on => (on ? setSelected(new Set(rows.map(getRowId))) : clearSelection())} />}
         sortable={columns.filter(isSortable)} sort={state.sort} onSort={sort}
         download={downloads && { label: narrowed ? `Download ${total.toLocaleString()}` : 'Download all', title: narrowed ? `Download the ${plural(total, noun)} shown` : `Download all ${noun[1]}`, formats: downloads.formats!,
           run: f => { if (!downloadAll || narrowed || f.startsWith('table:') || downloadAll(f || undefined) === false) downloads.run(rows, () => {}, f) } }}
       />
       {top}
-      {selectable && view !== 'table' && !loading && !standIn && !error && total > 1 && <SelectAll count={selectedRows.length} total={total} noun={noun} onChange={on => (on ? setSelected(new Set(rows.map(getRowId))) : clearSelection())} />}
       {waited.current ? <Ghost on={standIn}>{body}</Ghost> : body}
       {(view === 'cards' || own?.paged) && !firstLoad && !error && total > 0 && (
         <Pager page={page} open={!!more} pageCount={pageCount} pageSize={state.pageSize} pageSizes={pageSizes} total={total} noun={noun} detached
@@ -515,6 +515,8 @@ function Toolbar<T>(p: {
   density: TableDensity; onDensity: (d: TableDensity) => void
   expand?: { all: () => void; none: () => void; any: boolean }
   actions?: ReactNode; lead?: ReactNode
+  /** The box that ticks everything, in a view with no heading to hold it. */
+  all?: ReactNode
   sortable: TableColumn<T>[]; sort: TableSort | null; onSort: (s: TableSort | null) => void
   download?: { label: string; title: string; formats: MenuEntry<string>[]; run: (format: string) => void }
   saved?: SavedProps
@@ -545,6 +547,7 @@ function Toolbar<T>(p: {
   const head = (
       <div className="dt-head">
         {p.lead && <div className="dt-lead">{p.lead}</div>}
+        {p.all}
         {p.searchable && (
           <SearchField wrapperClassName="dt-search" value={text} onChange={setText} placeholder={p.searchPlaceholder} aria-label="Search" size="s" />
         )}
@@ -863,9 +866,14 @@ const Step = ({ label, disabled, onClick, children }: { label: string; disabled:
 
 const somethingOpen = () => !!document.querySelector('[role="menu"], [role="dialog"]:not(.dt-dock), [role="listbox"], dialog[open]')
 
-/** Above rows or cards, which have no heading to hold it: ticks every one there is, or none. */
+/** Ticks every row or card there is, or none. It stands in the list's own bar, before the search; its words show only in a page's or section's heading. */
 export function SelectAll({ count, total, noun, onChange }: { count: number; total: number; noun: readonly [string, string]; onChange: (on: boolean) => void }) {
-  return <div className="dt-all"><Checkbox label={total === 1 ? `Select the ${noun[0]}` : `Select all ${plural(total, noun)}`} checked={count === total} indeterminate={count > 0 && count < total} onChange={() => onChange(count < total)} /></div>
+  const name = !total ? 'Select all' : total === 1 ? `Select the ${noun[0]}` : `Select all ${plural(total, noun)}`
+  return (
+    <Tooltip content={name} side="bottom" labelOnly>
+      <div className="dt-all"><Checkbox aria-label={name} label="Select all" disabled={!total} checked={total > 0 && count === total} indeterminate={count > 0 && count < total} onChange={() => onChange(count < total)} /></div>
+    </Tooltip>
+  )
 }
 
 /** While rows are ticked: a bar at the bottom of the screen, centred over the list, with the count and what to do. A screen with a list of its own can show it too. */
