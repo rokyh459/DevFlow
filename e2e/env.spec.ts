@@ -11,7 +11,7 @@ test('the folder says which .env keys are missing, never their values', async ({
   const picker = page.getByRole('dialog', { name: 'Folder of Shop' })
   await picker.getByRole('button', { name: /^code/ }).click(); await picker.getByRole('button', { name: /^plain/ }).click()
   await picker.getByRole('button', { name: 'Link plain' }).click()
-  await page.getByRole('radio', { name: '.env' }).or(page.getByRole('button', { name: '.env', exact: true })).click()
+  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: /^\.env/ }).click()
   await expect(page.getByRole('region', { name: 'Missing from .env' }).getByRole('listitem')).toHaveText(['DATABASE_URL', 'MAIL_KEY'])
   await expect(page.getByRole('region', { name: 'Not in .env.example' }).getByRole('listitem')).toHaveText(['OLD_FLAG'])
   await expect(page.locator('.folder-page')).not.toContainText('hush')
