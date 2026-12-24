@@ -94,11 +94,30 @@ test('scripts are started, read along with and stopped, also after DevFlow is lo
   await dev.getByRole('button', { name: 'Log of dev' }).click()
   const log = page.locator('.win', { hasText: 'Log of dev' })
   await expect(log.locator('pre')).toContainText('on http://localhost:')
-  const address = (await port.getAttribute('href'))!
+  let address = (await port.getAttribute('href'))!
   expect(await (await fetch(`${address}/cart`)).text()).toBe('hi')
   await expect(log.locator('pre')).toContainText('asked for /cart')
+  await expect(log.locator('pre').getByRole('link', { name: address })).toHaveAttribute('href', address)
   await shot(page, 'log')
+  // Only the lines with it; and what is cleared stays away.
+  await log.getByLabel('Find in the log').fill('CART')
+  await expect(log.locator('.log-line')).toHaveText([/asked for \/cart/])
+  await log.getByRole('button', { name: 'Clear search' }).click()
+  await log.getByRole('button', { name: 'Clear what is shown' }).click()
+  await expect(log.locator('pre')).toHaveText('Cleared. What it says from now on comes here.')
+  await fetch(`${address}/pay`)
+  await expect(log.locator('.log-line')).toHaveText([/asked for \/pay/])
+  // Stopped and started from here: it is another log then.
+  await log.getByRole('button', { name: 'Stop' }).click()
+  await expect(log.getByText('Stopped', { exact: true })).toBeVisible()
+  await log.getByRole('button', { name: 'Start' }).click()
+  await expect(log.getByText('Running', { exact: true })).toBeVisible()
+  await expect(log.locator('pre')).toContainText('on http://localhost:'); await expect(log.locator('pre')).not.toContainText('/pay')
+  await log.getByRole('button', { name: 'Restart' }).click()
+  await expect(log.getByRole('button', { name: 'Restart' })).toBeEnabled()
   await log.getByRole('button', { name: 'Close' }).click()
+  await expect(port).toHaveText(/^:\d+$/)
+  address = (await port.getAttribute('href'))!
 
   await page.getByRole('button', { name: 'Show the other scripts' }).click()
   await page.getByRole('button', { name: 'Start build' }).click()

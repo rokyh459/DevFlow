@@ -1,12 +1,12 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Boxes, Copy, ExternalLink, Play, ScrollText, Square, SquareTerminal } from 'lucide-react'
-import { local, type LocalCompose, type LocalScript, type LocalService, type ScriptRun } from '../../core/local/client'
+import React, { useEffect, useRef, useState } from 'react'
+import { Boxes, ExternalLink, Play, ScrollText, Square, SquareTerminal } from 'lucide-react'
+import { local, type LocalCompose, type LocalScript, type LocalService } from '../../core/local/client'
 import { ago, plural } from '../../app/format'
-import { useUi } from '../../app/state'
-import { Button, Card, EmptyState, Fold, FoldToggle, Ghost, IconButton, Pill, WindowPanel, openWindow, useFolded, type Tone } from '../../ui'
+import { Button, Card, EmptyState, Fold, FoldToggle, Ghost, IconButton, Pill, useFolded } from '../../ui'
 import type { useLoad } from '../databases/shared'
 import { failed } from './actions'
-import { Part } from './shared'
+import { openLog } from './Log'
+import { containerState, Part, runState, type State } from './shared'
 
 type Loaded<T> = ReturnType<typeof useLoad<T>>
 
@@ -50,13 +50,6 @@ export function Services({ folder, scripts, compose, find, clear }: { folder: st
   )
 }
 
-export function runState(run: ScriptRun | null): { text: string; tone: Tone } | null {
-  if (!run) return null
-  if (run.running) return { text: 'Running', tone: 'green' }
-  if (run.stopped || run.lost) return { text: 'Stopped', tone: undefined }
-  return run.code === 0 ? { text: 'Done', tone: undefined } : { text: run.code === null ? 'Failed' : `Failed (${run.code})`, tone: 'red' }
-}
-
 /** Runs what a button asks for; the button waits, and the list is read again after. */
 function useDo(again: () => void) {
   const [busy, setBusy] = useState(false)
@@ -65,7 +58,7 @@ function useDo(again: () => void) {
 
 const Ports = ({ ports }: { ports: number[] }) => <>{ports.map(p => <a key={p} className="folder-port" href={`http://localhost:${p}`} target="_blank" rel="noopener noreferrer" aria-label={`Open localhost:${p}`}>:{p}<ExternalLink size={12} aria-hidden="true" /></a>)}</>
 
-function Row({ icon, name, about, title, state, since, ports, running, busy, onLog, onTurn }: { icon: React.ReactNode; name: string; about: string; title?: string; state: { text: string; tone: Tone } | null; since: string | null; ports: number[]; running: boolean; busy: boolean; onLog?: () => void; onTurn: () => void }) {
+function Row({ icon, name, about, title, state, since, ports, running, busy, onLog, onTurn }: { icon: React.ReactNode; name: string; about: string; title?: string; state: State | null; since: string | null; ports: number[]; running: boolean; busy: boolean; onLog?: () => void; onTurn: () => void }) {
   return (
     <div className="row home-item service">
       <span className="home-sign" aria-hidden="true">{icon}</span>
@@ -83,52 +76,12 @@ function Row({ icon, name, about, title, state, since, ports, running, busy, onL
 function Script({ folder, script: s, again }: { folder: string; script: LocalScript; again: () => void }) {
   const [busy, run] = useDo(again), running = !!s.run?.running, name = s.dir ? `${s.name} in ${s.dir}` : s.name
   return <Row icon={<SquareTerminal size={16} />} name={name} about={s.command} title={`${s.manager} run ${s.name}: ${s.command}`} state={runState(s.run)} since={s.run ? s.run.endedAt ?? s.run.startedAt : null} ports={s.run?.ports ?? []} running={running} busy={busy}
-    onLog={s.run ? () => openLog(name, `${folder}:${s.dir}:${s.name}`, from => local.log(folder, s, from)) : undefined} onTurn={() => void run(() => (running ? local.stop(folder, s) : local.start(folder, s)))} />
+    onLog={s.run ? () => openLog(name, `${folder}:${s.dir}:${s.name}`, from => local.log(folder, s, from), runState, on => (on ? local.start(folder, s) : local.stop(folder, s)).finally(again)) : undefined} onTurn={() => void run(() => (running ? local.stop(folder, s) : local.start(folder, s)))} />
 }
 
 function Container({ folder, service: s, again }: { folder: string; service: LocalService; again: () => void }) {
   const [busy, run] = useDo(again), name = s.service ?? s.container!
-  const state = s.running ? (s.health === 'unhealthy' ? { text: 'Unhealthy', tone: 'red' as const } : s.health === 'starting' ? { text: 'Starting', tone: 'amber' as const } : { text: 'Running', tone: 'green' as const })
-    : s.container ? (s.code ? { text: `Stopped (${s.code})`, tone: undefined } : { text: 'Stopped', tone: undefined }) : null
+  const state = s.container ? containerState(s) : null
   return <Row icon={<Boxes size={16} />} name={name} about={s.image ?? 'Not made yet'} state={state} since={s.startedAt} ports={s.ports} running={s.running} busy={busy}
-    onLog={s.container ? () => openLog(name, `${folder}:container:${name}`, () => local.containerLog(folder, name)) : undefined} onTurn={() => void run(() => local.container(folder, name, s.running ? 'stop' : 'start'))} />
-}
-
-/* ── The log, live ── */
-
-type Read = (from?: number) => Promise<{ text: string; next?: number; startedAt: string | null; running: boolean }>
-const openLog = (name: string, id: string, read: Read) => openWindow(() => <Log name={name} read={read} />, { id: `log:${id}`, icon: <ScrollText size={16} /> })
-/** More than this and the page itself gets slow. */
-const MAX_TEXT = 400_000
-
-function Log({ name, read }: { name: string; read: Read }) {
-  const [text, setText] = useState<string>(), [running, setRunning] = useState(true), [error, setError] = useState('')
-  const box = useRef<HTMLPreElement>(null), follows = useRef(true)
-  useEffect(() => {
-    let live = true, timer: ReturnType<typeof setTimeout>, next: number | undefined, started: string | null | undefined
-    const look = async () => {
-      if (document.visibilityState === 'visible') try {
-        let r = await read(next)
-        // Started again since: that is another log.
-        if (started !== undefined && r.startedAt !== started) { next = undefined; r = await read() }
-        if (!live) return
-        const goesOn = next !== undefined && r.next !== undefined
-        setText(t => (goesOn ? (t ?? '') + r.text : r.text).slice(-MAX_TEXT))
-        next = r.next; started = r.startedAt; setRunning(r.running); setError('')
-      } catch (e) { if (live) setError((e as Error).message) }
-      if (live) timer = setTimeout(look, 1000)
-    }
-    void look()
-    return () => { live = false; clearTimeout(timer) }
-  }, [])
-  // Follows the end, until the person scrolls up to read.
-  useLayoutEffect(() => { const el = box.current; if (el && follows.current) el.scrollTop = el.scrollHeight }, [text])
-  const copy = () => navigator.clipboard.writeText(text ?? '').then(() => useUi.getState().toast({ text: 'Copied the log' }))
-  return (
-    <WindowPanel label={`Log of ${name}`} header={<><span className="detail-crumb">Log of {name}</span>{text !== undefined && <Pill tone={running ? 'green' : undefined}>{running ? 'Running' : 'Ended'}</Pill>}<IconButton small label="Copy the log" disabled={!text} onClick={copy}><Copy size={14} /></IconButton></>}>
-      {error && <p className="notice red" role="alert"><span>{error}</span></p>}
-      {text === '' ? <p className="muted">{running ? 'It hasn’t said anything yet.' : 'It said nothing.'}</p>
-        : <pre ref={box} className="folder-log mono" tabIndex={0} aria-label={`What ${name} says`} onScroll={e => { const el = e.currentTarget; follows.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24 }}>{text}</pre>}
-    </WindowPanel>
-  )
+    onLog={s.container ? () => openLog(name, `${folder}:container:${name}`, () => local.containerLog(folder, name), containerState, on => local.container(folder, name, on ? 'start' : 'stop').finally(again)) : undefined} onTurn={() => void run(() => local.container(folder, name, s.running ? 'stop' : 'start'))} />
 }
