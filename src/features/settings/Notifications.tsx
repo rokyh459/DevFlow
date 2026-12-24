@@ -128,7 +128,7 @@ function SoundRow({ prefs, off }: { prefs: NotifyPrefs; off: boolean }) {
       hint={onPhone() ? 'Android’s own. Change it in the phone’s settings.' : system ? 'When a popup appears, if your system plays one.' : current ? 'Your own, from your backup.' : 'When a popup appears, instead of your system’s.'}>
       {prefs.sound && !onPhone() && <>
         <PlayButton id={value} label={system ? 'Your system decides this sound' : 'Play it'} disabled={muted} />
-        <Select label="Which sound" value={value} options={options} disabled={muted}
+        <Select size="s" label="Which sound" value={value} options={options} disabled={muted}
           onChange={v => {
             if (!v) return
             if (v === ADD) return openSoundEditor(null, use)

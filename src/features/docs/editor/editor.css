@@ -106,7 +106,7 @@ img.ProseMirror-separator { display: inline !important; width: 0 !important; hei
 
 /* Tabs: the reader's strip; the open tab's name is typed in place, and each has its ×. */
 .ed-tabs .tabs-tab { display: flex; align-items: center; gap: 0.5rem; padding-right: 0.5rem; user-select: none; }
-.ed-tab-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ed-tab-label { flex: 1; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
 .ed-tabs .tabs-tab[aria-selected='true'] { cursor: default; }
 .ed-tab-name { flex: 1; min-width: 2.5rem; max-width: 12rem; padding: 0; border: 0; outline: none; background: none; color: inherit; font: inherit; field-sizing: content; }
 .ed-tab-name::placeholder { color: var(--fg-faint); }
@@ -153,7 +153,7 @@ img.ProseMirror-separator { display: inline !important; width: 0 !important; hei
 .ed-embed .ed-resize { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
 .ed-embed iframe { display: block; width: 100%; height: var(--h, auto); aspect-ratio: var(--ratio); border: 0; border-radius: 0 0 var(--r-lg) var(--r-lg); background: var(--muted); }
 .ed-embed-bar { display: flex; gap: 0.375rem; align-items: center; padding: 0.375rem 0.625rem; border-bottom: 1px solid var(--border); color: var(--fg-muted); font-size: 0.75rem; }
-.ed-embed-bar span { flex: 1; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.ed-embed-bar span { flex: 1; overflow: hidden; font-weight: 500; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .ed-embed-bar :is(a, button) { padding: 0.125rem 0.375rem; border: 0; border-radius: var(--r-sm); background: none; color: var(--fg-muted); font: inherit; text-decoration: none; cursor: pointer; }
 .ed-embed-bar :is(a, button):hover { background: var(--hover); color: var(--fg); }
 

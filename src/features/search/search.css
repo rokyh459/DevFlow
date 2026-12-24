@@ -21,12 +21,12 @@
 .search-icon { flex: none; display: grid; color: var(--text-faint); }
 .search-hit[aria-selected='true'] .search-icon { color: var(--text); }
 .search-text { flex: 1; min-width: 0; display: grid; }
-.search-label, .search-excerpt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-label, .search-excerpt { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .search-excerpt { font: var(--t-meta); color: var(--text-muted); }
 .search-hit mark { background: none; color: var(--accent-text); font-weight: 600; }
 .search-hint.search-mark { flex: none; }
 .search-mark:empty { display: none; }
-.search-hint { flex: 0 1 auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-meta); color: var(--text-muted); }
+.search-hint { flex: 0 1 auto; max-width: 40%; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; font: var(--t-meta); color: var(--text-muted); }
 .search-enter { flex: none; color: var(--text-muted); visibility: hidden; }
 .search-hit[aria-selected='true'] .search-enter { visibility: visible; }
 .search-none { padding: var(--s-4) var(--s-2); color: var(--text-muted); }

@@ -93,7 +93,7 @@ export function NotificationsPage() {
             options={[{ value: 'all', label: 'Every workspace', icon: <Layers size={14} /> }, ...workspaces.map(w => ({ value: w.id, label: w.name, icon: <WorkspaceMark ws={w} size="s" /> }))]} />
 
   return (
-    <Page title="Notifications" icon={Bell} count={unread || undefined} narrow
+    <Page title="Notifications" icon={Bell} count={unread || undefined}
       actions={<>
         {(!onPhone() || unread > 0) && <Button size="s" icon={onPhone() ? <CheckCheck size={20} strokeWidth={1.8} /> : <Check size={13} />} disabled={!unread} onClick={() => markAllRead()}>Mark all read</Button>}
         {!onPhone() && <ButtonLink size="s" variant="ghost" icon={<SettingsIcon size={13} />} href={href('settings/notifications')}>Settings</ButtonLink>}

@@ -52,7 +52,7 @@ function Body({ milestone: m }: { milestone: Milestone }) {
   }
   return (
     <WindowPanel label="Milestone details" name={m.title} header={<>
-      <span className="detail-crumb"><Flag size={14} className="faint" /><span className="faint">Milestone</span><Pill tone={STATE[state].tone}>{STATE[state].text}</Pill></span>
+      <span className="detail-crumb"><Flag size={14} /><span>Milestone</span><Pill tone={STATE[state].tone}>{STATE[state].text}</Pill></span>
       <Menu label="Milestone actions" placement="bottom-end" onPick={pick} items={[{ value: 'up', label: 'Move earlier', icon: <ArrowUp size={14} />, disabled: at <= 0 }, { value: 'down', label: 'Move later', icon: <ArrowDown size={14} />, disabled: at === siblings.length - 1 }, { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> }, 'divider', { value: 'trash', label: 'Move to Trash', icon: <Trash2 size={14} />, danger: true }]}
         trigger={p => <IconButton small label="Milestone actions" {...p}><MoreHorizontal size={16} /></IconButton>} /></>}>
       <EditableText className="detail-title" value={m.title} label="Title" onSave={title => title && update({ title })} />
