@@ -2,7 +2,8 @@
 .api-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-5); align-items: start; }
 @media (min-width: 64rem) { .api-split:has(> .api-side) { grid-template-columns: 17rem minmax(0, 1fr); } }
 .api-side, .api-main, .api-form, .api-work, .api-answer { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
-.api-main { gap: var(--s-5); }
+.api-main { gap: var(--s-4); }
+.api-answer-place { scroll-margin-top: 45vh; }
 .api-work { gap: var(--s-4); }
 .api-back { display: none; }
 /* One at a time where there is no room for both. */
@@ -36,26 +37,24 @@
 .api-method[data-method='WS'] { color: var(--violet); }
 .api-dot { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
 
-.api-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2); }
-.api-values { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-.api-tools > .api-values { margin-right: auto; }
-.api-title { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
-.api-name { flex: 1; min-width: 0; display: grid; }
-.api-name > .faint { font: var(--t-meta); overflow-wrap: anywhere; }
-.api-title h2 { font: var(--t-title); overflow-wrap: anywhere; }
+.api-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.api-tools > .segmented { margin-right: auto; }
 .api-line { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-.api-line > .api-verb { flex: 0 0 7.5rem; }
-.api-line > .api-var { flex: 1 1 14rem; min-width: 0; }
+.api-line > .api-verb { flex: 0 0 6.5rem; }
+.api-line > .control { flex: 1 1 14rem; min-width: 0; }
 .api-form .notice { flex-wrap: wrap; }
 .api-form .notice > span { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
 .api-form > .segmented { justify-self: start; }
 .api-pairs { display: grid; gap: var(--s-2); }
 .api-pairs-end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); }
 .api-pair { display: grid; grid-template-columns: auto minmax(0, 3fr) minmax(0, 4fr) minmax(0, 2fr) auto; align-items: center; gap: var(--s-2); }
+/* The empty one at the end has nothing to remove or hide. */
+.api-pair[data-blank]:not(.api-variable) > :last-child, .api-variable[data-blank] > :nth-child(n + 3) { visibility: hidden; }
 .api-pair[data-off] input:not([type='checkbox']) { color: var(--text-faint); }
 .api-variable { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto auto; }
 .api-variable[data-plain] { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; }
 .api-pair[data-fixed] { grid-template-columns: minmax(4rem, max-content) minmax(0, 1fr); gap: var(--s-4); }
+.api-pair > code { justify-self: start; }
 @media (max-width: 40rem) {
   .api-pair { grid-template-columns: auto minmax(0, 1fr) auto; }
   .api-pair > :nth-child(3) { grid-area: 2 / 2 / auto / -1; }
@@ -68,6 +67,10 @@
   .api-variable > :nth-child(3), .api-variable > :last-child { grid-area: auto; }
   .api-pair[data-fixed] > :last-child { grid-area: auto; }
   .api-variable > :nth-child(2) { grid-area: 2 / 1 / auto / -1; }
+  .api-line > [type='submit'] { flex: 1; }
+  /* What it shows, and under it the tools. */
+  .api-tools::before { content: ''; order: 1; flex-basis: 100%; }
+  .api-tools > :not(.segmented) { order: 2; }
 }
 .api-envs { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-2); }
 .api-file { display: flex; align-items: center; }
@@ -109,7 +112,6 @@
 .api-parts > .segmented { width: max-content; }
 .api-paths { display: grid; gap: var(--s-2); }
 .api-paths h3, .api-jar h3, .api-ran h3 { color: var(--text-muted); font: var(--t-meta); }
-.api-var { display: block; min-width: 0; }
 .api-suggest { position: fixed; z-index: 10000; overflow: auto; list-style: none; margin: 0; padding: 4px; max-width: min(28rem, calc(100vw - 16px)); border: 1px solid var(--border); border-radius: var(--r-control); background: var(--bg-float); box-shadow: var(--shadow-float); font: var(--t-meta); }
 .api-suggest li { display: flex; justify-content: space-between; gap: var(--s-4); padding: 6px 8px; border-radius: var(--r-xs); cursor: pointer; }
 .api-suggest li > .faint { overflow: hidden; white-space: nowrap; text-overflow: clip; min-width: 0; }

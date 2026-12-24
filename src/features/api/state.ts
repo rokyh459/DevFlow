@@ -15,7 +15,13 @@ export const setResult = (id: string, result: Outcome | undefined) => useWork.se
 export const setBusy = (id: string, turn: number | undefined) => useWork.setState(s => ({ busy: { ...s.busy, [id]: turn } }))
 export const isNew = (id: string) => id.startsWith('new')
 
-export const openTab = (id: string) => useWork.setState(s => (s.tabs.includes(id) ? s : { tabs: [...s.tabs, id] }))
+/** A new one nobody wrote in. */
+const untouched = (d?: RequestDraft) => !d || (!d.url && !d.body && !d.title && !d.headers.length && !d.form.length && !d.pre && !d.post && d.auth.kind === 'none')
+/** An untouched new one makes way for it. */
+export const openTab = (id: string) => useWork.setState(s => {
+  const tabs = s.tabs.filter(t => t === id || !isNew(t) || !untouched(s.drafts[t]))
+  return tabs.includes(id) ? (tabs.length === s.tabs.length ? s : { tabs }) : { tabs: [...tabs, id] }
+})
 /** Closes it, and gives what it had, to put back. */
 export function closeTab(id: string) {
   const { tabs, drafts } = useWork.getState(), at = tabs.indexOf(id), draft = drafts[id], next = tabs[at + 1] ?? tabs[at - 1] ?? null

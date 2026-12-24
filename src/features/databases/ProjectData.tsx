@@ -5,7 +5,7 @@ import type { Project } from '../../core/model/schemas'
 import { setParam, useRoute } from '../../app/router'
 import { Section } from '../../app/Shell'
 import { Button, EmptyState, Ghost, Menu, Segmented } from '../../ui'
-import { ProjectApi } from '../api/ApiClient'
+import { ApiTools, ProjectApi } from '../api/ApiClient'
 import { CardGhosts, HelperSetup, ServerCard } from './Databases'
 import { openPickServers } from './links'
 import { useScan, useScanning } from './scan'
@@ -25,7 +25,7 @@ export function ProjectData({ project }: { project: Project }) {
   if (helper.state !== 'ready' && helper.state !== 'checking') return <HelperSetup helper={helper} check={check} />
   return (
     <div className="stack">
-      <div><Segmented<View> label="View" value={view} onChange={v => setParam('view', v === 'api' ? v : null)} options={[{ value: 'connections', label: 'Connections' }, { value: 'api', label: 'API' }]} /></div>
+      <div className="api-tools"><Segmented<View> label="View" value={view} onChange={v => setParam('view', v === 'api' ? v : null)} options={[{ value: 'connections', label: 'Connections' }, { value: 'api', label: 'API' }]} />{view === 'api' && helper.state === 'ready' && <ApiTools projectId={project.id} />}</div>
       {view === 'api' ? <ProjectApi projectId={project.id} ready={helper.state === 'ready'} /> : <Connections project={project} ready={helper.state === 'ready'} />}
     </div>
   )

@@ -105,8 +105,7 @@ export function MailPage({ google }: { google: GoogleAccount }) {
         {shown.length > 0 && <Menu label={text ? 'Download all mail this search finds' : `Download all mail in ${box.label}`} placement="bottom-end" items={MAIL_FORMATS()} onPick={as => void downloadMailbox(`Gmail ${text || box.label} ${todayIso()}`, { label: text ? undefined : box.google, text: text || undefined }, as)} trigger={p => <Button icon={<Download size={14} />} {...p}>Download all</Button>} />}<Button variant="primary" icon={<Pencil size={13} />} onClick={() => compose()}>Write</Button></>}>
       <div ref={listRef} className="g-mail" data-open={openId ? true : undefined}>
         <section className="g-mail-list" aria-label={text ? 'Search results' : box.label}>
-          <div className="g-mail-find"><SearchField size="s" value={query} onChange={setQuery} placeholder="Search mail, like from:ana newer_than:7d" aria-label="Search mail" /></div>
-          {ticks.all}
+          <div className="g-mail-find">{ticks.all}<SearchField size="s" value={query} onChange={setQuery} placeholder="Search mail, like from:ana newer_than:7d" aria-label="Search mail" /></div>
           {list.error && <Trouble error={list.error} service="gmail" retry={list.reload} />}
           <ScrollArea className="g-mail-scroll" focusable={false}>
             {(list.items || !list.error) && <Ghost on={!list.items}>{list.items && !list.items.length

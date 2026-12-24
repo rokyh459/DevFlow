@@ -1,6 +1,6 @@
-import React, { createContext, useContext, useRef, useState } from 'react'
+import React, { createContext, useCallback, useContext, useRef, useState } from 'react'
 import { autoUpdate, flip, offset, size, useFloating } from '@floating-ui/react-dom'
-import { File as FileIcon, Paperclip, Plus, X } from 'lucide-react'
+import { File as FileIcon, Paperclip, X } from 'lucide-react'
 import { keepFile, type RequestFile } from '../../core/api/files'
 import type { Pair } from '../../core/api/params'
 import { MADE_UP, type Variable } from '../../core/api/variables'
@@ -30,6 +30,8 @@ export function VarInput({ value, onValue, words, ...rest }: Omit<InputProps, 'v
     : caret !== null && typed && words ? words.filter(w => w.toLowerCase().includes(typed) && w.toLowerCase() !== typed).slice(0, 8).map(w => ({ name: w, put: w, end: w.length })) : []
   const open = list.length > 0, on = Math.min(at, list.length - 1), id = React.useId()
   const { refs, floatingStyles } = useFloating({ open, placement: 'bottom-start', strategy: 'fixed', transform: false, whileElementsMounted: autoUpdate, middleware: [offset(4), flip({ padding: 8 }), size({ padding: 8, apply: ({ availableHeight, rects, elements }) => { Object.assign(elements.floating.style, { maxHeight: `${Math.min(256, availableHeight)}px`, minWidth: `${Math.min(rects.reference.width, 320)}px` }) } })] })
+  // The list goes under the whole box, not under the text in it.
+  const place = useCallback((el: HTMLInputElement | null) => { input.current = el; refs.setReference(el?.closest('.control') ?? null) }, [refs])
   const pick = (k: (typeof list)[number]) => { onValue(k.put); setCaret(null); requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(k.end, k.end) }) }
   const key = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (open && !e.ctrlKey && !e.metaKey) {
@@ -40,10 +42,8 @@ export function VarInput({ value, onValue, words, ...rest }: Omit<InputProps, 'v
     rest.onKeyDown?.(e)
   }
   return <>
-    <span ref={refs.setReference} className="api-var">
-      <Input {...rest} ref={input} value={value} className="mono" spellCheck={false} autoComplete="off" role="combobox" aria-expanded={open} aria-controls={open ? id : undefined} aria-activedescendant={open ? `${id}-${on}` : undefined} aria-autocomplete="list"
+      <Input {...rest} ref={place} value={value} className="mono" spellCheck={false} autoComplete="off" role="combobox" aria-expanded={open} aria-controls={open ? id : undefined} aria-activedescendant={open ? `${id}-${on}` : undefined} aria-autocomplete="list"
         onChange={e => { onValue(e.target.value); setCaret(e.target.selectionStart); setAt(0) }} onKeyDown={key} onBlur={e => { setCaret(null); rest.onBlur?.(e) }} />
-    </span>
     {open && <Portal><ul ref={refs.setFloating} id={id} role="listbox" aria-label="Suggestions" className="api-suggest" style={floatingStyles}>{list.map((k, i) => (
       <li key={k.name} id={`${id}-${i}`} role="option" aria-selected={i === on} ref={i === on ? el => el?.scrollIntoView({ block: 'nearest' }) : undefined} onPointerDown={e => { e.preventDefault(); pick(k) }}><span className="mono">{k.name}</span>{k.detail && <span className="faint">{k.detail}</span>}</li>
     ))}</ul></Portal>}
@@ -67,25 +67,28 @@ const read = (text: string, was: Pair[]): Pair[] => text.split('\n').filter(l =>
   return { ...old, name, value, on }
 })
 
+const BLANK: Pair = { name: '', value: '', on: true }, isBlank = (p?: Pair) => !!p && !p.name && !p.value && !p.file && !p.note
 /** Names and values with a tick each, as a table or as lines of text. `fixed`: the names come from elsewhere. `files`: a value can be a file. */
 export function Pairs({ noun, list, onChange, words, fixed, files }: { noun: string; list: Pair[]; onChange: (list: Pair[]) => void; words?: readonly string[]; fixed?: boolean; files?: boolean }) {
   const [text, setText] = useState<string | null>(null)
-  const at = (i: number, p: Partial<Pair>) => onChange(list.map((x, n) => (n === i ? { ...x, ...p } : x)))
+  // An empty one waits at the end, so there is nothing to press before typing.
+  const rows = fixed || isBlank(list.at(-1)) ? list : [...list, BLANK]
+  const at = (i: number, p: Partial<Pair>) => onChange(rows.map((x, n) => (n === i ? { ...x, ...p } : x)).slice(0, Math.max(list.length, i + 1)))
   if (text !== null) return <div className="api-pairs">
     <TextArea className="code-edit" autoFocus rows={Math.max(6, list.length + 1)} spellCheck={false} aria-label={`Every ${noun}, one a line`} value={text} placeholder={`name: value\n//off: a line that starts with // isn’t sent`} onChange={e => { setText(e.target.value); onChange(read(e.target.value, list)) }} />
     <div><Button size="s" onClick={() => setText(null)}>Edit as a table</Button></div>
   </div>
   return (
     <div className="api-pairs">
-      {list.map((p, i) => { const name = p.name || `${noun} ${i + 1}`; return <div key={fixed ? p.name : i} className="api-pair" data-off={!p.on || undefined} data-fixed={fixed || undefined}>
-        {!fixed && <Checkbox checked={p.on} aria-label={`Send ${name}`} onChange={on => at(i, { on })} />}
-        {fixed ? <code>{p.name}</code> : <VarInput value={p.name} words={words} aria-label={`Name of ${noun} ${i + 1}`} placeholder="Name" autoFocus={!p.name && !p.value && i === list.length - 1} onValue={v => at(i, { name: v })} />}
+      {rows.map((p, i) => { const name = p.name || `${noun} ${i + 1}`; return <div key={fixed ? p.name : i} className="api-pair" data-blank={(!fixed && isBlank(p)) || undefined} data-off={!p.on || undefined} data-fixed={fixed || undefined}>
+        {!fixed && <Checkbox checked={p.on && !isBlank(p)} disabled={isBlank(p)} aria-label={`Send ${name}`} onChange={on => at(i, { on })} />}
+        {fixed ? <code>{p.name}</code> : <VarInput value={p.name} words={words} aria-label={`Name of ${noun} ${i + 1}`} placeholder="Name" onValue={v => at(i, { name: v })} />}
         {p.file ? <FilePick file={p.file} label={`File of ${name}`} onChange={file => at(i, { file })} /> : <VarInput value={p.value} aria-label={`Value of ${fixed ? p.name : `${noun} ${i + 1}`}`} placeholder="Value" onValue={v => at(i, { value: v })}
           trailing={files && !p.value ? <FileButton label={`Choose a file for ${name}`} onPick={file => at(i, { file })} /> : undefined} />}
         {!fixed && <Input className="api-note" ghost value={p.note ?? ''} aria-label={`Note on ${noun} ${i + 1}`} placeholder="Note" autoComplete="off" onChange={e => at(i, { note: e.target.value || undefined })} />}
         {!fixed && <IconButton small label={`Remove ${name}`} onClick={() => onChange(list.filter((_, n) => n !== i))}><X size={14} /></IconButton>}
       </div> })}
-      {!fixed && <div className="api-pairs-end"><Button size="s" icon={<Plus size={14} />} onClick={() => onChange([...list, { name: '', value: '', on: true }])}>Add {noun}</Button>{list.length > 0 && !files && <Button size="s" variant="ghost" onClick={() => setText(list.map(line).join('\n'))}>Edit as text</Button>}</div>}
+      {!fixed && !files && <div className="api-pairs-end"><Button size="s" variant="ghost" onClick={() => setText(list.map(line).join('\n'))}>Edit as text</Button></div>}
     </div>
   )
 }

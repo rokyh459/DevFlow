@@ -68,7 +68,7 @@ export function toWire(r: RequestDraft, vars: Variable[], auth: Auth = r.auth): 
       let variables: unknown = text
       try { variables = JSON.parse(text) } catch { /* the form says so */ }
       body = JSON.stringify({ query: f(r.body), variables })
-    } else if (r.bodyKind !== 'none') body = f(r.body)
+    } else if (r.bodyKind !== 'none' && r.body) body = f(r.body)
   }
   const type = r.bodyKind === 'file' && r.file?.type ? r.file.type : BODY_TYPE[r.bodyKind]
   if ((body !== undefined || file) && type && !has('content-type')) headers.push(['Content-Type', type])

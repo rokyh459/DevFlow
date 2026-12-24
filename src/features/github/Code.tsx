@@ -178,9 +178,9 @@ function Folder_({ items, path, truncated, snap, refName, onOpen }: { items: Tre
   const waiting = !last.data && !last.error, head = waiting ? lastOf([]).head : last.data?.head
   return <>
     {truncated && <p className="notice amber">The repo is too big to list in one go: some files may be missing here. Open them on GitHub.</p>}
-    {ticks.all}
     <div className="gh-files">
       <div className="gh-files-head">
+        {ticks.all}
         <Ghost on={waiting}>{head ? <>
           <Avatar login={head.login} />
           <strong className="gh-files-who">{head.author ?? 'Someone'}</strong>
@@ -289,7 +289,7 @@ function FileHistory({ snap, refName, path }: { snap: RepoSnapshot; refName: str
   if (pages.error) return <p className="notice amber">{pages.error}</p>
   if (!pages.loaded) return <Ghost><FileHistory snap={snap} refName={refName} path={path} /></Ghost>
   return (
-    <Ghost on={false}><div className="stack">{ticks.all}<div className="gh-history rows">
+    <Ghost on={false}><div className="stack"><div className="gh-history rows">
       {pages.items.map(c => (
         <div key={c.sha} className="row gh-row">
           <button type="button" className="row-open" aria-label={`Open commit ${c.sha.slice(0, 7)}`} onClick={() => setParam('commit', c.sha)} />
