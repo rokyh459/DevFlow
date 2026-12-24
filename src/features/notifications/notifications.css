@@ -26,9 +26,9 @@
 .notif-each { list-style: none; margin: 0; padding: 0 0 var(--s-2) 3.25rem; }
 .notif-each > .notif-row { min-height: 2.25rem; padding-block: var(--s-1); margin: 0; }
 .notif-each .notif-title { flex: 1; font: var(--t-meta); font-variant-numeric: tabular-nums; }
-.notif-title { min-width: 0; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notif-title { min-width: 0; color: var(--text-muted); overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .notif-row[data-unread] .notif-title { color: var(--text); font-weight: 600; }
-.notif-body { font: var(--t-meta); color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notif-body { font: var(--t-meta); color: var(--text-faint); overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .notif-body > span + span::before { content: '·'; margin-inline: var(--s-1); }
 .notif-body > span:first-child:not(:only-child) { color: var(--text-muted); }
 .notif-item .notif-row .row-meta { flex: none; align-self: center; justify-content: flex-end; padding-left: 0; gap: var(--s-3); }

@@ -84,6 +84,7 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
 .scroll-area { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .scroll-area > .scroll-area-glass { flex: 1 1 auto; }
 .scroll-area-inner:focus-visible { outline-offset: -2px; }
+.scroll-area-inner[tabindex='-1']:focus-visible { outline: none; }  /* pressed, not reached by Tab: a ring around the whole contents says nothing */
 .scroll-area[data-draggable]:is([data-scroll-top='true'], [data-scroll-bottom='true'], [data-scroll-left='true'], [data-scroll-right='true']) .scroll-area-inner { cursor: grab; }
 .scroll-area[data-draggable] .scroll-area-inner[data-dragging] { cursor: grabbing; user-select: none; }
 /*
@@ -975,7 +976,7 @@ body:has(.dt-dock[data-state='open']) .corner { translate: 0 calc(-1 * (3rem + v
 .card .empty .art { width: 10rem; }
 .empty-text { display: grid; justify-items: center; gap: var(--s-2); }
 /* Compact: the drawing beside the words, for an empty part of a busier page. */
-.empty.compact { grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; gap: var(--s-6); padding: var(--s-5) var(--s-6); text-align: left; border-style: solid; border-color: var(--border-muted); background: var(--bg); }
+.empty.compact { grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; gap: var(--s-6); padding: var(--s-5) var(--s-6); text-align: left; }
 .empty.compact .art { width: 9rem; margin: 0; }
 .empty.compact .empty-text { justify-items: start; }
 @media (min-width: 40.01rem) { .empty.compact .empty-actions { justify-content: start; } }

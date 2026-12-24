@@ -290,7 +290,7 @@ html.nav-dragging .nav-edit-btn { visibility: hidden; }
   display: flex; align-items: center; height: var(--row-h); border-radius: var(--row-r); color: var(--side-muted); font: var(--t-meta); overflow: hidden;
 }
 .sync-pill a { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: var(--s-3); padding: 0 var(--s-2) 0 calc(var(--icon-x) + 5px); border-radius: var(--row-r); color: inherit; text-decoration: none; }
-.sync-pill a .nav-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sync-pill a .nav-text { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .sync-timer { flex: none; display: inline-flex; align-items: center; gap: 4px; padding-right: var(--s-1); color: var(--side-faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sync-timer[data-waiting] { color: var(--side-text); }
 .sync-pill .icon-btn, .sync-pill .btn.icon { flex: none; margin-right: 2px; color: var(--side-muted); }
@@ -330,7 +330,7 @@ html.nav-dragging .nav-edit-btn { visibility: hidden; }
 
 .page > *, .page > .load > * { min-width: 0; }
 .page { --page-top: var(--s-8); --page-x: var(--s-8); display: grid; gap: var(--s-6); align-content: start; width: 100%; max-width: var(--content-max); margin-inline: auto; padding: var(--page-top) var(--page-x) var(--s-12); }
-.page.narrow { max-width: 60rem; }
+.page.narrow > :not(.page-top) { max-width: 56rem; }
 .page-top { display: grid; grid-template-columns: minmax(0, 1fr); }
 /* The header (and a page's tabs) stays at the top while the page scrolls under it, on the page's own colour from edge
    to edge. It scrolls up until only a small margin is left above it, so it never takes more room than it needs. */
@@ -470,7 +470,7 @@ html.nav-dragging .nav-edit-btn { visibility: hidden; }
   .page-head:not(:has(> .page-views, > .page-sub)) { flex-wrap: nowrap; }
   .page-head .page-sep { display: none; }
   /* The title needs the room: a path of several steps is left out. */
-  .page-head > .page-path:has(a ~ a) { display: none; }
+  .page-head > .page-path { display: none; } /* the back button leads there */
   .page-head .page-actions { flex-wrap: nowrap; }
   .page-meta .hide-phone { display: none; }
   .page-head .page-views { order: 10; flex: 1 1 100%; min-width: 0; }
@@ -494,7 +494,11 @@ html.nav-dragging .nav-edit-btn { visibility: hidden; }
 
 .profile-gear { flex: none; color: var(--side-faint); }
 .profile[aria-current='page'] { background: var(--side-hover); }
-.detail-crumb { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-2); font: var(--t-meta); }
+.detail-crumb { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-2); font: var(--t-body); font-weight: 600; }
+/* What it is reads like every window's title; what is said about it stays small. */
+.detail-crumb .key { color: var(--text); font-size: 0.8125rem; font-weight: 600; }
+.detail-crumb .faint:not(svg) { font: var(--t-meta); }
+.detail-crumb > svg { flex: none; color: var(--text-muted); }
 .detail-crumb .link-btn { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .key-copy { padding: 2px 6px; margin-left: -6px; border: 0; border-radius: 6px; background: none; cursor: pointer; }
 .key-copy:hover { background: var(--bg-hover); color: var(--text); }
