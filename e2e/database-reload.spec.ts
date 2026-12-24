@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { EXTENSION, expect, extensionIdOf, launch, signIn, test } from './fixtures'
+import { EXTENSION, expect, extensionIdOf, launch, signIn, test, remove } from './fixtures'
 
 /**
  * Every database page reloaded with the real helper and real servers (DB_LIVE=1), which are containers on the ports in
@@ -70,5 +70,5 @@ test('a reload of a database page shows the page as it was in every frame', asyn
       if (apart.some(n => n > SMOOTHING)) off.push(`${path}: ${Math.max(...apart)} pixels`)
     }
     expect(off).toEqual([])
-  } finally { await context.close(); rmSync(dir, { recursive: true, force: true }) }
+  } finally { await context.close(); await remove(dir) }
 })
