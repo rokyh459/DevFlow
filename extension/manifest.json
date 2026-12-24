@@ -37,7 +37,9 @@
     }
   },
   "externally_connectable": {
-    "ids": []
+    "ids": [
+      "kfdgjlelbchnjeakddeobnobocoologa"
+    ]
   },
   "side_panel": {
     "default_path": "index.html"
