@@ -2,9 +2,10 @@ import React, { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Check, Copy, ExternalLink, Github, LoaderCircle, Lock, MonitorCheck, RotateCcw } from 'lucide-react'
 import { requestCode, signIn, waitForToken, type DeviceCode } from '../../core/github/auth'
 import { GITHUB_CLIENT_ID } from '../../core/github/config'
-import { backupNames, backupRepos, findBackups, joinBackup, newBackupRepo, setUpBackup, requestBackup, WORKSPACE_BRANCH, type BackupMeta } from '../../core/sync/backup'
-import { getAuth, getLocal, setAuth, setLocal, shareAuth, type GitHubAuth } from '../../core/session'
-import { RESTORE_KEY, restoreWorkspace, type Workspace } from '../../core/workspace/registry'
+import { backupNames, backupRepos, findBackups, joinBackup, newBackupRepo, setUpBackup, requestBackup, WORKSPACE_BRANCH, type FoundBackup } from '../../core/sync/backup'
+import { restoreInstead } from '../../core/sync/bring'
+import { BRING_IN_KEY, getAuth, setAuth, setLocal, shareAuth, type GitHubAuth } from '../../core/session'
+import type { Workspace } from '../../core/workspace/registry'
 import { currentWorkspace, DEFAULT_WORKSPACE, wsKey } from '../../core/workspace/scope'
 import { openWorkspace, useCurrentWorkspace, useWorkspaces } from '../../app/workspace'
 import { WorkspaceMark } from '../../app/WorkspaceMark'
@@ -12,10 +13,10 @@ import { onPhone } from '../../app/surface'
 import { Button, Field, PasswordField } from '../../ui'
 import { useHoldSnapshot } from '../../app/snapshot'
 import logo from '../../image/logo-128.png'
+import { TOKEN_URL } from './token'
 import { TaskStory } from './TaskStory'
 import './signin.css'
 
-export const TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=repo&description=DevFlow'
 
 const listed = new Intl.ListFormat('en')
 
@@ -37,37 +38,38 @@ export function SignIn({ auth }: { auth: GitHubAuth | null }) {
    * For a new workspace (not the first) on an account that has DevFlow backup repos: where it backs up, one of them
    * (on a branch of its own) or a new repo; and the backups no workspace here uses, to restore one instead.
    */
-  const [choice, setChoice] = useState<{ repos: { fullName: string; workspaces: string[]; own?: true }[]; restorable: { fullName: string; branch: string; meta: BackupMeta }[] } | null>(null)
+  const [choice, setChoice] = useState<{ repos: { fullName: string; workspaces: string[]; own?: true }[]; restorable: FoundBackup[] } | null>(null)
   // Signed in: make or find the backup repo. App shows the rest as soon as that is stored.
   const again = useRef<() => Promise<void>>(async () => {})
-  const prepare = async (how: { restore?: string; join?: string; fresh?: boolean } = {}) => {
+  const prepare = async (how: { join?: string; fresh?: boolean } = {}) => {
     again.current = () => prepare(how)
     setError(null)
     try {
       if (how.join) await joinBackup(how.join)
       else if (how.fresh) await newBackupRepo()
-      else await setUpBackup(undefined, how.restore)
-      if (how.restore) await setLocal(wsKey(RESTORE_KEY), null)
+      else await setUpBackup()
       requestBackup().catch(() => {})
     } catch (e) { setError((e as Error).message); setChoice(null) }
   }
   const look = async () => {
     setError(null)
     try {
-      // A workspace restored from a backup knows its repo; the first workspace finds its own as before.
-      const picked = await getLocal<string | null>(wsKey(RESTORE_KEY), null)
-      if (picked || currentWorkspace() === DEFAULT_WORKSPACE) return prepare({ restore: picked ?? undefined })
+      // The first workspace finds its own as before.
+      if (currentWorkspace() === DEFAULT_WORKSPACE) return prepare()
       // Not reached is not the same as none: a new repo made for that would be a second one.
       const [repos, restorable] = await Promise.all([backupRepos(), findBackups()])
       // No backup repo on the account yet: a new one, without asking.
-      if (repos.length || restorable.length) setChoice({ repos, restorable })
-      else await prepare()
+      if (repos.length || restorable.length) {
+        // The account's other workspaces are shown to choose from here, so they don't also come in by themselves.
+        await setLocal(wsKey(BRING_IN_KEY), null)
+        setChoice({ repos, restorable })
+      } else await prepare()
     } catch (e) { again.current = look; setError((e as Error).message) }
   }
   useEffect(() => { if (auth) void look() }, [auth?.login])
-  const restore = async (b: { fullName: string; branch: string; meta: BackupMeta }) => {
+  const restore = async (b: FoundBackup) => {
     setBusy(true)
-    try { await restoreWorkspace(currentWorkspace(), `${b.fullName}#${b.branch}`, b.meta.workspace ?? { id: DEFAULT_WORKSPACE, name: 'Personal' }) } catch (e) { setError((e as Error).message); setBusy(false) }
+    try { await restoreInstead(currentWorkspace(), b) } catch (e) { setError((e as Error).message); setBusy(false) }
   }
   const pick = async (how: { join?: string; fresh?: boolean }) => { setBusy(true); await prepare(how); setBusy(false) }
   const name = ws?.name ?? 'this workspace'

@@ -12,11 +12,14 @@ import { NAV, navPath } from './nav'
 import '../features/routine/BlockForm'
 import '../features/routine/Templates'
 import '../features/routine/forms' // its windows are opened again after a reload
+import { bringInOthers, fill } from '../core/sync/bring'
 import { Corner } from './Corner'
+import { useUi } from './state'
 import { useAuth } from './format'
 import { useRecord } from './hooks'
 import { releaseSnapshotWhenSettled, useHoldSnapshot } from './snapshot'
 import { useNotificationToasts } from '../features/notifications/Notifications'
+import { openWorkspace } from './workspace'
 import { inPopup, inTab, onPhone } from './surface'
 import { onThePhone, OnTheComputer } from './Phone'
 import { Button } from '../ui'
@@ -82,7 +85,7 @@ export function App() {
   if ((!auth || !backup) && inPopup()) return <PopupSignIn />
   if (!auth || !backup) return <><SigningIn /><React.Suspense fallback={<HoldSnapshot />}><SignIn auth={auth} /></React.Suspense><Corner /></>
   if (accountChanged(backup, auth.login) && !inPopup()) return <><SigningIn /><React.Suspense fallback={<HoldSnapshot />}><AccountChanged auth={auth} backup={backup} /></React.Suspense><Corner /></>
-  return <><SignedIn /><Routed /><Shortcuts on /></>
+  return <><SignedIn /><BringIn key={auth.login} /><Routed /><Shortcuts on /></>
 }
 
 /** Sign-in is showing: kept for theme-init.js, so a reload starts from the plain page and not from the sidebar's frame. */
@@ -92,6 +95,21 @@ function SigningIn() {
 }
 function SignedIn() {
   useLayoutEffect(() => { delete document.documentElement.dataset.signin; try { localStorage.removeItem('devflow-signin') } catch { /* full */ } }, [])
+  return null
+}
+const listed = new Intl.ListFormat('en')
+/** After a sign-in: the account's workspaces that aren't on this computer come in too. */
+function BringIn() {
+  useEffect(() => {
+    if (inPopup()) return
+    void bringInOthers().then(async added => {
+      if (!added.length) return
+      const { toast } = useUi.getState()
+      toast({ text: `Also brought in ${listed.format(added.map(w => w.name))}, backed up on this account.`, ...(added.length === 1 ? { action: { label: 'Open', run: () => void openWorkspace(added[0].id) } } : {}) })
+      const problem = await fill(added)
+      if (problem) toast({ text: problem, tone: 'error' })
+    }).catch(e => console.warn('[DevFlow] workspaces:', (e as Error).message)) // looked for again at the next start
+  }, [])
   return null
 }
 /** A page's code is still loading: the pre-reload picture stays until it's in. */
