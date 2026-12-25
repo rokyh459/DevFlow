@@ -52,3 +52,38 @@ describe('Skills', () => {
     expect(sections.flatMap(g => g.items).filter(p => p === 'skills')).toHaveLength(1)
   })
 })
+
+describe('pinned projects', () => {
+  beforeEach(() => { vi.unstubAllGlobals() })
+  const [A, B, C] = ['projects/a', 'projects/b', 'projects/c']
+  const layout = { version: 15, sections: [{ id: 'top', name: '', items: ['home'] }, { id: 'projects', name: 'Your projects', items: [A, B, C] }], labels: {}, hidden: [], folded: [] }
+  const load = async (pins: string[]) => {
+    await open(layout)
+    const { useNavLayout } = await import('../src/app/sidebar')
+    useNavLayout.getState().setProjects([A, B, C], pins)
+    return { get: useNavLayout.getState, projects: () => useNavLayout.getState().sections.find(g => g.id === 'projects')!.items }
+  }
+  it('come first in their group', async () => {
+    expect((await load([C])).projects()).toEqual([C, A, B])
+  })
+  it('stay above the others wherever something is dropped', async () => {
+    const { get, projects } = await load([C])
+    get().dropItem(B, 'projects', null)
+    expect(projects()).toEqual([C, B, A])
+    get().dropItem(C, 'projects', A)
+    expect(projects()).toEqual([C, B, A])
+  })
+  it('are stepped over by the keyboard: the first of the others goes on to the group above', async () => {
+    const { get, projects } = await load([C])
+    get().nudgeItem(A, -1)
+    expect(projects()).toEqual([C, B])
+    expect(get().sections[0].items.at(-1)).toBe(A)
+  })
+  it('groups are dropped after another, or first', async () => {
+    const { get } = await load([])
+    get().dropSection('projects', null)
+    expect(get().sections.map(g => g.id).slice(0, 2)).toEqual(['projects', 'top'])
+    get().dropSection('projects', 'top')
+    expect(get().sections.map(g => g.id).slice(0, 2)).toEqual(['top', 'projects'])
+  })
+})

@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
-import { Bot, Download, Flag, FolderKanban, Github, Plus } from 'lucide-react'
+import type { Project } from '../../core/model/schemas'
+import { Bot, Download, Flag, FolderKanban, Github, MoreHorizontal, Pin, Plus } from 'lucide-react'
 import { activeClaim, isClosed, progressOf } from '../../core/model/plan'
 import { StatusLabel } from '../statuses/status'
 import { PROJECT_STATUS } from '../../core/model/schemas'
@@ -8,22 +9,32 @@ import { day, todayIso } from '../../app/format'
 import { projectHref, useProjects, useRecords, useTasks } from '../../app/hooks'
 import { href } from '../../app/router'
 import { STAND_IN, TASKS } from '../../app/samples'
-import { cx, Button, EmptyState, Ghost, Pill, Segmented, useTicks } from '../../ui'
+import { cx, Button, EmptyState, Ghost, IconButton, Menu, Pill, Segmented, useTicks } from '../../ui'
 import { downloadProjects } from '../../app/downloads'
 import { zipFormats } from '../../app/formats'
 import { openDownload } from '../../app/DownloadForm'
 import { newProject } from './NewProject'
+import { useProjectQuick } from './quick'
 
 export const Progress = ({ percent, label }: { percent: number; label?: string }) => (
   <span className="progress-inline"><progress max={100} value={percent} aria-label={label ?? 'Progress'} /><span className="num">{percent}%</span></span>
 )
+
+/** A finished project keeps its pin, but doesn't stand above the open ones. */
+const onTop = (p: Project) => p.pinned && p.status !== 'Done'
+
+function CardMenu({ project }: { project: Project }) {
+  const quick = useProjectQuick(project)
+  return <Menu label={`${project.name} options`} placement="bottom-end" items={quick.items} onPick={quick.pick}
+    trigger={p => <IconButton small label={`${project.name} options`} {...p}><MoreHorizontal size={16} /></IconButton>} />
+}
 
 export function Projects() {
   const projects = useProjects()
   const tasks = useTasks()
   const milestones = useRecords('milestone')
   const [show, setShow] = useState<'open' | 'all'>('open')
-  const list = projects?.filter(p => show === 'all' || p.status !== 'Done').sort((a, b) => PROJECT_STATUS.indexOf(a.status === 'Idea' ? 'Paused' : a.status) - PROJECT_STATUS.indexOf(b.status === 'Idea' ? 'Paused' : b.status) || a.order - b.order)
+  const list = projects?.filter(p => show === 'all' || p.status !== 'Done').sort((a, b) => Number(onTop(b)) - Number(onTop(a)) || PROJECT_STATUS.indexOf(a.status === 'Idea' ? 'Paused' : a.status) - PROJECT_STATUS.indexOf(b.status === 'Idea' ? 'Paused' : b.status) || a.order - b.order)
   const finished = projects?.filter(p => p.status === 'Done').length ?? 0
   const ticks = useTicks({ items: tasks && list || [], loading: !tasks || !list, idOf: p => p.id, noun: ['project', 'projects'], actions: () => [
     { id: 'download', label: 'Download', icon: <Download size={15} />, formats: zipFormats(), run: async (some, clear, as) => { if (await downloadProjects(some.length === 1 ? some[0].name : `Projects ${todayIso()}`, some.map(p => p.id), ['tasks', 'notes', 'docs', 'snippets'], as)) clear() } },
@@ -48,7 +59,8 @@ export function Projects() {
                 <header>{ticks.box(p)}<ProjectMark project={p} size="m" />
                   <div><h2><a className="stretched" href={href(projectHref(p))}>{p.name}</a></h2>
                     <p className="project-repo">{p.repo ? <><Github size={12} aria-hidden="true" />{p.repo}</> : 'No GitHub repo yet'}</p></div>
-                  {(p.status !== 'Active' || p.customStatus) && <Pill outline><StatusLabel record={p} /></Pill>}</header>
+                  {(p.status !== 'Active' || p.customStatus) && <Pill outline><StatusLabel record={p} /></Pill>}
+                  {p.pinned && <Pin size={14} className="note-pin" aria-label="Pinned" />}<CardMenu project={p} /></header>
                 {p.goal && <p className="project-goal">{p.goal}</p>}
                 {mine.length ? (
                   <div className="project-progress">

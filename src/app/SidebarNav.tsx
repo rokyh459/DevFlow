@@ -1,14 +1,17 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { edgeSpeed, GripDots, offsetIn, translateY } from '../ui/drag'
-import { Check, ChevronDown, Eye, EyeOff, GripVertical, MoreHorizontal, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { GripDots, translateY } from '../ui/drag'
+import { Check, ChevronDown, Eye, EyeOff, GripVertical, MoreHorizontal, Pencil, Pin, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { IconButton, Menu, Tooltip } from '../ui'
+import type { Project } from '../core/model/schemas'
 import { newProject } from '../features/projects/NewProject'
+import { useProjectQuick } from '../features/projects/quick'
 import { href } from './router'
-import { PROJECTS_GROUP, useNavLayout, useSidebar, type NavSection } from './sidebar'
+import { PROJECTS_GROUP, PROJECTS_SHOWN, useNavLayout, useSidebar } from './sidebar'
 import { useUi } from './state'
+import { useNavDrag, type NavDrag } from './useNavDrag'
 
 /** Something the sidebar links to: a page, or a project (whose name is changed in the project, not here). */
-export interface NavEntry { label: string; icon: ReactNode; count?: number; attention?: boolean; project?: boolean }
+export interface NavEntry { label: string; icon: ReactNode; count?: number; attention?: boolean; project?: Project }
 export type NavEntries = Record<string, NavEntry>
 
 /** An entry under the name the person gave it here. */
@@ -32,29 +35,32 @@ export function editSidebar(focus?: { path?: string; section?: string }) {
 /* ─────────────────────────────── Normal mode ─────────────────────────────── */
 
 /** One nav link. In the icon rail its label becomes a tooltip; counts become a dot on the icon. */
-function NavLink({ path, entry: { label, icon, count = 0, attention, project }, current, rail, editable = true }: {
-  path: string; entry: NavEntry; current: boolean; rail: boolean; editable?: boolean
+function NavLink({ path, entry: { label, icon, count = 0, attention, project }, current, rail, editable = true, dragging }: {
+  path: string; entry: NavEntry; current: boolean; rail: boolean; editable?: boolean; dragging?: boolean
 }) {
+  const quick = useProjectQuick(project)
   const more = useRef<HTMLElement | null>(null)
   const pick = (v: string) => {
+    if (quick.pick(v)) return
     if (v === 'rename') editSidebar({ path })
     else if (v === 'hide') useNavLayout.getState().hideItem(path)
     else if (v === 'edit') editSidebar()
   }
   return (
     <div className="nav-item" data-path={path} onContextMenu={editable ? e => { e.preventDefault(); more.current?.click() } : undefined}>
-      <Tooltip content={count ? `${label} · ${count}` : label} side="right" labelOnly disabled={!rail}>
+      <Tooltip content={count ? `${label} · ${count}` : label} side="right" labelOnly disabled={!rail || dragging}>
         <a href={href(path)} className="nav-link" draggable={false} aria-current={current ? 'page' : undefined}
           aria-label={rail || count ? `${label}${count ? `, ${count}${attention ? ' waiting' : ''}` : ''}` : undefined}>
           <span className="nav-icon">{icon}{count ? <span className={`nav-dot ${attention ? 'attention' : ''}`} /> : null}</span>
           <span className="nav-text">{label}</span>
           {count ? <span className={`count ${attention ? 'attention' : ''}`} aria-hidden="true">{count > 99 ? '99+' : count}</span> : null}
+          {project?.pinned && <Pin size={12} className="nav-pin" aria-label="Pinned" />}
         </a>
       </Tooltip>
       {editable && (
         <Menu label={`${label} options`} onPick={pick} placement="right-start"
           items={[
-            ...(project ? [] : [{ value: 'rename', label: 'Rename', icon: <Pencil size={14} /> }]),
+            ...(project ? [...quick.items, 'divider' as const] : [{ value: 'rename', label: 'Rename', icon: <Pencil size={14} /> }]),
             { value: 'hide', label: 'Hide from sidebar', icon: <EyeOff size={14} /> },
             'divider',
             { value: 'edit', label: 'Edit sidebar…', icon: <GripVertical size={14} /> },
@@ -99,7 +105,9 @@ function useNotch(list: React.RefObject<HTMLElement | null>, deps: unknown[], re
     // `follow`: the link itself is moving (a group folding), so stay on it instead of sliding after it.
     const measure = (follow: boolean) => {
       const active = activeLink(root)
-      const top = active ? active.getBoundingClientRect().top - root.getBoundingClientRect().top : 0
+      // Where it will be, not where it is while it slides there.
+      const sliding = active?.closest<HTMLElement>('[data-flip]')
+      const top = active ? active.getBoundingClientRect().top - root.getBoundingClientRect().top - (sliding ? translateY(sliding) : 0) : 0
       const height = active?.offsetHeight ?? 0
       setBox(prev => (!active ? null : prev && Math.abs(prev.top - top) < 0.25 && prev.height === height ? prev : { top, height, follow }))
     }
@@ -125,7 +133,8 @@ export function SidebarNav({ rail, current, entries, pinned, noProjects }: {
   const layout = useNavLayout()
   const list = useRef<HTMLElement>(null)
   const editing = layout.editing && !rail
-  const notch = useNotch(list, [current, rail, editing, layout.sections, layout.folded, layout.labels, pinned?.[0], Object.keys(entries).length], `${current}|${rail}|${editing}`)
+  const { drag, shown, grab } = useNavDrag(list, !editing)
+  const notch = useNotch(list, [current, rail, editing, layout.sections, layout.folded, layout.all, layout.labels, drag, shown.map(s => s.items.join()).join('|'), pinned?.[0], Object.keys(entries).length], `${current}|${rail}|${editing}`)
   // The notch's first placement is instant (nothing slides in on load); after that it animates between items.
   const [notchMoves, setNotchMoves] = useState(false)
   useEffect(() => {
@@ -138,28 +147,42 @@ export function SidebarNav({ rail, current, entries, pinned, noProjects }: {
   // the clicked "Edit sidebar" link's spot and land mid-list).
   useLayoutEffect(() => { list.current?.closest('.scroll-area-inner')?.scrollTo({ top: 0 }) }, [editing])
   const pinnedLink = pinned && <NavLink path={pinned[0]} entry={pinned[1]} current={current === pinned[0]} rail={rail} editable={false} />
+  // The open page's mark waits while the page itself is held, alone or in its group.
+  const holding = !!drag && (drag.kind === 'item' ? drag.key === current : !!shown.find(s => s.id === drag.key)?.items.includes(current))
+  // On touch a press and move scrolls the list; there the edit mode's handles move things.
+  const hold = (d: NavDrag) => (e: React.PointerEvent<HTMLElement>) => { if (e.pointerType === 'mouse' && !(e.target as Element).closest('.nav-more, .menu')) grab(d)(e) }
   const pinAfter = PIN_AFTER.find(p => entries[p] && layout.sections.some(sec => sec.items.includes(p)))
 
   return (
-    <nav ref={list} className="nav" aria-label="Main" data-editing={editing || undefined}>
-      <span className="notch" aria-hidden="true" data-on={(!!notch && !editing) || undefined} data-animate={(notchMoves && !notch?.follow) || undefined}
+    <nav ref={list} className="nav" aria-label="Main" data-editing={editing || undefined} data-dragging={drag ? drag.kind : undefined} onDragStart={e => e.preventDefault()}>
+      <span className="notch" aria-hidden="true" data-on={(!!notch && !editing && !holding) || undefined} data-animate={(notchMoves && !notch?.follow) || undefined}
         style={notch ? { transform: `translateY(${notch.top}px)`, height: notch.height } : undefined} />
       {editing ? <EditNav entries={entries} /> : <>
-        {pinned && !pinAfter && <div className="nav-group"><div className="nav-items">{pinnedLink}</div></div>}
-        {layout.sections.map(sec => {
+        {pinned && !pinAfter && <div className="nav-group"><div className="nav-items" data-flip="approvals">{pinnedLink}</div></div>}
+        {shown.map(sec => {
           const items = sec.items.filter(p => entries[p])
           // With no projects yet, their group is the way to the first one.
           const first = sec.id === PROJECTS_GROUP && noProjects
-          if (!items.length && !(first && !rail)) return null
+          // A group whose last page is being dragged out stays, so it can go back.
+          const emptied = !!drag && !items.length && !!layout.sections.find(s => s.id === sec.id)?.items.some(p => entries[p])
+          if (!items.length && !(first && !rail) && !emptied) return null
           const named = !!sec.name.trim()
           const folded = named && !rail && layout.folded.includes(sec.id)
+          // Many projects: the first few, always with the pinned ones, the open one and the one being dragged.
+          const few = Math.max(PROJECTS_SHOWN, items.filter(p => entries[p].project?.pinned).length)
+          const many = sec.id === PROJECTS_GROUP && items.length > few
+          const short = sec.id === PROJECTS_GROUP && !layout.all
+          const lifted = (p: string) => drag?.kind === 'item' && drag.key === p
+          const away = (p: string, i: number) => p !== current && !lifted(p) && (folded || (short && i >= few))
+          const more = many && short ? items.filter((p, i) => i >= few && p !== current && !lifted(p)).length : 0
           const waiting = items.reduce((n, p) => n + (p === current ? 0 : entries[p].count ?? 0), 0)
           return (
-            <div className="nav-group" key={sec.id} data-section={sec.id} data-folded={folded || undefined}>
+            <div className="nav-group" key={sec.id} data-section={sec.id} data-folded={folded || undefined} data-limit={short ? few : undefined}
+              data-lifted={(drag?.kind === 'section' && drag.key === sec.id) || undefined}>
               {named && (
-                <div className="nav-heading">
+                <div className="nav-heading" data-flip={`h:${sec.id}`}>
                   <button type="button" className="nav-label" aria-expanded={!folded} tabIndex={rail ? -1 : 0}
-                    onClick={() => layout.toggleFold(sec.id)}
+                    onPointerDown={hold({ kind: 'section', key: sec.id })} onClick={() => layout.toggleFold(sec.id)}
                     onContextMenu={e => { e.preventDefault(); editSidebar({ section: sec.id }) }}>
                     <span>{sec.name}</span><ChevronDown size={12} className="nav-fold" />
                   </button>
@@ -168,12 +191,21 @@ export function SidebarNav({ rail, current, entries, pinned, noProjects }: {
                 </div>
               )}
               <div className="nav-items">
-                {items.flatMap(p => [
-                  <div key={p} className="nav-item-fold" data-folded={(folded && p !== current) || undefined}>
-                    <div><NavLink path={p} entry={withName(p, entries, layout.labels)} current={current === p} rail={rail} /></div>
+                {items.flatMap((p, i) => [
+                  <div key={p} className="nav-item-fold" data-flip={`i:${p}`} data-folded={away(p, i) || undefined} data-lifted={lifted(p) || undefined} onPointerDown={hold({ kind: 'item', key: p })}>
+                    <div><NavLink path={p} entry={withName(p, entries, layout.labels)} current={current === p} rail={rail} dragging={!!drag} /></div>
                   </div>,
-                  p === pinAfter && pinnedLink && <React.Fragment key={pinned![0]}>{pinnedLink}</React.Fragment>,
+                  p === pinAfter && pinnedLink && <div key={pinned![0]} data-flip="approvals">{pinnedLink}</div>,
                 ])}
+                {(more > 0 || (many && !short)) && (
+                  <div className="nav-item-fold" data-flip="more" data-folded={folded || undefined}><div>
+                    <Tooltip content={short ? `Show ${more} more` : 'Show less'} side="right" labelOnly disabled={!rail || !!drag}>
+                      <button type="button" className="nav-empty nav-show" aria-expanded={!short} aria-label={short ? `Show ${more} more ${more === 1 ? 'project' : 'projects'}` : 'Show fewer projects'} onClick={() => layout.showAll(short)}>
+                        <ChevronDown size={18} strokeWidth={1.8} /><span className="nav-text">{short ? `Show ${more} more` : 'Show less'}</span>
+                      </button>
+                    </Tooltip>
+                  </div></div>
+                )}
                 {first && !rail && !folded && <button type="button" className="nav-empty" onClick={newProject}><Plus size={18} /><span className="nav-text">New project</span></button>}
               </div>
             </div>
@@ -186,181 +218,26 @@ export function SidebarNav({ rail, current, entries, pinned, noProjects }: {
 
 /* ─────────────────────────────── Edit mode ─────────────────────────────── */
 
-type Drag = { kind: 'item'; key: string } | { kind: 'section'; key: string }
-type Target = { section?: string; index: number }
-
-/** The sections as they'd be with the dragged thing at the target: what edit mode shows while dragging. */
-function preview(sections: NavSection[], drag: Drag | null, target: Target | null): NavSection[] {
-  if (!drag || !target) return sections
-  if (drag.kind === 'section') {
-    const rest = sections.filter(s => s.id !== drag.key)
-    const moved = sections.find(s => s.id === drag.key)
-    if (!moved) return sections
-    rest.splice(Math.min(target.index, rest.length), 0, moved)
-    return rest
-  }
-  const out = sections.map(s => ({ ...s, items: s.items.filter(p => p !== drag.key) }))
-  const into = out.find(s => s.id === target.section)
-  if (!into) return sections
-  into.items.splice(Math.min(target.index, into.items.length), 0, drag.key)
-  return out
-}
-
 /**
  * Edit mode: every group and page gets a 6-dot handle (drag it, or focus it and use ↑ ↓), a name field, and a
  * hide/delete button. While dragging, the row follows the pointer and the others slide aside live; the move is
- * saved on release (Esc cancels). Groups can be reordered, added and removed. Hidden pages wait at the bottom.
+ * saved on release (Esc cancels; useNavDrag). Groups can be reordered, added and removed. Hidden pages wait at the bottom.
  */
 function EditNav({ entries }: { entries: NavEntries }) {
   const layout = useNavLayout()
   const box = useRef<HTMLDivElement>(null)
-  const [drag, setDrag] = useState<Drag | null>(null)
-  const [target, setTarget] = useState<Target | null>(null)
-  const pointer = useRef({ y: 0, clientY: 0, grab: 0 })
-  const targetRef = useRef<Target | null>(null)
-  const shown = preview(layout.sections, drag, target)
+  const { drag, shown, grab } = useNavDrag(box)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
       if (document.querySelector('.menu')) return
       e.preventDefault()
-      if (dragRef.current) cancel()
-      else layout.setEditing(false)
+      layout.setEditing(false)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
-
-  const dragRef = useRef<Drag | null>(null)
-  const draggedEl = () => {
-    const d = dragRef.current
-    if (!d || !box.current) return null
-    return box.current.querySelector<HTMLElement>(d.kind === 'item' ? `.nav-edit-row[data-edit-path="${d.key}"]` : `.nav-edit-group[data-section="${d.key}"]`)
-  }
-  /** Puts the lifted row exactly under the pointer, wherever its slot currently is. */
-  const follow = () => {
-    const el = draggedEl()
-    if (!el || !box.current) return
-    el.style.transform = `translateY(${pointer.current.y - pointer.current.grab - offsetIn(el, box.current)}px)`
-  }
-
-  /** Where the dragged thing would go for the pointer's position, measured against everything else's slots. */
-  const where = (): Target | null => {
-    const root = box.current, d = dragRef.current
-    if (!root || !d) return null
-    const y = pointer.current.y
-    const groups = [...root.querySelectorAll<HTMLElement>(':scope > .nav-edit-group')]
-    if (d.kind === 'section') {
-      const others = groups.filter(g => g.dataset.section !== d.key)
-      const i = others.findIndex(g => y < offsetIn(g, root) + g.offsetHeight / 2)
-      return { index: i < 0 ? others.length : i }
-    }
-    let group = groups[groups.length - 1]
-    for (const g of groups) if (y < offsetIn(g, root) + g.offsetHeight + 6) { group = g; break }
-    const rows = [...group.querySelectorAll<HTMLElement>('.nav-edit-row[data-edit-path]')].filter(r => r.dataset.editPath !== d.key)
-    const i = rows.findIndex(r => y < offsetIn(r, root) + r.offsetHeight / 2)
-    return { section: group.dataset.section!, index: i < 0 ? rows.length : i }
-  }
-  const retarget = () => {
-    const t = where()
-    const cur = targetRef.current
-    if (t && (!cur || cur.index !== t.index || cur.section !== t.section)) { targetRef.current = t; setTarget(t) }
-    follow()
-  }
-
-  // Live reorder: after each render, everything that moved slides from where it was to its new slot (FLIP).
-  const last = useRef(new Map<string, number>())
-  useLayoutEffect(() => {
-    const root = box.current
-    if (!root) return
-    const next = new Map<string, number>()
-    root.querySelectorAll<HTMLElement>('[data-flip]').forEach(el => {
-      const key = el.dataset.flip!
-      const top = offsetIn(el, root)
-      next.set(key, top)
-      const dragged = dragRef.current && (key === `i:${dragRef.current.key}` || key === `s:${dragRef.current.key}`)
-      const before = last.current.get(key)
-      if (dragged || before === undefined) return
-      const from = before + translateY(el) - top
-      if (Math.abs(from) < 0.5) return
-      el.getAnimations().forEach(a => a.cancel())
-      el.animate([{ transform: `translateY(${from}px)` }, { transform: 'translateY(0)' }], { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' })
-    })
-    last.current = next
-    follow()
-  })
-
-  const grab = (d: Drag) => (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (e.button !== 0 || !box.current) return
-    e.preventDefault()
-    const handle = e.currentTarget
-    handle.focus({ preventScroll: true })
-    const startY = e.clientY
-    const row = handle.closest<HTMLElement>(d.kind === 'item' ? '.nav-edit-row' : '.nav-edit-group')!
-    const rootTop = () => box.current!.getBoundingClientRect().top
-    let started = false
-    const scroller = box.current.closest<HTMLElement>('.scroll-area-inner')
-    let raf = 0
-    // Near the top or bottom edge, the list scrolls by itself so a page can travel anywhere.
-    const autoscroll = () => {
-      raf = requestAnimationFrame(autoscroll)
-      if (!scroller) return
-      const cy = pointer.current.clientY, speed = edgeSpeed(scroller, cy)
-      if (!speed) return
-      scroller.scrollBy({ top: speed })
-      pointer.current.y = cy - rootTop()
-      retarget()
-    }
-    const move = (ev: PointerEvent) => {
-      pointer.current.clientY = ev.clientY
-      pointer.current.y = ev.clientY - rootTop()
-      if (!started) {
-        if (Math.abs(ev.clientY - startY) < 3) return
-        started = true
-        pointer.current.grab = startY - row.getBoundingClientRect().top
-        dragRef.current = d
-        document.documentElement.classList.add('nav-dragging')
-        setDrag(d)
-        raf = requestAnimationFrame(autoscroll)
-      }
-      retarget()
-    }
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', up)
-      cancelAnimationFrame(raf)
-      if (started) commit()
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', up)
-    stop.current = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); cancelAnimationFrame(raf) }
-  }
-  const stop = useRef<() => void>(() => {})
-
-  const finish = () => {
-    const el = draggedEl()
-    if (el && box.current && dragRef.current) {
-      // Remember where the lifted row is drawn, so it glides from the pointer into its slot.
-      last.current.set(`${dragRef.current.kind === 'item' ? 'i' : 's'}:${dragRef.current.key}`, offsetIn(el, box.current) + translateY(el))
-      el.style.transform = ''
-    }
-    dragRef.current = null
-    targetRef.current = null
-    document.documentElement.classList.remove('nav-dragging')
-    setDrag(null)
-    setTarget(null)
-  }
-  const commit = () => {
-    const d = dragRef.current, t = targetRef.current
-    finish()
-    if (!d || !t) return
-    if (d.kind === 'item' && t.section) layout.moveItem(d.key, t.section, t.index)
-    if (d.kind === 'section') layout.moveSection(d.key, t.index)
-  }
-  const cancel = () => { stop.current(); finish() }
 
   const sectionIndex = (id: string) => layout.sections.findIndex(s => s.id === id)
   const newGroup = () => {
@@ -385,9 +262,9 @@ function EditNav({ entries }: { entries: NavEntries }) {
           // A group whose pages aren't there yet (no Google service connected) has nothing to arrange.
           if (sec.items.length && !sec.items.some(p => entries[p])) return null
           return (
-            <div key={sec.id} className="nav-edit-group" data-section={sec.id} data-flip={`s:${sec.id}`}
+            <div key={sec.id} className="nav-edit-group" data-section={sec.id}
               data-lifted={(drag?.kind === 'section' && drag.key === sec.id) || undefined}>
-              <div className="nav-edit-head nav-edit-row" data-edit-section={sec.id}>
+              <div className="nav-edit-head nav-edit-row" data-edit-section={sec.id} data-flip={`h:${sec.id}`}>
                 <input className="nav-edit-input group" value={sec.name} placeholder="No heading" aria-label="Group name" maxLength={40}
                   onChange={e => { layout.renameSection(sec.id, e.target.value); const el = e.currentTarget; if (el.scrollWidth <= el.clientWidth) el.scrollLeft = 0 }}
                   onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur() } }} />

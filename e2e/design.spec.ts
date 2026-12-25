@@ -435,3 +435,35 @@ test('a sound of one’s own: add a file, pick the part that plays, and it is th
   await editor.getByRole('button', { name: 'Delete' }).click()
   await expect(sound).toContainText('Your system’s')
 })
+
+test('projects in the sidebar: dragged without edit mode, pinned to the top, and only the first five until Show more', async ({ app }) => {
+  await addProjects(app, ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'])
+  await app.evaluate(() => { location.hash = '#/home' })
+  const group = app.locator('.nav-group[data-section="projects"]')
+  const names = () => group.locator('.nav-item-fold:not([data-folded]) .nav-link .nav-text').allTextContents()
+  await expect.poll(names).toEqual(['One', 'Two', 'Three', 'Four', 'Five'])
+  await group.getByRole('button', { name: 'Show 2 more projects' }).click()
+  await expect.poll(names).toEqual(['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'])
+
+  await group.getByRole('link', { name: 'Seven' }).click({ button: 'right' })
+  await app.getByRole('menuitem', { name: 'Pin to the top' }).click()
+  await group.getByRole('button', { name: 'Show fewer projects' }).click()
+  await expect.poll(names).toEqual(['Seven', 'One', 'Two', 'Three', 'Four'])
+  await app.waitForTimeout(400) // the rows have finished sliding
+
+  // Dragged by the row itself. Letting go doesn't open it.
+  const from = (await group.getByRole('link', { name: 'Three' }).boundingBox())!, to = (await group.getByRole('link', { name: 'One' }).boundingBox())!
+  await app.mouse.move(from.x + 40, from.y + from.height / 2)
+  await app.mouse.down()
+  await app.mouse.move(to.x + 40, to.y + 4, { steps: 8 })
+  await expect(group.locator('.nav-item-fold[data-lifted]')).toHaveCount(1)
+  await app.mouse.up()
+  await expect.poll(names).toEqual(['Seven', 'Three', 'One', 'Two', 'Four'])
+  expect(await app.evaluate(() => location.hash)).toBe('#/home')
+
+  // A finished project leaves the sidebar.
+  await group.getByRole('link', { name: 'Two' }).click({ button: 'right' })
+  await app.getByRole('menuitem', { name: 'Change status' }).click()
+  await app.getByRole('menuitemradio', { name: 'Done' }).click()
+  await expect.poll(names).toEqual(['Seven', 'Three', 'One', 'Four', 'Five'])
+})

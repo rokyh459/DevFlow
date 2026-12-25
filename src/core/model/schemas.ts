@@ -56,6 +56,7 @@ export const projectSchema = record({
   repo: z.string().regex(REPO_NAME, 'Use owner/name').nullable().default(null).describe('Connected GitHub repo, owner/name'),
   repoSince: isoDate.nullable().default(null).describe('When the repo was connected. Managed by DevFlow'),
   targetDate: dayDate.nullable().default(null),
+  pinned: z.boolean().default(false).describe('Kept at the top of the projects'),
   automation: z.boolean().default(true).describe('Move tasks automatically when their branches, PRs and issues change'),
   google: z.array(googleRefSchema).default([]).describe('Gmail conversations and Calendar events that belong to the project'),
   order: z.number().default(0),

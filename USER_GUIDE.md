@@ -54,6 +54,10 @@ A project can have a **logo**: choose or drop a picture in **New project**, or l
 menu. It is made small and kept with the project, so it is in the backup too. Its colour shows behind a
 see-through logo. Without a logo, the key is shown.
 
+Right-click a project in the sidebar, or open the ⋯ menu on its card or page, to **pin** it or **change its status**.
+Pinned projects stay at the top of the sidebar's projects and of the Projects page. A project that is Done leaves the
+sidebar; it is on the Projects page under **All**.
+
 | Tab | What it is for |
 |---|---|
 | Overview | The goal, progress, what is next, the milestones ahead, pinned notes, and the repo in short |
@@ -335,10 +339,13 @@ to each. If something says your sign-in doesn't allow it yet, sign in to GitHub 
 
 ## Your sidebar
 
-The pencil at the top of the sidebar turns on editing. Right-clicking something in it, Settings → Appearance and ⌘K get
+Drag a page, a project or a group's name to where you want it; Esc puts it back. Pinned projects stay above the others.
+With more than five projects, the rest wait behind **Show more**; the open one and the pinned ones always show.
+
+For everything else, the pencil at the top of the sidebar turns on editing. Right-clicking something in it, Settings → Appearance and ⌘K get
 you there too.
 
-- Drag pages and projects by their dots, or focus the dots and press ↑ ↓. They can go in any group.
+- Move pages and projects by their dots (this is the way on a touch screen), or focus the dots and press ↑ ↓. They can go in any group.
 - Add, rename, move and remove groups. Click a group's name outside editing to fold it.
 - Rename pages, and hide what you don't use. Hidden things wait at the bottom while editing.
 - **Reset** brings back the original.

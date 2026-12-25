@@ -60,12 +60,14 @@ export const useSidebar = create<SidebarState>((set, get) => ({
 export const NAV_KEY = 'devflow-nav'
 
 export interface NavSection { id: string; name: string; items: string[] }
-export interface NavLayout { sections: NavSection[]; labels: Record<string, string>; hidden: string[]; folded: string[] }
+export interface NavLayout { sections: NavSection[]; labels: Record<string, string>; hidden: string[]; folded: string[]; /** All projects show, not only the first few. */ all?: boolean }
 
 const PAGES = NAV.map(i => i.path)
 const isProject = (path: string) => path.startsWith('projects/')
 /** New projects land in this group, or in the last one if it was removed. */
 export const PROJECTS_GROUP = 'projects'
+/** That group shows this many (more when more are pinned) until “Show more”. */
+export const PROJECTS_SHOWN = 5
 /** All tasks, docs and notes, in a project or not. (Its id is from when it held only what had no project.) */
 export const UNSORTED_GROUP = 'unsorted'
 const LOOSE = UNSORTED.map(i => i.path)
@@ -89,7 +91,7 @@ const unsortedGroup = (name = 'Everything'): NavSection => ({ id: UNSORTED_GROUP
 
 export const defaultLayout = (): NavLayout => ({
   sections: [{ id: 'top', name: '', items: PAGES.filter(p => ![...LOOSE, ...ACCOUNT, ...SERVICES, ...TOOLS, ...DAILY].includes(p)) }, routineGroup(), unsortedGroup(), { id: PROJECTS_GROUP, name: 'Your projects', items: [] }, githubGroup(), googleGroup(), toolsGroup()],
-  labels: {}, hidden: [], folded: [],
+  labels: {}, hidden: [], folded: [], all: false,
 })
 
 /** Where something that has no place yet goes: pages to the first group, the rest to their own. */
@@ -104,11 +106,33 @@ const homeOf = (path: string, sections: NavSection[]) => {
   return i < 0 ? sections.length - 1 : i
 }
 
+/** Pinned projects come first in their group; the rest keeps its order. */
+const pinsFirst = (items: string[], pins: string[]) => (pins.length ? [...items.filter(p => pins.includes(p)), ...items.filter(p => !pins.includes(p))] : items)
+
+/** The groups with a page or project moved into one of them, right after another there (null: first). */
+export function placeItem(sections: NavSection[], path: string, section: string, after: string | null, pins: string[]): NavSection[] {
+  if (!sections.some(s => s.id === section)) return sections
+  return sections.map(s => {
+    const items = s.items.filter(p => p !== path)
+    if (s.id !== section) return { ...s, items }
+    items.splice(after === null ? 0 : items.indexOf(after) + 1, 0, path)
+    return { ...s, items: pinsFirst(items, pins) }
+  })
+}
+/** The groups with one moved right after another (null: first). */
+export function placeSection(sections: NavSection[], id: string, after: string | null): NavSection[] {
+  const moved = sections.find(s => s.id === id)
+  if (!moved || after === id) return sections
+  const rest = sections.filter(s => s !== moved)
+  rest.splice(after === null ? 0 : rest.findIndex(s => s.id === after) + 1, 0, moved)
+  return rest
+}
+
 /**
  * Drops unknown pages and duplicates, gives everything unplaced a place, keeps at least one group.
  * `projects` is null until they have loaded; until then their places are kept as they are.
  */
-export function normalize(layout: NavLayout, projects: string[] | null): NavLayout {
+export function normalize(layout: NavLayout, projects: string[] | null, pins: string[] = []): NavLayout {
   const known = (p: string) => PAGES.includes(p) || (isProject(p) && (!projects || projects.includes(p)))
   const seen = new Set<string>()
   const fresh = (p: string) => known(p) && !seen.has(p) && !!seen.add(p)
@@ -116,8 +140,9 @@ export function normalize(layout: NavLayout, projects: string[] | null): NavLayo
   let sections = layout.sections.map(sec => ({ ...sec, items: sec.items.filter(fresh) }))
   if (!sections.length) sections = [{ id: 'top', name: '', items: [] }]
   for (const p of [...PAGES, ...(projects ?? [])]) if (!seen.has(p)) sections[homeOf(p, sections)].items.push(p)
+  sections = sections.map(sec => ({ ...sec, items: pinsFirst(sec.items, pins) }))
   const ids = new Set(sections.map(sec => sec.id))
-  return { sections, labels: layout.labels ?? {}, hidden, folded: (layout.folded ?? []).filter(id => ids.has(id)) }
+  return { sections, labels: layout.labels ?? {}, hidden, folded: (layout.folded ?? []).filter(id => ids.has(id)), all: !!layout.all }
 }
 
 /** In version 3 Unsorted was one page. It becomes a group above the projects, with the name it had; hidden stays hidden. */
@@ -231,8 +256,10 @@ function saved(): NavLayout {
 interface NavLayoutState extends NavLayout {
   editing: boolean
   projects: string[] | null
-  /** Which projects there are, in their default order. Places of ones that went away are kept until the next edit. */
-  setProjects(paths: string[]): void
+  /** The pinned ones of them. */
+  pins: string[]
+  /** Which projects there are and which are pinned, in their default order. Places of ones that went away are kept until the next edit. */
+  setProjects(paths: string[], pins: string[]): void
   setEditing(on: boolean): void
   /** Moves a page into a group at an index (the index in that group without the page). */
   moveItem(path: string, toSection: string, index: number): void
@@ -242,6 +269,11 @@ interface NavLayoutState extends NavLayout {
    */
   nudgeItem(path: string, by: -1 | 1, shown?: (path: string) => boolean): void
   moveSection(id: string, index: number): void
+  /** Lets go of a dragged page or project, or a group, right after another (null: first). */
+  dropItem(path: string, section: string, after: string | null): void
+  dropSection(id: string, after: string | null): void
+  /** All projects, or only the first few. */
+  showAll(all: boolean): void
   addSection(name?: string): string
   renameSection(id: string, name: string): void
   removeSection(id: string, shown?: (path: string) => boolean): void
@@ -256,8 +288,8 @@ const newId = () => `g${Date.now().toString(36)}${Math.random().toString(36).sli
 
 export const useNavLayout = create<NavLayoutState>((set, get) => {
   const save = (next: Partial<NavLayout>) => {
-    const { sections, labels, hidden, folded } = { ...get(), ...next }
-    const layout = normalize({ sections, labels, hidden, folded }, get().projects)
+    const { sections, labels, hidden, folded, all } = { ...get(), ...next }
+    const layout = normalize({ sections, labels, hidden, folded, all }, get().projects, get().pins)
     set(layout)
     localStorage.setItem(NAV_KEY, JSON.stringify({ ...layout, version: 15 }))
   }
@@ -266,7 +298,8 @@ export const useNavLayout = create<NavLayoutState>((set, get) => {
     ...normalize(saved(), null),
     editing: false,
     projects: null,
-    setProjects: projects => set({ projects, ...normalize(saved(), projects) }),
+    pins: [],
+    setProjects: (projects, pins) => set({ projects, pins, ...normalize(saved(), projects, pins) }),
     setEditing: editing => set({ editing }),
     moveItem: (path, toSection, index) => {
       const sections = without(path)
@@ -276,12 +309,14 @@ export const useNavLayout = create<NavLayoutState>((set, get) => {
       save({ sections, hidden: get().hidden.filter(p => p !== path) })
     },
     nudgeItem: (path, by, shown = () => true) => {
-      const { sections } = get()
+      const { sections, pins } = get()
+      const pinned = pins.includes(path)
       const si = sections.findIndex(sec => sec.items.includes(path))
       if (si < 0) return
       const i = sections[si].items.indexOf(path)
       let j = i + by
-      while (sections[si].items[j] && !shown(sections[si].items[j])) j += by
+      // Pinned ones stay above the rest: past the last of its own kind, it goes on to the next group.
+      while (sections[si].items[j] && (!shown(sections[si].items[j]) || pins.includes(sections[si].items[j]) !== pinned)) j += by
       if (j >= 0 && j < sections[si].items.length) return get().moveItem(path, sections[si].id, j)
       let to = si + by
       while (sections[to]?.items.length && !sections[to].items.some(shown)) to += by
@@ -296,6 +331,9 @@ export const useNavLayout = create<NavLayoutState>((set, get) => {
       sections.splice(Math.max(0, Math.min(index, sections.length)), 0, sec)
       save({ sections })
     },
+    dropItem: (path, section, after) => save({ sections: placeItem(get().sections, path, section, after, get().pins), hidden: get().hidden.filter(p => p !== path) }),
+    dropSection: (id, after) => save({ sections: placeSection(get().sections, id, after) }),
+    showAll: all => save({ all }),
     addSection: (name = 'New group') => {
       const id = newId()
       save({ sections: [...get().sections, { id, name, items: [] }] })

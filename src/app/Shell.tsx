@@ -161,11 +161,12 @@ function Sidebar() {
   const rail = collapsed && !drawer
   const setProjects = useNavLayout(s => s.setProjects)
   const paths = loaded && projects.map(p => projectHref(p)).join()
-  useLayoutEffect(() => { if (paths !== undefined) setProjects(paths ? paths.split(',') : []) }, [paths])
+  const pins = projects.filter(p => p.pinned).map(p => projectHref(p)).join()
+  useLayoutEffect(() => { if (paths !== undefined) setProjects(paths ? paths.split(',') : [], pins ? pins.split(',') : []) }, [paths, pins])
   const entry = (i: NavItem, count = 0, attention = false) => ({ label: i.label, icon: <i.icon size={18} strokeWidth={1.8} />, count, attention })
   const entries: NavEntries = {
     ...Object.fromEntries(NAV.filter(i => !i.path.startsWith('google/') || google?.services.some(s => i.path === `google/${s}`)).map(i => [i.path, entry(i, i.path === 'inbox' ? open : 0)])),
-    ...Object.fromEntries(projects.map(p => [projectHref(p), { label: p.name, icon: <ProjectMark project={p} />, project: true }])),
+    ...Object.fromEntries(projects.map(p => [projectHref(p), { label: p.name, icon: <ProjectMark project={p} />, project: p }])),
   }
 
   return (

@@ -654,6 +654,8 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 .project-card { display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-4) var(--s-5); }
 .project-card header { display: flex; align-items: flex-start; gap: var(--s-3); }
 .project-card header > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.project-card header > .btn { position: relative; z-index: 1; margin: -2px -6px 0 0; }
+.project-card header > .note-pin { flex: none; margin-top: 5px; }
 .project-card h2 { font: var(--t-title); }
 .project-card .project-mark { margin-top: 2px; }
 .project-repo { display: flex; align-items: center; gap: 5px; font: var(--t-meta); color: var(--text-faint); overflow: hidden; white-space: nowrap; animation: fade-end linear both; animation-timeline: scroll(self inline); }
