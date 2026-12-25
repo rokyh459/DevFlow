@@ -1,14 +1,26 @@
 /* A project's folder on this computer. */
-.folder-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
+.folder-card { display: grid; grid-template-columns: minmax(0, 1fr); }
 .folder-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
 .folder-what { flex: 1 1 14rem; min-width: 0; }
 .folder-what h2 { font: var(--t-title); overflow-wrap: anywhere; }
-.folder-path { font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.folder-path { display: flex; flex-wrap: wrap; gap: 0 var(--s-3); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .folder-actions, .folder-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+/* The space at its end is part of the label. */
+.folder-open-in { white-space: pre; }
 .folder-git { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin-top: var(--s-1); color: var(--text-muted); }
-.folder-other { display: flex; align-items: center; gap: var(--s-2); color: var(--text-muted); }
+.folder-other { margin-top: var(--s-4); display: flex; align-items: center; gap: var(--s-2); color: var(--text-muted); }
 .folder-other svg { flex: none; color: var(--amber); }
 .folder-other strong { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+/* How far Start work is: only there while it goes on, or when it couldn't. */
+.work-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); min-height: 2rem; padding-top: var(--s-3); color: var(--text-muted); }
+.work-line ol { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); margin: 0; padding: 0; list-style: none; }
+.work-line li { display: flex; align-items: center; gap: var(--s-2); }
+.work-line li svg, .work-line li .spinner { flex: none; width: 14px; height: 14px; }
+.work-line li[data-is='done'] svg { color: var(--green); }
+.work-line li[data-is='now'] { color: var(--text); font-weight: 600; }
+.work-line li[data-is='failed'] { color: var(--red); font-weight: 600; }
+.work-line > p { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.work-do { display: flex; align-items: center; gap: var(--s-1); }
 .dropdown-trigger.folder-branch { width: max-content; max-width: min(100%, 22rem); margin-left: calc(-1 * var(--s-2)); }
 .folder-tree { position: relative; z-index: 1; display: flex; gap: var(--s-1); }
 
@@ -44,6 +56,7 @@
 .service .home-what .mono { font-family: var(--ff-mono); font-size: var(--fs-xs); }
 .service-now { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2); }
 .folder-port { display: inline-flex; align-items: center; gap: var(--s-1); min-height: 1.5rem; color: var(--accent-text); font-family: var(--ff-mono); font-size: var(--fs-xs); }
+.folder-port[data-plain] { color: var(--text-muted); }
 /* The log fills its window: tools in one row, and under it nothing but lines. */
 .log-tools { display: flex; align-items: center; gap: var(--s-2); flex: none; padding: var(--s-2); border-bottom: 1px solid var(--border-muted); }
 .log-tools > .control { flex: 0 1 14rem; }
@@ -68,10 +81,18 @@
   /* The two icons stay beside the name; the buttons get a line of their own. */
   .folder-what { flex-basis: 8rem; }
   .folder-actions { order: 1; flex: 1 1 100%; }
+  .folder-actions > .btn { flex: 1 1 auto; min-width: 0; }
+  /* Three in one row: the editor by its name alone, the terminal by its icon. Both are still read out in full. */
+  .folder-open-in { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .folder-actions > .folder-terminal { flex: none; }
+  .folder-terminal > .btn-label { display: none; }
   .folder-views > :not(.segmented) { flex-basis: 100%; }
   .service.service { flex-wrap: wrap; row-gap: var(--s-2); }
-  .service .home-what { flex: 1 1 calc(100% - 4rem); }
-  .service-now { flex: 1 1 100%; }
+  /* A lone button stays beside the name; more than fits goes under it. */
+  .service .home-what { flex: 1 1 8rem; }
+  .service-now { flex: 0 1 auto; margin-left: auto; }
+  /* Its page has it: here it would push the last button to a line of its own. */
+  .folder-port[data-plain] { display: none; }
 }
 @media (pointer: coarse) { .folder-port { min-height: 2.75rem; } }
 

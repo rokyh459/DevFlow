@@ -427,6 +427,13 @@ along. When they would be written over, nothing happens and DevFlow says which f
 - **Services** lists the scripts in `package.json` (those of a workspace's packages too) and the containers of the Compose file.
   Start and stop them, open the port they are on, and follow their log, where you can also find lines, open links, clear, stop and restart. A script keeps running when you close the browser, and
   DevFlow stops only the scripts it started. Unlinking the folder stops them.
+- **Start work** does it all in one click: starts the containers, waits until they are ready, runs `dev`, and opens the site and your
+  editor. A line shows how far it is, and what went wrong with the log beside it. **Cancel** goes no further. Once everything runs the
+  button is **Stop work**. With several scripts to choose from, pick one under **⋯ → Start work runs**.
+- **Containers** come from a Compose file, in the folder or up to two folders down. **Start all** and **Stop all** are beside their
+  heading under Services. Stopping keeps the containers and their data.
+  The databases, caches and storage among them are connected and put in the project's **Data** tab by themselves, and **Open data**
+  beside a container opens it. This also works for containers you started in a terminal.
 - **.env** compares each `.env` (with `.env.local`) to its `.env.example` and names the keys that are missing from either. **Copy**
   gives you the missing lines to paste, without values. DevFlow never reads a value out of these files or changes them.
 - **Map** draws how the code hangs together: folders, and arrows to what they import from. Press the arrow on a folder (or double-click it) to see its files,
@@ -526,7 +533,7 @@ and what you copy or paste into a note yourself is backed up like the rest of th
 **In a project.** The **Data** tab of a project holds the connections it uses. **Pick from connected** ticks them from what you
 already have; **Connect new** adds a database, cache or object storage and puts it in the project. From the other side,
 **⋯ → Projects…** on a connection picks its projects; one can be in several. **Take out of project** leaves the connection as
-it is. This is kept with the connection, so on this computer only.
+it is. Containers from the project's own Compose file are put here by themselves; one you take out isn't put back. This is kept with the connection, so on this computer only.
 
 **Credentials**, on each connection's ⋯ menu and page, shows the host, user and password, and the whole of it as a URL,
 `.env` lines and a terminal command. Secrets are hidden until you press **Show secrets**; **Copy** always copies the real ones.

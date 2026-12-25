@@ -1,6 +1,7 @@
-import React, { Suspense, useEffect, useState } from 'react'
-import { Code2, Copy, ExternalLink, FolderOpen, FolderSync, GitBranch, GitCommitHorizontal, Github, MoreHorizontal, RefreshCw, SquareTerminal, TriangleAlert, Unplug } from 'lucide-react'
-import { folderName, local, otherRepo, unlinkFolder, type FolderStatus, type LocalApps, type LocalGit, type Worktree } from '../../core/local/client'
+import React, { Suspense, useEffect, useRef, useState } from 'react'
+import { Code2, Copy, ExternalLink, FolderOpen, FolderSync, GitBranch, GitCommitHorizontal, Github, MoreHorizontal, Play, RefreshCw, Square, SquareTerminal, TriangleAlert, Unplug, X } from 'lucide-react'
+import { folderName, local, otherRepo, unlinkFolder, type FolderStatus, type LocalApps, type LocalCompose, type LocalGit, type LocalScript, type Worktree } from '../../core/local/client'
+import { allUp, scriptKey, workScript, workScripts } from '../../core/local/work'
 import { sameRepo } from '../../core/github/names'
 import type { Project } from '../../core/model/schemas'
 import { ago, plural } from '../../app/format'
@@ -10,6 +11,7 @@ import { Section } from '../../app/Shell'
 import { useUi } from '../../app/state'
 import { Button, Card, EmptyState, Ghost, IconButton, Menu, SearchField, Segmented, type MenuEntry } from '../../ui'
 import { HelperSetup } from '../databases/Databases'
+import { scanNow, useScanning } from '../databases/scan'
 import { useHelper, useLoad } from '../databases/shared'
 import { Diff } from '../github/Diff'
 import { ListItem } from '../home/cards'
@@ -19,6 +21,8 @@ import { Env } from './Env'
 import { openFolderPicker } from './FolderPicker'
 import { Services } from './Services'
 import { Part, useFolder } from './shared'
+import { cancelWork, chooseScript, chosenScript, startWork, stopWork, useWork } from './work'
+import { WorkLine } from './WorkLine'
 import './local.css'
 
 const MapPage = React.lazy(() => import('./map/MapPage').then(m => ({ default: m.MapPage })))
@@ -49,15 +53,29 @@ function Linked({ project, folder }: { project: Project; folder: string }) {
   // It changes outside of DevFlow: read again when the person comes back from their editor.
   useEffect(() => { addEventListener('focus', reload); return () => removeEventListener('focus', reload) }, [reload])
   const scripts = useLoad(`folder-scripts:${folder}`, () => local.scripts(folder)), compose = useLoad(`folder-compose:${folder}`, () => local.containers(folder)), env = useLoad(`folder-env:${folder}`, () => local.env(folder))
+  const work = useWork(s => s[folder]), first: View = data && !data.git ? 'services' : 'changes', view = VIEWS.find(v => v === asked) ?? first
+  // A server goes up, crashes or is stopped in a terminal without telling: looked at while the page is on screen, most often where it is what the page is about.
+  const again = useRef(() => {}); again.current = () => { scripts.reload(); compose.reload() }
+  // One that is still being answered is waited for: asking again would throw that answer away, and a slow Docker would never be heard.
+  const peek = useRef(() => {}); peek.current = () => { if (!scripts.loading) scripts.reload(); if (!compose.loading) compose.reload() }
+  const often = view === 'services' || !!work && !work.error
+  useEffect(() => {
+    const look = () => { if (document.visibilityState === 'visible') peek.current() }, timer = setInterval(look, often ? 3000 : 15_000)
+    addEventListener('focus', look)
+    return () => { clearInterval(timer); removeEventListener('focus', look) }
+  }, [often])
+  useEffect(() => { again.current() }, [work?.at, !work, work?.error])
+  // A database that starts here is connected, and put in the project's Data (databases/scan.ts).
+  const up = (compose.data?.services ?? []).filter(s => s.running).map(s => s.container).join()
+  useScanning(!!up)
+  useEffect(() => { if (up) void scanNow(false) }, [up])
   const [find, setFind] = useState(''), [row, setRow] = useState<HTMLElement | null>(null)
   if (error) return <EmptyState art="missing" title="This folder can’t be read" actions={<><Button variant="primary" icon={<FolderSync size={14} />} onClick={() => openFolderPicker(project, null)}>Choose folder</Button><Button icon={<RefreshCw size={14} />} loading={loading} onClick={reload}>Try again</Button></>}>{error.message}</EmptyState>
-  // Without git there are no changes to begin with.
-  const first: View = data && !data.git ? 'services' : 'changes', view = VIEWS.find(v => v === asked) ?? first
   if (!data) return <Ghost><Standing project={project} folder={folder} status={SAMPLE} /></Ghost>
   const running = (scripts.data ?? []).filter(s => s.run?.running).length + (compose.data?.services ?? []).filter(s => s.running).length, missing = (env.data?.places ?? []).reduce((n, p) => n + p.missing.length, 0)
   return (
     <div className="stack folder-page">
-      <Standing project={project} folder={folder} status={data} reload={reload} loading={loading} />
+      <Standing project={project} folder={folder} status={data} reload={reload} loading={loading} runs={{ scripts: scripts.data, compose: compose.data ?? (compose.error ? NONE : undefined), again: () => again.current() }} />
       <div className="folder-views">
         <Segmented<View> label="View" value={view} onChange={v => setParams({ view: v === first ? null : v, see: null, file: null, dir: null, affects: null, with: null })} options={[
           { value: 'changes', label: <>Changes<Count n={data.git ? data.git.files.length + data.git.moreFiles : 0} says="not committed" /></> },
@@ -89,12 +107,23 @@ function useOtherRepo(repo: string | null, git: LocalGit | null) {
   return other
 }
 
-function Standing({ project, folder, status, reload, loading }: { project: Project; folder: string; status: FolderStatus; reload?: () => void; loading?: boolean }) {
+const NONE: LocalCompose = { file: null, services: [] }
+interface Runs { scripts?: LocalScript[]; compose?: LocalCompose; again: () => void }
+const contained = (c?: LocalCompose) => { const all = c?.services.length ?? 0, on = c?.services.filter(s => s.running).length ?? 0; return !all ? null : on && on < all ? `${on} of ${plural(all, 'container')} running` : `${plural(all, 'container')} ${on ? 'running' : 'stopped'}` }
+
+function Standing({ project, folder, status, reload, loading, runs }: { runs?: Runs; project: Project; folder: string; status: FolderStatus; reload?: () => void; loading?: boolean }) {
   const [apps, setApps] = useState<LocalApps>(), git = status.git, other = useOtherRepo(project.repo, git)
   useEffect(() => { if (reload) void local.apps().then(setApps, () => {}) }, [!!reload])
+  const work = useWork(s => s[folder]), [stopping, setStopping] = useState(false), [, chose] = useState(0)
+  const scripts = runs?.scripts ?? [], script = workScript(scripts, chosenScript(folder)), compose = runs?.compose, some = workScripts(scripts)
+  // Said only once both have answered: without the containers, half of it would look like all of it.
+  const known = !!runs?.scripts && !!compose, can = known && (!!script || !!compose.file), on = can && (!script || !!script.run?.running) && (!compose?.file || allUp(compose)), working = !!work && !work.error
+  const stop = async () => { setStopping(true); await stopWork(folder, script); setStopping(false); runs?.again() }
+  const held = contained(compose)
   const editor = apps && (apps.editors.find(a => a.id === chosenApp('editor')) ?? apps.editors[0])
   const inside = (kind: 'editor' | 'terminal'): MenuEntry<string>[] => (apps?.[kind === 'editor' ? 'editors' : 'terminals'] ?? []).map(a => ({ value: `${kind}:${a.id}`, label: a.name, checked: a.id === chosenApp(kind) }))
   const pick = (v: string) => {
+    if (v.startsWith('run:')) { chooseScript(folder, v.slice(4)); chose(n => n + 1); return }
     const [kind, app] = v.split(':')
     if (kind === 'editor' || kind === 'terminal') void openIn(folder, kind, { app })
     else if (v === 'copy') void navigator.clipboard.writeText(folder).then(() => useUi.getState().toast({ text: 'Copied the path' }))
@@ -107,25 +136,30 @@ function Standing({ project, folder, status, reload, loading }: { project: Proje
         <span className="home-sign" aria-hidden="true"><FolderOpen size={18} /></span>
         <div className="folder-what">
           <h2 title={folder}>{folderName(folder)}</h2>
-          {git ? <p className="folder-git"><Branch folder={folder} git={git} reload={reload} /><span>{git.head ? summary(git) : 'No commits yet'}</span></p>
-            : <p className="folder-path mono faint">{folder}</p>}
+          {git ? <p className="folder-git"><Branch folder={folder} git={git} reload={reload} /><span>{[git.head ? summary(git) : 'No commits yet', held].filter(Boolean).join(' · ')}</span></p>
+            : <p className="folder-path faint"><span className="mono">{folder}</span>{held && <span>{held}</span>}</p>}
         </div>
         <div className="folder-actions">
           {!project.repo && git?.github && <Button icon={<Github size={14} />} title={`Connect the project to ${git.github}`} onClick={() => void act('project.update', { id: project.id, repo: git.github })}>Connect repo</Button>}
-          {apps && !apps.editors.length ? null : <Button variant="primary" icon={<Code2 size={14} />} disabled={!apps} onClick={() => void openIn(folder, 'editor')}>{editor ? `Open in ${editor.name}` : 'Open in editor'}</Button>}
-          {apps && !apps.terminals.length ? null : <Button icon={<SquareTerminal size={14} />} disabled={!apps} onClick={() => void openIn(folder, 'terminal')}>Terminal</Button>}
+          {can && (working ? <Button icon={<X size={14} />} onClick={() => void cancelWork(folder)}>Cancel</Button>
+            : on || stopping ? <Button icon={<Square size={14} />} loading={stopping} onClick={() => void stop()}>Stop work</Button>
+            : <Button variant="primary" icon={<Play size={14} />} onClick={() => void startWork(folder)}>Start work</Button>)}
+          {apps && !apps.editors.length ? null : <Button variant={runs && !known || can && !on ? undefined : 'primary'} icon={<Code2 size={14} />} disabled={!apps} onClick={() => void openIn(folder, 'editor')}><span className="folder-open-in">Open in </span>{editor ? editor.name : 'editor'}</Button>}
+          {apps && !apps.terminals.length ? null : <Button className="folder-terminal" aria-label="Terminal" icon={<SquareTerminal size={14} />} disabled={!apps} onClick={() => void openIn(folder, 'terminal')}>Terminal</Button>}
         </div>
         <div className="folder-tools">
           <IconButton label="Read the folder again" disabled={!reload} onClick={() => reload?.()}><RefreshCw size={15} className={loading ? 'spin' : ''} /></IconButton>
           <Menu label="Folder actions" placement="bottom-end" onPick={pick} items={[
             ...(inside('editor').length > 1 ? [{ value: 'editors', label: 'Editor', icon: <Code2 size={14} />, items: inside('editor') }] : []),
             ...(inside('terminal').length > 1 ? [{ value: 'terminals', label: 'Terminal', icon: <SquareTerminal size={14} />, items: inside('terminal') }] : []),
+            ...(some.length > 1 ? [{ value: 'runs', label: 'Start work runs', icon: <Play size={14} />, items: some.map(s => ({ value: `run:${scriptKey(s)}`, label: s.dir ? `${s.name} in ${s.dir}` : s.name, checked: s === script })) }] : []),
             { value: 'copy', label: 'Copy the path', hint: folder, icon: <Copy size={14} /> }, { value: 'change', label: 'Choose another folder…', icon: <FolderSync size={14} /> },
             'divider', { value: 'unlink', label: 'Unlink the folder', icon: <Unplug size={14} /> }]}
             trigger={p => <IconButton label="Folder actions" {...p}><MoreHorizontal size={16} /></IconButton>} />
         </div>
       </div>
       {other && <p className="folder-other"><TriangleAlert size={14} aria-hidden="true" /><span>This folder is from <strong>{other}</strong>, not <strong>{project.repo}</strong>.</span></p>}
+      <WorkLine folder={folder} work={work} compose={compose} again={() => runs?.again()} />
     </Card>
   )
 }

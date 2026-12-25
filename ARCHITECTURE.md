@@ -428,7 +428,9 @@ its helper when that is another build of the same or a newer version. It only re
 WampServer's `wampmanager.conf`, and on the usual ports, told apart by how they answer. `scan.ts` asks every 20 seconds while
 one of the pages is on screen; `connectFound` decides what changes: a running container is added, something on a port only
 when the usual sign-in works, and a connection the scan made (`auto`) follows its container to a new port or password. One
-edited by hand isn't touched, and one removed by hand is remembered in `devflow_db_scan` and not added again. The saved
+edited by hand isn't touched. A running container whose Compose file is in a project's folder goes in that project (`linkFound`;
+the Folder tab scans too while containers run), unless it was taken out by hand (`apart`). One removed by hand is
+remembered in `devflow_db_scan` and not added again. The saved
 connections, passwords included, are `devflow_db_servers` in `chrome.storage.local`: per computer, outside every workspace,
 never backed up, and the extension and the desktop app each have their own.
 
@@ -481,7 +483,10 @@ only pointed out (`otherRepo`). Requests are `local.…` ops on the databases' c
   `~/.devflow/runs/<hash>`: `job.json`, `log` (the end of it, `cut` counts what went), `beat` (touched twice a second) and
   `end.json`. To stop it the helper makes a file called `stop` and the runner ends its own process group, so nothing is ever
   ended by a number that may be another process by now. The environment is never written down. Unlinking a folder stops its runs.
-  Containers are matched by Compose's `working_dir` label, and only services of the project's own Compose file are touched.
+  Containers are matched by Compose's `working_dir` label, and only services of the project's own Compose file are touched. That file is in the folder or the nearest
+  one inside it, two down at most. `compose` starts all of them as a run like a script's (`up` in the answer of `containers`), since
+  fetching images takes longer than a request may. **Start work** (`features/local/work.ts`, choices in `core/local/work.ts`) is made of these
+  same requests, one after the other, and lives in a store, so it goes on when the person looks at another page of DevFlow.
 - **.env files** (`env.js`): the helper answers with names of keys only. A value may take several lines and hold what looks like
   `NAME=…` (a private key does), so quotes and key blocks are followed to their end, and an unclosed quote ends the reading.
 - **The map** (`map.js`, `mapScan.js`). A process of its own reads the code (it is started and then asked how it is, since a big repo

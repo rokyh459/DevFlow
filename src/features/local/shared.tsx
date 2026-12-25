@@ -21,8 +21,8 @@ export function useFolder(projectId: string | null | undefined): string | null |
 }
 
 /** A part of a view. The only one there is has no heading: the view's own button says it. */
-export const Part = ({ title, count, alone, children }: { title: string; count?: ReactNode; alone: boolean; children: ReactNode }) =>
-  (alone ? <section className="section" aria-label={title}>{children}</section> : <Section title={title} count={count}>{children}</Section>)
+export const Part = ({ title, count, alone, actions, children }: { title: string; count?: ReactNode; alone: boolean; actions?: ReactNode; children: ReactNode }) =>
+  (alone ? <section className="section" aria-label={title}>{children}</section> : <Section title={title} count={count} actions={actions}>{children}</Section>)
 
 export interface State { text: string; tone: Tone }
 /** How a script or a container is, in the same words in the list and in its log. An older helper doesn't say how it ended. */
