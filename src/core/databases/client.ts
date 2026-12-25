@@ -65,6 +65,8 @@ export interface FoundServer {
   container?: string
   /** The Compose project it belongs to. */
   project?: string | null
+  /** The folder of its Compose file. Left out by an older helper. */
+  dir?: string | null
   image?: string
   running: boolean
   user?: string
@@ -277,9 +279,13 @@ export const saveServers = (added: Omit<DbServer, 'id' | 'createdAt'>[], changed
   return fresh.length
 })
 
+export interface Link { server: string; project: string }
 /** Puts connections in projects and takes them out. As stored, so this needs no key. */
-export const linkServers = (link: { server: string; project: string }[], unlink: { server: string; project: string }[]) => alone(async () => {
+export const linkServers = (link: Link[], unlink: Link[]) => alone(async () => {
   const all = ((await chrome.storage.local.get(SERVERS_KEY))[SERVERS_KEY] ?? []) as Stored[]
+  // What was taken out by hand stays out: said first, or a scan going on now could put it back.
+  const keys = (list: Link[]) => list.flatMap(l => { const s = all.find(s => s.id === l.server); return s?.container ? [apartKey(s, l.project)] : [] }), out = keys(unlink), into = keys(link)
+  if (out.length || into.length) { const { apart = [] } = await loadScan(), next = [...new Set([...apart, ...out])].filter(k => !into.includes(k)); if (next.join() !== apart.join()) await setScan({ apart: next }) }
   await chrome.storage.local.set({ [SERVERS_KEY]: all.map(s => {
     const own = (list: typeof link) => list.filter(l => l.server === s.id).map(l => l.project), out = own(unlink), into = own(link)
     return out.length || into.length ? { ...s, projects: [...new Set([...(s.projects ?? []), ...into])].filter(p => !out.includes(p)) } : s
@@ -302,7 +308,7 @@ export const sameServer = (a: { engine: DbEngine; host: string; port: number | n
 /* ── The scan ── */
 
 export const SCAN_KEY = 'devflow_db_scan'
-export interface ScanSettings { /** Connect what is found without asking. */ auto: boolean; /** Removed by hand, so not added again (placeKey). */ ignored: string[] }
+export interface ScanSettings { /** Connect what is found without asking. */ auto: boolean; /** Removed by hand, so not added again (placeKey). */ ignored: string[]; /** Taken out of a project by hand, so not put back (apartKey). */ apart?: string[] }
 export async function loadScan(): Promise<ScanSettings> {
   const base = { auto: true, ignored: [] }
   if (typeof chrome === 'undefined' || !chrome.storage?.local) return base
@@ -315,6 +321,22 @@ type Placed = { engine: DbEngine; host: string; port: number | null; container?:
 export const placeKey = (s: Placed) => (s.container ? `container:${s.container}` : `${ENGINES[s.engine].kind}:${place(s.host)}:${s.port}`)
 /** Whether a saved connection is this found one. */
 export const isFound = (s: Placed, f: Placed) => (s.container && f.container ? s.container === f.container : sameServer(s, f))
+
+const apartKey = (s: Placed, project: string) => `${project}|${placeKey(s)}`
+
+/** The projects a folder belongs to: those linked to it or to a folder around it, and only the nearest of these. */
+export function projectsAt(dir: string, folders: Record<string, string>): string[] {
+  const holds = Object.entries(folders).filter(([, f]) => dir === f || dir.startsWith(f) && /^[\\/]/.test(dir.slice(f.length))), near = Math.max(...holds.map(([, f]) => f.length))
+  return holds.filter(([, f]) => f.length === near).map(([id]) => id)
+}
+/** Which saved connections go in which projects: those of a running container whose Compose file is in the project's folder. */
+export function linkFound(servers: DbServer[], found: FoundServer[], folders: Record<string, string>, scan: ScanSettings): Link[] {
+  if (!scan.auto) return []
+  return found.flatMap(f => {
+    const s = f.dir && f.running ? servers.find(s => isFound(s, f)) : undefined
+    return s ? projectsAt(f.dir!, folders).filter(p => !s.projects?.includes(p) && !scan.apart?.includes(apartKey(s, p))).map(project => ({ server: s.id, project })) : []
+  })
+}
 
 export const fromFound = (f: FoundServer): Omit<DbServer, 'id' | 'createdAt'> => ({
   name: f.label, engine: f.engine, host: f.host, port: f.port ?? ENGINES[f.engine].port, user: f.user ?? ENGINES[f.engine].user,

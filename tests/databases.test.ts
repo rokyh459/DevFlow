@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { connectFound, fromFound, placeKey, type DbServer, type FoundServer, type SchemaTable } from '../src/core/databases/client'
+import { connectFound, fromFound, linkFound, placeKey, projectsAt, type DbServer, type FoundServer, type SchemaTable } from '../src/core/databases/client'
 import { connectionUrl, envLines, parseUrl, terminalCommand } from '../src/core/databases/url'
 import { addCommand, insertsOf, jsonOf, parseCsv, patternOf, plainJson, words } from '../src/features/databases/text'
 import { quick, spread } from '../src/features/databases/diagram/layout'
@@ -29,6 +29,26 @@ describe('what a scan connects', () => {
   it('does not bring back what was removed, or add anything when turned off', async () => {
     expect((await connectFound([], [found()], { auto: true, ignored: [placeKey(found())] }, async () => true)).added).toEqual([])
     expect((await connectFound([], [found()], { auto: false, ignored: [] }, async () => true)).added).toEqual([])
+  })
+})
+
+describe('what a project’s own containers are put in', () => {
+  const folders = { shop: '/code/shop', same: '/code/shop', all: '/code', other: '/code/shopping' }, mine = found({ dir: '/code/shop/docker' })
+  it('is the project with the nearest folder around the Compose file', () => {
+    expect(projectsAt('/code/shop/docker', folders)).toEqual(['shop', 'same'])
+    expect(projectsAt('/code/shopping', folders)).toEqual(['other'])
+    expect(projectsAt('/elsewhere', folders)).toEqual([])
+    expect(projectsAt('C:\\code\\shop\\db', { win: 'C:\\code\\shop' })).toEqual(['win'])
+  })
+  it('is only done for what runs, once, and never against the person', () => {
+    const one = { shop: '/code/shop' }, link = [{ server: 'a', project: 'shop' }]
+    expect(linkFound([saved()], [mine], one, scan)).toEqual(link)
+    expect(linkFound([saved({ auto: false })], [mine], one, scan)).toEqual(link)
+    expect(linkFound([saved()], [{ ...mine, running: false }], one, scan)).toEqual([])
+    expect(linkFound([saved()], [found()], one, scan)).toEqual([])
+    expect(linkFound([saved({ projects: ['shop'] })], [mine], one, scan)).toEqual([])
+    expect(linkFound([saved()], [mine], one, { ...scan, auto: false })).toEqual([])
+    expect(linkFound([saved()], [mine], one, { ...scan, apart: ['shop|container:shop-db'] })).toEqual([])
   })
 })
 

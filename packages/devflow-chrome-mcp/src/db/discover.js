@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 
@@ -143,6 +143,9 @@ async function containers() {
   return []
 }
 
+/** The folder of the Compose file that made it, by its real name, as linked folders are. */
+const folderOf = c => { const dir = c.Config?.Labels?.['com.docker.compose.project.working_dir']; if (!dir) return null; try { return realpathSync(dir) } catch { return dir } }
+
 export function fromContainer(c, platform = process.platform) {
   const image = c.Config?.Image ?? ''
   const kind = imageKind(image)
@@ -158,7 +161,7 @@ export function fromContainer(c, platform = process.platform) {
   const name = (c.Name ?? '').replace(/^\//, '')
   return {
     engine: kind.engine, host: inside || '127.0.0.1', port: published ?? (inside ? kind.inner : null), version: tag && /^\D{0,3}\d/.test(tag) ? tag : null, label: name, source: 'docker',
-    container: name, project: c.Config?.Labels?.['com.docker.compose.project'] ?? null, image, running, ...credentials(kind.engine, env, [...[c.Config?.Entrypoint ?? []].flat(), ...[c.Config?.Cmd ?? []].flat()].join(' ')),
+    container: name, project: c.Config?.Labels?.['com.docker.compose.project'] ?? null, dir: folderOf(c), image, running, ...credentials(kind.engine, env, [...[c.Config?.Entrypoint ?? []].flat(), ...[c.Config?.Cmd ?? []].flat()].join(' ')),
   }
 }
 
