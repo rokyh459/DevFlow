@@ -91,7 +91,7 @@ describe('conflicts', () => {
     expect(takenBy(now(), 'project.tasks', 'G').length).toBeGreaterThan(20)
   })
   it('a command’s own shorter keys make way for its longer ones', () => {
-    expect(replaceKeys({ theme: ['Y'] }, resolve({ theme: ['Y'] }).bindings, { id: 'theme', was: null, keys: 'Y Y' })).toEqual({ theme: ['Y Y'] })
+    expect(replaceKeys({ theme: [';'] }, resolve({ theme: [';'] }).bindings, { id: 'theme', was: null, keys: '; ;' })).toEqual({ theme: ['; ;'] })
   })
   it('after a sync the person’s own beat the ones that came, and the loser is told', () => {
     const { bindings, lost } = resolve({ theme: ['N'] })
