@@ -68,6 +68,27 @@ test('a project without a Compose file asks Docker nothing', async () => {
   await assert.rejects(ask('container', { folder: at, service: 'db', action: 'stop' }), /no service/)
 })
 
+test('a Compose file in a folder of the project is found, and all of it is started as a run with a log', only, async () => {
+  const at = project('nested', {}), bin = path.join(top, 'bin'), said = path.join(top, 'docker-said'), was = process.env.PATH
+  mkdirSync(path.join(at, 'deploy')); writeFileSync(path.join(at, 'deploy/compose.yaml'), 'services: {}\n')
+  mkdirSync(bin)
+  writeFileSync(path.join(bin, 'docker'), `#!/bin/sh\necho "$PWD|$*" >> '${said}'\ncase "$*" in "compose config --services") echo db;; "compose up -d") echo "pulling db";; esac\n`, { mode: 0o755 })
+  await ask('link', { path: at })
+  process.env.PATH = `${bin}:${was}`
+  try {
+    const before = await ask('containers', { folder: at })
+    assert.equal(before.file, 'deploy/compose.yaml'); assert.equal(before.up, null); assert.deepEqual(before.services.map(s => [s.service, s.running]), [['db', false]])
+    await ask('compose', { folder: at, action: 'start' })
+    const { up } = await until(async () => { const r = await ask('containers', { folder: at }); return !r.up.running && r })
+    assert.equal(up.code, 0)
+    assert.match((await ask('log', { folder: at, dir: up.dir, name: up.name })).text, /pulling db/)
+    await ask('compose', { folder: at, action: 'stop' })
+    const lines = readFileSync(said, 'utf8').split('\n')
+    for (const what of ['compose up -d', 'compose stop']) assert.ok(lines.includes(`${path.join(at, 'deploy')}|${what}`), what)
+    await assert.rejects(ask('compose', { folder: at, action: 'down' }), /start or stop/)
+  } finally { process.env.PATH = was }
+})
+
 test('what scripts and Docker say is read right', () => {
   assert.equal(plain('\x1b[1;32mok\x1b[0m \x1b]8;;http://x\x07link\x1b]8;;\x07'), 'ok link')
   assert.deepEqual(portsIn('Local: http://localhost:\x1b[1m5173\x1b[22m/ and http://0.0.0.0:8000, http://example.com:9000, http://[::1]:5173'), [5173, 8000])

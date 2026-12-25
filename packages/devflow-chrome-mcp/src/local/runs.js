@@ -28,6 +28,10 @@ export function managerOf(dir, root) {
   }
   return 'npm'
 }
+/** The folders in a folder that can be the project's own. Not links: those may lead out of it. */
+function inner(dir) {
+  try { return readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory() && !e.name.startsWith('.') && !/^(node_modules|dist|build|vendor|target|coverage)/.test(e.name)).map(e => path.join(dir, e.name)) } catch { return [] }
+}
 const MAX_PACKAGES = 40
 /** The folder itself, and the packages in it: one or two folders down, as workspaces have them. */
 function packages(root) {
@@ -36,10 +40,7 @@ function packages(root) {
     if (found.length >= MAX_PACKAGES) return
     if (existsSync(path.join(dir, 'package.json'))) found.push(dir)
     if (depth === 2) return
-    let list = []
-    try { list = readdirSync(dir, { withFileTypes: true }) } catch { return }
-    // Folders only, not links: those may lead out of the project.
-    for (const e of list) if (e.isDirectory() && !e.name.startsWith('.') && !/^(node_modules|dist|build|vendor|target|coverage)/.test(e.name)) look(path.join(dir, e.name), depth + 1)
+    for (const at of inner(dir)) look(at, depth + 1)
   }
   look(root, 0)
   return found
@@ -118,18 +119,23 @@ function environment() {
 }
 
 export async function start(root, dir, name) {
-  const { cwd, manager } = scriptOf(root, dir, name), at = runDir(cwd, name)
+  const { cwd, manager } = scriptOf(root, dir, name)
+  return launch(root, dir, name, cwd, manager, ['run', name])
+}
+/** Runs a program in a process of its own, known by its folder and name from then on. */
+async function launch(root, dir, name, cwd, command, args) {
+  const at = runDir(cwd, name)
   if (stateOf(at)?.running) throw new Error(`${name} is running already.`)
   rmSync(at, { recursive: true, force: true })
   mkdirSync(at, { recursive: true, mode: 0o700 })
-  writeFileSync(path.join(at, 'job.json'), JSON.stringify({ at: new Date().toISOString(), root, dir, name, cwd, command: manager, args: ['run', name] }), { mode: 0o600 })
+  writeFileSync(path.join(at, 'job.json'), JSON.stringify({ at: new Date().toISOString(), root, dir, name, cwd, command, args }), { mode: 0o600 })
   const child = spawn(process.execPath, [RUNNER, at], { cwd, env: environment(), detached: true, stdio: 'ignore', windowsHide: true })
   await new Promise((ok, no) => { child.once('error', no); child.once('spawn', ok) })
   child.unref()
   // Long enough to say at once that it couldn't start.
   for (let i = 0; i < 8 && !read(path.join(at, 'end.json')); i++) await wait(100)
   const run = await runOf(cwd, name)
-  if (run?.error) throw new Error(/ENOENT/.test(run.error) ? `${manager} isn’t installed where DevFlow can find it.` : run.error)
+  if (run?.error) throw new Error(/ENOENT/.test(run.error) ? `${command} isn’t installed where DevFlow can find it.` : run.error)
   return run
 }
 
@@ -190,6 +196,23 @@ const docker = (args, { cwd, timeout = 15_000 } = {}) => new Promise((resolve, r
 })
 const real = at => { try { return realpathSync(at) } catch { return at } }
 
+/** Where the project's Compose file is: in the folder itself, or else in the nearest folder in it, two down at most (docker/, deploy/). */
+function composeOf(root) {
+  let level = [root]
+  for (let depth = 0; depth <= 2; depth++) {
+    const next = []
+    for (const at of level) {
+      const file = COMPOSE.find(f => existsSync(path.join(at, f)))
+      if (file) { const dir = path.relative(root, at).split(path.sep).join('/'); return { at, dir, file: dir ? `${dir}/${file}` : file } }
+      if (depth < 2) next.push(...inner(at))
+    }
+    level = next
+  }
+  return null
+}
+/** What starting all of them is known by among the runs. */
+const UP = 'docker compose up'
+
 /** One container as the page shows it. Compose writes on each where its file is. */
 export function fromInspect(c) {
   const labels = c.Config?.Labels ?? {}, bound = Object.values((c.State?.Running ? c.NetworkSettings?.Ports : c.HostConfig?.PortBindings) ?? {}).flat()
@@ -200,15 +223,16 @@ export function fromInspect(c) {
   }
 }
 export async function containers(root) {
-  const file = COMPOSE.find(f => existsSync(path.join(root, f)))
-  if (!file) return { file: null, services: [] }
+  const found = composeOf(root)
+  if (!found) return { file: null, services: [] }
+  const { at, dir, file } = found, state = stateOf(runDir(at, UP)), up = state && { ...state, dir, name: UP }
   try {
-    const [named, ids] = await Promise.all([docker(['compose', 'config', '--services'], { cwd: root }), docker(['ps', '-aq', '--filter', 'label=com.docker.compose.project.working_dir'])])
-    const list = ids.stdout.trim() ? JSON.parse((await docker(['inspect', ...ids.stdout.trim().split(/\s+/)])).stdout).map(fromInspect).filter(c => c.dir && real(c.dir) === root) : []
+    const [named, ids] = await Promise.all([docker(['compose', 'config', '--services'], { cwd: at }), docker(['ps', '-aq', '--filter', 'label=com.docker.compose.project.working_dir'])])
+    const list = ids.stdout.trim() ? JSON.parse((await docker(['inspect', ...ids.stdout.trim().split(/\s+/)])).stdout).map(fromInspect).filter(c => c.dir && real(c.dir) === real(at)) : []
     const names = named.stdout.split('\n').map(s => s.trim()).filter(Boolean)
     const missing = names.filter(n => !list.some(c => c.service === n)).map(service => ({ service, container: null, image: null, running: false, health: null, startedAt: null, code: null, ports: [] }))
-    return { file, services: [...list.map(({ dir: _, ...c }) => c), ...missing].sort((a, b) => (a.service ?? '').localeCompare(b.service ?? '')) }
-  } catch (e) { return { file, services: [], error: e.message } }
+    return { file, up, services: [...list.map(({ dir: _, ...c }) => c), ...missing].sort((a, b) => (a.service ?? '').localeCompare(b.service ?? '')) }
+  } catch (e) { return { file, up, services: [], error: e.message } }
 }
 /** A service of this project's own Compose file, or nothing. */
 async function serviceOf(root, service) {
@@ -219,9 +243,22 @@ async function serviceOf(root, service) {
 export async function container(root, service, action) {
   const c = await serviceOf(root, service)
   // `up` makes it when it isn't there, and brings what it depends on.
-  if (action === 'start') await docker(['compose', 'up', '-d', service], { cwd: root, timeout: 120_000 })
+  if (action === 'start') await docker(['compose', 'up', '-d', service], { cwd: composeOf(root).at, timeout: 120_000 })
   else if (action === 'stop' && c.container) await docker(['stop', c.container], { timeout: 60_000 })
   else throw new Error('Choose start or stop.')
+  return {}
+}
+/**
+ * All of them at once. Starting may fetch and build images for many minutes, so it is a run with a log like a script's,
+ * and goes on without the helper. Stopping keeps the containers and what is in them.
+ */
+export async function compose(root, action) {
+  const found = composeOf(root)
+  if (!found) throw new Error('There is no Compose file in this project any more.')
+  if (action === 'start') return launch(root, found.dir, UP, found.at, 'docker', ['compose', 'up', '-d'])
+  if (action !== 'stop') throw new Error('Choose start or stop.')
+  if (stateOf(runDir(found.at, UP))?.running) await stop(root, found.dir, UP)
+  await docker(['compose', 'stop'], { cwd: found.at, timeout: 100_000 })
   return {}
 }
 export async function containerLog(root, service) {

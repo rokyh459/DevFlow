@@ -42,6 +42,7 @@ const ops = {
   stop: m => runs.stop(allowed(m.folder), m.dir, m.name),
   log: m => runs.log(allowed(m.folder), m.dir, m.name, m.from),
   container: m => runs.container(allowed(m.folder), m.service, m.action),
+  compose: m => runs.compose(allowed(m.folder), m.action),
   map: m => map(allowed(m.folder), m),
   mapScan: m => mapScan(allowed(m.folder)),
   mapAt: m => mapAt(allowed(m.folder), m.ref),
