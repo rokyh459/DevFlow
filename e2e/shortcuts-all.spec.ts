@@ -182,6 +182,46 @@ test('those of a database, a cache, a storage and Google files', async ({ app })
   })
 })
 
+test('those of GitHub, the journal, notifications and Google', async ({ app }) => {
+  const hash = (re: RegExp) => () => expect.poll(() => app.evaluate(() => location.hash)).toMatch(re)
+  const at = async (page: string, ids: Record<string, () => Promise<unknown>>) => each(all(id => id in ids), async c => {
+    await go(app, '#/home'); await go(app, page)
+    await expect(app.locator('.page h1').first()).toBeVisible()
+    await app.waitForTimeout(700)
+    await app.evaluate(() => (document.activeElement as HTMLElement)?.blur())
+    await press(app, c.keys)
+    await ids[c.id]()
+    await away(app)
+  })
+  const repo = ['code', 'commits', 'pulls', 'issues', 'actions', 'releases', 'tags', 'branches', 'labels', 'discussions', 'security', 'insights']
+  await at(`${relay}/github`, Object.fromEntries(repo.map(v => [`repo.${v}`, hash(new RegExp(`show=${v}`))])))
+  await at(`${relay}/github?show=code`, { 'repo.summary': hash(/github$/) })
+  const window = (re: RegExp) => () => expect.poll(async () => (await names(app)).join()).toMatch(re)
+  await at('#/routine/journal', { 'journal.week': hash(/kind=week/), 'journal.prev': hash(/day=/) })
+  await at('#/routine/journal?day=2026-01-05', { 'journal.today': hash(/journal$/), 'journal.next': hash(/day=2026-01-06/) })
+  await at('#/routine/journal?kind=week', { 'journal.day': hash(/journal$/) })
+  await at('#/notifications', { 'notifications.unread': hash(/show=unread/), 'notifications.app': hash(/from=app/), 'notifications.github': hash(/from=github/), 'notifications.google': hash(/from=google/) })
+  await at('#/notifications?from=app', { 'notifications.all': hash(/notifications$/) })
+  await at('#/google/calendar?on=2026-01-05&view=month', { 'calendar.week': hash(/view=week/), 'calendar.list': hash(/view=list/), 'calendar.prev': hash(/on=2025-12/), 'calendar.next': hash(/on=2026-02/), 'calendar.add': window(/event/i) })
+  await at('#/google/calendar?on=2026-01-05&view=week', { 'calendar.month': hash(/view=month/) })
+  await at('#/google/gmail', { 'mail.next': hash(/gmail\/inbox\/.+/) })
+})
+
+test('an open email is answered, starred and put away by key', async ({ app }) => {
+  const tools = app.locator('.g-mail-read'), open = async () => {
+    await go(app, '#/home'); await go(app, '#/google/gmail')
+    await app.locator('.g-thread-open').first().click()
+    await expect(tools.getByRole('button', { name: 'Reply', exact: true })).toBeVisible()
+  }
+  await open()
+  await press(app, 'M'); await expect(app.locator('.g-mail-full')).toBeVisible()
+  await press(app, 'M'); await expect(app.locator('.g-mail-full')).toHaveCount(0)
+  const star = tools.locator('.g-thread-star'), was = await star.getAttribute('aria-pressed')
+  await press(app, '*'); await expect(star).not.toHaveAttribute('aria-pressed', was!)
+  await press(app, 'R'); await expect.poll(async () => (await names(app)).length).toBe(1); await away(app)
+  await press(app, 'Y'); await expect(app).toHaveURL(/gmail\/inbox$/)
+})
+
 const rows = (page: Page, table: string) => page.evaluate(t => new Promise<any[]>(ok => { const r = indexedDB.open('devflow-v3'); r.onsuccess = () => { const q = r.result.transaction(t).objectStore(t).getAll(); q.onsuccess = () => { r.result.close(); ok(q.result) } } }), table)
 
 test('what is made by key is saved, in the right place', async ({ app }) => {

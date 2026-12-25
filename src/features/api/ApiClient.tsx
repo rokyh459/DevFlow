@@ -10,6 +10,7 @@ import { REQUEST_METHOD, type ApiRequest, type Collection } from '../../core/mod
 import { act, useMedia, useProjects, useRecords } from '../../app/hooks'
 import { setParam, setParams, useRoute } from '../../app/router'
 import { Page } from '../../app/Shell'
+import { KeyHint, keysNow, useCommands } from '../../app/shortcuts'
 import { useUi } from '../../app/state'
 import { Button, Checkbox, EmptyState, Field, Fold, Ghost, IconButton, Input, Menu, NumberField, Pill, Segmented, Select, TextArea } from '../../ui'
 import { Markdown } from '../../ui/Markdown'
@@ -52,13 +53,14 @@ export function ProjectApi({ projectId, ready }: { projectId: string; ready: boo
 const NONE = '-'
 /** Whose values the variables have, what was sent before, and what comes from elsewhere. */
 export function ApiTools({ projectId }: { projectId: string | null }) {
-  const { data } = useApiSettings(true)
+  const { data } = useApiSettings(true), importing = () => openImport(projectId, startRequest)
+  useCommands({ 'api.variables': () => openEnvironments(), 'api.history': () => openHistory(startRequest), 'api.import': importing })
   return <>
     {!!data?.environments.length && <Select size="s" className="toolbar-pick" label="Environment" value={data.active ?? NONE} options={[{ value: NONE, label: 'No environment' }, ...data.environments.map(e => ({ value: e.id, label: e.name }))]}
       onChange={v => void changeApi(s => ({ ...s, active: v === NONE ? null : v }))} />}
-    <Button size="s" icon={<SlidersHorizontal size={14} />} onClick={() => openEnvironments()}>Variables</Button>
-    <Button size="s" icon={<History size={14} />} onClick={() => openHistory(startRequest)}>History</Button>
-    <Button size="s" icon={<FileInput size={14} />} onClick={() => openImport(projectId, startRequest)}>Import</Button>
+    <KeyHint id="api.variables"><Button size="s" icon={<SlidersHorizontal size={14} />} onClick={() => openEnvironments()}>Variables</Button></KeyHint>
+    <KeyHint id="api.history"><Button size="s" icon={<History size={14} />} onClick={() => openHistory(startRequest)}>History</Button></KeyHint>
+    <KeyHint id="api.import"><Button size="s" icon={<FileInput size={14} />} onClick={importing}>Import</Button></KeyHint>
   </>
 }
 
@@ -108,6 +110,8 @@ function Tabs({ tabs, open, list, drafts, alone, onNew }: { alone: boolean; tabs
     if (draft?.url) useUi.getState().toast({ text: `Closed ${draft.title || 'the new request'}, which wasn’t saved`, action: { label: 'Undo', run: () => { back(); setParam('request', id) } } })
   }
   const blank = tabs.length === 1 && isNew(tabs[0]) && !drafts[tabs[0]]?.url
+  const step = (by: number) => tabs.length > 1 && (() => setParam('request', tabs[(Math.max(0, tabs.indexOf(open ?? '')) + by + tabs.length) % tabs.length]))
+  useCommands({ 'api.next': step(1), 'api.prev': step(-1), 'api.close': !blank && !!open && tabs.includes(open) && (() => close(open)) })
   return <div className="api-tabs">
     {!alone && <span className="api-back"><IconButton small label="All requests" onClick={() => setParam('request', null)}><ArrowLeft size={16} /></IconButton></span>}
     <div ref={row} className="api-tabs-row" role="group" aria-label="Open requests" data-glass-scroll="hidden">{tabs.map(id => {
@@ -182,6 +186,15 @@ function Editor({ id, saved, draft: d, settings, folders: every, alone }: { id: 
     else if (v === 'revert') setDraft(id, null)
     else if (v === 'trash') void act('request.delete', { id: saved!.id }).then(ok => { if (ok) { closeTab(id); setParam('request', null) } })
   }
+  const able = !!d.url.trim(), form = useRef<HTMLFormElement>(null)
+  useCommands({
+    'api.send': () => (ws && socket.state !== 'closed' ? socket.close() : busy ? setBusy(id, undefined) : go()),
+    // Always taken: else the browser would save the page.
+    'api.save': () => { if (able && (!saved || changed)) save() },
+    'api.url': () => { const field = form.current?.querySelector<HTMLElement>('[aria-label="Address"]'); field?.focus() },
+    'api.copy': able && (() => pick('copy')), 'api.curl': able && !ws && (() => pick('curl')), 'api.code': able && !ws && (() => pick('code')),
+    ...Object.fromEntries((['params', 'auth', 'headers', 'body', 'scripts', 'settings', 'about'] as const).map(p => [`api.${p}`, !ws && (() => setPart(p))])),
+  })
   const paste = (e: React.ClipboardEvent) => {
     const curl = fromCurl(e.clipboardData.getData('text'))
     if (!curl) return
@@ -208,19 +221,19 @@ function Editor({ id, saved, draft: d, settings, folders: every, alone }: { id: 
   const tidy = () => { try { set({ body: tidyJson(d.body) }) } catch { toast('This isn’t valid JSON, so it stays as it is') } }
   return (
     <VarsProvider value={vars}><div className="api-main">
-      <form className="api-form" onSubmit={e => { e.preventDefault(); void go() }}
-        onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void go() } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); save() } }}>
+      <form ref={form} className="api-form" onSubmit={e => { e.preventDefault(); void go() }}
+        onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void go() } }}>
         <h2 className="visually-hidden">{d.title || 'New request'}</h2>
         <div className="api-line" data-socket={ws || undefined}>
           {!ws && <Select className="api-verb" label="Method" searchable={false} value={d.method} options={[...REQUEST_METHOD]} onChange={m => { if (!m) return; const starts = bodiless(d.method) && /^P/.test(m); set({ method: m, ...(starts && kind === 'none' ? { bodyKind: 'json' as const } : {}) }); if (starts) setPart('body') }} />}
           <VarInput value={d.url} aria-label="Address" placeholder="localhost:3000/api/orders" autoFocus={!d.url} onPaste={paste} onValue={url => set({ url, params: paramsOf(url, d.params) })} />
           {/* A key each: as one button, the press that cancels would also send, since it is Send by the time it ends. */}
           {ws ? (socket.state === 'closed' ? <Button key="connect" type="submit" variant="primary" disabled={missing.length > 0}>Connect</Button> : <Button key="disconnect" icon={<Unplug size={14} />} onClick={socket.close}>Disconnect</Button>)
-            : busy ? <Button key="cancel" onClick={() => setBusy(id, undefined)}>Cancel</Button> : <Button key="send" type="submit" variant="primary" icon={<Send size={14} />} disabled={!d.url.trim() || missing.length > 0}>Send</Button>}
-          <Button icon={<Save size={14} />} disabled={!!saved && !changed || !d.url.trim()} onClick={save}>Save</Button>
+            : busy ? <Button key="cancel" onClick={() => setBusy(id, undefined)}>Cancel</Button> : <KeyHint key="send" id="api.send"><Button type="submit" variant="primary" icon={<Send size={14} />} disabled={!d.url.trim() || missing.length > 0}>Send</Button></KeyHint>}
+          <KeyHint id="api.save"><Button icon={<Save size={14} />} disabled={!!saved && !changed || !d.url.trim()} onClick={save}>Save</Button></KeyHint>
           <Menu label="Request actions" placement="bottom-end" onPick={pick} items={[
-            ...(saved ? [{ value: 'edit', label: 'Rename or move…', icon: <Pencil size={14} /> }, { value: 'copy', label: 'Duplicate', icon: <Copy size={14} /> }] : []),
-            { value: 'code', label: 'Show as code…', icon: <Code size={14} />, disabled: !d.url.trim() || ws }, { value: 'curl', label: 'Copy as cURL', icon: <SquareTerminal size={14} />, disabled: !d.url.trim() || ws },
+            ...(saved ? [{ value: 'edit', label: 'Rename or move…', icon: <Pencil size={14} /> }, { value: 'copy', label: 'Duplicate', hint: keysNow('api.copy'), icon: <Copy size={14} /> }] : []),
+            { value: 'code', label: 'Show as code…', hint: keysNow('api.code'), icon: <Code size={14} />, disabled: !d.url.trim() || ws }, { value: 'curl', label: 'Copy as cURL', hint: keysNow('api.curl'), icon: <SquareTerminal size={14} />, disabled: !d.url.trim() || ws },
             ...(saved && changed ? [{ value: 'revert', label: 'Undo the changes', icon: <X size={14} /> }] : []),
             ...(saved ? ['divider' as const, { value: 'trash', label: 'Move to Trash', icon: <Trash2 size={14} />, danger: true }] : [])]}
             trigger={p => <IconButton label="Request actions" {...p}><MoreHorizontal size={16} /></IconButton>} />

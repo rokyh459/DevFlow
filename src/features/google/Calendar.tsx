@@ -16,6 +16,7 @@ import { googleAct, useGoogleData } from '../../app/google'
 import { act, copyGoogleLocation, placeHref, projectHref, useMedia, useProjects } from '../../app/hooks'
 import { googleIds } from '../../core/google/ids'
 import { href, routeNow, setParams, useRoute } from '../../app/router'
+import { KeyHint, keysNow, useCommands } from '../../app/shortcuts'
 import { useUi } from '../../app/state'
 import { Page } from '../../app/Shell'
 import { Button, ButtonLink, Calendar, Checkbox, DateField, Ghost, TimeField, EmptyState, Field, IconButton, Input, Menu, Pill, Popover, ScrollArea, Segmented, Select, WindowPanel, TextArea, WindowForm, windowKind, useWindow, TickRow, useTicks } from '../../ui'
@@ -94,17 +95,22 @@ export function CalendarPage({ google }: { google: GoogleAccount }) {
     : `${noon(from).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${noon(days[days.length - 1]).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`
   const error = cals.error ?? events.error
   const retry = () => { cals.reload(); events.reload() }
+  const showAs = (v: View) => { localStorage.setItem(VIEW_KEY, v); show({ view: v }) }
+  useCommands({
+    'calendar.today': () => show({ on: todayIso() }), 'calendar.month': () => showAs('month'), 'calendar.week': () => showAs('week'), 'calendar.list': () => showAs('list'),
+    'calendar.prev': () => step(-1), 'calendar.next': () => step(1), 'calendar.add': !!cals.data && (() => addAt({ day: on })), 'calendar.refresh': retry,
+  })
   const picker = (cals.data || !cals.error) && <Ghost on={!cals.data}><CalendarList list={cals.data ?? CALS} shown={shownIds} onToggle={toggle} devflow={choice[DEVFLOW] ?? true} /></Ghost>
 
   return (
     <Page title="Calendar" icon={CalendarDays} meta={<AgentNote google={google} service="calendar" />}
-      views={<Segmented<View> size="s" label="View" value={view} onChange={v => { localStorage.setItem(VIEW_KEY, v); show({ view: v }) }} options={[{ value: 'month', label: 'Month' }, { value: 'week', label: narrow ? '3 days' : 'Week' }, { value: 'list', label: 'List' }]} />}
-      actions={<><Reload loading={cals.loading || events.loading} onClick={retry} />
+      views={<Segmented<View> size="s" label="View" value={view} onChange={showAs} options={[{ value: 'month', label: 'Month' }, { value: 'week', label: narrow ? '3 days' : 'Week' }, { value: 'list', label: 'List' }]} />}
+      actions={<><Reload keys={keysNow('calendar.refresh')} loading={cals.loading || events.loading} onClick={retry} />
         <span className="g-cal-pop"><Popover label="Calendars" trigger={p => <Button icon={<ListFilter size={13} />} {...p}>Calendars</Button>}>{picker}</Popover></span>
         <Menu label="Download" placement="bottom-end" items={[{ value: 'shown', label, icon: <CalendarDays size={14} />, items: spanFormats('shown') }, { value: 'all', label: 'All events, past and future', icon: <CalendarRange size={14} />, items: spanFormats('all') }]}
           onPick={picked => { const [v, as] = picked.split(':'), list = cals.data!.filter(c => shownIds.includes(c.id)); if (!list.length) return useUi.getState().toast({ text: 'No calendar is ticked. Tick the ones you want to download.' }); void (v === 'all' ? downloadCalendars(list.length === 1 ? nameOf(list[0]) : `Google Calendar ${todayIso()}`, list, undefined, as) : downloadCalendars(`Calendar ${label}`, list, { from: new Date(`${view === 'month' ? `${on.slice(0, 7)}-01` : from}T00:00:00`).toISOString(), to: new Date(`${view === 'month' ? plusMonths(`${on.slice(0, 7)}-01`, 1) : to}T00:00:00`).toISOString() }, as)) }}
           trigger={p => <Button icon={<Download size={14} />} disabled={!cals.data} {...p}>Download</Button>} />
-        <Button variant="primary" icon={<Plus size={14} />} disabled={!cals.data} onClick={() => addAt({ day: on })}>New event</Button></>}>
+        <KeyHint id="calendar.add"><Button variant="primary" icon={<Plus size={14} />} disabled={!cals.data} onClick={() => addAt({ day: on })}>New event</Button></KeyHint></>}>
       {error && <Trouble error={error} service="calendar" retry={retry} />}
       {!!events.data?.failed.length && <p className="notice amber">Couldn’t read {new Intl.ListFormat('en').format(events.data.failed)}. The other calendars are shown.</p>}
       <div className="g-cal">
@@ -115,8 +121,8 @@ export function CalendarPage({ google }: { google: GoogleAccount }) {
         <div className="g-cal-main">
           <div className="g-cal-bar">
             <h2>{label}</h2>
-            <IconButton small label="Earlier" onClick={() => step(-1)}><ChevronLeft size={16} /></IconButton>
-            <IconButton small label="Later" onClick={() => step(1)}><ChevronRight size={16} /></IconButton>
+            <IconButton small label="Earlier" shortcut={keysNow('calendar.prev')} onClick={() => step(-1)}><ChevronLeft size={16} /></IconButton>
+            <IconButton small label="Later" shortcut={keysNow('calendar.next')} onClick={() => step(1)}><ChevronRight size={16} /></IconButton>
             <Button size="s" onClick={() => show({ on: todayIso() })} disabled={on === todayIso()}>Today</Button>
           </div>
           <ScrollArea className="g-cal-days" innerClassName="g-cal-days-inner" aria-label={label} focusable={false}>

@@ -16,6 +16,7 @@ import { act, copyLocation, inScope, placeHref, projectHref, repoAct, useBusy, u
 import { PutInProject } from '../projects/PutInProject'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { href, navigate, setParam, useRoute } from '../../app/router'
+import { keysNow, PageCommands, useCommands, useKeys } from '../../app/shortcuts'
 import { Thumb, docPicture } from '../../app/Thumb'
 import { Button, EmptyState, Ghost, IconButton, Menu, PanelIcon, ScrollArea, WindowForm, openWindow, useFolded } from '../../ui'
 import { DocView, FileShape, FileView } from './DocView'
@@ -103,16 +104,20 @@ export function DocPage({ project, id, scope }: { project: Project | null; id: s
       {!doc.projectId && <PutInProject type="doc" id={id} title={doc.title} onMoved={p => { if (!scope) navigate(placeHref(p, 'docs', id)) }} />}
       {doc.format === 'page' && <Button icon={<Pencil size={13} />} onClick={() => setParam('edit', '1')}>Edit</Button>}
       <Menu label="Doc actions" placement="bottom-end" onPick={pick} items={[
-        { value: 'rename', label: doc.format === 'md' ? 'Title and description' : 'Rename', icon: <Pencil size={14} /> },
+        { value: 'rename', label: doc.format === 'md' ? 'Title and description' : 'Rename', hint: keysNow('doc.rename'), icon: <Pencil size={14} /> },
         ...(linked ? [{ value: 'google', label: 'Open in Google', icon: <ArrowUpRight size={14} /> }] : []),
         ...(canDownload(doc) ? [recordDownload({ type: 'doc', items: [doc] })] : []),
         ...(doc.format === 'md' && google?.services.includes('docs') ? [{ value: 'gdocs', label: 'Copy to Google Docs', icon: <FileText size={14} /> }] : []),
-        ...(doc.format !== 'file' ? [{ value: 'print', label: 'Print', icon: <Printer size={14} /> }, { value: 'history', label: 'Earlier versions', icon: <History size={14} /> }] : []),
+        ...(doc.format !== 'file' ? [{ value: 'print', label: 'Print', hint: keysNow('doc.print'), icon: <Printer size={14} /> }, { value: 'history', label: 'Earlier versions', hint: keysNow('doc.history'), icon: <History size={14} /> }] : []),
         ...(project?.repo && !linked ? [{ value: 'publish', label: 'Publish to the repo…', icon: <GitPullRequest size={14} /> }] : []),
         ...placeItems(doc, google),
-        { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> },
-        'divider', { value: 'trash', label: linked ? 'Take out of the project' : 'Move to Trash', icon: <Trash2 size={14} />, danger: true },
+        { value: 'locate', label: 'Copy location for AI', hint: keysNow('doc.locate'), icon: <MapPin size={14} /> },
+        'divider', { value: 'trash', label: linked ? 'Take out of the project' : 'Move to Trash', hint: keysNow('doc.trash'), icon: <Trash2 size={14} />, danger: true },
       ]} trigger={p => <IconButton small label="Doc actions" {...p}><MoreHorizontal size={16} /></IconButton>} /></>}>
+      <PageCommands runs={{
+        'doc.next': !!pager?.next && (() => { location.hash = pager.next!.href }), 'doc.prev': !!pager?.prev && (() => { location.hash = pager.prev!.href }), 'doc.edit': doc.format === 'page' && (() => setParam('edit', '1')),
+        ...Object.fromEntries(['rename', 'locate', 'trash', ...(doc.format !== 'file' ? ['print', 'history'] : [])].map(v => [`doc.${v}`, () => pick(v)])),
+      }} />
       {/* Every format sits in the same place: the project's docs on the left, the doc beside them. Each scrolls by itself. */}
       {/* With one doc or many, in the same place: the list coming or going must not open the doc again while it is written. */}
       <div className="doc-split">{nav && nav.items.length > 1 && <DocNav nav={nav} />}<ScrollArea key={id} className="doc-scroll">{shown}</ScrollArea></div>
@@ -147,6 +152,7 @@ function DocNav({ nav }: { nav: { title: string; heading: string; items: { title
   const side = useRef<HTMLElement>(null)
   const glide = useGlide(side, open)
   const toggle = () => { glide(); flip() }
+  useCommands({ 'doc.list': toggle })
   // The open doc is in sight, also when it was opened from somewhere else. Only the list moves, never the page.
   useLayoutEffect(() => {
     const box = scroller.current, row = box?.querySelector('[aria-current]')
@@ -158,7 +164,7 @@ function DocNav({ nav }: { nav: { title: string; heading: string; items: { title
     <nav ref={side} className="doc-side" aria-label={nav.heading} data-closed={!open || undefined}>
       <div className="doc-side-head">
         <p className="doc-side-title"><BookOpen size={14} aria-hidden="true" /><span>{nav.title}</span></p>
-        <IconButton small className="doc-side-toggle" label={open ? 'Hide the list of docs' : 'Show the list of docs'} tooltipSide={open ? 'bottom' : 'right'} aria-expanded={open} onClick={toggle}>
+        <IconButton small className="doc-side-toggle" label={open ? 'Hide the list of docs' : 'Show the list of docs'} tooltipSide={open ? 'bottom' : 'right'} shortcut={useKeys('doc.list')} aria-expanded={open} onClick={toggle}>
           <PanelIcon open={open} />
         </IconButton>
       </div>

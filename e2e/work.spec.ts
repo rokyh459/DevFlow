@@ -53,8 +53,10 @@ test('Start work brings up the containers, the dev script, the site and the edit
   await expect.poll(async () => { const all = await card.locator('.folder-actions > .btn').evaluateAll(l => l.map(b => b.getBoundingClientRect())), box = (await card.boundingBox())!; return [new Set(all.map(b => b.top)).size, all.every(b => b.right <= box.x + box.width)] }).toEqual([1, true])
   await expect(page.getByRole('button', { name: 'Open in VS Code' })).toBeVisible()
   await page.setViewportSize({ width: 1280, height: 860 })
+  // The views have keys, and so has Start work.
+  await page.keyboard.press('v'); await page.keyboard.press('s'); await expect(page).toHaveURL(/view=services/)
   docker.set('hold'); docker.set('slow')
-  await page.getByRole('button', { name: 'Start work' }).click()
+  await page.keyboard.press('Shift+W')
   await expect(line.locator('[aria-current]')).toHaveText('Containers')
   await expect(line).toContainText('fetches the images')
   await expect(line.getByRole('button', { name: 'Log' })).toBeVisible()

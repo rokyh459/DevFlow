@@ -79,8 +79,8 @@ const ACCESS = { ask: 'Agents ask before changes', read: 'Agents can only read',
 export const AgentNote = ({ google, service }: { google: GoogleAccount; service: GoogleService }) =>
   <a className="g-agents hide-narrow" href={href('settings/connections')}>{ACCESS[agentAccess(google, service)]}</a>
 
-export const Reload = ({ loading, onClick }: { loading: boolean; onClick: () => void }) =>
-  <IconButton small label="Get the latest from Google" onClick={onClick}><RefreshCw size={15} className={loading ? 'spin' : undefined} /></IconButton>
+export const Reload = ({ loading, onClick, keys }: { loading: boolean; onClick: () => void; /** Its shortcut. */ keys?: string }) =>
+  <IconButton small label="Get the latest from Google" shortcut={keys} onClick={onClick}><RefreshCw size={15} className={loading ? 'spin' : undefined} /></IconButton>
 
 /** Something from Google couldn't be read: why, and the way out. */
 export function Trouble({ error, service, retry }: { error: Error; service: GoogleService; retry: () => void }) {

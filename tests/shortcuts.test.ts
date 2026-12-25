@@ -66,6 +66,11 @@ describe('conflicts', () => {
     expect(conflicts(at('project.tasks'), 'S', at('task.status'), 'S')).toBe(true) // the task’s panel is open over the project
     expect(conflicts(at('project.tasks'), 'U', at('data.upload'), 'U')).toBe(false) // never open together
   })
+  it('a page inside a project can’t have the project’s own keys', () => {
+    for (const id of ['folder.work', 'repo.code', 'doc.next', 'api.send']) expect(conflicts(at('project.tasks'), 'U', at(id), 'U'), id).toBe(true)
+    expect(conflicts(at('project.tasks'), '3', at('calendar.list'), '3')).toBe(false) // the calendar isn’t in a project
+    expect(conflicts(at('folder.changes'), 'V C', at('repo.commits'), 'V C')).toBe(false) // one tab or the other
+  })
   it('replacing takes the keys from the other', () => {
     const next = replaceKeys({}, now(), { id: 'new.note', was: 'C N', keys: 'N' })
     expect(next).toEqual({ 'new.note': ['N'], 'new.task': ['C T'] })

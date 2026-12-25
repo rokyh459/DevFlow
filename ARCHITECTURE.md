@@ -583,7 +583,8 @@ an agent makes them.
 
 `src/core/shortcuts/` is plain data and rules; `src/app/shortcuts.tsx` listens. `commands.ts` is the one list of what can be done
 by key, with its default keys and its scope (anywhere, or only while a page or a task is open). Search, the `?` window, tooltips
-and Settings read it, so a new command is a line there and a line in `src/app/commands.tsx`, or in the page's own `useCommands`.
+and Settings read it, so a new command is a line there and a line in `src/app/commands.tsx`, or in the page's own `useCommands` (`PageCommands` where a
+page returns early). Pages inside a project are in `IN_PROJECT`: the project's keys work there too, so theirs must differ.
 
 Keys are written `Mod+Shift+K`, two strokes as `C T` (`keys.ts`; Mod is ⌘ or Ctrl). `strokeOf` reads letters by where they are
 when Alt or another alphabet changes what they type. One listener on the window takes the first stroke, after everything else had

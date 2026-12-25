@@ -11,6 +11,7 @@ import { pictureFormats } from '../../app/formats'
 import { day, plural } from '../../app/format'
 import { STAND_IN } from '../../app/samples'
 import { href } from '../../app/router'
+import { useCommands } from '../../app/shortcuts'
 import { Page } from '../../app/Shell'
 import { Button, ButtonLink, EmptyState, Ghost, IconButton, Menu, Select, useGhosted, useTicks } from '../../ui'
 import { loadFromGoogle } from '../../core/google/files'
@@ -41,6 +42,7 @@ export function PhotosPage() {
   const name = projects?.find(p => p.id === into)?.name
   const pick = async () => { setBusy(true); await fromPhotos(into); setBusy(false) }
   const add = useAddPhotos(into)
+  useCommands({ 'photos.pick': !busy && pick, 'photos.upload': !add.busy && (() => add.choose()) })
   const upload = <Button icon={<Upload size={14} />} loading={add.busy} onClick={() => void add.choose()}>Add from this computer</Button>
   const button = <Button variant="primary" icon={<Plus size={14} />} loading={busy} aria-label="Pick from Google Photos" onClick={pick}>Pick<span className="hide-narrow">&nbsp;from Google Photos</span></Button>
   return (

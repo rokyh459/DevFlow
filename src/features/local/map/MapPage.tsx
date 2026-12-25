@@ -3,6 +3,7 @@ import { RefreshCw, TriangleAlert } from 'lucide-react'
 import type { LocalGit } from '../../../core/local/client'
 import { ago, plural, useNow } from '../../../app/format'
 import { setParams, useRoute } from '../../../app/router'
+import { useCommands } from '../../../app/shortcuts'
 import { Button, EmptyState, InRow, Segmented } from '../../../ui'
 import { Compare } from './Compare'
 import { MapView } from './MapView'
@@ -20,6 +21,7 @@ export function MapPage({ folder, git, row }: { folder: string; git: LocalGit | 
   const [beside, setBeside] = useState<HTMLElement | null>(null)
   const { map, at, scan, error, rescan } = useMap(folder), asked = useRoute().params.get('see')
   useNow()
+  useCommands({ 'folder.rescan': !scan && rescan })
   if (!map) return error ? <EmptyState art="missing" title="The code can’t be mapped" actions={<Button variant="primary" onClick={rescan}>Try again</Button>}>{error}</EmptyState> : <First scan={scan} />
   const { doc } = map, problems = doc.insights.cycles.length + doc.insights.unusedFiles.length, lost = doc.coverage.total - doc.coverage.resolved
   const routes = doc.routes.length + doc.unreadRoutes.length > 0, see: See = asked === 'problems' || asked === 'compare' || (asked === 'routes' && routes) ? asked : 'map'

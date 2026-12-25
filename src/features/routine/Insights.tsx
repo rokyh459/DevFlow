@@ -8,6 +8,7 @@ import { resultOn } from '../../core/routine/streak'
 import { download, plural } from '../../app/format'
 import { useProjects, useRecords, useTasks } from '../../app/hooks'
 import { href } from '../../app/router'
+import { useCommands } from '../../app/shortcuts'
 import { Page } from '../../app/Shell'
 import { Button, ButtonLink, Card, CardHeader, EmptyState, Ghost, Segmented, StatCard, Tooltip } from '../../ui'
 import { csvCell } from '../../ui/table-model'
@@ -44,6 +45,7 @@ export default function InsightsPage() {
   const data = useRoutineData(), ready = !!useTasks() && !!useProjects() && !!useRecords('journal')
   const [range, setRange] = useState<Range>(() => RANGES.find(r => r.value === localStorage.getItem(KEY))?.value ?? '4w')
   const pick = (r: Range) => { setRange(r); try { localStorage.setItem(KEY, r) } catch { /* full */ } }
+  useCommands({ ...Object.fromEntries(RANGES.map(r => [`insights.${r.value}`, () => pick(r.value)])), 'insights.export': !!data?.habits.length && (() => exportCsv(data)) })
   const none = !!data && !data.habits.length && ![...data.days.values()].some(d => Object.keys(d.focus).length)
   return (
     <Page title="Insights" icon={ChartColumn} views={!none && <Segmented size="s" label="Time shown" value={range} onChange={pick} options={RANGES} />}

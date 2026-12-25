@@ -593,6 +593,13 @@ Wait a moment after C or G and a list shows what can follow. While you type, let
 list even then, and what you were writing stays open. In a project `1` to `0` are its tabs. An open task has keys of its own:
 `X` checks it off, `S` is its status, `P` its priority, `D` when it is due.
 
+Most pages have keys too, and they mean the same everywhere: `J` and `K` go to the next and the one before (docs, emails, open
+requests, days), numbers change the view, and `R` reads it again or replies to an email. Where the numbers are the project's
+tabs, `V`, then a letter, changes the view: `V S` is Services in Folder, `V P` pull requests in GitHub, `V B` the body of an API
+request. In Folder, `Shift+W` starts and stops work, `Shift+O` opens your editor and `Shift+T` a terminal. In API, `Alt+R` sends
+the request and Ctrl+S (⌘S) saves it. Press `?` on a page: its own keys come first. Approving what an agent asks has no key, so it
+can't happen by mistake.
+
 **Settings → Shortcuts** has all of them. Click one and press the keys you want instead, one key or two in a row. When another
 command has those keys, **Replace** takes them from it, **Swap** gives it your old ones and **Cancel** leaves both as they were.
 Keys the browser keeps for itself (Ctrl+T, Ctrl+W) can't be used. The keyboard at the top shows what is taken: point at a key to

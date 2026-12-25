@@ -6,6 +6,7 @@ import { spentOf } from '../../core/routine/timer'
 import { dayView, type Item } from '../../core/routine/today'
 import { Page } from '../../app/Shell'
 import { href, useRoute } from '../../app/router'
+import { KeyHint, PageCommands } from '../../app/shortcuts'
 import { onPhone } from '../../app/surface'
 import { act } from '../../app/hooks'
 import { Card, Button, ButtonLink, EmptyState } from '../../ui'
@@ -60,8 +61,13 @@ export function RunPage({ id }: { id: string }) {
   const skip = async (i: Item) => { if ((!own || await timerAct('stop')) && await act('day.log', { habitId: i.habit.id, date, skipped: true }, { quiet: true })) await next() }
 
   const minutes = item ? stepMinutes(item) : 0, timedBefore = !!item && Object.values(data.days.get(date)?.focus ?? {}).some(f => f.habitId === item.habit.id)
+  const checks = !!item && isOpen(item) && item.rule.measure !== 'number', timed = !!item && isOpen(item) && minutes > 0 && date === data.today
   return (
     <Page title={routine.title} icon={ListChecks} actions={back}>
+      <PageCommands runs={{
+        'run.done': checks && (() => done(item)), 'run.next': !!item && next, 'run.back': !!item && index > 0 && (() => go(steps[index - 1])), 'run.skip': !!item && isOpen(item) && (() => skip(item)),
+        'run.timer': own ? () => timerAct(own.since ? 'pause' : 'resume') : timed && (() => time(item)),
+      }} />
       <Card padding="l" className="guided">
         <ol className="guided-steps" aria-label="Steps">
           {steps.map((s, i) => <li key={s.habit.id}><button type="button" data-state={s.state} aria-current={i === index ? 'step' : undefined} aria-label={`${s.habit.title}${isOpen(s) ? '' : `, ${s.state}`}`} title={s.habit.title} onClick={() => void go(s)} /></li>)}
@@ -79,14 +85,14 @@ export function RunPage({ id }: { id: string }) {
               {own.since ? <Button small icon={<Pause size={14} />} onClick={() => void timerAct('pause')}>Pause</Button> : <Button small icon={<Play size={14} />} onClick={() => void timerAct('resume')}>Resume</Button>}
               <Button small variant="ghost" icon={<Plus size={14} />} onClick={() => void timerAct('add', { minutes: 5 })}>5 min</Button>
             </span>
-          </div> : isOpen(item) && minutes > 0 && date === data.today && <Button icon={<Play size={14} />} onClick={() => void time(item)}>{timedBefore ? `Another ${minutes} min` : `Start ${minutes} min`}</Button>}
+          </div> : timed && <Button icon={<Play size={14} />} onClick={() => void time(item)}>{timedBefore ? `Another ${minutes} min` : `Start ${minutes} min`}</Button>}
           {(item.rule.measure === 'amount' || item.rule.measure === 'number') && item.state !== 'skipped' && <HabitValue key={item.habit.id} item={item} />}
           <div className="guided-actions">
             <Button variant="ghost" icon={<ArrowLeft size={14} />} disabled={!index} onClick={() => void go(steps[index - 1])}>Back</Button>
             {isOpen(item) && <Button variant="ghost" icon={<SkipForward size={14} />} title="Not today. It counts as skipped." onClick={() => void skip(item)}>Skip</Button>}
-            {isOpen(item) && item.rule.measure !== 'number' ? <>
+            {checks ? <>
               <Button variant="ghost" title="Leave it open and go on" onClick={() => void next()}>Not now</Button>
-              <Button variant="primary" icon={<Check size={14} />} onClick={() => void done(item)}>Done</Button>
+              <KeyHint id="run.done"><Button variant="primary" icon={<Check size={14} />} onClick={() => void done(item)}>Done</Button></KeyHint>
             </> : <>
               {!isOpen(item) && item.rule.measure !== 'number' && <Button variant="ghost" onClick={() => void (item.state === 'skipped' ? act('day.log', { habitId: item.habit.id, date, skipped: false }, { quiet: true }) : clear(item))}>{item.state === 'skipped' ? 'Don’t skip' : 'Not done'}</Button>}
               <Button variant="primary" onClick={() => void next()}>Next</Button>

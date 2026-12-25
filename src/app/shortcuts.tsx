@@ -10,7 +10,7 @@ import { capsOf, sayKeys, strokeOf, strokesOf, worksInText } from '../core/short
 import { getShortcuts, newerShortcuts, SHORTCUTS_KEY, shareShortcuts, type ShortcutPrefs } from '../core/shortcuts/prefs'
 import { currentWorkspace } from '../core/workspace/scope'
 import { setKV } from '../database/db'
-import { Button, Kbd, openWindow, WindowPanel, closeWindow } from '../ui'
+import { Button, Kbd, openWindow, Tooltip, WindowPanel, closeWindow } from '../ui'
 import { act } from './hooks'
 import { navigate } from './router'
 import { useUi } from './state'
@@ -31,6 +31,12 @@ export const useBindings = create<State>(() => ({ overrides: {}, ...resolve({}) 
 export const useKeys = (id: string) => { const keys = useBindings(s => s.bindings.get(id)?.[0]); return keys && !onPhone() ? sayKeys(keys, mac) : undefined }
 /** The same for a list that is drawn again anyway. */
 export const keysNow = (id: string) => { const keys = useBindings.getState().bindings.get(id)?.[0]; return keys && !onPhone() ? sayKeys(keys, mac) : undefined }
+
+/** What a button's shortcut is, on pointing at it. */
+export function KeyHint({ id, children }: { id: string; children: React.ReactElement }) {
+  const keys = useKeys(id)
+  return <Tooltip content={COMMAND.get(id)!.label} shortcut={keys} disabled={!keys} labelOnly side="bottom">{children}</Tooltip>
+}
 
 /** A shortcut as keycaps. */
 export function Keys({ keys }: { keys: string }) {
@@ -67,6 +73,8 @@ export function useCommands(runs: Record<string, Run | false | null | undefined>
     return () => { for (const { id, run } of mine) { const left = here.get(id)!.filter(r => r !== run); if (left.length) here.set(id, left); else here.delete(id) } }
   }, [ids])
 }
+/** The same for a part of a page that is only there some of the time. */
+export function PageCommands({ runs }: { runs: Record<string, Run | false | null | undefined> }) { useCommands(runs); return null }
 export const isHere = (c: Command) => c.scope === 'app' || here.has(c.id)
 
 export async function runCommand(id: string) {

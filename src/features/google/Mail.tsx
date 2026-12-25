@@ -10,6 +10,7 @@ import { Bundle, safeName } from '../../core/export/bundle'
 import { day, fileSize, todayIso } from '../../app/format'
 import { googleAct, useGoogle, useGoogleData, useGooglePages } from '../../app/google'
 import { href, navigate, setParam, useRoute } from '../../app/router'
+import { KeyHint, keysNow, PageCommands, useCommands } from '../../app/shortcuts'
 import { Thumb } from '../../app/Thumb'
 import { MAX_PICTURE, isPicture, pictureType } from '../../core/media/thumb'
 import { Page, ProjectMark } from '../../app/Shell'
@@ -86,6 +87,10 @@ export function MailPage({ google }: { google: GoogleAccount }) {
     if (openId && ids.has(openId)) go()
     await googleAct(inTrash ? 'gmail.untrash' : 'gmail.trash', { threadIds: [...ids] }, { still: true })
   }
+  const refresh = () => { list.reload(); labels.reload() }, at = shown.findIndex(t => t.id === openId)
+  // None open: down starts at the first.
+  const beside = (t: MailThread | undefined) => !!t && (() => go(t.id))
+  useCommands({ 'mail.next': beside(shown[at + 1]), 'mail.prev': beside(shown[at - 1]), 'mail.refresh': refresh })
   const ticks = useTicks<MailThread>({ items: shown, loading: !list.items && !list.error, idOf: t => t.id, noun: ['conversation', 'conversations'], anchor: listRef, actions: rows => [
     { id: 'download', label: 'Download', icon: <Download size={15} />, formats: mailFormats(), run: async (some, clear, as) => { if (await downloadMail(some.length === 1 ? some[0].subject || 'Conversation' : `Gmail ${todayIso()}`, some.map(t => t.id), as)) clear() } },
     ...(rows.some(t => t.unread) ? [{ id: 'read', label: 'Mark as read', icon: <MailOpen size={15} />, run: (some: MailThread[], clear: () => void) => { void markAll(some, 'read'); clear() } }]
@@ -101,7 +106,7 @@ export function MailPage({ google }: { google: GoogleAccount }) {
   return (
     <Page title="Gmail" icon={MailIcon} meta={<AgentNote google={google} service="gmail" />}
       tabs={<div className="g-mail-tabs"><TabNav label="Mail" items={BOXES.map(b => ({ label: b.label, href: href(`google/gmail/${b.id}`), current: b.id === boxId }))} />{pickLabel}</div>}
-      actions={<><Reload loading={list.loading} onClick={() => { list.reload(); labels.reload() }} />
+      actions={<><Reload keys={keysNow('mail.refresh')} loading={list.loading} onClick={refresh} />
         {shown.length > 0 && <Menu label={text ? 'Download all mail this search finds' : `Download all mail in ${box.label}`} placement="bottom-end" items={MAIL_FORMATS()} onPick={as => void downloadMailbox(`Gmail ${text || box.label} ${todayIso()}`, { label: text ? undefined : box.google, text: text || undefined }, as)} trigger={p => <Button icon={<Download size={14} />} {...p}>Download all</Button>} />}<Button variant="primary" icon={<Pencil size={13} />} onClick={() => compose()}>Write</Button></>}>
       <div ref={listRef} className="g-mail" data-open={openId ? true : undefined}>
         <section className="g-mail-list" aria-label={text ? 'Search results' : box.label}>
@@ -212,23 +217,30 @@ function Conversation({ id, google, inTrash, onBack, onClose, onMark, onBin, onW
     const draftId = await draftOf(m.id).catch(() => null)
     if (draftId && await googleAct('gmail.draft.delete', { draftId }) && mails.length === 1) onBack()
   })
+  const starred = labels.has('STARRED'), several = !!last && (last.to.includes(',') || !!last.cc), inInbox = labels.has('INBOX')
+  const unreadAgain = () => { void mark('unread'); onBack() }
   const body = (
     <>
+      {/* In a window it lies over a page with keys of its own: those stay the page's. */}
+      <PageCommands runs={waiting || onClose ? {} : {
+        'mail.reply': !!last && !inTrash && (() => reply(last)), 'mail.all': several && !inTrash && (() => reply(last, true)), 'mail.forward': !!last && !inTrash && (() => forward(last)),
+        'mail.archive': !inTrash && (inInbox ? () => mark('archive', false) : sent.length > 0 && (() => mark('inbox', false))), 'mail.star': () => mark(starred ? 'unstar' : 'star'), 'mail.unread': unreadAgain, 'mail.trash': onBin, 'mail.full': toggleFull,
+      }} />
       <header className="g-mail-head">
         <IconButton small className="g-mail-back" label="Back to the list" onClick={onBack}><ArrowLeft size={16} /></IconButton>
         <h2 ref={top} tabIndex={-1}><Ghost on={waiting} quiet><span>{subject}</span></Ghost></h2>
         <span className="g-mail-tools">
           <Ghost on={waiting} quiet>
-          <IconButton small label={labels.has('STARRED') ? 'Take the star off' : 'Star'} aria-pressed={labels.has('STARRED')} className="g-thread-star" onClick={() => mark(labels.has('STARRED') ? 'unstar' : 'star')}><Star size={15} fill={labels.has('STARRED') ? 'currentColor' : 'none'} /></IconButton>
-          {!inTrash && (labels.has('INBOX')
-            ? <IconButton small label="Archive" onClick={() => mark('archive', false)}><Archive size={15} /></IconButton>
-            : sent.length > 0 && <IconButton small label="Move to the inbox" onClick={() => mark('inbox', false)}><Inbox size={15} /></IconButton>)}
+          <IconButton small label={starred ? 'Take the star off' : 'Star'} shortcut={keysNow('mail.star')} aria-pressed={starred} className="g-thread-star" onClick={() => mark(starred ? 'unstar' : 'star')}><Star size={15} fill={starred ? 'currentColor' : 'none'} /></IconButton>
+          {!inTrash && (inInbox
+            ? <IconButton small label="Archive" shortcut={keysNow('mail.archive')} onClick={() => mark('archive', false)}><Archive size={15} /></IconButton>
+            : sent.length > 0 && <IconButton small label="Move to the inbox" shortcut={keysNow('mail.archive')} onClick={() => mark('inbox', false)}><Inbox size={15} /></IconButton>)}
           </Ghost>
-          <IconButton small label={full ? 'Exit full screen' : 'Full screen'} onClick={toggleFull}>{full ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</IconButton>
+          <IconButton small label={full ? 'Exit full screen' : 'Full screen'} shortcut={keysNow('mail.full')} onClick={toggleFull}>{full ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</IconButton>
           <Ghost on={waiting} quiet>
-          <IconButton small label={inTrash ? 'Take out of the trash' : 'Move to trash'} onClick={onBin}>{inTrash ? <RotateCcw size={15} /> : <Trash2 size={15} />}</IconButton>
-          <Menu label="More" placement="bottom-end" onPick={v => { if (v === 'unread') { void mark('unread'); onBack() } else if (pickedFormat(v) !== null) { void downloadMail(subject, [id], pickedFormat(v)!) } else if (v === 'locate') { void copyGoogleLocation({ kind: 'mail', threadId: id, messageId: (last ?? mails[mails.length - 1]).id, subject, people: [...new Set(mails.map(m => m.from))], url: `https://mail.google.com/mail/?authuser=${encodeURIComponent(google.email)}#all/${id}` }) } else window.open(`https://mail.google.com/mail/?authuser=${encodeURIComponent(google.email)}#all/${id}`, '_blank', 'noopener') }}
-            items={[{ value: 'unread', label: 'Mark as unread', icon: <MailIcon size={14} /> }, downloadItem(mailFormats()), { value: 'gmail', label: 'Open in Gmail', icon: <ArrowUpRight size={14} /> }, { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> }]}
+          <IconButton small label={inTrash ? 'Take out of the trash' : 'Move to trash'} shortcut={keysNow('mail.trash')} onClick={onBin}>{inTrash ? <RotateCcw size={15} /> : <Trash2 size={15} />}</IconButton>
+          <Menu label="More" placement="bottom-end" onPick={v => { if (v === 'unread') unreadAgain(); else if (pickedFormat(v) !== null) { void downloadMail(subject, [id], pickedFormat(v)!) } else if (v === 'locate') { void copyGoogleLocation({ kind: 'mail', threadId: id, messageId: (last ?? mails[mails.length - 1]).id, subject, people: [...new Set(mails.map(m => m.from))], url: `https://mail.google.com/mail/?authuser=${encodeURIComponent(google.email)}#all/${id}` }) } else window.open(`https://mail.google.com/mail/?authuser=${encodeURIComponent(google.email)}#all/${id}`, '_blank', 'noopener') }}
+            items={[{ value: 'unread', label: 'Mark as unread', hint: keysNow('mail.unread'), icon: <MailIcon size={14} /> }, downloadItem(mailFormats()), { value: 'gmail', label: 'Open in Gmail', icon: <ArrowUpRight size={14} /> }, { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> }]}
             trigger={p => <IconButton small label="More" {...p}><MoreHorizontal size={16} /></IconButton>} />
           </Ghost>
           {onClose && <IconButton small label="Close" onClick={onClose}><X size={16} /></IconButton>}
@@ -247,9 +259,9 @@ function Conversation({ id, google, inTrash, onBack, onClose, onMark, onBin, onW
             : <Message key={m.id} m={m} startOpen={m === last || !!fresh.current?.has(m.id)} />))}
         </div>
         {last && !inTrash && <footer className="g-mail-answer">
-          <Button icon={<Reply size={14} />} onClick={() => reply(last)}>Reply</Button>
-          {(last.to.includes(',') || last.cc) && <Button icon={<ReplyAll size={14} />} onClick={() => reply(last, true)}>Reply to all</Button>}
-          <Button icon={<Forward size={14} />} onClick={() => forward(last)}>Forward</Button>
+          <KeyHint id="mail.reply"><Button icon={<Reply size={14} />} onClick={() => reply(last)}>Reply</Button></KeyHint>
+          {several && <KeyHint id="mail.all"><Button icon={<ReplyAll size={14} />} onClick={() => reply(last, true)}>Reply to all</Button></KeyHint>}
+          <KeyHint id="mail.forward"><Button icon={<Forward size={14} />} onClick={() => forward(last)}>Forward</Button></KeyHint>
         </footer>}
         </Ghost>
       </ScrollArea>

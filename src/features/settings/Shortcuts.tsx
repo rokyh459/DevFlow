@@ -14,7 +14,7 @@ import './shortcuts.css'
 const say = (keys: string) => sayKeys(keys, mac)
 const name = (id: string) => COMMAND.get(id)?.label ?? id
 /** Where a page's command works, as the end of a sentence. */
-const WHERE: Record<Command['scope'], string> = { app: '', project: 'in a project', task: 'in an open task', routine: 'on the Today page', data: 'in a database, cache or storage', files: 'in Google files' }
+const WHERE: Record<Command['scope'], string> = { app: '', project: 'in a project', folder: 'in a project’s folder', repo: 'in a project’s GitHub', doc: 'in an open doc', api: 'in API requests', run: 'while a routine runs', journal: 'in the journal', insights: 'in Insights', mail: 'in Gmail', calendar: 'in Google Calendar', photos: 'in Photos', notifications: 'in Notifications', task: 'in an open task', routine: 'on the Today page', data: 'in a database, cache or storage', files: 'in Google files' }
 
 /** How long after the first key it is taken as the only one. */
 const SECOND = 900

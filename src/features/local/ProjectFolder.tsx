@@ -8,6 +8,7 @@ import { ago, plural } from '../../app/format'
 import { act } from '../../app/hooks'
 import { setParams, useRoute } from '../../app/router'
 import { Section } from '../../app/Shell'
+import { KeyHint, keysNow, useCommands } from '../../app/shortcuts'
 import { useUi } from '../../app/state'
 import { Button, Card, EmptyState, Ghost, IconButton, Menu, SearchField, Segmented, type MenuEntry } from '../../ui'
 import { HelperSetup } from '../databases/Databases'
@@ -69,6 +70,8 @@ function Linked({ project, folder }: { project: Project; folder: string }) {
   const up = (compose.data?.services ?? []).filter(s => s.running).map(s => s.container).join()
   useScanning(!!up)
   useEffect(() => { if (up) void scanNow(false) }, [up])
+  const look = (v: View) => setParams({ view: v === first ? null : v, see: null, file: null, dir: null, affects: null, with: null })
+  useCommands(Object.fromEntries(VIEWS.map(v => [`folder.${v}`, () => look(v)])), !!data)
   const [find, setFind] = useState(''), [row, setRow] = useState<HTMLElement | null>(null)
   if (error) return <EmptyState art="missing" title="This folder can’t be read" actions={<><Button variant="primary" icon={<FolderSync size={14} />} onClick={() => openFolderPicker(project, null)}>Choose folder</Button><Button icon={<RefreshCw size={14} />} loading={loading} onClick={reload}>Try again</Button></>}>{error.message}</EmptyState>
   if (!data) return <Ghost><Standing project={project} folder={folder} status={SAMPLE} /></Ghost>
@@ -77,7 +80,7 @@ function Linked({ project, folder }: { project: Project; folder: string }) {
     <div className="stack folder-page">
       <Standing project={project} folder={folder} status={data} reload={reload} loading={loading} runs={{ scripts: scripts.data, compose: compose.data ?? (compose.error ? NONE : undefined), again: () => again.current() }} />
       <div className="folder-views">
-        <Segmented<View> label="View" value={view} onChange={v => setParams({ view: v === first ? null : v, see: null, file: null, dir: null, affects: null, with: null })} options={[
+        <Segmented<View> label="View" value={view} onChange={look} options={[
           { value: 'changes', label: <>Changes<Count n={data.git ? data.git.files.length + data.git.moreFiles : 0} says="not committed" /></> },
           { value: 'services', label: <>Services<Count n={running} says="running" tone="green" /></> },
           { value: 'env', label: <>.env<Count n={missing} says="missing" tone="amber" /></> },
@@ -121,6 +124,10 @@ function Standing({ project, folder, status, reload, loading, runs }: { runs?: R
   const stop = async () => { setStopping(true); await stopWork(folder, script); setStopping(false); runs?.again() }
   const held = contained(compose)
   const editor = apps && (apps.editors.find(a => a.id === chosenApp('editor')) ?? apps.editors[0])
+  useCommands({
+    'folder.work': can && !stopping && (() => (working ? cancelWork(folder) : on ? stop() : startWork(folder))),
+    'folder.editor': !!apps?.editors.length && (() => openIn(folder, 'editor')), 'folder.terminal': !!apps?.terminals.length && (() => openIn(folder, 'terminal')), 'folder.refresh': reload,
+  }, !!reload)
   const inside = (kind: 'editor' | 'terminal'): MenuEntry<string>[] => (apps?.[kind === 'editor' ? 'editors' : 'terminals'] ?? []).map(a => ({ value: `${kind}:${a.id}`, label: a.name, checked: a.id === chosenApp(kind) }))
   const pick = (v: string) => {
     if (v.startsWith('run:')) { chooseScript(folder, v.slice(4)); chose(n => n + 1); return }
@@ -141,14 +148,14 @@ function Standing({ project, folder, status, reload, loading, runs }: { runs?: R
         </div>
         <div className="folder-actions">
           {!project.repo && git?.github && <Button icon={<Github size={14} />} title={`Connect the project to ${git.github}`} onClick={() => void act('project.update', { id: project.id, repo: git.github })}>Connect repo</Button>}
-          {can && (working ? <Button icon={<X size={14} />} onClick={() => void cancelWork(folder)}>Cancel</Button>
+          {can && <KeyHint id="folder.work">{working ? <Button icon={<X size={14} />} onClick={() => void cancelWork(folder)}>Cancel</Button>
             : on || stopping ? <Button icon={<Square size={14} />} loading={stopping} onClick={() => void stop()}>Stop work</Button>
-            : <Button variant="primary" icon={<Play size={14} />} onClick={() => void startWork(folder)}>Start work</Button>)}
-          {apps && !apps.editors.length ? null : <Button variant={runs && !known || can && !on ? undefined : 'primary'} icon={<Code2 size={14} />} disabled={!apps} onClick={() => void openIn(folder, 'editor')}><span className="folder-open-in">Open in </span>{editor ? editor.name : 'editor'}</Button>}
-          {apps && !apps.terminals.length ? null : <Button className="folder-terminal" aria-label="Terminal" icon={<SquareTerminal size={14} />} disabled={!apps} onClick={() => void openIn(folder, 'terminal')}>Terminal</Button>}
+            : <Button variant="primary" icon={<Play size={14} />} onClick={() => void startWork(folder)}>Start work</Button>}</KeyHint>}
+          {apps && !apps.editors.length ? null : <KeyHint id="folder.editor"><Button variant={runs && !known || can && !on ? undefined : 'primary'} icon={<Code2 size={14} />} disabled={!apps} onClick={() => void openIn(folder, 'editor')}><span className="folder-open-in">Open in </span>{editor ? editor.name : 'editor'}</Button></KeyHint>}
+          {apps && !apps.terminals.length ? null : <KeyHint id="folder.terminal"><Button className="folder-terminal" aria-label="Terminal" icon={<SquareTerminal size={14} />} disabled={!apps} onClick={() => void openIn(folder, 'terminal')}>Terminal</Button></KeyHint>}
         </div>
         <div className="folder-tools">
-          <IconButton label="Read the folder again" disabled={!reload} onClick={() => reload?.()}><RefreshCw size={15} className={loading ? 'spin' : ''} /></IconButton>
+          <IconButton label="Read the folder again" shortcut={keysNow('folder.refresh')} disabled={!reload} onClick={() => reload?.()}><RefreshCw size={15} className={loading ? 'spin' : ''} /></IconButton>
           <Menu label="Folder actions" placement="bottom-end" onPick={pick} items={[
             ...(inside('editor').length > 1 ? [{ value: 'editors', label: 'Editor', icon: <Code2 size={14} />, items: inside('editor') }] : []),
             ...(inside('terminal').length > 1 ? [{ value: 'terminals', label: 'Terminal', icon: <SquareTerminal size={14} />, items: inside('terminal') }] : []),

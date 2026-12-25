@@ -12,7 +12,7 @@ import { googleAct, touch, useGoogleData, useGooglePages } from '../../app/googl
 import { GOOGLE } from '../../app/nav'
 import { href, navigate, setParam, useRoute } from '../../app/router'
 import { Page } from '../../app/Shell'
-import { useCommands } from '../../app/shortcuts'
+import { keysNow, useCommands } from '../../app/shortcuts'
 import { useUi } from '../../app/state'
 import { Sending } from '../../app/uploads'
 import { Button, DataTable, Ghost, IconButton, Menu, Segmented, TabNav, WindowForm, openWindow, type BulkAction, type CardTone, type TableColumn } from '../../ui'
@@ -126,7 +126,7 @@ function FileList({ service, google, folder, view, text }: { service: Service; g
     if (what === 'upload') { upload.current?.click(); return }
     newGoogleFile(what as 'folder' | 'sheet' | 'doc', service, here)
   }
-  useCommands(service === 'drive' ? { 'files.folder': () => create('folder'), 'files.upload': () => create('upload') } : {})
+  useCommands({ 'files.refresh': list.reload, ...(service === 'drive' ? { 'files.folder': () => create('folder'), 'files.upload': () => create('upload') } : {}) })
   const docsOn = google.services.includes('docs')
   const items = [
     ...(service === 'drive' ? [{ value: 'upload', label: 'Upload files', icon: <Upload size={14} /> }, { value: 'folder', label: 'Folder', icon: <FolderPlus size={14} /> }] : []),
@@ -165,7 +165,7 @@ function FileList({ service, google, folder, view, text }: { service: Service; g
     <Page title={nav.label} icon={nav.icon} meta={<AgentNote google={google} service={service} />}
       views={service === 'docs' ? <Segmented size="s" label="Show" value={type} onChange={setType} options={[{ value: 'all', label: 'All' }, { value: 'docs', label: 'Docs' }, { value: 'sheets', label: 'Sheets' }, { value: 'slides', label: 'Slides' }]} /> : undefined}
       tabs={service === 'drive' ? <TabNav label="Drive" items={VIEWS.filter(v => whole || !v.whole).map(v => ({ label: v.label, href: showView(v.id), current: v.id === view }))} /> : undefined}
-      actions={<><Reload loading={list.loading} onClick={list.reload} />
+      actions={<><Reload keys={keysNow('files.refresh')} loading={list.loading} onClick={list.reload} />
         {items.length > 0 && <Menu label="New" placement="bottom-end" items={items} onPick={create} trigger={p => <Button variant="primary" icon={<Plus size={14} />} {...p}>New</Button>} />}</>}>
       <input ref={upload} type="file" multiple className="visually-hidden" aria-label="Files to upload" tabIndex={-1} onChange={e => { void send([...(e.target.files ?? [])]); e.target.value = '' }} />
       <div className="stack drop-zone" data-over={over || undefined}

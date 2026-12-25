@@ -11,6 +11,7 @@ import { openOn } from '../../core/routine/plan'
 import { plural } from '../../app/format'
 import { act, useRecords, useTasks } from '../../app/hooks'
 import { href, routeNow, setParams, useRoute } from '../../app/router'
+import { keysNow, useCommands } from '../../app/shortcuts'
 import { Page } from '../../app/Shell'
 import { Button, ButtonLink, Card, CardHeader, DateField, Ghost, IconButton, Input, Segmented, TextArea, openWindow, useWindow, WindowPanel, TickRow, useTicks } from '../../ui'
 import { NoteText } from '../notes/NoteText'
@@ -37,12 +38,13 @@ export default function JournalPage() {
   const date = data && kind === 'week' ? periodStart(day, 'week', data.prefs.weekStart) : day
   const go = (d: string, k = kind) => setParams({ day: d >= today ? null : d, kind: k === 'week' ? 'week' : null })
   const step = kind === 'week' ? 7 : 1, last = plusDays(date || '2026-01-01', step) > today
+  useCommands({ 'journal.today': () => go(today), 'journal.day': () => go(day, 'day'), 'journal.week': () => go(day, 'week'), 'journal.prev': () => go(plusDays(date, -step)), 'journal.next': !last && (() => go(plusDays(date, step))) }, !!data)
   return (
     <Page title="Journal" icon={NotebookPen} views={data && <span className="day-nav">
       <Segmented size="s" label="Look back on" value={kind} onChange={k => go(day, k)} options={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }]} />
-      <IconButton small label={`The ${kind} before`} onClick={() => go(plusDays(date, -step))}><ChevronLeft size={15} /></IconButton>
+      <IconButton small label={`The ${kind} before`} shortcut={keysNow('journal.prev')} onClick={() => go(plusDays(date, -step))}><ChevronLeft size={15} /></IconButton>
       <DateField size="s" variant="ghost" label="Day" required value={date} max={today} format={d => (kind === 'week' ? nameOf('week', d) : d === today ? 'Today' : dayText(d))} onChange={d => d && go(d)} />
-      <IconButton small label={`The ${kind} after`} disabled={last} onClick={() => go(plusDays(date, step))}><ChevronRight size={15} /></IconButton>
+      <IconButton small label={`The ${kind} after`} shortcut={keysNow('journal.next')} disabled={last} onClick={() => go(plusDays(date, step))}><ChevronRight size={15} /></IconButton>
     </span>}>
       {!data || !journals ? <Ghost><p>Reading the journal of this day</p></Ghost> : (
         <div className="day-wrap"><div className="journal">

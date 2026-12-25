@@ -14,6 +14,7 @@ import { onPhone } from '../../app/surface'
 import { ago, plural } from '../../app/format'
 import { useProjects } from '../../app/hooks'
 import { href, setParams, useRoute } from '../../app/router'
+import { KeyHint, useCommands } from '../../app/shortcuts'
 import { useUi } from '../../app/state'
 import { ButtonLink, Button, Dropdown, EmptyState, Fold, FoldToggle, IconButton, Segmented, Tooltip, useTicks } from '../../ui'
 import './notifications.css'
@@ -86,6 +87,10 @@ export function NotificationsPage() {
     { id: 'remove', label: 'Remove', icon: <X size={15} />, danger: true, run: (some, clear) => { dismiss(some.flat().map(n => n.id)); clear() } },
   ], table: { Title: s => s[0].title, Text: s => s[0].body ?? '', From: s => SOURCE_LABEL[s[0].source], Project: s => names.get(s[0].projectId ?? '') ?? '', When: s => new Date(s[0].at), Read: s => s.every(n => n.read), Times: s => s.length } })
 
+  useCommands({
+    'notifications.read': unread > 0 && (() => markAllRead()), 'notifications.unread': () => setParams({ show: show === 'unread' ? null : 'unread' }, true),
+    ...Object.fromEntries((['all', 'app', 'github', 'google'] as const).map(f => [`notifications.${f}`, () => setParams({ from: f === 'all' ? null : f }, true)])),
+  })
   const unreadFrom = (f: From) => (all ?? []).filter(n => !n.read && (f === 'all' || n.source === f) && (!inWs || n.workspaceIds.includes(inWs))).length
   const fromLabel = (f: From, label: string) => { const c = unreadFrom(f); return <>{label}{c > 0 && <span className="notif-count">{c}</span>}</> }
 
@@ -95,7 +100,7 @@ export function NotificationsPage() {
   return (
     <Page title="Notifications" icon={Bell} count={unread || undefined}
       actions={<>
-        {(!onPhone() || unread > 0) && <Button size="s" icon={onPhone() ? <CheckCheck size={20} strokeWidth={1.8} /> : <Check size={13} />} disabled={!unread} onClick={() => markAllRead()}>Mark all read</Button>}
+        {(!onPhone() || unread > 0) && <KeyHint id="notifications.read"><Button size="s" icon={onPhone() ? <CheckCheck size={20} strokeWidth={1.8} /> : <Check size={13} />} disabled={!unread} onClick={() => markAllRead()}>Mark all read</Button></KeyHint>}
         {!onPhone() && <ButtonLink size="s" variant="ghost" icon={<SettingsIcon size={13} />} href={href('settings/notifications')}>Settings</ButtonLink>}
       </>}>
       {/* On the phone one choice: what is unread, or where it is from. */}

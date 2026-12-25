@@ -99,8 +99,8 @@ export const ButtonLink = forwardRef<HTMLAnchorElement, React.AnchorHTMLAttribut
  * Square icon-only button. `label` is required: it's the accessible name (for screen readers and agents)
  * and the tooltip, so sighted users get the same words.
  */
-export const IconButton = forwardRef<HTMLButtonElement, ButtonProps & { label: string; tooltip?: boolean; tooltipSide?: TooltipSide }>(function IconButton(
-  { label, tooltip = true, tooltipSide, className = '', variant = 'ghost', ...rest }, ref) {
+export const IconButton = forwardRef<HTMLButtonElement, ButtonProps & { label: string; tooltip?: boolean; tooltipSide?: TooltipSide; /** Its keys, in the tooltip. */ shortcut?: string }>(function IconButton(
+  { label, tooltip = true, tooltipSide, shortcut, className = '', variant = 'ghost', ...rest }, ref) {
   const button = <Button ref={ref} aria-label={label} variant={variant} className={cx('icon', className)} {...rest} />
-  return tooltip ? <Tooltip content={label} side={tooltipSide} labelOnly>{button}</Tooltip> : button
+  return tooltip ? <Tooltip content={label} side={tooltipSide} shortcut={shortcut} labelOnly>{button}</Tooltip> : button
 })

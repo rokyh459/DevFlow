@@ -8,6 +8,7 @@ import { ago, useNow } from '../../app/format'
 import { useBusy, useTasks } from '../../app/hooks'
 import { SNAP } from '../../app/samples'
 import { setParam, useRoute } from '../../app/router'
+import { keysNow, PageCommands } from '../../app/shortcuts'
 import { Button, EmptyState, Ghost, IconButton, Segmented } from '../../ui'
 import { connectRepo } from '../projects/NewProject'
 import { useFreshRepo } from '../projects/Overview'
@@ -96,6 +97,7 @@ export function GitHubTab({ project }: { project: Project }) {
 
   return (
     <Ghost on={false}><div className="stack gh-tab">
+      <PageCommands runs={{ ...Object.fromEntries(VIEWS.map(v => [`repo.${v}`, (v !== 'settings' || snap.canPush) && (() => setParam('show', v === 'summary' ? null : v))])), 'repo.open': () => void window.open(viewUrl, '_blank', 'noopener') }} />
       {(snap.error || problem) && <p className="notice amber"><TriangleAlert size={15} /><span>{snap.error ? 'GitHub couldn’t be read just now, so this may be out of date.' : details ? 'Some of this may be out of date.' : 'GitHub didn’t answer everything, so some of it is missing here.'} {snap.error || problem}</span></p>}
       <div className="toolbar gh-oneline">
         <span className={`gh-branch-pick${ON_BRANCH.has(view) ? '' : ' off'}`} title={ON_BRANCH.has(view) ? undefined : 'This view is the same on every branch'}>
@@ -117,7 +119,7 @@ export function GitHubTab({ project }: { project: Project }) {
             ...(snap.canPush ? [{ value: 'settings' as const, label: 'Settings' }] : [])]} />
         </div>
         <span className="page-spacer" />
-        <IconButton small label={`Open ${snap.repo} on GitHub · checked ${ago(snap.at)}`} onClick={() => window.open(viewUrl, '_blank', 'noopener')}><ExternalLink size={14} /></IconButton>
+        <IconButton small label={`Open ${snap.repo} on GitHub · checked ${ago(snap.at)}`} shortcut={keysNow('repo.open')} onClick={() => window.open(viewUrl, '_blank', 'noopener')}><ExternalLink size={14} /></IconButton>
         <RepoMenu repo={snap.repo} />
       </div>
       {!['branches', 'discussions', 'security', 'settings'].includes(view) && <BranchBanner project={project} snap={snap} branch={branch} />}
