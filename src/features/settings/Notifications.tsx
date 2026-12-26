@@ -42,15 +42,15 @@ export function NotificationSettings() {
   return (
     <>
       <SetGroup>
-        <SetRow className="set-lead" icon={prefs.enabled ? <Bell size={16} /> : <BellOff size={16} />} on={prefs.enabled} title="Notifications" hint={prefs.enabled ? 'DevFlow tells you about what you turn on below.' : 'Nothing is sent or listed. Your choices below are kept.'}>
+        <SetRow className="set-lead" icon={prefs.enabled ? <Bell size={16} /> : <BellOff size={16} />} on={prefs.enabled} title="Notifications">
           <Switch label="All notifications" checked={prefs.enabled} onChange={v => changePrefs({ enabled: v })} />
         </SetRow>
         <fieldset className="set-fieldset" disabled={off}>
-          <SetRow icon={<AppWindow size={16} />} title="Popups" hint={prefs.popups ? `${onPhone() ? 'Android’s' : 'Your system’s'} notifications, even when DevFlow is closed.` : 'Off: everything is only listed in DevFlow.'}>
+          <SetRow icon={<AppWindow size={16} />} title="Popups">
             <Switch label="Popups" checked={prefs.popups} onChange={v => changePrefs({ popups: v })} />
           </SetRow>
           <SoundRow prefs={prefs} off={off} />
-          {!onPhone() && <SetRow icon={<Puzzle size={16} />} title="Number on the toolbar icon" hint="Unread notifications, and agents waiting for you.">
+          {!onPhone() && <SetRow icon={<Puzzle size={16} />} title="Number on the toolbar icon" hint="Unread, and agents waiting">
             <Segmented size="s" label="What the toolbar icon counts" value={prefs.badge} onChange={v => changePrefs({ badge: v })}
               options={[{ value: 'all', label: 'All unread' }, { value: 'high', label: 'Important' }, { value: 'off', label: 'None' }]} />
           </SetRow>}
@@ -61,18 +61,17 @@ export function NotificationSettings() {
       {SOURCES.filter(s => !onPhone() || s !== 'google').map(source => <SourceCard key={source} source={source} prefs={prefs} connected={google?.services ?? []} />)}
 
       {projects.length > 0 && <fieldset className="set-fieldset" disabled={off}>
-        <SetGroup title={<>Projects <span className="set-group-about">Mute one and nothing from it is sent or listed.</span></>}>
+        <SetGroup title={<>Projects </>}>
           {projects.map(p => {
             const muted = prefs.mutedProjects.includes(p.id)
             return (
-              <SetRow key={p.id} title={p.name} hint={muted ? 'Muted' : 'Its tasks, repo and mail can notify you.'}>
+              <SetRow key={p.id} title={p.name} hint={muted ? 'Muted' : ''}>
                 <Switch label={`Notifications from ${p.name}`} checked={!muted} onChange={v => changePrefs({ muteProject: { id: p.id, muted: !v } })} />
               </SetRow>
             )
           })}
         </SetGroup>
       </fieldset>}
-      <SetNote>These settings are in your backup, so every {onPhone() ? 'device' : 'computer'} you sign in on uses them. What was sent is kept on each {onPhone() ? 'one' : 'computer'} for 30 days.</SetNote>
     </>
   )
 }
@@ -125,7 +124,7 @@ function SoundRow({ prefs, off }: { prefs: NotifyPrefs; off: boolean }) {
   const options = soundOptions(mine, use, usePlaying())
   return (
     <SetRow className="set-sound" icon={<Volume2 size={16} />} title="Sound"
-      hint={onPhone() ? 'Android’s own. Change it in the phone’s settings.' : system ? 'When a popup appears, if your system plays one.' : current ? 'Your own, from your backup.' : 'When a popup appears, instead of your system’s.'}>
+      hint={onPhone() ? 'Change it in the phone’s settings.' : system ? 'The system’s sound.' : current ? 'Your own, from your backup.' : ''}>
       {prefs.sound && !onPhone() && <>
         <PlayButton id={value} label={system ? 'Your system decides this sound' : 'Play it'} disabled={muted} />
         <Select size="s" label="Which sound" value={value} options={options} disabled={muted}
@@ -146,7 +145,7 @@ function QuietRow({ prefs }: { prefs: NotifyPrefs }) {
   const q = prefs.quiet
   const toggleDay = (d: number) => changePrefs({ quiet: { days: q.days.includes(d) ? q.days.filter(x => x !== d) : [...q.days, d].sort() } })
   return (
-    <SetRow icon={<Moon size={16} />} title="Quiet hours" hint={q.on ? 'No popups then. Notifications are still listed in DevFlow.' : 'No popups at night, or whenever you choose.'}
+    <SetRow icon={<Moon size={16} />} title="Quiet hours"
       below={q.on && (
         <div className="quiet-hours">
           <TimeField required label="Quiet from" value={q.from} onChange={v => v && changePrefs({ quiet: { from: v } })} />
@@ -163,8 +162,8 @@ function QuietRow({ prefs }: { prefs: NotifyPrefs }) {
 }
 
 const ABOUT: Record<NotifySource, string> = {
-  app: 'Agents, due dates, your routine and the backup.',
-  github: 'Your GitHub inbox, and what happens in your projects’ repos.',
+  app: '',
+  github: '',
   google: 'The Google services you connected.',
 }
 
@@ -271,13 +270,13 @@ function KindSound({ def, prefs, mine }: { def: KindDef; prefs: NotifyPrefs; min
 function GroupOptions({ group, prefs, connected }: { group: string; prefs: NotifyPrefs; connected: string[] }) {
   const option = (title: string, hint: string, control: React.ReactNode) => <SetRow key={title} className="nt-option" title={title} hint={hint}>{control}</SetRow>
   if (group === 'Due dates') return <>
-    {option('Tasks due at a time', 'How long before it you hear about it.', <Select label="Before a task is due" value={String(prefs.dueLead)} options={LEADS} onChange={v => v && changePrefs({ dueLead: Number(v) })} />)}
-    {option('Tasks and milestones due on a day', 'The time you hear about them that morning.', <TimeField required label="Morning reminder" value={prefs.dueMorning} onChange={v => v && changePrefs({ dueMorning: v })} />)}
+    {option('Tasks due at a time', '', <Select label="Before a task is due" value={String(prefs.dueLead)} options={LEADS} onChange={v => v && changePrefs({ dueLead: Number(v) })} />)}
+    {option('Tasks and milestones due on a day', '', <TimeField required label="Morning reminder" value={prefs.dueMorning} onChange={v => v && changePrefs({ dueMorning: v })} />)}
   </>
   if (group === 'Calendar' && connected.includes('calendar'))
     return option('How early', 'How long before an event starts.', <Select label="Before an event" value={String(prefs.calendarLead)} options={LEADS.filter(l => Number(l.value) <= 120)} onChange={v => v && changePrefs({ calendarLead: Number(v) })} />)
   if (group === 'Gmail' && connected.includes('gmail'))
-    return option('Which mail', 'Project labels are the DevFlow/… labels mail gets when you put it in a project.', <Segmented size="s" label="Which new mail" value={prefs.gmail} onChange={v => changePrefs({ gmail: v })}
+    return option('Which mail', '', <Segmented size="s" label="Which new mail" value={prefs.gmail} onChange={v => changePrefs({ gmail: v })}
       options={[{ value: 'important', label: 'Important' }, { value: 'projects', label: 'Projects' }, { value: 'inbox', label: 'All' }]} />)
   return null
 }

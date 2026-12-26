@@ -63,7 +63,7 @@ export function ActivityFeed({ projectId }: { projectId?: string }) {
     { kind: 'date-range', id: 'at', label: 'When', value: a => new Date(a.at) },
   ], [data, projectId, projects])
   if (!data) return <Ghost><ActivityFeed projectId={projectId} /></Ghost>
-  if (!data.length) return <Ghost on={false}><EmptyState art="history" title="Nothing has happened yet">Every change shows up here, yours, your agents’ and GitHub’s, with Undo.</EmptyState></Ghost>
+  if (!data.length) return <Ghost on={false}><EmptyState art="history" title="Nothing has happened yet">Changes show up here.</EmptyState></Ghost>
   const undoButton = (a: Entry) => a.undoable && <Button small variant="quiet" className="feed-undo" aria-label="Undo" icon={<Undo2 size={12} />} onClick={() => undo([a.id])}>Undo</Button>
   return (
     <Ghost on={false}><DataTable label="Activity" noun={['change', 'changes']} data={data} columns={columns} filters={filters} getRowId={a => a.id} searchPlaceholder="Find a change…" persistKey={pageViewKey('activity', projectId)}
@@ -120,14 +120,14 @@ export function Trash() {
       for (const type of new Set(some.map(i => i.type))) { const mine = some.filter(i => i.type === type), noun = ENTITY_META[type].label.toLowerCase(); await actMany(`${type}.restore`, mine.map(i => ({ id: i.record.id })), n => `Restored ${plural(n, noun)}`) }
       clear()
     } },
-    { id: 'gone', label: 'Delete forever…', icon: <Trash2 size={15} />, danger: true, run: (some, clear) => confirmAction(`Delete ${plural(some.length, 'item')} forever?`, 'They go from here and from the backup, with everything that went to Trash with them. This can’t be undone.', 'Delete forever', async () => { if (await act('trash.empty', { ids: some.map(i => i.record.id) })) clear() }) },
+    { id: 'gone', label: 'Delete forever…', icon: <Trash2 size={15} />, danger: true, run: (some, clear) => confirmAction(`Delete ${plural(some.length, 'item')} forever?`, 'This can’t be undone.', 'Delete forever', async () => { if (await act('trash.empty', { ids: some.map(i => i.record.id) })) clear() }) },
   ], table: { Title: i => titleOf(i.type, i.record), Kind: i => ENTITY_META[i.type].label, Project: i => projects?.find(p => p.id === (i.record as any).projectId)?.name ?? '', 'In Trash since': i => i.record.deletedAt } })
   return (
     <Page title="Trash" icon={Trash2} count={items?.length} actions={!!items?.length && <Button variant="danger" onClick={() =>
-      confirmAction('Delete everything in Trash?', `${plural(items.length, 'item')} will be deleted for good, here and in the backup.`, 'Delete forever', () => act('trash.empty', {}))}>Empty Trash</Button>}>
+      confirmAction('Delete everything in Trash?', `${plural(items.length, 'item')} will be deleted for good.`, 'Delete forever', () => act('trash.empty', {}))}>Empty Trash</Button>}>
       {!!items?.length && <div className="toolbar">{ticks.all}<SearchField wrapperClassName="toolbar-search" value={search} onChange={setSearch} placeholder="Find in Trash…" aria-label="Find in Trash" />
-        <p className="muted trash-note">{days ? `Things are deleted for good after ${days} days here. ` : 'Things stay here until you delete them. '}<a href={href('settings/data')}>Change</a></p></div>}
-      <Ghost on={!items}>{items && items.length > 0 && !shown!.length ? <EmptyState art="search" title="Nothing in Trash matches">Try another word, or a kind like “task”.</EmptyState> : !items || items.length ? (
+        <p className="muted trash-note">{days ? `Deleted for good after ${days} days. ` : 'Kept until you delete them. '}<a href={href('settings/data')}>Change</a></p></div>}
+      <Ghost on={!items}>{items && items.length > 0 && !shown!.length ? <EmptyState art="search" title="Nothing in Trash matches">Try another word.</EmptyState> : !items || items.length ? (
         <div className="stack"><div className="rows">
           {(shown ?? TRASHED).map(({ type, record }) => (
             <div key={record.id} className="row">
@@ -137,12 +137,12 @@ export function Trash() {
                 <span className="hide-narrow">{projects?.find(p => p.id === (record as any).projectId)?.name}</span>
                 <span className="hide-narrow">{ago(record.deletedAt!)}</span>
                 <Button small icon={<RotateCcw size={12} />} onClick={() => act(`${type}.restore`, { id: record.id })}>Restore</Button>
-                <IconButton small label={`Delete “${titleOf(type, record)}” forever`} onClick={() => confirmAction(`Delete “${titleOf(type, record)}” forever?`, 'It goes from here and from the backup, with everything that went to Trash with it. This can’t be undone.', 'Delete forever', () => act('trash.empty', { ids: [record.id] }))}><Trash2 size={13} /></IconButton>
+                <IconButton small label={`Delete “${titleOf(type, record)}” forever`} onClick={() => confirmAction(`Delete “${titleOf(type, record)}” forever?`, 'This can’t be undone.', 'Delete forever', () => act('trash.empty', { ids: [record.id] }))}><Trash2 size={13} /></IconButton>
               </div>
             </div>
           ))}
         </div>{ticks.dock}</div>
-      ) : <EmptyState art="trash" title="Trash is empty">What you delete lands here first, so a mistake is one click from undone.</EmptyState>}</Ghost>
+      ) : <EmptyState art="trash" title="Trash is empty">Deleted things show up here.</EmptyState>}</Ghost>
     </Page>
   )
 }

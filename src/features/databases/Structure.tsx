@@ -55,7 +55,7 @@ export function StructureView({ server, database, t, view }: { server: DbServer;
                   <td className="muted">{c.comment}</td>
                   {writable && <td className="db-struct-do">
                     <IconButton small label={`Change ${c.name}`} onClick={() => openColumn(server, database, t, c)}><Pencil size={13} /></IconButton>
-                    <IconButton small label={`Drop ${c.name}`} onClick={() => ask(`Drop “${c.name}”?`, 'The column and every value in it are deleted, for good.', 'Drop column', { action: 'dropColumn', name: c.name }, `Dropped ${c.name}`)}><Trash2 size={13} /></IconButton>
+                    <IconButton small label={`Drop ${c.name}`} onClick={() => ask(`Drop “${c.name}”?`, 'Every value in it is deleted for good.', 'Drop column', { action: 'dropColumn', name: c.name }, `Dropped ${c.name}`)}><Trash2 size={13} /></IconButton>
                   </td>}
                 </tr>
               ))}
@@ -69,7 +69,7 @@ export function StructureView({ server, database, t, view }: { server: DbServer;
           <ul className="db-indexes">
             {indexes.map(i => (
               <li key={i.name}><strong>{i.name}</strong>{i.primary ? <Pill tone="accent">Primary</Pill> : i.unique && <Pill outline>Unique</Pill>}
-                {writable && !i.primary && <IconButton small label={`Drop ${i.name}`} onClick={() => ask(`Drop “${i.name}”?`, i.unique ? 'Values in these columns will no longer have to be unique.' : 'Queries that use it get slower. The rows stay as they are.', 'Drop index', { action: 'dropIndex', name: i.name, constraint: i.constraint }, `Dropped ${i.name}`)}><Trash2 size={13} /></IconButton>}
+                {writable && !i.primary && <IconButton small label={`Drop ${i.name}`} onClick={() => ask(`Drop “${i.name}”?`, i.unique ? 'Duplicate values will be allowed.' : 'Queries that use it get slower.', 'Drop index', { action: 'dropIndex', name: i.name, constraint: i.constraint }, `Dropped ${i.name}`)}><Trash2 size={13} /></IconButton>}
                 <code>{i.definition}</code></li>
             ))}
           </ul>
@@ -81,7 +81,7 @@ export function StructureView({ server, database, t, view }: { server: DbServer;
           <ul className="db-indexes">
             {mine?.foreignKeys.map(f => (
               <li key={f.name}><strong>{f.columns.join(', ')}</strong><ArrowRight size={13} className="faint" aria-label="points to" /><a href={link({ schema: f.schema, name: f.table })}>{tableName({ schema: f.schema, name: f.table })}.{f.targets.join(', ')}</a>
-                {writable && server.engine !== 'sqlite' && <IconButton small label={`Drop ${f.name}`} onClick={() => ask(`Drop “${f.name}”?`, 'Rows here may then point to rows that don’t exist.', 'Drop foreign key', { action: 'dropForeignKey', name: f.name }, `Dropped ${f.name}`)}><Trash2 size={13} /></IconButton>}
+                {writable && server.engine !== 'sqlite' && <IconButton small label={`Drop ${f.name}`} onClick={() => ask(`Drop “${f.name}”?`, 'Rows may then point to missing rows.', 'Drop foreign key', { action: 'dropForeignKey', name: f.name }, `Dropped ${f.name}`)}><Trash2 size={13} /></IconButton>}
                 <code>{f.name} · on delete {f.onDelete.toLowerCase()} · on update {f.onUpdate.toLowerCase()}</code></li>
             ))}
             {pointing.map(f => <li key={`${f.from.schema}.${f.from.name}.${f.name}`}><a href={link(f.from)}>{tableName(f.from)}.{f.columns.join(', ')}</a><ArrowRight size={13} className="faint" aria-label="points to" /><strong>{f.targets.join(', ')}</strong></li>)}
@@ -237,7 +237,7 @@ function TableForm({ server, database, schemas, then, onClose }: { server: DbSer
 export function tableChange(server: DbServer, database: string, t: TableRef, what: string, moved?: (name: string) => void) {
   const tell = (problem: string | null) => { if (problem) useUi.getState().toast({ text: problem, tone: 'error' }) }
   if (what === 'rename') openForm({
-    title: `Rename ${t.table}`, icon: <Pencil size={16} />, submitLabel: 'Rename', description: 'Views, code and queries that use the old name stop finding it.', fields: [{ key: 'to', label: 'New name', required: true, initial: t.table }],
+    title: `Rename ${t.table}`, icon: <Pencil size={16} />, submitLabel: 'Rename', description: 'Code using the old name will break.', fields: [{ key: 'to', label: 'New name', required: true, initial: t.table }],
     onSubmit: async ({ to }) => { if (to === t.table) return; const problem = await alter(server, database, { ...t, action: 'renameTable', to }, `Renamed to ${to}`); if (!problem) moved?.(to); return problem },
   })
   else if (what === 'duplicate') openForm({

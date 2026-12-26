@@ -39,7 +39,7 @@ export function Labels({ project, snap }: { project: Project; snap: RepoSnapshot
     },
   })
   const milestoneForm = (m?: GhMilestone) => openForm({
-    title: m ? `Edit ${m.title}` : 'New milestone', description: 'A GitHub milestone groups issues and pull requests toward a goal.', submitLabel: m ? 'Save' : 'Create milestone', icon: <Flag size={16} />,
+    title: m ? `Edit ${m.title}` : 'New milestone', submitLabel: m ? 'Save' : 'Create milestone', icon: <Flag size={16} />,
     fields: [
       { key: 'title', label: 'Title', required: true, initial: m?.title ?? '' },
       { key: 'due', label: 'Due', type: 'date', initial: m?.due?.slice(0, 10) ?? '' },
@@ -70,7 +70,7 @@ export function Labels({ project, snap }: { project: Project; snap: RepoSnapshot
         {snap.canPush && add()}
       </div>
       {tab === 'labels' ? (
-        labels.error ? <p className="notice amber">{labels.error}</p> : <Ghost on={!labels.data}>{labels.data && !labels.data.length ? <EmptyState art="repo" title="No labels" actions={snap.canPush && add(true)}>Labels sort issues by kind: bug, feature, question.</EmptyState> : (
+        labels.error ? <p className="notice amber">{labels.error}</p> : <Ghost on={!labels.data}>{labels.data && !labels.data.length ? <EmptyState art="repo" title="No labels" actions={snap.canPush && add(true)}>Like bug, feature or question.</EmptyState> : (
           <div className="stack"><div className="rows">{(labels.data ?? LABELS).map(l => (
             <div key={l.name} className="row gh-row">
               <button type="button" className="row-open" aria-label={`Open issues labelled ${l.name}`} onClick={() => setParams({ show: 'issues' })} />
@@ -79,13 +79,13 @@ export function Labels({ project, snap }: { project: Project; snap: RepoSnapshot
               <div className="gh-main"><span className="faint">{l.description}</span></div>
               <div className="row-meta">{counts.get(l.name) ? <span className="muted">{plural(counts.get(l.name)!, 'open issue')}</span> : null}</div>
               {snap.canPush && <Menu<'edit' | 'delete'> label={`More for ${l.name}`} placement="bottom-end" onPick={v => v === 'edit' ? labelForm(l)
-                : confirmAction(`Delete label ${l.name}?`, 'Every issue and pull request with it loses it.', 'Delete label', async () => { if (await repoAct('label.delete', { ...base, name: l.name })) labels.reload() })}
+                : confirmAction(`Delete label ${l.name}?`, 'It is removed from every issue and pull request.', 'Delete label', async () => { if (await repoAct('label.delete', { ...base, name: l.name })) labels.reload() })}
                 items={[{ value: 'edit', label: 'Edit…', icon: <Pencil size={14} /> }, { value: 'delete', label: 'Delete…', icon: <Trash2 size={14} />, danger: true }]}
                 trigger={p => <IconButton small label={`More for ${l.name}`} {...p}><MoreHorizontal size={16} /></IconButton>} />}
             </div>))}</div>{labelTicks.dock}</div>
         )}</Ghost>
       ) : (
-        milestones.error ? <p className="notice amber">{milestones.error}</p> : <Ghost on={!milestones.data}>{milestones.data && !milestones.data.length ? <EmptyState art="repo" title="No milestones" actions={snap.canPush && add(true)}>A milestone groups issues toward a goal, with a due date and its progress.</EmptyState> : (
+        milestones.error ? <p className="notice amber">{milestones.error}</p> : <Ghost on={!milestones.data}>{milestones.data && !milestones.data.length ? <EmptyState art="repo" title="No milestones" actions={snap.canPush && add(true)}>Group issues toward a goal.</EmptyState> : (
           <div className="stack"><div className="rows">{[...(milestones.data ?? MILESTONES)].sort((a, b) => Number(a.state === 'closed') - Number(b.state === 'closed')).map(m => {
             const total = m.open + m.closed, pct = total ? Math.round((m.closed / total) * 100) : 0
             const late = m.state === 'open' && m.due && Date.parse(m.due) < Date.now()

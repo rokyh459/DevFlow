@@ -24,7 +24,7 @@ async function afterConnect(id: string) {
   const project = (await db.projects.get(id))!
   if (!project.repo) return
   const snap = await refreshRepo(project)
-  const linked = new Set((await db.tasks.where('projectId').equals(id).toArray()).flatMap(t => t.links.filter(l => l.kind === 'issue').map(l => l.ref)))
+  const linked = new Set((await db.tasks.where('projectId').equals(id).toArray()).flatMap(t => t.links.filter(l => l.kind === 'issue' && l.repo.toLowerCase() === project.repo!.toLowerCase()).map(l => l.ref)))
   const issues = snap.issues.filter(i => i.state === 'open' && !linked.has(String(i.number)))
   if (issues.length) openWindow(close => <ImportDialog project={project} issues={issues} close={close} />, { id: `import:${id}`, icon: <CircleDot size={16} /> })
 }
@@ -75,18 +75,19 @@ function CreateDialog({ repo: given, close }: { repo?: string; close: () => void
                 <span className="repo-private"><Lock size={13} aria-hidden="true" />Private</span>
               </output>
             </Field>
-          ) : <p className="repo-none">Tasks, notes and docs all work without one. Issues and pull requests appear once you connect a repo.</p>}
+          ) : <p className="repo-none">Issues and pull requests need one.</p>}
         <div className="project-identity">
           <Field label="Name" required><Input value={name} placeholder="What you call it" onChange={e => { setName(e.target.value); setNamed(true) }} /></Field>
           <Field label="Key" info={<>Tasks become {key || autoKey}-1. It can’t change later.</>}><Input className="mono" value={key} placeholder={autoKey} maxLength={5} onChange={e => setKey(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} /></Field>
         </div>
-        <Field label="Goal" info="Agents read this first."><Input value={goal} onChange={e => setGoal(e.target.value)} placeholder="In one sentence, what is true when it has succeeded?" /></Field>
+        <Field label="Goal" info="Agents read this first."><Input value={goal} onChange={e => setGoal(e.target.value)} placeholder="What should it achieve?" /></Field>
         <Field label="Logo"><LogoField value={logo} onChange={setLogo} preview={<ProjectMark size="m" project={{ key: key || autoKey, color: null, logo }} />} /></Field>
       </div>
     </WindowForm>
   )
 }
 
+/** The project's first repo, or another in place of the one it has. */
 function ConnectDialog({ project, close }: { project: Project; close: () => void }) {
   const used = useProjectRepos()
   const [where, setWhere] = useState<'existing' | 'new'>('existing')
@@ -101,7 +102,7 @@ function ConnectDialog({ project, close }: { project: Project; close: () => void
     })
   }
   return (
-    <WindowForm title={`Connect ${project.name} to GitHub`} onSubmit={submit}
+    <WindowForm title={project.repo ? 'Connect a different repo' : `Connect ${project.name} to GitHub`} onSubmit={submit}
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button type="submit" variant="primary" loading={busy} disabled={where === 'existing' ? !repo : !name}>{where === 'existing' ? 'Connect repo' : 'Create repo'}</Button></>}>
       <div className="form-grid">
         <RadioGroup legend="Repo" hideLegend variant="cards" columns={2} value={where} onChange={setWhere} options={[{ value: 'existing', label: 'A repo I have' }, { value: 'new', label: 'A new private repo' }]} />
@@ -124,7 +125,7 @@ function ImportDialog({ project, issues, close }: { project: Project; issues: Is
     })
   }
   return (
-    <WindowForm title="Make tasks from open issues?" description={`${project.repo} has ${plural(issues.length, 'open issue')}. Each task stays linked to its issue and is done when the issue is closed.`} onSubmit={submit}
+    <WindowForm title="Make tasks from open issues?" onSubmit={submit}
       footer={<><Button variant="ghost" onClick={close}>Not now</Button><Button type="submit" variant="primary" loading={busy} disabled={!picked.size}>{picked.size ? `Add ${plural(picked.size, 'task')}` : 'Add tasks'}</Button></>}>
       <Checkbox checked={picked.size === issues.length} indeterminate={picked.size > 0 && picked.size < issues.length} label="All of them" onChange={all => setPicked(new Set(all ? issues.map(i => i.number) : []))} />
       <ScrollArea className="import-list" innerClassName="import-list-inner">

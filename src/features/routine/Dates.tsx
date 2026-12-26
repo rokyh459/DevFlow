@@ -51,7 +51,7 @@ export function Dates({ data, dates, month, narrow, onOpen }: { data: RoutineDat
   // An hour before the first thing of these days, so nothing is above the fold.
   const from = useMemo(() => Math.max(0, Math.min(8, ...list.filter(e => !e.allDay && e.calendarId === MINE && e.from === e.id).map(e => e.start.getHours())) - 0.5), [list])
   return <>
-    {events.error && <p className="plan-trouble">Google Calendar couldn’t be read, so its events are missing. <button type="button" className="link-btn" onClick={events.reload}>Try again</button></p>}
+    {events.error && <p className="plan-trouble">Google Calendar couldn’t be read. <button type="button" className="link-btn" onClick={events.reload}>Try again</button></p>}
     {month ? <Month days={dates} month={month} list={list} narrow={narrow} today={today} onAdd={onOpen} onOpen={onOpen} onPick={pick} />
       : <Week days={dates} list={list} today={today} from={from} slotLabel="Open" onAdd={onOpen} onOpen={onOpen} onPick={pick} />}
   </>

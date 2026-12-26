@@ -59,7 +59,7 @@ export function BackgroundAsk() {
   if (asked || !state || state.background) return null
   const done = () => { localStorage.setItem(ASKED_KEY, '1'); setAsked(true) }
   return (
-    <div className="notice"><BatteryCharging size={16} /><div><strong>Let DevFlow work in the background</strong><br />So your phone stays in sync and reminders are right while the app is closed.
+    <div className="notice"><BatteryCharging size={16} /><div><strong>Let DevFlow work in the background</strong><br />Keeps sync and reminders on time.
       <div className="notice-actions"><Button size="s" variant="primary" onClick={() => { void PHONE.current?.ask('background'); done() }}>Allow</Button><Button size="s" variant="ghost" onClick={done}>Not now</Button></div></div></div>
   )
 }
@@ -72,7 +72,7 @@ export function OnTheComputer() {
   return (
     <Page title="On your computer" icon={MonitorSmartphone}>
       <EmptyState art="missing" title="This page is on your computer" actions={<>{web && <ButtonLink variant="primary" href={web} target="_blank" rel="noreferrer">Open on GitHub</ButtonLink>}<ButtonLink variant={web ? 'ghost' : 'primary'} href={href('home')}>Go to Overview</ButtonLink></>}>
-        The phone has your overview, projects, routine and notifications. Open DevFlow in Chrome or the desktop app for this one.
+        Open this one in Chrome or the desktop app.
       </EmptyState>
     </Page>
   )

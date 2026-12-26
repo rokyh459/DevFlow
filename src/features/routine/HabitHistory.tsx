@@ -19,7 +19,7 @@ const SAY: Record<Result, string> = { done: 'done', partial: 'partly done', miss
 /** How a habit went: its numbers, a month to correct days in, and the year. */
 export default function HabitHistory({ id }: { id: string }) {
   const data = useRoutineData(), habit = data?.habits.find(h => h.id === id)
-  if (data && !habit) return <WindowPanel label="Habit" width={560}><p className="muted">This habit is in Trash or was deleted.</p></WindowPanel>
+  if (data && !habit) return <WindowPanel label="Habit" width={560}><p className="muted">This habit was deleted.</p></WindowPanel>
   return <WindowPanel label={habit?.title ?? 'Habit'} width={560}>{data && habit ? <History data={data} id={id} /> : <Ghost><p>Reading the history of this habit</p></Ghost>}</WindowPanel>
 }
 

@@ -1,5 +1,5 @@
 import React, { useRef } from 'react'
-import { MoreHorizontal, Pencil, RefreshCw, RotateCcw, Sheet, Trash2, Bell, BellOff } from 'lucide-react'
+import { ArrowLeftRight, Github, MoreHorizontal, Pencil, RefreshCw, RotateCcw, Sheet, Trash2, Bell, BellOff } from 'lucide-react'
 import { googleAct, useGoogle } from '../../app/google'
 import { ProjectGoogleTab } from '../google/ProjectGoogle'
 import { useCommands } from '../../app/shortcuts'
@@ -26,6 +26,7 @@ import { ProjectDocs } from '../docs/Docs'
 import { DocPage } from '../docs/DocPage'
 import { GitHubTab } from '../github/GitHubTab'
 import { ActivityFeed } from '../activity/Activity'
+import { connectRepo } from './NewProject'
 import { COLORS, Overview } from './Overview'
 import { useProjectQuick } from './quick'
 import { useLinkedCount } from '../databases/links'
@@ -72,7 +73,7 @@ export function ProjectPage({ id }: { id: string }) {
       <Page title="Project" crumbs={[{ label: 'Projects', href: href('projects') }]}>
         <EmptyState art={project ? 'trash' : 'missing'} title={project ? `${project.name} is in Trash` : 'This project doesn’t exist'}
           actions={project && <Button variant="primary" icon={<RotateCcw size={14} />} onClick={() => act('project.restore', { id })}>Restore it</Button>}>
-          {project ? 'Its tasks, notes and docs come back with it.' : 'It may have been deleted on another device.'}
+          {project ? 'Restore it to open it again.' : 'It may have been deleted.'}
         </EmptyState>
       </Page>
     )
@@ -100,9 +101,9 @@ async function exportSheet(project: Project) {
 const editProject = (project: Project) => openForm({
   title: 'Edit project', submitLabel: 'Save', fields: [
     { key: 'name', label: 'Name', required: true, initial: project.name },
-    { key: 'goal', label: 'Goal', initial: project.goal, placeholder: 'What is this for, and when is it done?' },
+    { key: 'goal', label: 'Goal', initial: project.goal, placeholder: 'What should it achieve?' },
     { key: 'description', label: 'About', type: 'textarea', initial: project.description, placeholder: 'Background, links, how to run it…', hint: 'Shown on the overview. Markdown works.' },
-    { key: 'logo', label: 'Logo', type: 'logo', initial: project.logo ?? '', hint: 'A PNG, JPG, WebP or SVG. Without one, the key is shown.', preview: v => <ProjectMark size="m" project={{ key: project.key, color: v.color, logo: v.logo }} /> },
+    { key: 'logo', label: 'Logo', type: 'logo', initial: project.logo ?? '', hint: 'PNG, JPG, WebP or SVG', preview: v => <ProjectMark size="m" project={{ key: project.key, color: v.color, logo: v.logo }} /> },
     { key: 'color', label: 'Colour', type: 'color', initial: project.color ?? COLORS[0], swatches: COLORS },
   ],
   onSubmit: async values => { await act('project.update', { id: project.id, ...values, logo: values.logo || null }, { quiet: true }) },
@@ -120,12 +121,13 @@ function ProjectActions({ project }: { project: Project }) {
       <Menu label="Project actions" placement="bottom-end" items={[
         { value: 'edit', label: 'Edit project…', icon: <Pencil size={14} /> },
         ...quick.items,
+        { value: 'repo', label: project.repo ? 'Connect a different repo…' : 'Connect a repo…', icon: project.repo ? <ArrowLeftRight size={14} /> : <Github size={14} /> },
         ...(google?.services.includes('docs') ? [{ value: 'sheets', label: 'Export to Google Sheets', icon: <Sheet size={14} /> }] : []),
         downloadItem(zipFormats(), 'Download project'),
         { value: 'mute', label: muted ? 'Unmute notifications' : 'Mute notifications', icon: muted ? <Bell size={14} /> : <BellOff size={14} /> },
         'divider',
         { value: 'trash', label: 'Move project to Trash…', icon: <Trash2 size={14} />, danger: true }]}
-        onPick={v => quick.pick(v) ? undefined : v === 'mute' ? void changePrefs({ muteProject: { id: project.id, muted: !muted } }) : v === 'edit' ? editProject(project) : pickedFormat(v) !== null ? void downloadProjects(project.name, [project.id], ['tasks', 'notes', 'docs', 'snippets'], pickedFormat(v)!) : v === 'sheets' ? void exportSheet(project) : confirmAction(`Move ${project.name} to Trash?`, 'Its roadmap, tasks, notes and docs go with it, and come back if you restore it. Nothing changes on GitHub.', 'Move to Trash',
+        onPick={v => quick.pick(v) ? undefined : v === 'mute' ? void changePrefs({ muteProject: { id: project.id, muted: !muted } }) : v === 'edit' ? editProject(project) : v === 'repo' ? connectRepo(project) : pickedFormat(v) !== null ? void downloadProjects(project.name, [project.id], ['tasks', 'notes', 'docs', 'snippets'], pickedFormat(v)!) : v === 'sheets' ? void exportSheet(project) : confirmAction(`Move ${project.name} to Trash?`, 'Everything in it goes to Trash. Nothing changes on GitHub.', 'Move to Trash',
           async () => { if (await act('project.delete', { id: project.id })) navigate('projects') })}
         trigger={p => <IconButton small label="Project actions" {...p}><MoreHorizontal size={16} /></IconButton>} />
     </>

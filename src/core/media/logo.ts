@@ -9,7 +9,7 @@ const SIDE = 96
  * that is wide or tall.
  */
 export async function makeLogo(file: Blob, fit: 'cover' | 'contain' = 'cover'): Promise<string> {
-  const picture = await decode(file).catch(() => { throw new Error('That file isn’t a picture DevFlow can read. Try a PNG, JPG, WebP or SVG.') })
+  const picture = await decode(file).catch(() => { throw new Error('Not a picture. Try a PNG, JPG, WebP or SVG.') })
   // An SVG may have no size of its own.
   const w = picture.width || SIDE, h = picture.height || SIDE, scale = SIDE / (fit === 'cover' ? Math.min(w, h) : Math.max(w, h))
   const canvas = document.createElement('canvas')
@@ -19,6 +19,6 @@ export async function makeLogo(file: Blob, fit: 'cover' | 'contain' = 'cover'): 
   at.drawImage(picture, (SIDE - w * scale) / 2, (SIDE - h * scale) / 2, w * scale, h * scale)
   if ('close' in picture) picture.close()
   const url = canvas.toDataURL('image/webp', 0.85)
-  if (url.length > LOGO_MAX_LENGTH) throw new Error('That picture is too big even made small. Try a simpler one.')
+  if (url.length > LOGO_MAX_LENGTH) throw new Error('That picture is too big.')
   return url
 }

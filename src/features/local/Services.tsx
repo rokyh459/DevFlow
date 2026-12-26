@@ -24,7 +24,7 @@ export function Services({ folder, scripts, compose, find, clear }: { folder: st
   const main = all.filter(s => s.run?.running || SERVES.test(s.name)), rest = all.filter(s => !main.includes(s))
   // Nothing by those names: all of them are the main ones.
   const first = main.length ? main : rest.length <= 8 ? rest : []
-  if (!all.length && !file) return <EmptyState art="search" title="Nothing to run here">DevFlow looks for scripts in package.json, here and in the packages of a workspace, and for a Compose file.</EmptyState>
+  if (!all.length && !file) return <EmptyState art="search" title="Nothing to run here">No scripts in package.json and no Compose file.</EmptyState>
   const rows = (list: LocalScript[]) => <Card className="home-list"><div className="rows">{list.map(s => <Script key={`${s.dir}:${s.name}`} folder={folder} script={s} again={again} />)}</div></Card>
   if (query) {
     const has = (...words: (string | null)[]) => words.join(' ').toLowerCase().includes(query), found = [...main, ...rest].filter(s => has(s.name, s.dir, s.package))

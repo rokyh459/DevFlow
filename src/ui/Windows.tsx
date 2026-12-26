@@ -336,7 +336,7 @@ export function Windows() {
 function CloseQuestion({ id, close }: { id: string; close: () => void }) {
   const name = useWindows(s => s.list.find(w => w.id === id)?.name)
   return (
-    <WindowForm question title={`Close “${name || 'this window'}”?`} description="What you typed in it will be lost. Minimize it instead to keep it for later."
+    <WindowForm question title={`Close “${name || 'this window'}”?`} description="What you typed will be lost. Minimize to keep it."
       footer={<><Button variant="ghost" data-autofocus onClick={close}>Cancel</Button><Button variant="danger" solid onClick={() => closeWindow(id)}>Close and lose it</Button></>} />
   )
 }

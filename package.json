@@ -1,7 +1,7 @@
 {
   "name": "devflow",
   "private": true,
-  "version": "0.58.2",
+  "version": "0.58.16",
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev-extension.mjs",

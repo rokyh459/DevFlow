@@ -73,7 +73,7 @@ export function RowsView({ server, database, t, estimate, editable }: { server: 
   useCommands({ 'data.add': editable && !server.readOnly && !!structure.data && add })
   const remove = () => {
     const keysOf = [...selected].map(keyOf)
-    confirmAction(`Delete ${plural(keysOf.length, 'row')}?`, 'They are deleted from the table, for good. There is no undo.', 'Delete', async () => { if (await change(() => db.delete(server, database, t, keysOf), `Deleted ${plural(keysOf.length, 'row')}`)) reset() })
+    confirmAction(`Delete ${plural(keysOf.length, 'row')}?`, 'This can’t be undone.', 'Delete', async () => { if (await change(() => db.delete(server, database, t, keysOf), `Deleted ${plural(keysOf.length, 'row')}`)) reset() })
   }
   const edit = async (r: number, c: number, value: string) => {
     try { await db.update(server, database, t, keyOf(r), { [data!.columns[c].name]: value }) } catch (e) { useUi.getState().toast({ text: (e as Error).message, tone: 'error' }); return false }
@@ -87,7 +87,7 @@ export function RowsView({ server, database, t, estimate, editable }: { server: 
       const [text, type] = format === 'csv' ? [csvOf(all.columns, all.rows), 'text/csv'] : format === 'json' ? [jsonOf(all.columns, all.rows), 'application/json']
         : [insertsOf(quote(server, t), all.columns, all.rows, quoteName(server), ['mysql', 'mariadb'].includes(server.engine)), 'application/sql']
       download(`${t.table}.${format}`, text, type)
-      if ((all.total ?? 0) > all.rows.length) useUi.getState().toast({ text: `The file has the first ${all.rows.length.toLocaleString()} rows. Use Back up for all of them.` })
+      if ((all.total ?? 0) > all.rows.length) useUi.getState().toast({ text: `Only the first ${all.rows.length.toLocaleString()} rows. Use Back up for all.` })
     } catch (e) { useUi.getState().toast({ text: (e as Error).message, tone: 'error' }) }
     setBusy('')
   }
@@ -114,7 +114,7 @@ export function RowsView({ server, database, t, estimate, editable }: { server: 
       if (unknown.length) throw new Error(`${t.table} has no column ${unknown.map(u => `“${u}”`).join(', ')}. The first line has to name its columns.`)
       if (!list.length) throw new Error('There are no rows in this file.')
     } catch (e) { useUi.getState().toast({ text: (e as Error).message, tone: 'error' }); return }
-    confirmAction(`Import ${plural(list.length, 'row')} into ${t.table}?`, `From ${picked.name}, into ${columns.join(', ')}. All of them are added, or none if one is refused.`, 'Import', async () => {
+    confirmAction(`Import ${plural(list.length, 'row')} into ${t.table}?`, `From ${picked.name}, into ${columns.join(', ')}.`, 'Import', async () => {
       setBusy('Importing…')
       await change(() => db.insertMany(server, database, t, columns, list), `Imported ${plural(list.length, 'row')}`)
       setBusy('')
@@ -168,11 +168,11 @@ export function RowsView({ server, database, t, estimate, editable }: { server: 
           </div>
         </form>
       )}
-      {editable && structure.data && !keys.length && <p className="notice amber"><KeyRound size={15} /><span>This table has no primary key, so its rows can’t be told apart here. Read them here; change them in SQL.</span></p>}
+      {editable && structure.data && !keys.length && <p className="notice amber"><KeyRound size={15} /><span>No primary key: rows are read-only here. Edit them in SQL.</span></p>}
       {rows.error ? <p className="notice red" role="alert"><TriangleAlert size={15} /><span>{rows.error.message}</span></p>
         : data && !data.rows.length ? (filters.length
-          ? <EmptyState compact art="missing" title="No row matches" actions={<Button size="s" onClick={() => { setDraft([]); apply([]); setFiltering(false) }}>Clear the filters</Button>}>Every filter has to match. Try fewer, or “contains” instead of “is”.</EmptyState>
-          : <EmptyState compact art="tasks" title="This table is empty" actions={writable && structure.data && <Button size="s" icon={<Plus size={13} />} onClick={add}>Add row</Button>}>Rows added here, by your app or in SQL, show up here.</EmptyState>)
+          ? <EmptyState compact art="missing" title="No row matches" actions={<Button size="s" onClick={() => { setDraft([]); apply([]); setFiltering(false) }}>Clear the filters</Button>}>Try fewer filters.</EmptyState>
+          : <EmptyState compact art="tasks" title="This table is empty" actions={writable && structure.data && <Button size="s" icon={<Plus size={13} />} onClick={add}>Add row</Button>}>Rows show up here.</EmptyState>)
           : <Ghost on={!data}>{!data ? <Grid label="" columns={STAND_IN.columns} rows={STAND_IN.rows} maxHeight="calc(100dvh - 17rem)" /> : <div className={cx(rows.loading && 'db-reading')}>
             <Grid label={`Rows of ${t.table}`} columns={data.columns} rows={data.rows} keys={keys} sort={sort} links={links} onSort={s => { setSort(s); setPage(1); reset() }}
               selected={hasBoxes ? selected : undefined} onSelect={canEdit ? setSelected : undefined} onOpen={structure.data ? open : undefined}

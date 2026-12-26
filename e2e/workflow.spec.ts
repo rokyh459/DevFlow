@@ -46,8 +46,20 @@ test('sign in, plan a project without a repo, connect one, and a merged PR finis
   // Connect a repo and take its open issue as a task.
   github.addRepo('octo/shop', { files: { 'README.md': '# Shop' } })
   github.addIssue('octo/shop', { title: 'Cart loses items' })
-  await tabs.getByRole('link', { name: 'GitHub' }).click()
-  await app.getByRole('button', { name: 'Connect a repo' }).click()
+  await tabs.getByRole('link', { name: 'Overview' }).click()
+  await expect(app.locator('.standing')).toBeVisible()
+  // On a phone what is in its header stays inside the card.
+  await app.setViewportSize({ width: 390, height: 720 })
+  await expect.poll(() => app.locator('.standing').evaluate(c => c.scrollWidth <= c.clientWidth)).toBe(true)
+  await app.setViewportSize({ width: 1280, height: 720 })
+  // The page's own menu opens the same window.
+  await app.getByRole('button', { name: 'Project actions' }).click()
+  await app.getByRole('menuitem', { name: 'Connect a repo…' }).click()
+  const connect = app.getByRole('dialog', { name: /^Connect .+ to GitHub$/ })
+  await expect(connect).toBeVisible()
+  await app.keyboard.press('Escape')
+  await expect(connect).toBeHidden()
+  await app.locator('.standing').getByRole('button', { name: 'Connect a repo' }).click()
   await app.getByRole('combobox', { name: 'Repository' }).click()
   // The list has to open above the window, or it can't be clicked.
   await app.getByRole('option', { name: 'octo/shop' }).click()
@@ -55,6 +67,7 @@ test('sign in, plan a project without a repo, connect one, and a merged PR finis
   const imports = app.getByRole('dialog', { name: 'Make tasks from open issues?' })
   await imports.getByRole('button', { name: 'Add 1 task' }).click()
   await expect(imports).toBeHidden()
+  await tabs.getByRole('link', { name: 'GitHub' }).click()
 
   // A PR that names the task moves it, and merging finishes it.
   const pull = github.addPull('octo/shop', { title: 'SHO-1 Card payments', headRefName: 'sho-1-card-payments' })
@@ -73,6 +86,20 @@ test('sign in, plan a project without a repo, connect one, and a merged PR finis
   await tabs.getByRole('link', { name: 'Tasks' }).click()
   await app.getByRole('button', { name: 'Show', exact: true }).click()
   await expect(app.locator('.section', { hasText: 'Finished' }).getByText('Card payments')).toBeVisible()
+
+  // Another repo takes the first one's place. Its issue has the number of one that is a task already, and is still offered.
+  github.addRepo('octo/shop-next', { files: { 'README.md': '# Shop, again' } })
+  github.addIssue('octo/shop-next', { title: 'Start over' })
+  await tabs.getByRole('link', { name: 'Overview' }).click()
+  await app.getByRole('button', { name: 'GitHub actions' }).click()
+  await app.getByRole('menuitem', { name: 'Connect a different repo…' }).click()
+  const change = app.getByRole('dialog', { name: 'Connect a different repo' })
+  await change.getByRole('combobox', { name: 'Repository' }).click()
+  await app.getByRole('option', { name: 'octo/shop-next' }).click()
+  await change.getByRole('button', { name: 'Connect repo' }).click()
+  await expect(imports).toContainText('Start over')
+  await imports.getByRole('button', { name: 'Not now' }).click()
+  await expect(app.locator('.repo-card')).toContainText('shop-next')
 
   // Everything is in the backup repo, as files.
   await app.getByRole('link', { name: /Settings, signed in/ }).click()

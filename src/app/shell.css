@@ -41,7 +41,7 @@ html[data-signin] .boot-stage { grid-column: 1; margin: 0; border-radius: 0; }
   position: relative; z-index: 2; display: flex; flex-direction: column; gap: var(--s-3);
   min-width: 0; min-height: 0; padding: var(--s-4) 0 var(--s-3) var(--pad);
   color: var(--side-text); background: var(--frame);
-  --side-lifted: oklch(0.3 0.012 var(--hue)); --side-lifted-shadow: 0 8px 24px oklch(0 0 0 / 0.4), 0 0 0 1px oklch(1 0 0 / 0.08);
+  --side-lifted: oklch(0.3 calc(0.012 * var(--grey-c)) var(--hue)); --side-lifted-shadow: 0 8px 24px oklch(0 0 0 / 0.4), 0 0 0 1px oklch(1 0 0 / 0.08);
 }
 .sidebar .nav-text { white-space: nowrap; transition: opacity var(--dur-3) var(--ease-out); }
 .sidebar[data-rail] .nav-text { opacity: 0; pointer-events: none; }
@@ -119,11 +119,12 @@ html[data-signin] .boot-stage { grid-column: 1; margin: 0; border-radius: 0; }
 /* Held: a page, a project or a whole group, lifted off the list and following the pointer (useNavDrag). */
 .nav-item-fold[data-lifted], .nav-group[data-lifted] { z-index: 5; }
 .nav-item-fold[data-lifted] > div { overflow: visible; }
-.nav-item-fold[data-lifted] .nav-link { background: var(--side-lifted); box-shadow: var(--side-lifted-shadow); scale: 1.02; }
+.nav-item-fold[data-lifted] .nav-link { background: var(--side-lifted); box-shadow: var(--side-lifted-shadow); }
 .nav-group[data-lifted]::before { content: ''; position: absolute; z-index: -1; inset: -4px var(--pad) -4px 0; border-radius: var(--row-r); background: var(--side-lifted); box-shadow: var(--side-lifted-shadow); animation: fade-in var(--dur-2) var(--ease-out); }
 [data-lifted] .nav-link:is(a, [aria-current='page']) { margin-right: var(--pad); border-radius: var(--row-r); color: var(--side-text); }
 [data-lifted] .nav-link[aria-current='page'] .nav-icon { color: inherit; }
-.nav[data-dragging] .nav-more { opacity: 0; }
+.nav[data-dragging] .nav-item .nav-more { opacity: 0; }
+.nav[data-dragging] :is(.nav-link, .nav-label):focus-visible { outline: none; }
 .nav[data-dragging] .notch { transition: transform 0.24s var(--ease-out), opacity var(--dur-2); }
 .nav-heading { display: flex; align-items: center; justify-content: space-between; height: 1.875rem; margin-right: var(--pad); padding-left: var(--icon-x); font: var(--t-meta); font-weight: 500; color: var(--side-faint); }
 .nav-label {
@@ -158,7 +159,7 @@ html[data-signin] .boot-stage { grid-column: 1; margin: 0; border-radius: 0; }
 .nav-link {
   position: relative; z-index: 1; display: flex; align-items: center; gap: var(--s-3); height: var(--row-h); margin-right: var(--pad);
   padding: 0 var(--s-2) 0 var(--icon-x); border-radius: var(--row-r); color: var(--side-muted); text-decoration: none; font: var(--t-strong);
-  transition: color var(--dur-3) var(--ease-out), background-color var(--dur-2) var(--ease-out), margin var(--dur-3) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), scale var(--dur-2) var(--ease-out);
+  transition: color var(--dur-3) var(--ease-out), background-color var(--dur-2) var(--ease-out), margin var(--dur-3) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
 }
 .nav-link:hover { text-decoration: none; }
 .nav-icon { position: relative; display: grid; place-items: center; flex: none; transition: transform var(--dur-3) var(--ease-spring); }
@@ -195,7 +196,7 @@ html[data-signin] .boot-stage { grid-column: 1; margin: 0; border-radius: 0; }
 .nav-item:has(.nav-link[aria-current='page']) .nav-more { color: var(--text-faint); } /* same spot as on other rows */
 .nav-item:has(.nav-link[aria-current='page']) .nav-more:hover { color: var(--text); background: var(--bg-hover); }
 @media (hover: hover) {
-  .nav-item:hover .nav-more { opacity: 1; }
+  .nav:not([data-dragging]) .nav-item:hover .nav-more { opacity: 1; }
   .nav:not([data-dragging]) .nav-item:has(.nav-more):hover :is(.count, .nav-pin) { opacity: 0; }
 }
 .sidebar[data-rail] .nav-more { visibility: hidden; }
@@ -205,16 +206,16 @@ html[data-signin] .boot-stage { grid-column: 1; margin: 0; border-radius: 0; }
 /* Edit mode's banner: a faint accent tint says "you're in a mode"; Done is the one clear way out. */
 .nav-edit-bar {
   display: flex; align-items: center; gap: var(--s-2); height: 2.5rem; margin-right: var(--pad); padding: 0 5px 0 calc(var(--icon-x) - 2px);
-  border: 1px solid oklch(0.72 0.15 var(--accent-hue) / 0.22); border-radius: var(--row-r); background: oklch(0.72 0.15 var(--accent-hue) / 0.1);
+  border: 1px solid oklch(0.72 calc(0.15 * var(--accent-c)) var(--accent-hue) / 0.22); border-radius: var(--row-r); background: oklch(0.72 calc(0.15 * var(--accent-c)) var(--accent-hue) / 0.1);
 }
-.nav-edit-bar-icon { flex: none; color: oklch(0.8 0.12 var(--accent-hue)); }
+.nav-edit-bar-icon { flex: none; color: oklch(0.8 calc(0.12 * var(--accent-c)) var(--accent-hue)); }
 .nav-edit-bar-text { flex: 1; min-width: 0; font: var(--t-strong); color: var(--side-text); white-space: nowrap; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
 .nav-edit-done {
   flex: none; display: inline-flex; align-items: center; gap: 4px; height: 1.75rem; padding: 0 10px 0 8px; border: 0; border-radius: 7px;
-  background: oklch(0.55 0.16 var(--accent-hue)); color: oklch(0.99 0 0); font: var(--t-meta); font-weight: 600; cursor: pointer;
+  background: oklch(0.55 calc(0.16 * var(--accent-c)) var(--accent-hue)); color: oklch(0.99 0 0); font: var(--t-meta); font-weight: 600; cursor: pointer;
   transition: background-color var(--dur-2), transform var(--dur-2) var(--ease-spring);
 }
-.nav-edit-done:hover { background: oklch(0.6 0.16 var(--accent-hue)); }
+.nav-edit-done:hover { background: oklch(0.6 calc(0.16 * var(--accent-c)) var(--accent-hue)); }
 .nav-edit-done:active { transform: scale(0.96); }
 .nav-edit-done:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .nav-edit { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }

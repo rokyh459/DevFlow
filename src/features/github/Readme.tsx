@@ -51,8 +51,8 @@ export function RenderedMarkdown({ repo, refName, path, isPrivate, fallback, cla
     return () => { live = false }
   }, [key])
   if (html === undefined && !failed) return <Ghost><RenderedMarkdown repo={repo} refName={refName} path={path} isPrivate={isPrivate} fallback={fallback} className={className} /></Ghost>
-  return <Ghost on={false}>{(failed || !html) && fallback ? <div className={className}>{failed && <p className="notice amber">GitHub couldn’t render this just now, so this is a plain version.</p>}<Markdown source={fallback} /></div>
-    : !html ? <EmptyState art="docs" title="No README">This repo has no README on its default branch.</EmptyState>
+  return <Ghost on={false}>{(failed || !html) && fallback ? <div className={className}>{failed && <p className="notice amber">Plain version: GitHub couldn’t render it.</p>}<Markdown source={fallback} /></div>
+    : !html ? <EmptyState art="docs" title="No README">No README on the default branch.</EmptyState>
       : <Html html={html} repo={repo} refName={refName} path={path} isPrivate={isPrivate} className={className} />}</Ghost>
 }
 

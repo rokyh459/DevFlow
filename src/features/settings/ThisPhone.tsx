@@ -16,15 +16,15 @@ export function ThisPhonePanel() {
   if (!state) return null
   const ask = (what: Parameters<NonNullable<typeof PHONE.current>['ask']>[0]) => () => void PHONE.current?.ask(what)
   return (
-    <SetSection id="phone" title="On this phone" description="What Android lets DevFlow do while it is closed.">
+    <SetSection id="phone" title="On this phone">
       <SetGroup>
-        <SetRow icon={<Bell size={16} />} on={state.notifications} title="Notifications" hint={state.notifications ? 'Allowed.' : 'Not allowed, so reminders can’t reach you.'}>
+        <SetRow icon={<Bell size={16} />} on={state.notifications} title="Notifications" hint={state.notifications ? 'Allowed.' : 'Not allowed'}>
           <Button size="s" onClick={ask('notifications')}>{state.notifications ? 'Change' : 'Allow'}</Button>
         </SetRow>
-        <SetRow icon={<BatteryCharging size={16} />} on={state.background} title="Work in the background" hint={state.background ? 'Allowed: DevFlow syncs about every 15 minutes.' : 'Held back to save battery, so syncing may come late.'}>
+        <SetRow icon={<BatteryCharging size={16} />} on={state.background} title="Work in the background" hint={state.background ? 'Syncs about every 15 minutes' : 'Limited, so syncing may be late'}>
           {!state.background && <Button size="s" onClick={ask('background')}>Allow</Button>}
         </SetRow>
-        {STRICT.test(state.maker) && <SetRow icon={<Smartphone size={16} />} title={`${state.maker[0].toUpperCase()}${state.maker.slice(1)}’s own battery settings`} hint="If reminders stay away, open the app’s page, turn on Autostart if it is there, and set Battery to unrestricted.">
+        {STRICT.test(state.maker) && <SetRow icon={<Smartphone size={16} />} title={`${state.maker[0].toUpperCase()}${state.maker.slice(1)}’s own battery settings`} hint="No reminders? Turn on Autostart and set Battery to unrestricted.">
           <Button size="s" onClick={ask('app')}>Open</Button>
         </SetRow>}
         <SetRow icon={<Clock size={16} />} title="Last background sync" hint={checked ? ago(new Date(checked).toISOString()) : 'None yet with the app closed.'} />

@@ -59,7 +59,7 @@ export function Home() {
         {onPhone() && <BackgroundAsk />}
         <RoutineCard />
         <EmptyState art="projects" title={onPhone() ? 'No projects yet' : 'Start with a project'} actions={!onPhone() && <><Button variant="primary" icon={<Plus size={14} />} onClick={newProject}>New project</Button><ButtonLink href={href('settings/agents')}>Connect an agent</ButtonLink></>}>
-          {onPhone() ? 'Projects you make on your computer show here after the next sync.' : 'Pick one of your GitHub repos, or begin without one. Then plan it as a roadmap and work through the tasks.'}
+          {onPhone() ? 'Projects sync from your computer.' : 'Start from a GitHub repo, or without one.'}
         </EmptyState>
       </Page>
     )
@@ -95,7 +95,7 @@ export function Home() {
   const heat = <HeatmapCard login={auth.login} />
   const doingCard = doing.length > 0 && <ListCard title="In progress" count={doing.length}>{doing.slice(0, 10).map(t => <TaskRow key={t.id} task={t} project={active.get(t.projectId!)} byId={tasks.byId} />)}</ListCard>
   const nextCard = next.length > 0 && <ListCard title="Ready to start" count={ready.length}>{next.map(t => <TaskRow key={t.id} task={t} project={active.get(t.projectId!)} byId={tasks.byId} showStatus={false} />)}</ListCard>
-  const clear = mine.length > 0 && !doing.length && !next.length && <EmptyState compact art="clear" title="Nothing is waiting for you">Every task is finished or waits for something else.</EmptyState>
+  const clear = mine.length > 0 && !doing.length && !next.length && <EmptyState compact art="clear" title="Nothing is waiting for you">Nothing is ready to start.</EmptyState>
   const pullsCard = pulls.length > 0 && <ListCard title="Pull requests" count={pulls.length}>{pulls.map(({ project, p, why }) => (
     <ListItem key={`${project.id}${p.number}`} sign={<PullIcon pull={p} />} title={p.title} sub={`${project.name} #${p.number} · ${ago(p.updatedAt)}`} end={<Pill tone={why.tone}>{why.text}</Pill>}
       label={`Open pull request ${p.number}: ${p.title}`} to={href(projectHref(project, 'github'), { pr: String(p.number) })} />))}</ListCard>
@@ -104,7 +104,7 @@ export function Home() {
       label={`Open milestone ${m.title}`} to={href(projectHref(m.projectId, 'roadmap'), { milestone: m.id })} />))}</ListCard>
 
   if (onPhone()) {
-    const noTasks = !mine.length && <EmptyState compact art="tasks" title="No tasks yet">Tasks you add on your computer show here after the next sync.</EmptyState>
+    const noTasks = !mine.length && <EmptyState compact art="tasks" title="No tasks yet">Tasks sync from your computer.</EmptyState>
     const sheet = (
       <div className="stack" key={view}>
         {view === 'todo' ? <>
@@ -142,7 +142,7 @@ export function Home() {
         </div></div>
       </> : (
         <EmptyState compact art="tasks" title="No tasks yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={() => newTask(projects)}>New task</Button>}>
-          Add the first one, or plan a project’s roadmap. The charts fill in as work gets done.</EmptyState>
+          Add the first one.</EmptyState>
       )}
       <div className="home-grid">
         <div className="stack">

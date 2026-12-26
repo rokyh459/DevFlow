@@ -24,21 +24,21 @@ export async function changeBackupRepo() {
   let unread = ''
   const repos = (await backupRepos().catch((e: Error) => { unread = e.message; return [] })).filter(r => r.fullName.toLowerCase() !== current)
   const options: DropdownOption[] = [
-    ...repos.map(r => ({ value: r.fullName, label: r.fullName, description: r.own ? `${ws.name} was backed up there before: the two are put together.` : `On a branch of its own. ${r.workspaces.join(', ')} ${r.workspaces.length === 1 ? 'stays' : 'stay'} as before.` })),
+    ...repos.map(r => ({ value: r.fullName, label: r.fullName, description: r.own ? 'Merges with the backup already there.' : `On its own branch, next to ${r.workspaces.join(', ')}.` })),
     { value: NEW, label: 'A new private repo', description: `${backupNames(ws)[0]} or the next free name, for ${ws.name} alone` },
-    { value: OTHER, label: 'Another repo…', description: 'A private repo of yours, named below' },
+    { value: OTHER, label: 'Another repo…', description: 'Named below' },
   ]
   const move = async (v: Record<string, string>, typed: string) => {
     const to = v.to === NEW ? await newBackupRepo() : await joinBackup(v.to === OTHER ? typed : v.to)
     requestBackup().catch(() => {})
-    useUi.getState().toast({ text: `${ws.name} now backs up to ${to.fullName}${to.branch.startsWith('workspace/') ? `, on its branch ${to.branch}` : ''}. If you use it on other computers, change it there too.` })
+    useUi.getState().toast({ text: `${ws.name} now backs up to ${to.fullName}. Change it on your other computers too.` })
   }
   openForm({
     title: 'Change the backup repo', icon: <Archive size={16} />,
-    description: `${ws.name} backs up to ${config.owner}/${config.repo} now. Changes waiting are sent there first, and that repo is kept as it is.${unread ? ` Your other backup repos couldn’t be listed: ${unread}` : ''}`,
+    description: `${config.owner}/${config.repo} is kept as it is.${unread ? ` Other backup repos couldn’t be listed: ${unread}` : ''}`,
     fields: [
       { key: 'to', label: 'Back up to', type: 'select', options, required: true, initial: repos[0]?.fullName ?? NEW },
-      { key: 'repo', label: 'Repo', placeholder: 'owner/name', required: true, when: v => v.to === OTHER, hint: 'It must be private, and your account must be able to write to it.' },
+      { key: 'repo', label: 'Repo', placeholder: 'owner/name', required: true, when: v => v.to === OTHER, hint: 'Must be private and writable by you.' },
     ],
     submitLabel: 'Change repo',
     onSubmit: async v => {
@@ -50,7 +50,7 @@ export async function changeBackupRepo() {
       if (last.ok) return move(v, typed ?? '')
       openForm({
         title: 'Change without a last backup?', fields: [], submitLabel: 'Change anyway',
-        description: `${last.error} Everything on this computer goes to the new repo. Only changes from your other computers that haven’t arrived here yet would be missing.`,
+        description: `${last.error} Changes from your other computers that haven’t arrived yet would be missing.`,
         onSubmit: () => move(v, typed ?? ''),
       })
     },

@@ -37,7 +37,7 @@
   display: grid; gap: var(--s-5); padding: var(--s-5); border-radius: var(--r-card); background: var(--bg); color: var(--text); box-shadow: var(--shadow-l);
 }
 /* Closer than the dark frame, so lighter than it. */
-:root[data-theme='dark'] .story-card { background: oklch(0.32 0.01 var(--hue)); }
+:root[data-theme='dark'] .story-card { background: oklch(0.32 calc(0.01 * var(--grey-c)) var(--hue)); }
 .story-task { display: flex; align-items: center; gap: var(--s-3); }
 .story-task p { flex: 1; min-width: 0; display: grid; }
 .story-task strong { font: var(--t-title); }
@@ -66,18 +66,18 @@
 .story-steps { --row: 3rem; position: relative; display: grid; margin: 0; padding: 0; list-style: none; }
 /* The line through the steps, and how far along it is. */
 .story-steps::before, .story-steps::after { content: ''; position: absolute; left: calc(1rem - 1px + var(--s-2)); top: calc(var(--row) / 2); width: 2px; height: calc(100% - var(--row)); background: var(--side-border); }
-.story-steps::after { background: oklch(0.65 0.15 var(--accent-hue)); transform-origin: top; scale: 1 var(--at); transition: scale 0.6s var(--ease-out); }
+.story-steps::after { background: oklch(0.65 calc(0.15 * var(--accent-c)) var(--accent-hue)); transform-origin: top; scale: 1 var(--at); transition: scale 0.6s var(--ease-out); }
 .story-steps button {
   position: relative; z-index: 1; display: flex; align-items: center; gap: var(--s-3); width: 100%; height: var(--row); padding: 0 var(--s-3) 0 var(--s-2); border: 0; border-radius: var(--r-control);
   background: none; color: var(--side-faint); font: var(--t-strong); text-align: left; cursor: pointer; transition: color var(--dur-3);
 }
 .story-label { flex: none; }
 .story-steps code { flex: 1; min-width: 0; padding: 0; background: none; font: var(--t-mono); color: inherit; text-align: right; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
-.story-dot { display: grid; place-items: center; width: 2rem; height: 2rem; flex: none; border-radius: 50%; background: oklch(0.3 0.01 var(--hue)); color: var(--side-muted); transition: background-color var(--dur-3), color var(--dur-3); }
+.story-dot { display: grid; place-items: center; width: 2rem; height: 2rem; flex: none; border-radius: 50%; background: oklch(0.3 calc(0.01 * var(--grey-c)) var(--hue)); color: var(--side-muted); transition: background-color var(--dur-3), color var(--dur-3); }
 .story-steps button[data-state] { color: var(--side-muted); }
 .story-steps button[data-state='now'] { color: var(--side-text); }
-.story-steps button[data-state] .story-dot { background: oklch(0.55 0.16 var(--accent-hue)); color: oklch(0.99 0 0); }
-.story-steps button[data-state='past'] .story-dot { background: oklch(0.36 0.07 var(--accent-hue)); color: oklch(0.86 0.06 var(--accent-hue)); }
+.story-steps button[data-state] .story-dot { background: oklch(0.55 calc(0.16 * var(--accent-c)) var(--accent-hue)); color: oklch(0.99 0 0); }
+.story-steps button[data-state='past'] .story-dot { background: oklch(0.36 calc(0.07 * var(--accent-c)) var(--accent-hue)); color: oklch(0.86 calc(0.06 * var(--accent-c)) var(--accent-hue)); }
 @media (hover: hover) { .story-steps button:hover { color: var(--side-text); } }
 .story-steps button:focus-visible { outline-offset: -2px; }
 

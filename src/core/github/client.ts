@@ -55,7 +55,7 @@ export class GitHub {
     // A connection that went quiet (the computer slept, the network changed) would otherwise be waited for without end.
     // A minute, and more for a big file: as long as it takes at 50 KB a second.
     const signal = AbortSignal.timeout(60_000 + Math.ceil((sent?.length ?? 0) / 50))
-    const late = () => new GitHubError('GitHub took too long to answer. DevFlow tries again later.', 0)
+    const late = () => new GitHubError('GitHub took too long to answer.', 0)
     try {
       res = await this.fetchImpl(`${GITHUB_API}${path}`, {
         method, signal,
@@ -98,11 +98,11 @@ export class GitHub {
     let message: string = data.message ?? res.statusText
     const details = (data.errors ?? []).map((e: any) => e.message ?? `${e.field} ${e.code}`).filter(Boolean).join('; ')
     if (details) message = `${message}: ${details}`
-    if (res.status === 401) message = 'GitHub no longer accepts your sign-in. Sign out in Settings and sign in again.'
-    else if ((res.status === 403 || res.status === 429) && res.headers.get('x-ratelimit-remaining') === '0') message = 'GitHub’s hourly limit is reached. DevFlow tries again later.'
-    else if (/OAuth App access restrictions/i.test(message)) message = 'This organisation hasn’t approved DevFlow yet. An owner can approve it under the organisation’s Settings → Third-party access.'
+    if (res.status === 401) message = 'GitHub sign-in expired. Sign in again in Settings.'
+    else if ((res.status === 403 || res.status === 429) && res.headers.get('x-ratelimit-remaining') === '0') message = 'GitHub’s hourly limit is reached. Try again later.'
+    else if (/OAuth App access restrictions/i.test(message)) message = 'An owner of this organisation has to approve DevFlow first.'
     else if (res.status === 404) message = `GitHub can’t find ${path.replace(/^\/repos\//, '').split('?')[0]}, or your account can’t see it.`
-    else if (res.status === 403 && /scope|Resource not accessible by integration|must have admin/i.test(message)) message = `GitHub refused: ${message}. Your sign-in may not allow this: sign in again to grant it.`
+    else if (res.status === 403 && /scope|Resource not accessible by integration|must have admin/i.test(message)) message = `GitHub refused: ${message}. Signing in again may help.`
     else if (res.status === 403) message = `GitHub refused: ${message}`
     return new GitHubError(message, res.status)
   }
@@ -340,7 +340,7 @@ export async function freshAuth(fetchImpl: typeof fetch = (...a) => fetch(...a),
       if (auth.expiresAt! > Date.now()) return auth // still good for a few minutes; the next call tries again
       throw new GitHubError('Can’t reach GitHub. Check your connection.', 0)
     }
-    if (!r.access_token) throw new GitHubError('Your GitHub sign-in has run out. Sign out in Settings and sign in again.', 401)
+    if (!r.access_token) throw new GitHubError('GitHub sign-in expired. Sign in again in Settings.', 401)
     const next: GitHubAuth = { ...auth, token: r.access_token, refreshToken: undefined, expiresAt: undefined, ...renewal(r) }
     // Signed out or switched accounts meanwhile: leave that as it is.
     if ((await getAuth(workspace))?.refreshToken !== auth.refreshToken) throw new GitHubError('Sign in with GitHub first.', 401)

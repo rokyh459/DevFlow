@@ -36,7 +36,7 @@ export function GoogleEditor({ file, url }: { file: DriveFile; url: string }) {
   return (
     <div className="g-editor">
       <iframe src={src.href} title={`${file.name}, in Google’s editor`} allow="clipboard-read; clipboard-write; fullscreen" />
-      <p>{edits && 'Google saves as you type. '}Asked to sign in, or no access? Sign in to Google in this browser as {email}, or <a href={src.href} target="_blank" rel="noreferrer">open it in a tab</a>.</p>
+      <p>{edits && 'Google saves as you type. '}No access? Sign in to Google in this browser as {email}, or <a href={src.href} target="_blank" rel="noreferrer">open it in a tab</a>.</p>
     </div>
   )
 }

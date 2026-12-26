@@ -25,7 +25,7 @@ const CHOICES = ACCESS.map(value => ({ value, label: ACCESS_NAMES[value], hint: 
 type Flag = 'issuesOn' | 'wikiOn' | 'projectsOn' | 'discussionsOn' | 'deleteMerged' | 'autoMerge'
 const PARTS: [Flag, string][] = [['issuesOn', 'Issues'], ['discussionsOn', 'Discussions'], ['projectsOn', 'Projects'], ['wikiOn', 'Wiki']]
 const MERGING: [Flag, string, string][] = [
-  ['deleteMerged', 'Delete merged branches', 'A branch goes once its pull request is merged'], ['autoMerge', 'Allow auto-merge', 'A pull request can merge by itself once its checks pass'],
+  ['deleteMerged', 'Delete merged branches', ''], ['autoMerge', 'Allow auto-merge', ''],
 ]
 const ABOUT = { ...REPOS[0], admin: true, homepage: 'https://example.com', topics: ['typescript', 'tools'] }
 
@@ -50,10 +50,10 @@ export function RepoSettings({ project, snap, branch }: { project: Project; snap
 }
 
 /** The open section: its name, one line about it, what can be added to it, then its cards. */
-function Part({ title, about, actions, read, children }: { title: string; about: React.ReactNode; actions?: React.ReactNode; read: { data?: unknown; error?: string; reload(): void }; children: React.ReactNode }) {
+function Part({ title, about, actions, read, children }: { title: string; about?: React.ReactNode; actions?: React.ReactNode; read: { data?: unknown; error?: string; reload(): void }; children: React.ReactNode }) {
   return (
     <section className="gh-set" aria-label={title}>
-      <header><div><h2>{title}</h2><p>{about}</p></div>{actions && !read.error && <div className="gh-set-actions">{actions}</div>}</header>
+      <header><div><h2>{title}</h2>{about && <p>{about}</p>}</div>{actions && !read.error && <div className="gh-set-actions">{actions}</div>}</header>
       {read.error
         ? <div className="notice amber gh-scope"><span>{read.error}</span><Button small onClick={read.reload}>Try again</Button></div>
         : <Ghost on={!read.data}>{children}</Ghost>}
@@ -71,7 +71,7 @@ function General({ repo, url }: { repo: string; url: string }) {
   }
   const toggle = (k: Flag, title: string) => <Switch label={title} checked={flipped[k] ?? !!r[k]} disabled={fixed} onChange={v => void flip(k, v)} />
   return (
-    <Part title="General" read={read} about={r.archived ? 'Archived, so nothing here can change until it is taken out of the archive.' : r.admin ? 'What the repo is, and which parts of GitHub it uses.' : 'Only an admin of the repo can change these.'}>
+    <Part title="General" read={read} about={r.archived ? 'Archived: unarchive it to change anything.' : r.admin ? undefined : 'Only admins can change these.'}>
       <SetGroup label="About">
         <SetRow title={r.description || 'No description'} hint={r.homepage ? <a className="set-link" href={/^https?:\/\//i.test(r.homepage) ? r.homepage : `https://${r.homepage}`} target="_blank" rel="noreferrer">{r.homepage}</a> : 'No website'}
           below={r.topics.length > 0 && <div className="gh-topics">{r.topics.map(t => <Pill key={t}>{t}</Pill>)}</div>}>
@@ -83,7 +83,7 @@ function General({ repo, url }: { repo: string; url: string }) {
         {MERGING.map(([k, title, hint]) => <SetRow key={k} title={title} hint={hint}>{toggle(k, title)}</SetRow>)}
       </SetGroup>
       <Reach r={r} reload={read.reload} />
-      <SetNote><a href={`${url}/settings`} target="_blank" rel="noreferrer">Rename, transfer or delete it on GitHub</a></SetNote>
+      <SetNote><a href={`${url}/settings`} target="_blank" rel="noreferrer">More on GitHub</a></SetNote>
     </Part>
   )
 }
@@ -92,17 +92,17 @@ function General({ repo, url }: { repo: string; url: string }) {
 function Reach({ r, reload }: { r: Repo; reload(): void }) {
   const set = (change: { private?: boolean; archived?: boolean }) => async () => { if (await accountAct('account.repo.edit', { repo: r.fullName, ...change })) reload() }
   const visibility = () => (r.private
-    ? confirmAction(`Make ${r.name} public?`, 'Everyone can then see the code and its whole history.', 'Make public', set({ private: false }))
-    : confirmAction(`Make ${r.name} private?`, 'Only people with access can then see it. It loses its stars and watchers.', 'Make private', set({ private: true })))
+    ? confirmAction(`Make ${r.name} public?`, 'Everyone will see the code and its history.', 'Make public', set({ private: false }))
+    : confirmAction(`Make ${r.name} private?`, 'It loses its stars and watchers.', 'Make private', set({ private: true })))
   const archive = () => (r.archived
     ? void set({ archived: false })()
-    : confirmAction(`Archive ${r.name}?`, 'It becomes read-only for everyone, until it is taken out of the archive.', 'Archive', set({ archived: true })))
+    : confirmAction(`Archive ${r.name}?`, 'It becomes read-only for everyone.', 'Archive', set({ archived: true })))
   return (
     <SetGroup label="Visibility and archive">
-      <SetRow icon={r.private ? <Lock size={15} /> : <Globe size={15} />} title={r.private ? 'Private' : 'Public'} hint={r.private ? 'Only people with access can see it' : 'Everyone can see the code and its history'}>
+      <SetRow icon={r.private ? <Lock size={15} /> : <Globe size={15} />} title={r.private ? 'Private' : 'Public'} hint={r.private ? 'Only people with access' : 'Everyone'}>
         {r.admin && !r.archived && <Button small onClick={visibility}>{r.private ? 'Make public…' : 'Make private…'}</Button>}
       </SetRow>
-      <SetRow icon={<Archive size={15} />} title={r.archived ? 'Archived' : 'Not archived'} hint={r.archived ? 'Read-only for everyone' : 'Archiving makes it read-only for everyone'}>
+      <SetRow icon={<Archive size={15} />} title={r.archived ? 'Archived' : 'Not archived'} hint={r.archived ? 'Read-only for everyone' : undefined}>
         {r.admin && <Button small variant={r.archived ? undefined : 'danger'} onClick={archive}>{r.archived ? 'Take out of the archive' : 'Archive…'}</Button>}
       </SetRow>
     </SetGroup>
@@ -118,11 +118,11 @@ function Access({ project, repo }: { project: Project; repo: string }) {
     fields: [{ key: 'login', label: 'GitHub username', required: true, placeholder: 'octocat' }, { key: 'access', label: 'They may', type: 'select', initial: 'push', options: CHOICES }],
     onSubmit: async v => { if (!(await set(v.login.replace(/^@/, ''), v.access))) return REFUSED },
   })
-  const remove = (c: Collaborator) => confirmAction(c.invitation ? `Take back the invitation to ${c.login}?` : `Remove ${c.login}?`, c.invitation ? 'They can’t accept it any more.' : 'They can’t open a private repo any more, or push to this one.', c.invitation ? 'Take it back' : 'Remove', async () => { if (await repoAct('access.remove', { ...base, login: c.login })) r.reload() })
+  const remove = (c: Collaborator) => confirmAction(c.invitation ? `Take back the invitation to ${c.login}?` : `Remove ${c.login}?`, c.invitation ? 'They can’t accept it any more.' : 'They lose access to this repo.', c.invitation ? 'Take it back' : 'Remove', async () => { if (await repoAct('access.remove', { ...base, login: c.login })) r.reload() })
   // An admin can take the repo away from everyone else, so a slip of the list isn't enough for that one.
-  const change = (c: Collaborator, access: string) => (access === c.access ? undefined : access === 'admin' ? confirmAction(`Make ${c.login} an admin?`, 'They can then change every setting, remove people and delete the repo.', 'Make admin', () => set(c.login, access)) : void set(c.login, access))
+  const change = (c: Collaborator, access: string) => (access === c.access ? undefined : access === 'admin' ? confirmAction(`Make ${c.login} an admin?`, 'They can change settings, remove people and delete the repo.', 'Make admin', () => set(c.login, access)) : void set(c.login, access))
   return (
-    <Part title="Access" read={r} about="Who may work in the repo, and how far." actions={<Button small icon={<UserPlus size={13} />} onClick={invite}>Invite</Button>}>
+    <Part title="Access" read={r} actions={<Button small icon={<UserPlus size={13} />} onClick={invite}>Invite</Button>}>
       <SetGroup label="Who has access">{list.map(c => {
         const login = c.login.toLowerCase(), fixed = login === owner || login === me
         return (
@@ -144,8 +144,8 @@ function Rules({ project, repo, branch }: { project: Project; repo: string; bran
     fields: [
       { key: 'reviews', label: 'To change it', type: 'select', initial: was.reviews === null ? 'none' : String(was.reviews), options: [{ value: 'none', label: 'Push to it directly' }, { value: '0', label: 'A pull request' }, ...[1, 2, 3, 4, 5, 6].map(n => ({ value: String(n), label: `A pull request with ${plural(n, 'approval')}` }))] },
       { key: 'staleReviews', label: 'New commits void the approvals', type: 'checkbox', initial: on(was.staleReviews) },
-      { key: 'checks', label: 'Checks that must pass', initial: was.checks.join(', '), hint: 'Their names as GitHub shows them, separated by commas.' },
-      { key: 'upToDate', label: 'The pull request must be up to date with the branch', type: 'checkbox', initial: on(was.upToDate) },
+      { key: 'checks', label: 'Checks that must pass', initial: was.checks.join(', '), hint: 'Separated by commas.' },
+      { key: 'upToDate', label: 'Must be up to date with the branch', type: 'checkbox', initial: on(was.upToDate) },
       { key: 'conversations', label: 'Every conversation must be resolved', type: 'checkbox', initial: on(was.conversations) },
       { key: 'linear', label: 'No merge commits', type: 'checkbox', initial: on(was.linear) },
       { key: 'admins', label: 'Also for admins', type: 'checkbox', initial: on(was.admins) },
@@ -161,16 +161,16 @@ function Rules({ project, repo, branch }: { project: Project; repo: string; bran
     },
   })
   return (
-    <Part title="Branch rules" read={r} about="What a change must pass before it lands on the branch picked above.">
+    <Part title="Branch rules" read={r}>
       <SetGroup label={`Rules of ${branch}`}>
         <SetRow on={p.on} icon={p.on ? <ShieldCheck size={15} /> : <ShieldOff size={15} />} title={<><span className="mono">{branch}</span><Pill tone={p.on ? 'green' : 'amber'}>{p.on ? 'Protected' : 'Not protected'}</Pill></>}
-          hint={p.on ? 'Changes have to follow the rules below' : 'Anyone who can push can rewrite or delete it'}
+          hint={p.on ? 'Rules below apply' : 'Anyone who can push can rewrite it'}
           below={p.on && <dl className="facts">{rules(p).map(d => <React.Fragment key={d.label}><dt>{d.label}</dt><dd>{d.text}</dd></React.Fragment>)}</dl>}>
           {p.on && <Button small variant="ghost" onClick={() => confirmAction(`Take the protection off ${branch}?`, 'Anyone who can push can then rewrite or delete it.', 'Remove protection', async () => { if (await repoAct('branch.unprotect', { projectId: project.id, branch })) r.reload() })}>Remove</Button>}
           <Button small icon={p.on ? <Pencil size={13} /> : <ShieldCheck size={13} />} onClick={() => edit(p)}>{p.on ? 'Change' : 'Protect'}</Button>
         </SetRow>
       </SetGroup>
-      <SetNote>Rulesets made on GitHub aren’t shown here, and may still apply.</SetNote>
+      <SetNote>GitHub rulesets aren’t shown and may still apply.</SetNote>
     </Part>
   )
 }
@@ -178,13 +178,13 @@ function Rules({ project, repo, branch }: { project: Project; repo: string; bran
 function Variables({ project, repo }: { project: Project; repo: string }) {
   const r = useRead(readKey(repo, 'variables'), () => variables(repo)), d = r.data ?? VARIABLES, base = { projectId: project.id }
   const edit = (v?: Variable) => openForm({
-    title: v ? `Change ${v.name}` : 'New variable', description: 'Workflows read it as vars.NAME. Anyone who can write to the repo can see it, so never put a secret in one.', submitLabel: 'Save', icon: <VariableIcon size={16} />,
+    title: v ? `Change ${v.name}` : 'New variable', description: 'Visible to anyone who can write to the repo. Don’t put secrets here.', submitLabel: 'Save', icon: <VariableIcon size={16} />,
     fields: [...(v ? [] : [{ key: 'name', label: 'Name', required: true, placeholder: 'NODE_VERSION' }]), { key: 'value', label: 'Value', type: 'textarea' as const, required: true, initial: v?.value }],
     onSubmit: async x => { if (!(await repoAct('variable.set', { ...base, name: v?.name ?? x.name.trim().toUpperCase().replace(/[\s-]+/g, '_'), value: x.value }))) return REFUSED; r.reload() },
   })
-  const drop = (name: string, secret: boolean) => confirmAction(`Delete ${name}?`, `Workflows that use this ${secret ? 'secret' : 'variable'} get nothing for it.${secret ? ' GitHub can’t give its value back.' : ''}`, 'Delete', async () => { if (await repoAct('variable.delete', { ...base, name, secret })) r.reload() })
+  const drop = (name: string, secret: boolean) => confirmAction(`Delete ${name}?`, `Workflows using it get nothing.${secret ? ' The value can’t be recovered.' : ''}`, 'Delete', async () => { if (await repoAct('variable.delete', { ...base, name, secret })) r.reload() })
   return (
-    <Part title="Variables and secrets" read={r} about="What Actions workflows can read without it being in the code." actions={<>
+    <Part title="Variables and secrets" read={r} actions={<>
       <ButtonLink size="s" variant="ghost" href={`https://github.com/${repo}/settings/secrets/actions/new`} target="_blank" rel="noreferrer" icon={<ExternalLink size={13} />}>Secret on GitHub</ButtonLink>
       <Button small icon={<Plus size={13} />} onClick={() => edit()}>Add variable</Button></>}>
       <SetGroup label="Variables and secrets">
@@ -196,7 +196,7 @@ function Variables({ project, repo }: { project: Project; repo: string }) {
           <SetRow key={`secret ${x.name}`} icon={<KeyRound size={15} />} title={<span className="mono">{x.name}</span>} hint="Secret, its value can’t be read">
             <span className="faint">{ago(x.updatedAt)}</span><IconButton small label={`Delete ${x.name}`} onClick={() => drop(x.name, true)}><Trash2 size={14} /></IconButton>
           </SetRow>))}
-        {!d.variables.length && !d.secrets.length && <p className="gh-set-none">None yet. A variable is for what anyone may see, like a version; a secret is for tokens and passwords.</p>}
+        {!d.variables.length && !d.secrets.length && <p className="gh-set-none">None yet.</p>}
       </SetGroup>
     </Part>
   )

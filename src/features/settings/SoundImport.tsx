@@ -28,7 +28,7 @@ function SoundImport({ close }: { close: () => void }) {
   const take = async (picked: File[]) => {
     if (stop.current) return
     const list = picked.filter(isSoundFile)
-    if (!list.length) { setError(picked.length ? 'There are no audio files in there. MP3, WAV, OGG, M4A and FLAC work.' : 'That folder is empty.'); return }
+    if (!list.length) { setError(picked.length ? 'No audio files in there.' : 'That folder is empty.'); return }
     const job = stop.current = new AbortController()
     setError(null)
     setNow({ done: 0, total: list.length, name: list[0].name })
@@ -38,7 +38,7 @@ function SoundImport({ close }: { close: () => void }) {
     } catch { setError('The sounds couldn’t be added. Try again.') } finally { stop.current = null; setNow(null) }
   }
   const drop = async (data: DataTransfer) => {
-    try { await take((await dropped(data)).map(d => d.file)) } catch { setError('Those files couldn’t be read. Try choosing them instead.') }
+    try { await take((await dropped(data)).map(d => d.file)) } catch { setError('Those files couldn’t be read.') }
   }
   const undo = async () => {
     setUndoing(true)
@@ -55,7 +55,7 @@ function SoundImport({ close }: { close: () => void }) {
 
   return (
     <WindowForm title="Add many sounds"
-      description="Each is named after its file and plays from its start, up to 8 seconds. Change any of them later with ✎. They go into your backup, so every computer has them."
+      description="Up to 8 seconds of each. You can edit them later."
       footer={now ? <Button onClick={() => stop.current?.abort()}>Stop</Button>
         : result ? <>
           {result.added.length > 0 && <Button variant="ghost" icon={<Undo2 size={14} />} loading={undoing} onClick={undo}>Undo</Button>}
@@ -73,7 +73,7 @@ function SoundImport({ close }: { close: () => void }) {
           <p role="status">
             <strong>{result.added.length ? `${sounds(result.added.length)} added.` : 'No new sounds added.'}</strong>
             {result.same > 0 && ` ${sounds(result.same)} ${result.same === 1 ? 'was' : 'were'} already here.`}
-            {result.added.length > 0 && ' Pick one in any sound list, under Your own.'}
+            {result.added.length > 0 && ''}
           </p>
           {result.failed.length > 0 && (
             <div className="snd-import-failed">
@@ -89,7 +89,7 @@ function SoundImport({ close }: { close: () => void }) {
               <button type="button" className="link-btn" onClick={() => folder.current?.click()}>Choose a folder</button>
               <span className="muted"> or </span>
               <button type="button" className="link-btn" onClick={() => files.current?.click()}>choose files</button>
-              <span className="muted">, or drop them here: up to 10 MB each</span>
+              <span className="muted">, or drop them here</span>
             </span>
           </div>
         )}

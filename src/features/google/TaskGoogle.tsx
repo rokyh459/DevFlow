@@ -81,7 +81,7 @@ function PlanTime({ task, onClose, onDone }: { task: Task; onClose: () => void; 
     if (r) { onDone(); onClose() }
   }
   return (
-    <WindowForm name={`Plan time: ${task.title}`} title="Plan time" description="Held in your main calendar, with a link to this task." onSubmit={save}
+    <WindowForm name={`Plan time: ${task.title}`} title="Plan time" onSubmit={save}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" loading={busy}>Plan time</Button></>}>
       <div className="form-grid">
         <Field label="Day" className="half"><DateField label="Day" value={v.day} min={todayIso()} onChange={day => day && setV({ ...v, day })} /></Field>

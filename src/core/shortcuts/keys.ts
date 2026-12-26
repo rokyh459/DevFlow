@@ -78,9 +78,9 @@ const PAGE = new Set(['Mod+R', 'Mod+Shift+R', 'Mod+L', 'Mod+F', 'Mod+P', 'Mod+D'
 /** Why these keys can't be a shortcut, or null. */
 export function refusal(keys: string): string | null {
   for (const s of strokesOf(keys)) {
-    if (FIXED.test(partsOf(s).key)) return 'This key moves around, confirms or closes things, so it can’t be a shortcut.'
-    if (BROWSER.has(s) || /^Mod\+(Shift\+)?Tab$/.test(s)) return 'The browser keeps these keys for its tabs and windows. DevFlow never gets them.'
-    if (TEXT.has(s)) return 'These keys copy, paste and select text everywhere.'
+    if (FIXED.test(partsOf(s).key)) return 'This key is reserved.'
+    if (BROWSER.has(s) || /^Mod\+(Shift\+)?Tab$/.test(s)) return 'The browser keeps these keys.'
+    if (TEXT.has(s)) return 'These keys copy, paste and select text.'
   }
   return null
 }
@@ -88,8 +88,8 @@ export function refusal(keys: string): string | null {
 export function caution(keys: string): string | null {
   const [first] = strokesOf(keys)
   if (!first) return null
-  if (EDITOR.has(first)) return 'The text editor uses these keys too, and has them while you write.'
-  if (PAGE.has(first)) return 'The browser uses these keys too. In DevFlow they will do this instead.'
+  if (EDITOR.has(first)) return 'The text editor uses these keys too.'
+  if (PAGE.has(first)) return 'Replaces the browser’s own shortcut.'
   return null
 }
 

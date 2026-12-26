@@ -79,10 +79,16 @@ export function useNavDrag(root: React.RefObject<HTMLElement | null>, on = true)
       const i = others.findIndex(g => y < offsetIn(g, box) + g.offsetHeight / 2)
       return { after: others[(i < 0 ? others.length : i) - 1]?.dataset.section ?? null }
     }
-    const group = groups.find(g => y < offsetIn(g, box) + g.offsetHeight + 6) ?? groups[groups.length - 1]
+    const el = element(d)
+    if (!el) return null
+    // It goes by where the held row is, not by where in it the pointer is: the others part once it is halfway to the next place.
+    const height = el.offsetHeight, top = y - pointer.current.grab, middle = top + height / 2
+    const group = groups.find(g => middle < offsetIn(g, box) + g.offsetHeight + 6) ?? groups[groups.length - 1]
     if (!group) return null
+    /** The top of a row as it would be without the gap for what is held. */
+    const closed = (r: HTMLElement) => offsetIn(r, box) - (group.contains(el) && el.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING ? height : 0)
     const rows = [...group.querySelectorAll<HTMLElement>('[data-flip^="i:"]:not([data-folded])')].filter(r => flipOf(r) !== `i:${d.key}`)
-    let i = rows.findIndex(r => y < offsetIn(r, box) + r.offsetHeight / 2)
+    let i = rows.findIndex(r => top < closed(r) + r.offsetHeight / 2)
     if (i < 0) i = rows.length
     if (group.dataset.limit) i = Math.min(i, Number(group.dataset.limit) - 1)
     return { section: group.dataset.section!, after: i ? flipOf(rows[i - 1]).slice(2) : null }
@@ -110,21 +116,24 @@ export function useNavDrag(root: React.RefObject<HTMLElement | null>, on = true)
     const box = root.current, row = element(d)
     if (e.button !== 0 || !box || !row || held.current) return
     stop.current()
-    const startY = e.clientY, scroller = box.closest<HTMLElement>('.scroll-area-inner')
+    // Where in the row it was pressed, measured now: the list may scroll before the pointer moves.
+    const startY = e.clientY, inRow = startY - row.getBoundingClientRect().top, scroller = box.closest<HTMLElement>('.scroll-area-inner')
     let raf = 0
     const at = (clientY: number) => { pointer.current.clientY = clientY; pointer.current.y = clientY - box.getBoundingClientRect().top }
     // Near the top or bottom edge, the list scrolls by itself so a page can travel anywhere.
     const autoscroll = () => {
       raf = requestAnimationFrame(autoscroll)
       const speed = scroller ? edgeSpeed(scroller, pointer.current.clientY) : 0
-      if (!speed) return
-      scroller!.scrollBy({ top: speed })
-      at(pointer.current.clientY)
-      retarget()
+      if (speed) scroller!.scrollBy({ top: speed })
     }
+    // Scrolled by itself or with the wheel, what is held stays under the pointer.
+    const scrolled = () => { if (held.current) { at(pointer.current.clientY); retarget() } }
     const lift = () => {
-      pointer.current.grab = startY - row.getBoundingClientRect().top
+      pointer.current.grab = inRow
       held.current = d
+      // A link pressed by mouse has the focus, and any key (Esc) would draw its ring around the held row.
+      const focused = document.activeElement
+      if (focused instanceof HTMLElement && focused.matches('a, .nav-label') && row.contains(focused)) focused.blur()
       document.documentElement.classList.add('nav-dragging')
       setDrag(d)
       raf = requestAnimationFrame(autoscroll)
@@ -151,12 +160,14 @@ export function useNavDrag(root: React.RefObject<HTMLElement | null>, on = true)
       ev.stopPropagation()
       cancel()
     }
+    scroller?.addEventListener('scroll', scrolled, { passive: true })
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', cancel)
     window.addEventListener('keydown', key, true)
     stop.current = () => {
       cancelAnimationFrame(raf)
+      scroller?.removeEventListener('scroll', scrolled)
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', cancel)

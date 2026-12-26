@@ -42,7 +42,7 @@ export function RedisPage({ server }: { server: DbServer }) {
     if (wrong) throw new Error(wrong.error)
   }, said)
   const flush = () => openForm({
-    title: `Empty database ${index}?`, icon: <Eraser size={16} />, danger: true, submitLabel: 'Delete every key', description: `All ${(info.data?.keys[index] ?? 0).toLocaleString()} keys in it are deleted, for good. Type the server’s name to go on.`,
+    title: `Empty database ${index}?`, icon: <Eraser size={16} />, danger: true, submitLabel: 'Delete every key', description: `All ${(info.data?.keys[index] ?? 0).toLocaleString()} keys are deleted for good. Type the server’s name to confirm.`,
     fields: [{ key: 'name', label: 'Name of the server', required: true, placeholder: server.name }],
     onSubmit: async ({ name }) => { if (name !== server.name) return 'That isn’t the server’s name.'; if (!(await run([['FLUSHDB']], `Emptied database ${index}`))) return 'It wasn’t emptied.'; setParams({ key: null }) },
   })
@@ -103,13 +103,13 @@ function Keys({ server, index, sure, elsewhere, run, open }: { server: DbServer;
       { key: 'field', label: 'First field', required: true, when: v => v.type === 'hash' || v.type === 'stream' }, { key: 'score', label: 'Score', initial: '0', required: true, when: v => v.type === 'zset' }, { key: 'value', label: 'Value', type: 'textarea' }],
     onSubmit: async ({ key, type: t, ttl, field, score, value }) => {
       const [there] = await redis.run(server, index, [['EXISTS', key]])
-      if (there) return 'There is already a key with this name.'
+      if (there) return 'That name is taken.'
       if (!(await run([addCommand(t, key, field || score, value), ...(Number(ttl) > 0 ? [['EXPIRE', key, Number(ttl)]] : [])], `Added ${key}`))) return 'It wasn’t added.'
       setParams({ key })
     },
   })
   useCommands({ 'data.add': !server.readOnly && add, 'data.refresh': refreshDb })
-  const removeAll = () => confirmAction(`Delete ${plural(keys.length, 'key')}?`, `The keys listed now are deleted${cursor ? ', not the ones still to be loaded' : ''}. There is no undo.`, 'Delete keys', async () => { if (await run(chunks(keys.map(k => k.key), 500).map(some => ['UNLINK', ...some]), `Deleted ${plural(keys.length, 'key')}`)) setParams({ key: null }) })
+  const removeAll = () => confirmAction(`Delete ${plural(keys.length, 'key')}?`, `Deletes the listed keys${cursor ? ', not those still to load' : ''}. This can’t be undone.`, 'Delete keys', async () => { if (await run(chunks(keys.map(k => k.key), 500).map(some => ['UNLINK', ...some]), `Deleted ${plural(keys.length, 'key')}`)) setParams({ key: null }) })
   return (
     <div className="dbx-frame"><div className="dbx dbx-keys">
       <Tree label="Keys" head={<>
@@ -134,7 +134,7 @@ function Keys({ server, index, sure, elsewhere, run, open }: { server: DbServer;
         {open ? <KeyView key={open} server={server} index={index} name={open} type={keys.find(k => k.key === open)?.type} run={run} />
           : waiting ? null
           : !keys.length && !asked && !type && !state.error && elsewhere.length ? <EmptyState compact art="tasks" title={`db${index} is empty`} actions={elsewhere.slice(0, 6).map(([i, n]) => <Button key={i} size="s" onClick={() => setParams({ db: String(i), key: null })}>db{i} · {plural(n, 'key')}</Button>)}>The keys of this server are in {elsewhere.length === 1 ? 'another database' : 'other databases'}.</EmptyState>
-          : <EmptyState compact art="tasks" title="Choose a key">{keys.length ? 'Its value opens here, to read and to change.' : 'Keys your apps write show up on the left.'}</EmptyState>}
+          : <EmptyState compact art="tasks" title="Choose a key">{keys.length ? 'Pick a key to see its value.' : 'Keys show up on the left.'}</EmptyState>}
       </section>
     </div></div>
   )
@@ -157,9 +157,9 @@ function KeyView({ server, index, name, type, run }: { server: DbServer; index: 
   const items = [...(v.items ?? []), ...(more?.items ?? [])], next = more ? more.next : v.next
   const load = async () => { setBusy(true); try { const page = await redis.value(server, index, name, next!); setMore({ items: [...(more?.items ?? []), ...(page.items ?? [])], next: page.next }) } catch (e) { useUi.getState().toast({ text: (e as Error).message, tone: 'error' }) } setBusy(false) }
   const act = (what: string) => {
-    if (what === 'rename') openForm({ title: 'Rename key', icon: <Pencil size={16} />, submitLabel: 'Rename', fields: [{ key: 'to', label: 'New name', required: true, initial: name }], onSubmit: async ({ to }) => { if (to === name) return; const [ok] = await redis.run(server, index, [['RENAMENX', name, to]]); if (ok !== 1) return typeof ok === 'object' && ok && 'error' in ok ? String(ok.error) : 'There is already a key with this name.'; setParams({ key: to }); refreshDb() } })
-    if (what === 'ttl') openForm({ title: 'When it expires', icon: <Clock size={16} />, submitLabel: 'Save', fields: [{ key: 'ttl', label: 'Seconds from now', numeric: true, initial: v.ttl >= 0 ? String(Math.ceil(v.ttl / 1000)) : '', hint: 'Empty: it never expires.' }], onSubmit: async ({ ttl }) => { if (ttl && !(Number(ttl) > 0)) return 'Write a number of seconds above 0.'; if (!(await run([ttl ? ['EXPIRE', name, Number(ttl)] : ['PERSIST', name]], ttl ? 'Set when it expires' : 'It never expires now'))) return 'It wasn’t changed.' } })
-    if (what === 'delete') confirmAction(`Delete “${name}”?`, 'The key and its value are deleted, for good.', 'Delete key', async () => { if (await run([['UNLINK', name]], `Deleted ${name}`)) setParams({ key: null }) })
+    if (what === 'rename') openForm({ title: 'Rename key', icon: <Pencil size={16} />, submitLabel: 'Rename', fields: [{ key: 'to', label: 'New name', required: true, initial: name }], onSubmit: async ({ to }) => { if (to === name) return; const [ok] = await redis.run(server, index, [['RENAMENX', name, to]]); if (ok !== 1) return typeof ok === 'object' && ok && 'error' in ok ? String(ok.error) : 'That name is taken.'; setParams({ key: to }); refreshDb() } })
+    if (what === 'ttl') openForm({ title: 'When it expires', icon: <Clock size={16} />, submitLabel: 'Save', fields: [{ key: 'ttl', label: 'Seconds from now', numeric: true, initial: v.ttl >= 0 ? String(Math.ceil(v.ttl / 1000)) : '', hint: 'Empty: it never expires.' }], onSubmit: async ({ ttl }) => { if (ttl && !(Number(ttl) > 0)) return 'Must be above 0.'; if (!(await run([ttl ? ['EXPIRE', name, Number(ttl)] : ['PERSIST', name]], ttl ? 'Set when it expires' : 'It never expires now'))) return 'It wasn’t changed.' } })
+    if (what === 'delete') confirmAction(`Delete “${name}”?`, 'This can’t be undone.', 'Delete key', async () => { if (await run([['UNLINK', name]], `Deleted ${name}`)) setParams({ key: null }) })
   }
   return (
     <div className="dbx-pane">
@@ -183,7 +183,7 @@ function StringValue({ value, writable, save }: { value: RedisValue; writable: b
   const [text, setText] = useState(value.text ?? '')
   const [json, setJson] = useState(!!formatted)
   const [busy, setBusy] = useState(false)
-  if (value.cut) return <><p className="notice amber"><TriangleAlert size={15} /><span>The first million characters are shown, so it can’t be changed here.</span></p><pre className="db-code">{value.text}</pre></>
+  if (value.cut) return <><p className="notice amber"><TriangleAlert size={15} /><span>Too long to edit. Showing the first million characters.</span></p><pre className="db-code">{value.text}</pre></>
   const changed = text !== (value.text ?? '')
   return (
     <div className="db-key-text">
@@ -220,7 +220,7 @@ function Items({ type, items, name, writable, run }: { type: string; items: [str
         <thead><tr>{first && <th>{first}</th>}<th>{second}</th>{writable && <th><span className="sr-only">Actions</span></th>}</tr></thead>
         <tbody>{items.map((i, n) => { const p = parts(i); return (
           <tr key={`${n}:${i[0]}`}>{first && <td className="mono">{p.a}</td>}<td className="mono db-wrap">{p.b || <span className="db-empty">empty</span>}</td>
-            {writable && <td className="db-struct-do">{type !== 'stream' && <IconButton small label={`Change ${p.a || p.b}`} onClick={() => form(p)}><Pencil size={13} /></IconButton>}<IconButton small label={`Delete ${p.a || p.b}`} onClick={() => confirmAction('Delete this item?', items.length === 1 ? 'It is the last one, so the key goes with it.' : 'It is deleted from the key, for good.', 'Delete', () => remove(p))}><X size={14} /></IconButton></td>}</tr>
+            {writable && <td className="db-struct-do">{type !== 'stream' && <IconButton small label={`Change ${p.a || p.b}`} onClick={() => form(p)}><Pencil size={13} /></IconButton>}<IconButton small label={`Delete ${p.a || p.b}`} onClick={() => confirmAction('Delete this item?', items.length === 1 ? 'It is the last one, so the key is deleted too.' : 'This can’t be undone.', 'Delete', () => remove(p))}><X size={14} /></IconButton></td>}</tr>
         ) })}</tbody>
       </table></div>
     </>
@@ -257,7 +257,7 @@ function Console({ server, index }: { server: DbServer; index: number }) {
   return (
     <div className="db-console">
       <div className="db-console-out" ref={box} role="log" aria-label="Replies" tabIndex={0}>
-        {!lines.length && <p className="faint">Any Redis command, like GET user:42 or TTL session:1. ↑ brings back the last one, clear empties this.</p>}
+        {!lines.length && <p className="faint">Any Redis command, like GET user:42.</p>}
         {lines.map((l, i) => <div key={i}><b>{l.command}</b><pre className={l.bad ? 'bad' : undefined}>{l.answer}</pre></div>)}
       </div>
       <form onSubmit={submit}><Input autoFocus aria-label="Command" className="mono-text" spellCheck={false} autoComplete="off" value={text} placeholder={`db${index}>`} onChange={e => setText(e.target.value)}

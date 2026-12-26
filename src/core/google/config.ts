@@ -16,37 +16,37 @@ const G = 'https://www.googleapis.com/auth/'
 export const SERVICES: Record<GoogleService, { label: string; scopes: string[]; about: string; agents: { read: string; write: string }; /** DevFlow can only look: there is nothing to ask about. */ readOnly?: boolean }> = {
   drive: {
     label: 'Google Drive', scopes: [`${G}drive.file`],
-    about: 'Browse and organise your files, and keep attachments there. DevFlow sees only its own files until you let it see your whole Drive.',
+    about: 'Browse files and store attachments.',
     agents: { read: 'list and read the files DevFlow can see', write: 'add, rename, move or delete files' },
   },
   docs: {
     label: 'Google Docs, Sheets and Slides', scopes: [`${G}drive.file`],
-    about: 'Read and edit Docs, Sheets and Slides here, and Word and Excel files in your Drive. DevFlow sees only its own until you let it see your whole Drive.',
+    about: 'Read and edit documents.',
     agents: { read: 'read the documents DevFlow can see', write: 'create and edit them' },
   },
   calendar: {
     label: 'Google Calendar', scopes: [`${G}calendar.events`, `${G}calendar.calendarlist.readonly`],
-    about: 'See your calendars by month, week or day, and add, change or answer events.',
+    about: 'See and edit your events.',
     agents: { read: 'see calendars and events', write: 'add, change and delete events' },
   },
   gmail: {
     label: 'Gmail', scopes: [`${G}gmail.modify`],
-    about: 'Read, search, answer and sort your mail. DevFlow never deletes mail for good; it only moves it to the trash.',
+    about: 'Read and send mail.',
     agents: { read: 'search and read mail', write: 'write drafts, send, archive or bin mail' },
   },
   photos: {
     label: 'Google Photos', scopes: [`${G}photospicker.mediaitems.readonly`],
-    about: 'Add photos and videos you pick in Google Photos to a project. DevFlow sees only what you pick.',
+    about: 'Add photos you pick to a project.',
     agents: { read: 'nothing: only you pick photos', write: 'add photos and videos' },
   },
   contacts: {
     label: 'Google Contacts', scopes: [`${G}contacts.readonly`, `${G}contacts.other.readonly`], readOnly: true,
-    about: 'Suggests people as you write mail or invite guests: your contacts, and people you have written to. DevFlow never changes them.',
+    about: 'Suggests people in mail and invites.',
     agents: { read: 'look up people’s addresses and phone numbers', write: 'nothing' },
   },
   forms: {
     label: 'Google Forms', scopes: [`${G}forms.body.readonly`, `${G}forms.responses.readonly`], readOnly: true,
-    about: 'Lets agents read your forms and the answers people gave. DevFlow never changes a form.',
+    about: 'Lets agents read forms and answers.',
     agents: { read: 'read forms and their answers', write: 'nothing' },
   },
 }

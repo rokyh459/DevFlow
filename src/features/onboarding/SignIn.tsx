@@ -121,12 +121,12 @@ export function SignIn({ auth }: { auth: GitHubAuth | null }) {
             <>
               <h1>Where should {name} be backed up?</h1>
               <p className="signin-lead">{choice.repos.length
-                ? <>DevFlow keeps a copy of your work in a private GitHub repo. Use one you already have, or make a new one. Workspaces that share a repo are kept apart.</>
-                : <>@{auth.login} has backups of workspaces that aren’t on this computer. Start {name} in a new repo, or bring one of those back.</>}</p>
+                ? <>In a private GitHub repo of yours.</>
+                : <>Start fresh, or restore a backup from @{auth.login}.</>}</p>
               <div className="signin-choices">
                 {choice.repos.map(r => (
                   <button key={r.fullName} type="button" className="signin-choice" disabled={busy} onClick={() => pick({ join: r.fullName })}>
-                    <strong>Use {r.fullName}</strong><span>{r.own ? `${name} was backed up here before. It carries on from that backup.` : `Already holds ${listed.format(r.workspaces)}. ${r.workspaces.length === 1 ? 'It' : 'They'} won’t change.`}</span>
+                    <strong>Use {r.fullName}</strong><span>{r.own ? 'Continues from its backup there.' : `Already holds ${listed.format(r.workspaces)}. ${r.workspaces.length === 1 ? 'It' : 'They'} won’t change.`}</span>
                   </button>
                 ))}
                 <button type="button" className="signin-choice" disabled={busy} onClick={() => pick({ fresh: true })}>
@@ -134,7 +134,7 @@ export function SignIn({ auth }: { auth: GitHubAuth | null }) {
                 </button>
               </div>
               {choice.restorable.length > 0 && <>
-                <p className="signin-or">Or bring back a workspace you backed up before, with its projects, tasks and notes. It opens in place of {name}.</p>
+                <p className="signin-or">Or restore a workspace in place of {name}</p>
                 <div className="signin-choices">
                   {choice.restorable.map(b => (
                     <button key={`${b.fullName}#${b.branch}`} type="button" className="signin-choice" disabled={busy} onClick={() => restore(b)}>
@@ -157,7 +157,7 @@ export function SignIn({ auth }: { auth: GitHubAuth | null }) {
           ) : code ? (
             <>
               <h1>Enter this code on GitHub</h1>
-              <p className="signin-lead">GitHub asks to let DevFlow into your repos, private ones too. It needs that to follow your work and to keep the backup.</p>
+              <p className="signin-lead">DevFlow needs access to your repos, private ones too.</p>
               <div className="signin-go">
                 <button type="button" className="device-code" data-copied={copied || undefined} aria-label={`Copy code ${code.userCode}`}
                   onClick={() => navigator.clipboard.writeText(code.userCode).then(() => setCopied(true))}>
@@ -167,14 +167,14 @@ export function SignIn({ auth }: { auth: GitHubAuth | null }) {
                   onClick={() => { navigator.clipboard.writeText(code.userCode).then(() => setCopied(true), () => {}); window.open(code.verificationUri, '_blank', 'noopener') }}>Copy and open GitHub</Button>
               </div>
               <div className="signin-foot">
-                <p className="signin-wait" role="status"><LoaderCircle size={14} className="spin" />Waiting for you to approve it there</p>
+                <p className="signin-wait" role="status"><LoaderCircle size={14} className="spin" />Waiting for GitHub…</p>
                 <Button variant="ghost" size="s" onClick={back}>Back</Button>
               </div>
             </>
           ) : (
             <>
               <h1>Merge the pull request. The task is done.</h1>
-              <p className="signin-lead">Roadmaps, tasks, notes and docs that follow your GitHub repos, for you and your AI agents.</p>
+              <p className="signin-lead">Plan your GitHub projects, with your AI agents.</p>
               {useToken ? (
                 <form className="signin-go" onSubmit={paste}>
                   <Field label="GitHub token" error={error} hint={<>A <a href={TOKEN_URL} target="_blank" rel="noreferrer">classic token with the repo scope</a> works best.</>}>
@@ -195,7 +195,7 @@ export function SignIn({ auth }: { auth: GitHubAuth | null }) {
                 </div>
               )}
               <ul className="signin-facts">
-                <li><Lock size={15} /><span>Your work is saved in <strong>a private repo of yours</strong>, {ws ? backupNames(ws)[0] : 'devflow-backup'}, which DevFlow creates.{many ? ' Each workspace has its own, even on the same account.' : ''}</span></li>
+                <li><Lock size={15} /><span>Your work is saved in <strong>a private repo of yours</strong>, {ws ? backupNames(ws)[0] : 'devflow-backup'}, which DevFlow creates.{many ? '' : ''}</span></li>
                 <li><MonitorCheck size={15} /><span>Your sign-in <strong>stays {onPhone() ? 'on this phone' : 'in this browser'}</strong>. DevFlow has no server.</span></li>
               </ul>
             </>

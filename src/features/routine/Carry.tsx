@@ -8,7 +8,7 @@ import { dayText } from './shared'
 
 const key = (u: Unfinished) => `${u.date}:${u.id}`
 /** Asks where each unfinished block goes: a day, or off the plan. `first`: the day that is proposed. */
-export function Carry({ left, today, first, title, hint }: { left: Unfinished[]; today: string; first: string; title: string; hint: string }) {
+export function Carry({ left, today, first, title, hint }: { left: Unfinished[]; today: string; first: string; title: string; hint?: string }) {
   const [to, setTo] = useState<Record<string, string>>({}), [busy, setBusy] = useState(false)
   const name = (d: string) => (d === today ? 'Today' : d === plusDays(today, 1) ? 'Tomorrow' : dayText(d))
   const options = [...Array.from({ length: 8 }, (_, n) => plusDays(today, n)).filter(d => d >= first).map(d => ({ value: d, label: name(d) })), { value: 'drop', label: 'Drop it' }]

@@ -12,7 +12,7 @@ const REFUSED = 'GitHub didn’t accept it.'
 const changed = <T extends object>(next: T, was: T) => Object.fromEntries(Object.entries(next).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(was[k as keyof T])))
 
 export const editProfile = (p: Profile) => openForm({
-  title: 'Edit profile', description: 'Everyone sees this on your GitHub profile.', submitLabel: 'Save profile', icon: <UserRound size={16} />,
+  title: 'Edit profile', description: 'Public on GitHub.', submitLabel: 'Save profile', icon: <UserRound size={16} />,
   fields: [
     { key: 'name', label: 'Name', initial: p.name }, { key: 'bio', label: 'Bio', type: 'textarea', initial: p.bio, hint: 'Up to 160 characters.' },
     { key: 'company', label: 'Company', half: true, initial: p.company }, { key: 'location', label: 'Location', half: true, initial: p.location },
@@ -36,7 +36,7 @@ export const editStatus = (p: Profile) => openForm({
   fields: [
     { key: 'emoji', label: 'Emoji', initial: p.status?.emoji ?? '', placeholder: '🎯', half: true }, { key: 'ends', label: 'Clear it', type: 'select', half: true, options: ENDS.map(([value, label]) => ({ value, label })) },
     { key: 'message', label: 'What’s happening?', initial: p.status?.message ?? '', hint: 'Up to 80 characters.' },
-    { key: 'busy', label: 'Busy: people who mention you see that you may be slow to answer', type: 'checkbox', initial: p.status?.busy ? 'true' : '' },
+    { key: 'busy', label: 'Busy', type: 'checkbox', initial: p.status?.busy ? 'true' : '' },
   ],
   onSubmit: async v => {
     const at = new Date(), end = ENDS.find(([k]) => k === v.ends)
@@ -46,7 +46,7 @@ export const editStatus = (p: Profile) => openForm({
 })
 
 export const editLinks = (p: Profile) => openForm({
-  title: 'Profile links', description: 'Up to four links to you elsewhere, one on each line.', submitLabel: 'Save links', icon: <Link2 size={16} />,
+  title: 'Profile links', description: 'Up to four, one per line.', submitLabel: 'Save links', icon: <Link2 size={16} />,
   fields: [{ key: 'links', label: 'Links', type: 'textarea', initial: p.socials.map(s => s.url).join('\n'), placeholder: 'https://www.linkedin.com/in/you' }],
   onSubmit: async v => {
     const next = [...new Set(v.links.split(/\s+/).filter(Boolean))], had = p.socials.map(s => s.url)
@@ -67,7 +67,7 @@ export const newRepo = () => openForm({
   title: 'New repository', description: 'On your own GitHub account.', submitLabel: 'Create repository', icon: <BookMarked size={16} />,
   fields: [
     { key: 'name', label: 'Name', required: true, placeholder: 'my-project' }, { key: 'description', label: 'Description' },
-    { key: 'private', label: 'Private', type: 'checkbox', initial: 'true', hint: 'Only you and people you invite can see it.' }, { key: 'readme', label: 'Start with a README', type: 'checkbox', initial: 'true' },
+    { key: 'private', label: 'Private', type: 'checkbox', initial: 'true' }, { key: 'readme', label: 'Start with a README', type: 'checkbox', initial: 'true' },
   ],
   onSubmit: async v => { if (!(await accountAct('account.repo.create', { name: v.name.replace(/\s+/g, '-'), description: v.description, private: v.private === 'true', readme: v.readme === 'true' }))) return REFUSED },
 })
@@ -91,16 +91,16 @@ export async function repoSettings(fullName: string) {
   try { r = await readRepo(fullName) } catch (e) { return useUi.getState().toast({ text: (e as Error).message, tone: 'error' }) }
   const check = (key: string, label: string, on: boolean | null, hint?: string) => ({ key, label, type: 'checkbox' as const, initial: on ? 'true' : '', hint })
   openForm({
-    title: `Settings of ${r.name}`, description: r.archived ? 'This repo is archived. Take that off to change the rest.' : r.fullName, submitLabel: 'Save settings', icon: <BookMarked size={16} />,
+    title: `Settings of ${r.name}`, description: r.archived ? 'Archived. Unarchive it to edit.' : r.fullName, submitLabel: 'Save settings', icon: <BookMarked size={16} />,
     fields: [
       ...(r.archived ? [] : [
         { key: 'description', label: 'Description', initial: r.description }, { key: 'homepage', label: 'Website', initial: r.homepage },
         { key: 'topics', label: 'Topics', initial: r.topics.join(', '), hint: 'Separated by commas.' },
         check('issuesOn', 'Issues', r.issuesOn), check('wikiOn', 'Wiki', r.wikiOn), check('projectsOn', 'Projects', r.projectsOn), check('discussionsOn', 'Discussions', r.discussionsOn),
-        check('deleteMerged', 'Delete branches once they are merged', r.deleteMerged), check('autoMerge', 'Let pull requests merge by themselves once their checks pass', r.autoMerge),
-        check('private', 'Private', r.private, r.private ? 'Untick it and everyone can see the code and its history.' : 'Making it private removes its stars and watchers.'),
+        check('deleteMerged', 'Delete branches once they are merged', r.deleteMerged), check('autoMerge', 'Allow auto-merge', r.autoMerge),
+        check('private', 'Private', r.private, r.private ? 'Unticking makes the code public.' : 'Removes its stars and watchers.'),
       ]),
-      check('archived', 'Archived', r.archived, 'Read-only for everyone, until this is taken off.'),
+      check('archived', 'Archived', r.archived, 'Makes it read-only.'),
     ],
     onSubmit: async v => {
       const on = (k: string) => v[k] === 'true'
@@ -124,7 +124,7 @@ export async function watchRepo(fullName: string, then?: () => void) {
   })
 }
 export const forkRepo = (fullName: string) => openForm({
-  title: `Fork ${fullName}`, description: 'A copy on your account, to change as you like.', submitLabel: 'Fork', icon: <GitFork size={16} />,
+  title: `Fork ${fullName}`, submitLabel: 'Fork', icon: <GitFork size={16} />,
   fields: [{ key: 'name', label: 'Name', required: true, initial: fullName.split('/')[1] }, { key: 'one', label: 'Only the default branch', type: 'checkbox', initial: 'true' }],
   onSubmit: async v => { if (!(await accountAct('account.fork', { repo: fullName, name: v.name.replace(/\s+/g, '-'), defaultBranchOnly: v.one === 'true' }))) return REFUSED },
 })
@@ -143,7 +143,7 @@ function GistForm({ gist, close }: { gist?: Gist; close: () => void }) {
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
     const names = files.map(f => f.name.trim())
-    if (names.some(n => !n)) return setError('Give every file a name, with its ending: notes.md')
+    if (names.some(n => !n)) return setError('Name every file, like notes.md')
     if (new Set(names).size < names.length) return setError('Two files have the same name.')
     if (files.some(f => !f.content.trim())) return setError('A file can’t be empty.')
     setBusy(true); setError(null)
@@ -173,7 +173,7 @@ function GistForm({ gist, close }: { gist?: Gist; close: () => void }) {
           </fieldset>
         ))}
         <div><Button small icon={<Plus size={13} />} onClick={() => setFiles(fs => [...fs, { key: Math.max(0, ...fs.map(f => f.key)) + 1, was: null, name: '', content: '' }])}>Add a file</Button></div>
-        {!gist && <div><Checkbox checked={open} onChange={setOpen} label="Public" /><p className="field-hint">A secret gist isn’t listed anywhere, but anyone with its link can read it.</p></div>}
+        {!gist && <div><Checkbox checked={open} onChange={setOpen} label="Public" /><p className="field-hint">Anyone with the link can read a secret gist.</p></div>}
         {error && <p className="notice red" role="alert">{error}</p>}
       </div>
     </WindowForm>

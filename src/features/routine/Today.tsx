@@ -137,7 +137,7 @@ function useStanding(data: RoutineData, date: string) {
   const ahead = date > today, left = total - done
   const next = date === today ? parts.flatMap(p => p.groups).map(g => ({ r: g.routine, open: g.items.filter(i => i.state === 'left' && !i.spare).length })).find(g => g.r && g.open) : undefined
   const title = ahead ? 'A day to plan' : !total ? (date === today ? 'Nothing to do today' : 'Nothing was due') : !left ? 'All done' : date === today ? `${left} left today` : `${done} of ${total} done`
-  const sub = ahead ? 'Habits can be checked off once it is here.' : next?.r ? `Next: ${next.r.title}, ${next.r.time ? `${whenText(next.r)}, ` : ''}${plural(next.open, 'habit')}` : !left && total ? (date === today ? 'Enjoy the rest of the day.' : 'Every habit of this day.') : date === today && left ? 'Habits for any time of the day' : dayText(date)
+  const sub = ahead ? 'Not here yet.' : next?.r ? `Next: ${next.r.title}, ${next.r.time ? `${whenText(next.r)}, ` : ''}${plural(next.open, 'habit')}` : !left && total ? (date === today ? 'Enjoy the rest of the day.' : 'Every habit of this day.') : date === today && left ? 'Any time' : dayText(date)
   const going = !!next?.r && run?.routineId === next.r.id && run.date === date
   return { today, week, done, total, left, ahead, next, title, sub, going }
 }
@@ -189,7 +189,7 @@ function DayParts({ data, date }: { data: RoutineData; date: string }) {
   const clock = new Date(), now = date === today ? partAt(`${String(clock.getHours()).padStart(2, '0')}:${String(clock.getMinutes()).padStart(2, '0')}`, prefs.parts) : null
   return (
     <div className="day">
-      {!parts.length && <EmptyState compact art="clear" title={date === today ? 'Nothing to do today' : 'Nothing was due'}>{paused.length ? 'Everything else is paused.' : 'None of your routines and habits are on this day.'}</EmptyState>}
+      {!parts.length && <EmptyState compact art="clear" title={date === today ? 'Nothing to do today' : 'Nothing was due'}>{paused.length ? 'Everything else is paused.' : 'Nothing on this day.'}</EmptyState>}
       {parts.map(({ part, groups }) => {
         const { label, icon: Icon } = PARTS[part], nowPill = part === now && <Pill tone="accent">Now</Pill>
         // One card that says the same as its part of the day needs no heading over it.

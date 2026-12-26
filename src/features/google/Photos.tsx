@@ -52,9 +52,9 @@ export function PhotosPage() {
         {/* Always here and always as wide: the project picker must not move when the project it picks has no photos. */}
         {upload}{button}{add.picker}</>}>
       <Ghost on={!shown}>{shown && !shown.length ? (
-        <EmptyState art="docs" title={only ? 'No photos here yet' : 'No photos in DevFlow yet'}>Google lets apps have only the photos you pick, not your whole library. Pick some in Google’s window, and they show up here{name ? ` and in ${name}’s docs` : ''}.</EmptyState>
+        <EmptyState art="docs" title={only ? 'No photos here yet' : 'No photos in DevFlow yet'}>Google shares only the photos you pick{name ? ` and in ${name}’s docs` : ''}.</EmptyState>
       ) : <>
-        <div className="g-photo-bar">{ticks.all}<p className="faint g-note">Photos and videos you brought into DevFlow. Google doesn’t let apps list the rest of your library.</p>
+        <div className="g-photo-bar">{ticks.all}<p className="faint g-note">Only what you picked. Google doesn’t share the rest.</p>
           {!!shown?.length && (pictureFormats(shown).length
             ? <Menu label="Download all photos" placement="bottom-end" items={pictureFormats(shown)} onPick={as => void downloadPhotos(shown, as)} trigger={p => <Button size="s" variant="ghost" icon={<Download size={14} />} {...p}>Download all</Button>} />
             : <Button size="s" variant="ghost" icon={<Download size={14} />} onClick={() => void downloadPhotos(shown)}>Download all</Button>)}</div>

@@ -69,7 +69,7 @@ export function RecentBackups({ config }: { config: BackupConfig }) {
       actions={<a className="link-btn" href={`${url}/commits/${branch}`} target="_blank" rel="noreferrer">All on GitHub</a>}>
       <ul className="sync-list">
         {!commits && <li><span>{error ? `Couldn’t be read: ${error}` : 'Reading from GitHub…'}</span></li>}
-        {commits?.length === 0 && <li><span>{config.lastPushedAt ? 'No backups found. The repo or its branch is gone, or your account can’t see it.' : 'Nothing was sent yet.'}</span></li>}
+        {commits?.length === 0 && <li><span>{config.lastPushedAt ? 'No backups found.' : 'Nothing was sent yet.'}</span></li>}
         {commits?.map(c => <li key={c.sha}>
           <span className="sync-title"><a href={`${url}/commit/${c.sha}`} target="_blank" rel="noreferrer">{c.message.replace(/^DevFlow: /, '').replace(/^./, x => x.toUpperCase())}</a>{c.about && <> <span>{c.about}</span></>}</span>
           <time className="sync-when" dateTime={c.date} title={new Date(c.date).toLocaleString()}>{ago(c.date)}</time>

@@ -35,7 +35,7 @@ export function CommentItem({ comment: c, mine, projectId, number, onChanged }: 
         <span className="page-spacer" />
         {mine && !editing && <Menu<'edit' | 'delete'> label="Comment actions" placement="bottom-end" onPick={v => {
           if (v === 'edit') { setText(c.body); setEditing(true) }
-          else confirmAction('Delete this comment?', 'It is deleted on GitHub for everyone.', 'Delete comment', async () => { if (await repoAct('issue.comment.delete', base)) onChanged() })
+          else confirmAction('Delete this comment?', 'Deleted on GitHub for everyone.', 'Delete comment', async () => { if (await repoAct('issue.comment.delete', base)) onChanged() })
         }} items={[{ value: 'edit', label: 'Edit', icon: <Pencil size={14} /> }, { value: 'delete', label: 'Delete…', icon: <Trash2 size={14} />, danger: true }]}
           trigger={p => <IconButton small label="Comment actions" {...p}><MoreHorizontal size={15} /></IconButton>} />}
       </header>

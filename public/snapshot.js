@@ -56,7 +56,7 @@ function paint() {
   var pick = function (raw, frame) {
     if (!raw) return null
     var s = JSON.parse(raw)
-    if (s.theme !== root.dataset.theme || s.sidebar !== root.dataset.sidebar) return null
+    if (s.theme !== root.dataset.theme || s.palette !== root.dataset.palette || s.sidebar !== root.dataset.sidebar) return null
     if (frame ? narrow(s.w) !== narrow(innerWidth) : s.hash !== here || s.w !== innerWidth || s.h !== innerHeight) return null
     return s
   }

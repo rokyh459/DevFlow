@@ -47,8 +47,8 @@ function RepoInsights({ snap }: { snap: RepoSnapshot }) {
   const pick = (v: Period) => { setPeriod(v); localStorage.setItem(KEY, v) }
 
   if (stats.error) return <p className="notice amber">{stats.error}</p>
-  if (list === null) return <EmptyState art="repo" title="GitHub is still counting">It works the numbers out the first time they’re asked for. <button type="button" className="link-btn" onClick={stats.reload}>Try again</button></EmptyState>
-  if (!list.length || !insight) return <EmptyState art="repo" title="No contributors yet">Once there are commits, who wrote what shows up here.</EmptyState>
+  if (list === null) return <EmptyState art="repo" title="GitHub is still counting">This can take a minute. <button type="button" className="link-btn" onClick={stats.reload}>Try again</button></EmptyState>
+  if (!list.length || !insight) return <EmptyState art="repo" title="No contributors yet">Commits show up here.</EmptyState>
   const { now, before } = insight
   const vs = days ? `vs the ${PERIODS.find(p => p.value === period)!.label} before` : undefined
   return (

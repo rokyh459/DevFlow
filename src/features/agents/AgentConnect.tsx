@@ -42,19 +42,19 @@ export function AgentConnect() {
   const connected = ready ? status?.connected ?? [] : []
   const state = !status ? { icon: <CircleDashed size={16} />, tone: '', title: 'Checking…', hint: '' }
     : ready && agents ? { icon: <CheckCircle2 size={16} />, tone: 'green', title: `${plural(agents, 'agent')} connected`, hint: status.lastTool && status.lastCallAt ? <>Last used <code>{status.lastTool}</code> {ago(status.lastCallAt)}.</> : 'Waiting for its first request.' }
-      : ready ? { icon: <CircleDashed size={16} />, tone: 'green', title: 'Ready', hint: 'The helper runs. Start your agent and ask it to “plan this project in DevFlow”.' }
-        : status.state === 'not-installed' ? { icon: <PlugZap size={16} />, tone: 'amber', title: 'Not set up', hint: 'Connect your agents once on each computer, in three steps.' }
-          : { icon: <TriangleAlert size={16} />, tone: 'amber', title: 'The helper stopped', hint: status.error ? `Chrome said: ${status.error}` : 'Run the installer again, then press Check again.' }
+      : ready ? { icon: <CircleDashed size={16} />, tone: 'green', title: 'Ready', hint: 'Ready. Start your agent.' }
+        : status.state === 'not-installed' ? { icon: <PlugZap size={16} />, tone: 'amber', title: 'Not set up', hint: 'Once per computer.' }
+          : { icon: <TriangleAlert size={16} />, tone: 'amber', title: 'The helper stopped', hint: status.error ? `Chrome said: ${status.error}` : 'Run the installer again.' }
   return (
     <SetGroup>
       <SetRow icon={state.icon} className={`agent-row ${state.tone}`} title={state.title} hint={state.hint}
         below={!ready && status && (
           <ol className="agent-steps">
             <li><strong>Run the installer in a terminal</strong>
-              <p className="set-hint">It needs Node.js. It links Chrome to your agents and adds DevFlow’s tools to Claude Code; for Codex, Cursor and others it prints the line to add.</p>
+              <p className="set-hint">Needs Node.js.</p>
               <div className="command"><code>{command}</code><Button size="s" variant="ghost" icon={<Copy size={13} />} onClick={() => copy(command)}>Copy</Button></div></li>
             <li><strong>Check the connection</strong>
-              <p className="set-hint">Come back here and press Check again.</p></li>
+              </li>
             <li><strong>Restart your agent</strong>
               <p className="set-hint">Then ask it to “plan this project in DevFlow”.</p></li>
           </ol>

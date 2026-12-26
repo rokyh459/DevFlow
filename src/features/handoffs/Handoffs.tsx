@@ -21,13 +21,13 @@ import './handoffs.css'
 export async function writeHandoff(project: Project) {
   const tasks = await db.tasks.where('projectId').equals(project.id).toArray()
   openForm({
-    title: 'Write a handoff', description: 'For whoever continues, with none of your context: an agent, or you next week.', submitLabel: 'Hand off',
+    title: 'Write a handoff', submitLabel: 'Hand off',
     fields: [
       { key: 'about', label: 'About', type: 'select', required: true, initial: 'project', options: [{ value: 'project', label: 'The whole project' },
         ...tasks.filter(t => !t.deletedAt && t.projectId === project.id && !isClosed(t)).sort((a, b) => Number(b.status === 'In Progress') - Number(a.status === 'In Progress') || a.order - b.order).map(t => ({ value: t.id, label: `${taskKey(t, project)} ${t.title}` }))] },
-      { key: 'next', label: 'Next', type: 'textarea', required: true, placeholder: 'The very next thing to do, concrete enough to start at once' },
+      { key: 'next', label: 'Next', type: 'textarea', required: true, placeholder: 'The very next step' },
       { key: 'done', label: 'Already done', type: 'textarea', required: true, placeholder: 'What works now, and where' },
-      { key: 'watchOut', label: 'Watch out', type: 'textarea', placeholder: 'What failed and why, what isn’t sure yet' },
+      { key: 'watchOut', label: 'Watch out', type: 'textarea', placeholder: 'What failed, what is unclear' },
       { key: 'branch', label: 'Branch', placeholder: 'Where the work is' },
     ],
     onSubmit: async ({ about, done, next, watchOut, branch }) => {
@@ -74,7 +74,7 @@ export function Handoffs({ project }: { project: Project }) {
 
   if (!list.length) {
     return <Ghost on={false}><EmptyState art="notes" title="Nothing handed off yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={write}>Write a handoff</Button>}>
-      When an agent stops before a task is finished, it leaves what is done and what comes next. It shows up here, and the next one picks up from it.</EmptyState></Ghost>
+      What unfinished work needs next shows up here.</EmptyState></Ghost>
   }
   return (
     <Ghost on={false}><DataTable label="Handoffs" noun={['handoff', 'handoffs']} data={list} columns={columns} filters={filters} getRowId={h => h.note.id} searchPlaceholder="Find a handoff…" persistKey={pageViewKey('handoffs', project.id)}

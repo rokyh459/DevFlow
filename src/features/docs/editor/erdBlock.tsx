@@ -49,7 +49,7 @@ function ErdView({ node, updateAttributes, selected, editor, getPos }: ReactNode
     <NodeViewWrapper className="ed-erd" data-selected={selected || undefined}>
       {open && !full ? <div ref={spot} className="ed-erd-board" contentEditable={false}><slot name={slot} /></div> : <div className="ed-erd-frame" contentEditable={false}>
         <button ref={button} type="button" className="ed-diagram" contentEditable={false} title="Click to change it" aria-label="Change the ER diagram" onPointerEnter={() => void load()} onClick={() => setOpen(true)}>
-          {svg ? <span className="diagram" dangerouslySetInnerHTML={{ __html: svg }} /> : <span className="ed-erd-empty"><Table2 size={18} aria-hidden /> {open ? 'ER diagram' : text.trim() ? 'This ER diagram has no table that can be read. Click to fix it.' : 'Empty ER diagram. Click to add tables.'}</span>}
+          {svg ? <span className="diagram" dangerouslySetInnerHTML={{ __html: svg }} /> : <span className="ed-erd-empty"><Table2 size={18} aria-hidden /> {open ? 'ER diagram' : text.trim() ? 'No readable tables. Click to fix.' : 'Empty. Click to add tables.'}</span>}
         </button>
         {!open && <div className="ed-erd-actions" onMouseDown={e => e.preventDefault()}>
           <button type="button" onPointerEnter={() => void load()} onClick={() => show(false)}><Pencil size={13} aria-hidden /> Edit here</button>

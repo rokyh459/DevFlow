@@ -36,7 +36,7 @@ export function PhoneDates({ data, date, today, month, onPick, onTurn, onOpen }:
   const listed = useMemo(() => (month ? [date] : days.filter(d => d >= date)), [month, date, days])
   return <>
     <Card className="cal-pick"><Days data={data} days={days} date={date} today={today} month={month} events={events.data} onPick={onPick} onTurn={onTurn} /></Card>
-    {events.error && <p className="plan-trouble">Google Calendar couldn’t be read, so its events are missing. <button type="button" className="link-btn" onClick={events.reload}>Try again</button></p>}
+    {events.error && <p className="plan-trouble">Google Calendar couldn’t be read. <button type="button" className="link-btn" onClick={events.reload}>Try again</button></p>}
     <Ghost on={!data}><Lists days={listed} events={events.data} onOpen={onOpen} /></Ghost>
     {!month && <Button variant="ghost" className="cal-next" onClick={() => onTurn(1)}>Next week<ChevronRight size={16} aria-hidden="true" /></Button>}
   </>

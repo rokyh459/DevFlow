@@ -125,7 +125,7 @@ export function ShortcutsPanel() {
   const settle = (next: Overrides) => { const { said } = taken!; setTaken(null); void saveShortcuts(next, said) }
 
   return (
-    <SetSection id="shortcuts" title="Shortcuts" description="Click a shortcut and press the keys you want instead. They are the same in every workspace, and go with your backup.">
+    <SetSection id="shortcuts" title="Shortcuts" description="Click a shortcut to change it.">
       {lost.length > 0 && <div className="notice amber"><TriangleAlert size={15} /><div><strong>{lost.length === 1 ? 'A shortcut gave way to one you chose.' : `${lost.length} shortcuts gave way to ones you chose.`}</strong>
         <ul className="sc-lost">{lost.map(l => <li key={`${l.id} ${l.keys}`}>“{name(l.id)}” had {say(l.keys)}, which is “{name(l.to)}” now. <button type="button" className="link-btn" onClick={() => { setShow('all'); setPressed(null); setQ(name(l.id)); start(l.id, null) }}>Choose other keys</button></li>)}</ul>
         <div className="notice-actions"><Button size="s" onClick={() => void saveShortcuts(withKeys(overrides, Object.fromEntries(lost.map(l => [l.id, bindings.get(l.id)!]))), 'Left as they are')}>Leave them so</Button></div></div></div>}
@@ -134,12 +134,12 @@ export function ShortcutsPanel() {
         {asking ? <div className="rec-row sc-ask"><Recorder done={keys => { setPressed(keys); setQ(''); setAsking(false); return null }} cancel={() => setAsking(false)} /></div>
           : pressed ? <div className="sc-pressed"><Keys keys={pressed} /><span>{shown.length ? plural(shown.length, 'shortcut') : 'Free'}</span><IconButton small label="Show all" onClick={() => setPressed(null)}><X size={14} /></IconButton></div>
             : <SearchField size="s" aria-label="Search shortcuts" placeholder="Search by name or keys" value={q} onChange={setQ} />}
-        {!asking && !pressed && <Tooltip content="Press keys to see what they do"><Button size="s" icon={<Keyboard size={14} />} onClick={() => { setEditing(null); setAsking(true) }}>Press keys</Button></Tooltip>}
+        {!asking && !pressed && <Tooltip content="Find by keys"><Button size="s" icon={<Keyboard size={14} />} onClick={() => { setEditing(null); setAsking(true) }}>Press keys</Button></Tooltip>}
         <span className="page-spacer" />
         <Segmented<Show> size="s" label="Show" value={show} onChange={setShow} options={[{ value: 'all', label: 'All' }, { value: 'changed', label: changed ? `Changed ${changed}` : 'Changed' }, { value: 'none', label: none ? `Not set ${none}` : 'Not set' }]} />
       </div>
       {!shown.length && <EmptyState art="search" compact title={pressed ? `${say(pressed)} is free` : show === 'changed' && !q ? 'Nothing changed yet' : show === 'none' && !q ? 'Everything has a shortcut' : 'No shortcut like that'}>
-        {pressed ? 'No command uses these keys.' : show === 'changed' && !q ? 'Every shortcut is the one DevFlow came with.' : undefined}</EmptyState>}
+        {pressed ? 'No command uses these keys.' : show === 'changed' && !q ? 'Nothing changed yet' : undefined}</EmptyState>}
       {groups.map(g => (
         <SetGroup key={g} title={g} label={g}>
           {shown.filter(c => c.group === g).map(c => (
@@ -151,9 +151,9 @@ export function ShortcutsPanel() {
       {show === 'all' && !pressed && !q && <>
         <Everywhere />
         {FIXED.map(f => <SetGroup key={f.title} title={f.title} label={f.title}>{f.keys.map(([keys, what]) => <div className="sc-row" key={what}><div className="sc-name">{what}</div><div className="sc-keys"><span className="keys">{keys.map(k => <Kbd key={k}>{k}</Kbd>)}</span></div></div>)}</SetGroup>)}
-        <SetNote>The last three lists can’t be changed: those keys belong to the lists, menus and text they work in.</SetNote>
+        <SetNote>The last three lists can’t be changed.</SetNote>
       </>}
-      {changed > 0 && <div><Button icon={<RotateCcw size={14} />} onClick={() => { setEditing(null); setTaken(null); void saveShortcuts({}, 'All shortcuts are the ones DevFlow came with') }}>Reset all shortcuts</Button></div>}
+      {changed > 0 && <div><Button icon={<RotateCcw size={14} />} onClick={() => { setEditing(null); setTaken(null); void saveShortcuts({}, 'Shortcuts reset') }}>Reset all shortcuts</Button></div>}
     </SetSection>
   )
 }
@@ -201,8 +201,8 @@ function reason({ keys, others, swap }: Taken) {
 
 interface Outside { name: string; shortcut: string }
 const OUTSIDE: Record<string, [title: string, hint: string]> = {
-  'quick-capture': ['Open quick capture', 'DevFlow’s small window, to write something down.'],
-  'new-task': ['New task', 'The small window, with the form for a task open.'],
+  'quick-capture': ['Open quick capture', ''],
+  'new-task': ['New task', ''],
 }
 /** The browser sets these on a page of its own; the desktop app takes them from here. */
 function Everywhere() {
@@ -219,7 +219,7 @@ function Everywhere() {
     await read()
   }
   const check = (c: Outside, keys: string): string | null => {
-    if (!worksInText(keys)) return `${say(keys)}: every program would lose this key. Add ${mac ? '⌘, ⌃ or ⌥' : 'Ctrl or Alt'}.`
+    if (!worksInText(keys)) return `Add ${mac ? '⌘, ⌃ or ⌥' : 'Ctrl or Alt'}.`
     if (all.some(o => o.name !== c.name && o.shortcut === keys)) return `${say(keys)} is the other one already.`
     void set(c, keys)
     return null

@@ -118,7 +118,7 @@ export function ReleaseDetail({ projectId, tag }: { projectId: string; tag: stri
             <ButtonLink size="s" href={rel.url} target="_blank" rel="noreferrer" icon={<ExternalLink size={13} />}>GitHub</ButtonLink>
             {snap?.canPush && project && rel.draft && <Button small variant="primary" icon={<Rocket size={13} />} onClick={() => repoAct('release.edit', { projectId, id: rel.id, name: rel.name, draft: false })}>Publish</Button>}
             {snap?.canPush && project && <Button small icon={<Pencil size={13} />} onClick={() => editRelease(project, rel)}>Edit</Button>}
-            {snap?.canPush && project && <Button small icon={<Trash2 size={13} />} onClick={() => confirmAction(`Delete release ${rel.name}?`, 'Its notes and files go; the tag stays.', 'Delete release', async () => { if (await repoAct('release.delete', { projectId, id: rel.id, name: rel.name })) setParam('release', null) })}>Delete</Button>}
+            {snap?.canPush && project && <Button small icon={<Trash2 size={13} />} onClick={() => confirmAction(`Delete release ${rel.name}?`, 'The tag stays.', 'Delete release', async () => { if (await repoAct('release.delete', { projectId, id: rel.id, name: rel.name })) setParam('release', null) })}>Delete</Button>}
           </div>
           {rel.body ? <Markdown source={rel.body} /> : <p className="faint">No notes.</p>}
           {rel.assets.length > 0 && <section className="section"><div className="section-head"><h2>Files <span className="count">{rel.assets.length}</span></h2></div>
@@ -144,12 +144,12 @@ export const newTag = (project: Project, at: { from?: string; sha?: string }) =>
 })
 
 export const newRelease = (project: Project, snap: RepoSnapshot, at: { tag?: string } = {}) => openForm({
-  title: 'New release', description: `On ${project.repo}. A new tag is made from the branch you choose.`, submitLabel: 'Publish release', icon: <Rocket size={16} />,
+  title: 'New release', description: `Creates a tag on ${project.repo}.`, submitLabel: 'Publish release', icon: <Rocket size={16} />,
   fields: [
     { key: 'tag', label: 'Tag', required: true, half: true, initial: at.tag ?? '', placeholder: 'v1.2.0' },
     { key: 'target', label: 'From', type: 'select', required: true, half: true, initial: snap.defaultBranch ?? '', options: snap.branches.map(b => ({ value: b.name, label: b.name, icon: <GitBranch size={14} /> })) },
     { key: 'name', label: 'Title', placeholder: 'Same as the tag' },
-    { key: 'body', label: 'Notes', type: 'textarea', hint: 'Leave empty and tick below to let GitHub write them from what was merged.' },
+    { key: 'body', label: 'Notes', type: 'textarea', hint: 'Or let GitHub write them, below.' },
     { key: 'notes', label: 'Let GitHub write the notes', type: 'checkbox', initial: 'true' },
     { key: 'prerelease', label: 'Pre-release', type: 'checkbox', half: true },
     { key: 'draft', label: 'Save as a draft', type: 'checkbox', half: true },

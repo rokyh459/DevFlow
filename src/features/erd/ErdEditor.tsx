@@ -136,7 +136,7 @@ export default function ErdEditor({ doc, nth, text: kept, places: given, onChang
     else if (v === 'tasks') openTasks(doc, last.current)
     else if (v === 'sql') openSql(doc, last.current)
     else if (v === 'png') void savePicture()
-    else if (v === 'copy') void navigator.clipboard.writeText(last.current).then(() => useUi.getState().toast({ text: 'Copied. It can be pasted into Eraser too.' }))
+    else if (v === 'copy') void navigator.clipboard.writeText(last.current).then(() => useUi.getState().toast({ text: 'Copied' }))
   }
   const close = () => { tell(); onClose() }
   const box = useRef<HTMLDivElement>(null)
@@ -181,7 +181,7 @@ export default function ErdEditor({ doc, nth, text: kept, places: given, onChang
             places, whole, board, placed: put,
             edit: { add: (x, y) => add([Math.round(x), Math.round(y)]), relate: (a, b) => void change((text, now) => connect(text, now, { table: a.id, column: a.column }, { table: b.id, column: b.column })) },
             tools: <Button size="s" icon={<Plus size={14} />} aria-label="Add table" onClick={() => add()}>{narrow ? null : 'Add table'}</Button>,
-            empty: <div className="erd-empty"><EmptyState compact art="link" title="No tables yet" actions={<><Button size="s" onClick={() => code.current?.apply([{ from: 0, to: last.current.length, insert: ERD_STARTER }])}>Start from an example</Button><Button size="s" onClick={bringIn}>From a database</Button></>}>Double-click anywhere to add one, or write it in the code.</EmptyState></div>,
+            empty: <div className="erd-empty"><EmptyState compact art="link" title="No tables yet" actions={<><Button size="s" onClick={() => code.current?.apply([{ from: 0, to: last.current.length, insert: ERD_STARTER }])}>Start from an example</Button><Button size="s" onClick={bringIn}>From a database</Button></>}>Double-click to add one, or write it in the code.</EmptyState></div>,
             side: table && <TablePanel key={table.name} erd={erd} table={table} change={change} close={() => setActive(null)} goTo={id => { pick(id); board.current?.focus(id) }} toCode={() => toCode(table.implied ? 0 : table.nameAt.from)} />,
           }} />}
       </div>

@@ -68,7 +68,7 @@ test('SQLite: back up, restore, and a bad file changes nothing', async ({ home, 
   expect(db.prepare("SELECT count(*) n FROM sqlite_schema WHERE name = 'half'").get()).toEqual({ n: 0 })
 
   await choose(page, 'main', join(home, 'Downloads', saved))
-  await expect(dialog.getByText(/takes the place of everything/)).toBeVisible()
+  await expect(dialog.getByText(/Replaces this database/)).toBeVisible()
   await dialog.getByRole('button', { name: 'Restore', exact: true }).click()
   await expect(page.getByText(/^Restored .*before-restore/)).toBeVisible()
   expect(db.prepare('SELECT text FROM notes').all()).toEqual([{ text: 'kept' }])

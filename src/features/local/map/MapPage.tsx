@@ -25,7 +25,7 @@ export function MapPage({ folder, git, row }: { folder: string; git: LocalGit | 
   if (!map) return error ? <EmptyState art="missing" title="The code can’t be mapped" actions={<Button variant="primary" onClick={rescan}>Try again</Button>}>{error}</EmptyState> : <First scan={scan} />
   const { doc } = map, problems = doc.insights.cycles.length + doc.insights.unusedFiles.length, lost = doc.coverage.total - doc.coverage.resolved
   const routes = doc.routes.length + doc.unreadRoutes.length > 0, see: See = asked === 'problems' || asked === 'compare' || (asked === 'routes' && routes) ? asked : 'map'
-  if (!doc.files.length) return <EmptyState art="search" title="No code found here" actions={<Button loading={!!scan} onClick={rescan}>Look again</Button>}>The map reads TypeScript, JavaScript, PHP and Rust. What .gitignore leaves out isn’t read.</EmptyState>
+  if (!doc.files.length) return <EmptyState art="search" title="No code found here" actions={<Button loading={!!scan} onClick={rescan}>Look again</Button>}>Works with TypeScript, JavaScript, PHP and Rust.</EmptyState>
   return (
     <div className="map-page">
       <InRow row={row}>

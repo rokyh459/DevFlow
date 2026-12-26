@@ -5,12 +5,12 @@ import type { Outcome } from '../../core/api/run'
 import { highlightCode } from '../../core/docs/highlight'
 import { download, fileSize, plural } from '../../app/format'
 import { useUi } from '../../app/state'
-import { IconButton, Pill, Popover, SearchField, Segmented } from '../../ui'
+import { EmptyState, IconButton, Pill, Popover, SearchField, Segmented } from '../../ui'
 import { ToolSlot, Tools } from './fields'
 
 const header = (a: ApiAnswer, name: string) => a.headers.find(([k]) => k.toLowerCase() === name)?.[1] ?? ''
 export const typeOf = (a: ApiAnswer) => header(a, 'content-type').split(';')[0].trim().toLowerCase()
-const CUT = { size: 'Only the first 5 MB is shown.', time: 'It was still sending when its time ran out. This is what came until then.', broken: 'The connection broke before the end. This is what came until then.' }
+const CUT = { size: 'First 5 MB shown.', time: 'Timed out. Partial answer.', broken: 'Connection lost. Partial answer.' }
 /** Colouring more than this makes the page stop. */
 const MAX_COLOUR = 200_000, MAX_SHOWN = 500_000
 export const toneOf = (s: number) => (s < 300 ? 'green' : s < 400 ? 'blue' : s < 500 ? 'amber' : 'red') as 'green' | 'blue' | 'amber' | 'red'
@@ -20,7 +20,8 @@ type View = 'body' | 'cookies' | 'headers' | 'tests' | 'console'
 
 export function Answer({ result, busy, first, onExample }: { /** Nothing was made here yet. */ first?: boolean; result: Outcome | undefined; busy: boolean; onExample?: (a: ApiAnswer) => void }) {
   const [asked, setView] = useState<View>('body'), [slot, setSlot] = useState<HTMLElement | null>(null)
-  if (!result) return <div className="api-answer">{busy ? <p className="muted" role="status">Waiting for the answer…</p> : <p className="muted">{first ? 'Type an address and press Send. A cURL command can be pasted there too, and Import takes Postman and OpenAPI files.' : 'The answer comes here.'}</p>}</div>
+  if (!result) return <div className="api-answer api-answer-none">{busy ? <p className="muted" role="status">Waiting for the answer…</p>
+    : <EmptyState art="link" title="No answer yet">{first ? 'Send a request, or paste a cURL command.' : 'Send the request to see it here.'}</EmptyState>}</div>
   const a = result.answer, failed = result.tests.filter(t => !t.ok).length, cookies = a?.headers.filter(([k]) => k.toLowerCase() === 'set-cookie') ?? []
   const count = (n: number) => (n ? <span className="count">{n}</span> : null)
   const views: { value: View; label: React.ReactNode }[] = [
@@ -143,7 +144,7 @@ function Body({ answer: a, type, onExample }: { answer: ApiAnswer; type: string;
         // Somebody else's page: drawn with no scripts, and on an origin of its own.
         : look === 'preview' ? <iframe className="api-preview" title="The answer as a page" sandbox="" srcDoc={`<base href="${a.url.replace(/["&<]/g, c => `&#${c.charCodeAt(0)};`)}">${a.text}`} />
         : <pre ref={pre} className="api-code mono" tabIndex={0} aria-label="Answer body">{html && text.length < MAX_COLOUR ? <code className="hl" dangerouslySetInnerHTML={{ __html: html }} /> : <code>{text.slice(0, MAX_SHOWN)}</code>}</pre>}
-      {text.length > MAX_SHOWN && <p className="section-hint">The first part is shown. Download it to see all of it.</p>}
+      {text.length > MAX_SHOWN && <p className="section-hint">Showing the first part.</p>}
     </div>
   )
 }

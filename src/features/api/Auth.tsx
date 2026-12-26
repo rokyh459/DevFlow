@@ -5,15 +5,15 @@ import type { ApiSettings, Token } from '../../core/api/client'
 import type { Auth } from '../../core/api/request'
 import type { Variable } from '../../core/api/variables'
 import { Button, Field, Segmented, Select } from '../../ui'
-import { CodeField, SecretInput, Tools, VarInput } from './fields'
+import { CodeField, SecretInput, Starts, Tools, VarInput } from './fields'
 
 const KINDS: { value: Auth['kind']; label: string }[] = [
   { value: 'none', label: 'No auth' }, { value: 'bearer', label: 'Bearer token' }, { value: 'basic', label: 'Basic auth' }, { value: 'apikey', label: 'API key' }, { value: 'oauth2', label: 'OAuth 2.0' },
   { value: 'jwt', label: 'JWT' }, { value: 'digest', label: 'Digest auth' }, { value: 'aws', label: 'AWS Signature' },
 ]
 const ABOUT: Partial<Record<Auth['kind'], string>> = {
-  basic: 'Sent with every request, only encoded. Use it over https.', digest: 'The server asks first, and the password itself is never sent.', jwt: 'A new token is signed for each request, and sent as a bearer token.',
-  aws: 'Each request is signed with the keys, which aren’t sent.',
+  basic: 'Not encrypted: use https.', digest: 'The password itself is never sent.', jwt: 'Signs a new token for each request.',
+  aws: 'Signs each request. The keys aren’t sent.',
 }
 export const kindName = (k: Auth['kind']) => KINDS.find(x => x.value === k)?.label ?? 'No auth'
 
@@ -27,8 +27,8 @@ export function AuthForm({ auth: a, onChange, inherit, from, vars, settings }: {
   return (
     <div className="form-grid">
       <Tools><Select size="s" className="api-kind" label="Type" value={a.kind} options={[...(inherit ? [{ value: 'inherit' as const, label: 'Same as its folder' }] : []), ...KINDS]} onChange={kind => kind && onChange({ kind, user: '', secret: '' })} /></Tools>
-      {a.kind === 'none' && <p className="muted">It is sent without signing in.</p>}
-      {a.kind === 'inherit' && <p className="muted">{from ? <>{kindName(from.auth.kind)}, from {from.title}.</> : 'No folder it is in has one, so it goes without.'}</p>}
+      {a.kind === 'none' && <Starts label="Sign in with" options={KINDS.filter(k => k.value !== 'none')} onPick={kind => onChange({ kind, user: '', secret: '' })} />}
+      {a.kind === 'inherit' && <p className="muted">{from ? <>{kindName(from.auth.kind)}, from {from.title}.</> : 'No folder has one.'}</p>}
       {a.kind === 'bearer' && <>{secret('Token')}{text('Word before it', m.prefix ?? '', v => more({ prefix: v }), { place: 'Bearer' })}</>}
       {(a.kind === 'basic' || a.kind === 'digest') && <>{user('Name')}{secret('Password')}</>}
       {a.kind === 'apikey' && <>{user('Key', 'X-Api-Key')}{secret('Value')}<Segmented size="s" label="Send it in" value={m.in === 'query' ? 'query' : 'header'} onChange={v => more({ in: v })} options={[{ value: 'header', label: 'In a header' }, { value: 'query', label: 'In the address' }]} /></>}
@@ -62,7 +62,7 @@ function TokenLine({ auth, vars, settings }: { auth: Auth; vars: Variable[]; set
   const left = token?.expires ? Math.round((token.expires - Date.now()) / 60_000) : null
   return <div className="api-token">
     <Button size="s" icon={<KeyRound size={14} />} loading={busy} onClick={() => void get()}>{token ? 'Get a new token' : 'Get a token'}</Button>
-    <span className="muted">{!token ? 'Send gets one by itself.' : left === null ? 'There is a token.' : left > 0 ? `The token works for ${left} more min.` : token.refresh ? 'The token is renewed with the next request.' : 'The token has run out.'}</span>
+    <span className="muted">{!token ? 'Send gets one by itself.' : left === null ? 'There is a token.' : left > 0 ? `The token works for ${left} more min.` : token.refresh ? 'Renewed with the next request.' : 'The token has run out.'}</span>
     {token && <Button size="s" variant="ghost" onClick={() => void forgetToken(auth, vars)}>Forget it</Button>}
     {error && <p className="notice red" role="alert"><span>{error}</span></p>}
   </div>

@@ -19,8 +19,8 @@ const choices = (list: MenuItem<string>[]) => list.map(f => ({ value: f.value, l
 const TEXTS = [{ value: 'md', label: 'Markdown', description: '.md' }, { value: 'docx', label: 'Word', description: '.docx' }, { value: 'html', label: 'Web pages', description: '.html' }, { value: 'txt', label: 'Plain text', description: '.txt' }]
 const TABLES = [{ value: 'csv', label: 'CSV', description: '.csv' }, { value: 'xlsx', label: 'Excel', description: '.xlsx' }, { value: 'json', label: 'JSON', description: '.json' }]
 
-const LABEL: Record<Kind, { label: string; description: string }> = {
-  tasks: { label: 'Tasks', description: 'A file each, and a table for a spreadsheet' },
+const LABEL: Record<Kind, { label: string; description?: string }> = {
+  tasks: { label: 'Tasks' },
   notes: { label: 'Notes', description: 'With handoffs, in their folders' },
   docs: { label: 'Docs and files', description: 'With attachments, as they were added' },
   snippets: { label: 'Snippets', description: 'As code files' },
@@ -33,7 +33,6 @@ export async function openDownload() {
   const options = [...projectOptions(projects), { value: LOOSE, label: 'No project', description: 'What isn’t in a project' }]
   openForm({
     title: 'Download files', icon: <Download size={16} />, submitLabel: 'Download',
-    description: 'One .zip with a folder for each project: texts in the format you choose, attached files as they are.',
     fields: [
       { key: 'projects', label: 'From', type: 'multiselect', required: true, options, initial: options.map(o => o.value).join(',') },
       { key: 'kinds', label: 'What', type: 'multiselect', required: true, options: KINDS.map(value => ({ value, ...LABEL[value] })), initial: KINDS.filter(k => k !== 'journal').join(',') },
@@ -48,13 +47,13 @@ export async function openDownload() {
   })
 }
 
-const GOOGLE: Record<GoogleService, { label: string; description: string }> = {
-  gmail: { label: 'Gmail', description: `The newest ${MOST_MAIL} conversations, with their attachments as mail files` },
-  calendar: { label: 'Calendar', description: 'Every event, a file for each calendar' },
+const GOOGLE: Record<GoogleService, { label: string; description?: string }> = {
+  gmail: { label: 'Gmail', description: `Newest ${MOST_MAIL} conversations` },
+  calendar: { label: 'Calendar' },
   drive: { label: 'Drive', description: 'My Drive with its folders' },
   docs: { label: 'Docs, Sheets and Slides', description: 'Also those shared with you' },
   photos: { label: 'Photos', description: 'The ones you brought into DevFlow' },
-  contacts: { label: 'Contacts', description: 'And the people you have written to' },
+  contacts: { label: 'Contacts' },
   forms: { label: 'Forms', description: 'The answers people gave, as tables' },
 }
 /** Whole Google services at once. */
@@ -62,7 +61,7 @@ export function openGoogleDownload(google: GoogleAccount) {
   const on = SERVICE_IDS.filter(s => google.services.includes(s) && !needsMoreAccess(google, s))
   openForm({
     title: 'Download from Google', icon: <Download size={16} />, submitLabel: 'Download',
-    description: `One .zip with a folder for each service, up to 1 GB.${on.some(s => s === 'drive' || s === 'docs' || s === 'forms') && !seesWholeDrive(google) ? ' From Drive, only the files DevFlow can see.' : ''}`,
+    description: `One .zip, up to 1 GB.${on.some(s => s === 'drive' || s === 'docs' || s === 'forms') && !seesWholeDrive(google) ? ' Only the Drive files DevFlow can see.' : ''}`,
     fields: [
       { key: 'services', label: 'What', type: 'multiselect', required: true, options: on.map(value => ({ value, ...GOOGLE[value] })), initial: on.join(',') },
       { key: 'files', label: 'Docs, Sheets and Slides as', type: 'select', required: true, half: true, options: choices(DRIVE_FAMILIES), initial: 'office', when: v => /drive|docs/.test(v.services) },

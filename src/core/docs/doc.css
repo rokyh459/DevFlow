@@ -3,19 +3,19 @@
  * restyle each other. Reading first: a narrow column, one accent, boxes only where something has to stand out.
  */
 :host, :root {
-  --d-text: oklch(0.24 0.012 255); --d-muted: oklch(0.47 0.012 255); --d-line: oklch(0.89 0.006 255); --d-soft: oklch(0.965 0.004 255); --d-bg: oklch(0.995 0.001 255);
-  --d-accent: oklch(0.49 0.16 257); --d-green: oklch(0.5 0.13 155); --d-amber: oklch(0.56 0.13 65); --d-red: oklch(0.53 0.18 25);
+  --d-text: oklch(0.24 calc(0.012 * var(--df-grey-c, 1)) var(--df-hue, 255)); --d-muted: oklch(0.47 calc(0.012 * var(--df-grey-c, 1)) var(--df-hue, 255)); --d-line: oklch(0.89 calc(0.006 * var(--df-grey-c, 1)) var(--df-hue, 255)); --d-soft: oklch(0.965 calc(0.004 * var(--df-grey-c, 1)) var(--df-hue, 255)); --d-bg: oklch(0.995 calc(0.001 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --d-accent: oklch(0.49 calc(0.16 * var(--df-accent-c, 1)) var(--df-accent-hue, 257)); --d-green: oklch(0.5 0.13 155); --d-amber: oklch(0.56 0.13 65); --d-red: oklch(0.53 0.18 25);
   color-scheme: light;
 }
 :host([data-theme='dark']) {
-  --d-text: oklch(0.92 0.004 255); --d-muted: oklch(0.73 0.01 255); --d-line: oklch(0.32 0.009 255); --d-soft: oklch(0.235 0.008 255); --d-bg: oklch(0.198 0.007 255);
-  --d-accent: oklch(0.79 0.13 257); --d-green: oklch(0.78 0.13 155); --d-amber: oklch(0.82 0.12 75); --d-red: oklch(0.75 0.14 25);
+  --d-text: oklch(0.92 calc(0.004 * var(--df-grey-c, 1)) var(--df-hue, 255)); --d-muted: oklch(0.73 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255)); --d-line: oklch(0.32 calc(0.009 * var(--df-grey-c, 1)) var(--df-hue, 255)); --d-soft: oklch(0.235 calc(0.008 * var(--df-grey-c, 1)) var(--df-hue, 255)); --d-bg: oklch(0.198 calc(0.007 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --d-accent: oklch(0.79 calc(0.13 * var(--df-accent-c, 1)) var(--df-accent-hue, 257)); --d-green: oklch(0.78 0.13 155); --d-amber: oklch(0.82 0.12 75); --d-red: oklch(0.75 0.14 25);
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --d-text: oklch(0.92 0.004 255); --d-muted: oklch(0.73 0.01 255); --d-line: oklch(0.32 0.009 255); --d-soft: oklch(0.235 0.008 255); --d-bg: oklch(0.198 0.007 255);
-    --d-accent: oklch(0.79 0.13 257); --d-green: oklch(0.78 0.13 155); --d-amber: oklch(0.82 0.12 75); --d-red: oklch(0.75 0.14 25);
+    --d-text: oklch(0.92 calc(0.004 * var(--df-grey-c, 1)) var(--df-hue, 255)); --d-muted: oklch(0.73 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255)); --d-line: oklch(0.32 calc(0.009 * var(--df-grey-c, 1)) var(--df-hue, 255)); --d-soft: oklch(0.235 calc(0.008 * var(--df-grey-c, 1)) var(--df-hue, 255)); --d-bg: oklch(0.198 calc(0.007 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --d-accent: oklch(0.79 calc(0.13 * var(--df-accent-c, 1)) var(--df-accent-hue, 257)); --d-green: oklch(0.78 0.13 155); --d-amber: oklch(0.82 0.12 75); --d-red: oklch(0.75 0.14 25);
     color-scheme: dark;
   }
 }

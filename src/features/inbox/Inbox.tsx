@@ -44,5 +44,5 @@ function AllTasks({ scope }: { scope: Scope }) {
   const tasks = useTasks()
   const shown = useMemo(() => tasks?.list.filter(t => inScope(scope, t.projectId)), [tasks, scope])
   return <Ghost on={!shown}><TaskTable scope={scope} tasks={shown ?? TASKS} placeholder="Write down anything…"
-    empty={scope === 'project' ? 'The tasks in your projects show up here.' : 'Capture from any page: right-click it and choose “Add to DevFlow”, or use the toolbar button.'} /></Ghost>
+    empty={scope === 'project' ? 'Tasks from your projects show up here.' : 'Right-click any page and choose “Add to DevFlow”.'} /></Ghost>
 }

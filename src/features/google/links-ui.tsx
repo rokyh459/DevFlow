@@ -39,7 +39,7 @@ export function useDeadlines() {
       touch('calendar')
       const status = await getKV<DeadlineStatus | null>(STATUS_KEY, null)
       if (next && (!r?.ok || !status?.ok)) useUi.getState().toast({ text: `Dates couldn’t go to Google Calendar: ${r?.error ?? status?.error ?? 'unknown problem'}`, tone: 'error' })
-      else useUi.getState().toast({ text: next ? 'Due dates and milestones are in the DevFlow calendar in Google now' : 'Dates stay in DevFlow. The DevFlow calendar stays in Google until you delete it there.' })
+      else useUi.getState().toast({ text: next ? 'Dates are now in Google Calendar' : 'Sync is off. The DevFlow calendar stays in Google.' })
     } catch (e) { useUi.getState().toast({ text: (e as Error).message, tone: 'error' }) } finally { setBusy(false) }
   }
   const again = async () => { setBusy(true); const r = await syncDeadlinesNow(); touch('calendar'); setBusy(false); if (!r.ok) useUi.getState().toast({ text: r.error ?? 'It didn’t work', tone: 'error' }) }
@@ -117,7 +117,7 @@ function MakeTask({ from, title, description, projectId = null, onClose }: TaskS
     setParam('task', t.id)
   }
   return (
-    <WindowForm name={v.title} title="Make a task" description={`It links back to this ${from.kind === 'mail' ? 'conversation' : from.kind === 'event' ? 'event' : 'file'}.`} onSubmit={save}
+    <WindowForm name={v.title} title="Make a task" onSubmit={save}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" icon={<CheckSquare size={14} />} loading={busy}>Make task</Button></>}>
       <div className="form-grid">
         <Field label="Title" required><Input value={v.title} onChange={e => setV({ ...v, title: e.target.value })} data-autofocus /></Field>
@@ -147,7 +147,7 @@ export function pickTask(ref: GoogleRef) {
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     if (!open.length) return useUi.getState().toast({ text: 'There is no open task to add it to.' })
     openForm({
-      title: 'Add to a task', description: `The task links to this ${ref.kind === 'mail' ? 'conversation' : ref.kind === 'event' ? 'event' : 'file'}, and it shows the task.`, submitLabel: 'Add to task',
+      title: 'Add to a task', submitLabel: 'Add to task',
       fields: [{ key: 'task', label: 'Task', type: 'select', required: true, initial: open[0].id, options: open.map(t => {
         const p = t.projectId ? byId.get(t.projectId) : undefined
         return { value: t.id, label: t.title, description: p ? `${taskKey(t, p)} · ${p.name}` : 'Unsorted' }
@@ -179,7 +179,7 @@ export function TaskMenu({ from, onNew, icon = false }: { from: GoogleRef; onNew
 export async function takeNotesOn(from: GoogleRef, notesFor: () => { title: string; body: string }, current?: string | null) {
   const first = current ?? (await db.projects.toArray()).find(p => isLive(p) && p.google?.some(g => g.kind === from.kind && g.id === from.id))?.id
   pickProject({
-    title: 'Take notes', description: `A note in the project you pick, linked to this ${from.kind === 'mail' ? 'conversation' : 'event'}.`, submit: 'Start notes', none: 'Unsorted', current: first ?? lastProject() ?? undefined,
+    title: 'Take notes', submit: 'Start notes', none: 'Unsorted', current: first ?? lastProject() ?? undefined,
     onPick: async projectId => {
       const n = await act<Note>('note.create', { projectId, ...notesFor(), google: [from] }, { quiet: true })
       const name = projectId ? (await db.projects.get(projectId))?.name : null
@@ -199,7 +199,7 @@ export async function addToProjectOf(from: GoogleRef) {
   const there = (await db.projects.toArray()).filter(p => isLive(p) && p.google?.some(g => g.kind === from.kind && g.id === from.id)).map(p => p.id)
   pickProject({
     title: 'Add to a project', submit: 'Add to project', exclude: there,
-    description: from.kind === 'mail' ? 'It shows on the project’s Google tab, and gets the Gmail label “DevFlow/<project>”. It can be in several projects.' : 'It shows on the project’s Google tab. It can be in several projects; only you see this.',
+    description: from.kind === 'mail' ? 'Also gets a Gmail label.' : undefined,
     onPick: projectId => (projectId ? putInProject(from, projectId) : Promise.resolve(false)),
   })
 }

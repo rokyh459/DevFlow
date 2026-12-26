@@ -52,7 +52,7 @@ test('a pasted cURL command is sent, saved without its secret, and sent again af
   await form.getByLabel('Name').fill('Create an order')
   await form.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('heading', { name: 'Create an order' })).toBeVisible()
-  await expect(page.getByText(/on this computer only/)).toBeVisible()
+  await expect(page.getByText(/kept on this computer as/)).toBeVisible()
   // What the backup gets has the variable's name, and nothing kept in the browser has the token in the clear.
   const saved = await page.evaluate(async () => ({
     record: await new Promise<any>(ok => { const r = indexedDB.open('devflow-v3'); r.onsuccess = () => { const q = r.result.transaction('requests').objectStore('requests').getAll(); q.onsuccess = () => { r.result.close(); ok(q.result) } } }),
@@ -257,6 +257,20 @@ test('a WebSocket is talked to, and variables are suggested', async ({ page }) =
 
 const paste = (field: Locator, text: string) => field.evaluate((el, text) => { const data = new DataTransfer(); data.setData('text', text); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })) }, text)
 
+test('a new request has its kinds of sign-in and body a press away', async ({ page }) => {
+  await expect(page.getByRole('heading', { name: 'No answer yet' })).toBeVisible()
+  const part = (name: string) => page.getByRole('group', { name: 'Part of the request' }).getByText(name, { exact: true }).click()
+  await part('Auth')
+  await page.getByRole('group', { name: 'Sign in with' }).getByRole('button', { name: 'Bearer token' }).click()
+  await expect(page.getByLabel('Type')).toHaveText('Bearer token')
+  await expect(page.getByLabel('Token', { exact: true })).toBeVisible()
+  await part('Body')
+  await page.getByRole('button', { name: 'Make it a POST' }).click()
+  await page.getByLabel('Kind of body').click(); await page.getByRole('option', { name: 'None' }).click()
+  await page.getByRole('group', { name: 'Send a body as' }).getByRole('button', { name: 'JSON' }).click()
+  await expect(page.getByLabel('Kind of body')).toHaveText('JSON')
+})
+
 test('several headers and a .env are pasted at once, and a GET can become a POST', async ({ page }) => {
   await page.getByLabel('Address').fill(`{{base}}/orders`)
   const parts = page.getByRole('group', { name: 'Part of the request' })
@@ -270,7 +284,7 @@ test('several headers and a .env are pasted at once, and a GET can become a POST
   await page.getByRole('button', { name: 'Make it a POST' }).click()
   await expect(page.getByLabel('Method')).toHaveText('POST')
   await page.getByLabel('Body', { exact: true }).fill('{\n"a": 1,,\n}')
-  await expect(page.getByText('This isn’t valid JSON: look at line 2.')).toBeVisible()
+  await expect(page.getByText('Not valid JSON: look at line 2.')).toBeVisible()
 
   await page.getByRole('button', { name: 'Set it' }).click()
   const vars = page.getByRole('dialog', { name: 'Variables', exact: true })

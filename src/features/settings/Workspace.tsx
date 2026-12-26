@@ -26,14 +26,14 @@ export function WorkspacePanel() {
   const list = useWorkspaces() ?? []
   if (!ws) return null
   return (
-    <SetSection id="workspace" title="Workspace" description={`Its projects, sign-ins and backup are its own. Switch or add one from ${onPhone() ? 'its mark at the top of a tab' : 'the top of the sidebar'}.`}>
+    <SetSection id="workspace" title="Workspace">
       <Identity ws={ws} />
       <Accounts others={list.filter(w => w.id !== ws.id)} />
       <SetGroup title="Delete">
         <SetRow icon={<Trash2 size={16} />} title={`Delete ${ws.name} from this ${onPhone() ? 'phone' : 'computer'}`}
-          hint={list.length > 1 ? 'Its backup repo and what it made in Google stay, so you can restore it here or on another computer.' : 'This is the only workspace. Make another one first.'}>
+          hint={list.length > 1 ? 'Its backup repo stays.' : 'This is your only workspace.'}>
           <Button size="s" variant="danger" disabled={list.length < 2} icon={<Trash2 size={13} />}
-            onClick={() => confirmAction(`Delete ${ws.name} here?`, `Its projects, tasks, notes, docs and sign-ins go from this ${onPhone() ? 'phone' : 'computer'}. Its backup repo on GitHub and its calendar and folders in Google stay. Changes not backed up yet are lost.`, 'Delete workspace',
+            onClick={() => confirmAction(`Delete ${ws.name} here?`, `Everything in it leaves this ${onPhone() ? 'phone' : 'computer'}. Its GitHub backup and Google files stay. Changes not backed up yet are lost.`, 'Delete workspace',
               async () => { const next = list.find(w => w.id !== ws.id)!; await deleteWorkspace(ws.id); await openWorkspace(next.id) })}>Delete</Button>
         </SetRow>
       </SetGroup>
@@ -70,20 +70,20 @@ function Identity({ ws }: { ws: Workspace }) {
 
   return (
     <SetGroup>
-      <SetRow icon={<Type size={16} />} title="Name" hint="Renaming it renames its backup repo on GitHub, and its calendar, folder and labels in Google.">
+      <SetRow icon={<Type size={16} />} title="Name" hint="Also renames its backup repo and Google calendar.">
         <form className="ws-name-form" onSubmit={e => { e.preventDefault(); void rename() }}>
           <Input size="s" aria-label="Workspace name" value={name} maxLength={60} onChange={e => setName(e.target.value)} />
           {name.trim() !== ws.name && <Button size="s" type="submit" variant="primary" loading={busy} icon={<Check size={13} />}>Save</Button>}
         </form>
       </SetRow>
-      <SetRow icon={<WorkspaceMark ws={ws} />} title="Logo" hint="A picture, an emoji, or the first letter of the name on its colour.">
+      <SetRow icon={<WorkspaceMark ws={ws} />} title="Logo">
         <Input size="s" aria-label="Emoji" placeholder="Emoji" wrapperClassName="ws-emoji" leading={<Smile size={13} />} value={emoji}
           onChange={e => setEmoji([...e.target.value.trim()].slice(0, 2).join(''))} onBlur={() => { if (emoji !== (ws.logo.emoji ?? '')) void save({ logo: { emoji, image: ws.logo.image ?? null } }) }} />
         <input ref={file} type="file" accept="image/*" hidden onChange={e => { void upload(e.target.files?.[0]); e.target.value = '' }} />
         <Button size="s" icon={<ImageUp size={13} />} onClick={() => file.current?.click()}>{ws.logo.image ? 'Change picture' : 'Picture'}</Button>
         {(ws.logo.image || ws.logo.emoji) && <Button size="s" variant="ghost" icon={<X size={13} />} onClick={() => { setEmoji(''); void save({ logo: {} }) }}>Clear</Button>}
       </SetRow>
-      <SetRow icon={<Palette size={16} />} title="Colour" hint="Behind its letter or emoji, so the workspaces are told apart at a glance.">
+      <SetRow icon={<Palette size={16} />} title="Colour">
         <div className="ws-swatches" role="radiogroup" aria-label="Colour">
           {WORKSPACE_COLORS.map(c => (
             <button key={c} type="button" role="radio" aria-checked={ws.color === c} aria-label={c} className="ws-swatch" style={{ background: workspaceColor({ color: c }) }} onClick={() => save({ color: c })}>
@@ -105,13 +105,12 @@ function Accounts({ others }: { others: Workspace[] }) {
   const sharer = others.find(w => w.id === sharedWith)
   return (
     <SetGroup title="Accounts">
-      <SetRow icon={<Github size={16} />} title={auth ? `@${auth.login}` : 'GitHub'} hint={sharer ? `The same sign-in as ${sharer.name}: signing out here leaves ${sharer.name} signed in.` : 'Its own sign-in. Change it under GitHub.'} />
-      <SetRow icon={<Mail size={16} />} title={google?.email ?? 'Google'} hint={google ? `${google.services.length} service${google.services.length === 1 ? '' : 's'} connected. Change them under Google.` : 'Not connected. Connect it under Google.'} />
+      <SetRow icon={<Github size={16} />} title={auth ? `@${auth.login}` : 'GitHub'} hint={sharer ? `Same sign-in as ${sharer.name}` : ''} />
+      <SetRow icon={<Mail size={16} />} title={google?.email ?? 'Google'} hint={google ? `${google.services.length} service${google.services.length === 1 ? '' : 's'} connected` : 'Not connected'} />
       {backup && (
         <SetRow icon={<Archive size={16} />} title={<a className="set-link mono" href={`https://github.com/${backup.owner}/${backup.repo}`} target="_blank" rel="noreferrer">{backup.owner}/{backup.repo}<ExternalLink size={12} /></a>}
-          hint={backup.branch.startsWith(WORKSPACE_BRANCH) ? `Its backup repo, shared with other workspaces: it backs up to its own branch, ${backup.branch}. Change it under Backup.` : 'Its backup repo. Change it under Backup.'} />
+          hint={backup.branch.startsWith(WORKSPACE_BRANCH) ? `Branch ${backup.branch}` : 'Backup repo'} />
       )}
-      {others.length > 0 && <SetNote>The other workspaces back up and send notifications while this one is open.</SetNote>}
     </SetGroup>
   )
 }

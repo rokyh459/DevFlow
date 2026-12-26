@@ -20,17 +20,17 @@ export const PARTS: Record<DayPart, { label: string; icon: LucideIcon }> = {
 }
 export const MEASURES: Record<Measure, { label: string; description: string; icon: LucideIcon }> = {
   check: { label: 'Check off', description: 'Done or not done', icon: CircleCheck },
-  amount: { label: 'Amount', description: 'So much a day, like 8 glasses or 20 pages', icon: Hash },
+  amount: { label: 'Amount', description: 'Like 8 glasses or 20 pages', icon: Hash },
   timer: { label: 'Time', description: 'So many minutes a day', icon: Timer },
-  avoid: { label: 'Avoid', description: 'Something not to do, or only so often', icon: Ban },
-  number: { label: 'Number', description: 'Write down a value, like your weight', icon: LineChart },
+  avoid: { label: 'Avoid', description: 'Something to avoid or limit', icon: Ban },
+  number: { label: 'Number', description: 'Like your weight', icon: LineChart },
 }
 
 export const SOURCES: Record<Source, { label: string; by: string; icon: LucideIcon; hint(project?: string): string }> = {
   me: { label: 'Me', by: 'you', icon: Hand, hint: () => '' },
-  tasks: { label: 'Finished tasks', by: 'finished tasks', icon: ListChecks, hint: p => (p ? `Every task you finish in ${p}.` : 'Every task you finish, or only those of a project you choose under More options.') },
-  focus: { label: 'Focus time', by: 'focus time', icon: Timer, hint: p => (p ? `Time on the focus timer for tasks of ${p}, or on this habit.` : 'All time on the focus timer, or only that of a project you choose under More options.') },
-  github: { label: 'GitHub', by: 'GitHub', icon: Github, hint: () => 'Contributions in all your repos, as your GitHub profile counts them. GitHub decides which day each belongs to.' },
+  tasks: { label: 'Finished tasks', by: 'finished tasks', icon: ListChecks, hint: p => (p ? `Every task you finish in ${p}.` : 'All tasks, or pick a project in More options.') },
+  focus: { label: 'Focus time', by: 'focus time', icon: Timer, hint: p => (p ? `Focus time on ${p} or this habit.` : 'All focus time, or pick a project in More options.') },
+  github: { label: 'GitHub', by: 'GitHub', icon: Github, hint: () => 'As your GitHub profile counts them.' },
 }
 
 /** Its emoji, or an icon that says what kind it is, on the routine's colour. */

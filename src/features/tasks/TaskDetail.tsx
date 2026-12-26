@@ -45,7 +45,7 @@ export function TaskDetail({ id }: { id: string }) {
   const task = useRecord('task', id)
   const project = useRecord('project', task?.projectId)
   if (task === undefined || project === undefined) return <DetailShape label="Task details" />
-  if (!task) return <WindowPanel label="Task details"><p className="muted">This task doesn’t exist. It may have been deleted on another device.</p></WindowPanel>
+  if (!task) return <WindowPanel label="Task details"><p className="muted">This task was deleted.</p></WindowPanel>
   return onPhone() ? <TaskReading task={task} project={project} /> : <TaskBody task={task} project={project} />
 }
 
@@ -165,7 +165,7 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
         </>}
         {(began || took !== null) && <>
           <dt><Timer size={14} />{took === null ? 'Started' : 'Took'}</dt>
-          <dd title={took === null ? undefined : 'From start to finish, nights and weekends too'}>{took === null ? ago(began!) : `${lengthText(took)}${task.size ? `, meant to be ${MEANT[task.size].text}` : ''}`}</dd>
+          <dd title={took === null ? undefined : 'Includes nights and weekends'}>{took === null ? ago(began!) : `${lengthText(took)}${task.size ? `, meant to be ${MEANT[task.size].text}` : ''}`}</dd>
         </>}
         <dt><Tag size={14} />Labels</dt>
         <dd><TagInput value={task.labels} onChange={labels => update({ labels })} placeholder="Add a label" suggestions={[...new Set(all.list.filter(t => t.projectId === task.projectId).flatMap(t => t.labels))]} aria-label="Labels" /></dd>
@@ -185,7 +185,7 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
       </dl>
       </div>
       <div className="detail-main">
-      <RichField value={task.description} label="Description" place={{ projectId: task.projectId ?? null, folderId: null }} id={task.id} placeholder="What has to happen, and why. “/” for more" onSave={description => update({ description })} />
+      <RichField value={task.description} label="Description" place={{ projectId: task.projectId ?? null, folderId: null }} id={task.id} placeholder="Describe the task, or type “/”" onSave={description => update({ description })} />
       <Acceptance task={task} update={update} />
 
       {(
@@ -355,7 +355,7 @@ function Acceptance({ task, update }: { task: Task; update: (p: Partial<Task>) =
         ))}
         <li className="checklist-row checklist-add">
           <span className="checklist-plus" aria-hidden><Plus size={14} /></span>
-          <textarea rows={1} className="checklist-text" aria-label="Add something that must be true" placeholder={rows.length ? 'Add another' : 'Something that must be true for this to be done'}
+          <textarea rows={1} className="checklist-text" aria-label="Add something that must be true" placeholder={rows.length ? 'Add another' : 'Add a criterion'}
             onKeyDown={onKey(rows.length)} onPaste={onPaste(rows.length)}
             onBlur={e => { const t = e.currentTarget.value.trim(); if (t) { e.currentTarget.value = ''; set([...latest.current, { key: ++checkKey, text: t, done: false }]) } }} />
         </li>
@@ -390,7 +390,7 @@ function LinkPicker({ task, project, items }: { task: Task; project: Project; it
   const paste = async () => {
     const text = await navigator.clipboard.readText().catch(() => '')
     const u = parseGitHubUrl(text.trim())
-    if (!u || u.kind === 'repo' || !u.ref) return useUi.getState().toast({ text: 'Copy the address of an issue, pull request, branch or commit first.', tone: 'error' })
+    if (!u || u.kind === 'repo' || !u.ref) return useUi.getState().toast({ text: 'Copy a GitHub link first.', tone: 'error' })
     act('task.link', { id: task.id, link: { kind: u.kind, repo: u.repo, ref: u.ref } })
   }
   return (
@@ -410,7 +410,7 @@ function PublishForm({ id, onClose }: { id: string; onClose: () => void }) {
   if (!task || !project) return null
   const list = task.acceptance.map(a => `- [${a.done ? 'x' : ' '}] ${a.text}`).join('\n')
   return (
-    <WindowForm title="Open an issue from this task" name={`Issue: ${task.title}`} description={<>In <strong>{project.repo}</strong>. Only what you see here is sent; notes stay in DevFlow.</>}
+    <WindowForm title="Open an issue from this task" name={`Issue: ${task.title}`} description={<>In <strong>{project.repo}</strong>. Notes aren’t sent.</>}
       onSubmit={e => { e.preventDefault(); run(async () => { if (await repoAct('task.publish', { projectId: project.id, taskId: task.id })) onClose() }) }}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" loading={busy}>Open issue</Button></>}>
       <div className="issue-preview"><h3>{task.title}</h3><Markdown source={[task.description, list && `### Done when\n\n${list}`, `_${taskKey(task, project)}_`].filter(Boolean).join('\n\n')} /></div>

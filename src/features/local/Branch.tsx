@@ -22,7 +22,7 @@ export function Branch({ folder, git, reload }: { folder: string; git: LocalGit;
   }, [folder, git, on])
   const say = (branch: string) => { useUi.getState().toast({ text: `${folderName(folder)} is on ${branch}` }); reload?.() }
   const make = () => openForm({
-    title: 'New branch', icon: <GitBranch size={16} />, submitLabel: 'Create branch', description: `Starts from ${git.branch ?? 'this commit'}. Changes that aren’t committed come along.`,
+    title: 'New branch', icon: <GitBranch size={16} />, submitLabel: 'Create branch', description: `From ${git.branch ?? 'this commit'}, with your uncommitted changes.`,
     fields: [{ key: 'name', label: 'Name', required: true, placeholder: 'fix-login' }],
     onSubmit: async v => {
       const name = v.name.replace(/\s+/g, '-')

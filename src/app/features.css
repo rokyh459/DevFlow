@@ -670,12 +670,12 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 .project-bar { display: flex; gap: 2px; height: 6px; border-radius: 999px; overflow: hidden; background: var(--bg-sunk); }
 .project-bar span { border-radius: 999px; transition: width var(--dur-m, 200ms) ease; }
 .project-bar [data-part="done"] { background: var(--green); }
-.project-bar [data-part="doing"] { background: var(--accent); }
+.project-bar [data-part="doing"] { background: var(--part, var(--accent)); }
 .project-legend { display: flex; flex-wrap: wrap; gap: 0 var(--s-4); margin: 0; padding: 0; list-style: none; font: var(--t-meta); color: var(--text-muted); }
 .project-legend li { display: inline-flex; align-items: center; gap: 6px; }
 .project-legend li::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--bg-sunk); box-shadow: inset 0 0 0 1px var(--border); }
 .project-legend [data-part="done"]::before { background: var(--green); box-shadow: none; }
-.project-legend [data-part="doing"]::before { background: var(--accent); box-shadow: none; }
+.project-legend [data-part="doing"]::before { background: var(--part, var(--accent)); box-shadow: none; }
 .project-empty { font: var(--t-meta); color: var(--text-muted); padding: var(--s-3); border: 1px dashed var(--border); border-radius: var(--r-control); }
 .project-card footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-4); margin-top: auto; padding-top: var(--s-3); border-top: 1px solid var(--border-muted); font: var(--t-meta); color: var(--text-muted); }
 .project-card footer > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
@@ -691,7 +691,7 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 .standing > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-4); }
 .standing > header > p { display: flex; align-items: baseline; gap: var(--s-2); color: var(--text-muted); }
 .standing > header strong { font: var(--t-display); color: var(--text); font-variant-numeric: tabular-nums; }
-.standing-set { display: flex; align-items: center; gap: var(--s-1); margin-right: calc(-1 * var(--s-2)); }
+.standing-set { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); margin-right: calc(-1 * var(--s-2)); }
 .standing-set .dropdown-trigger { width: auto; flex: none; }
 .standing .project-bar { height: 8px; background: var(--track); }
 .repo-card .card-title > svg { margin-right: var(--s-2); color: var(--text-muted); vertical-align: -2px; }

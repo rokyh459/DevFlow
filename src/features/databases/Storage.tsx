@@ -41,11 +41,11 @@ export function StoragePage({ server }: { server: DbServer }) {
   const go = (b: string | null) => navigate(`storage/${server.id}`, { bucket: b })
   const create = () => openForm({
     title: 'New bucket', icon: <Archive size={16} />, submitLabel: 'Create bucket', fields: [{ key: 'name', label: 'Name', required: true, placeholder: 'my-app-uploads', hint: '3 to 63 small letters, numbers and dashes.' }],
-    onSubmit: async ({ name }) => { if (!/^[a-z\d][a-z\d.-]{1,61}[a-z\d]$/.test(name)) return 'Use 3 to 63 small letters, numbers and dashes, starting and ending with a letter or number.'; if (!(await change(() => s3.createBucket(server, name), `Created ${name}`))) return 'It wasn’t created.'; go(name) },
+    onSubmit: async ({ name }) => { if (!/^[a-z\d][a-z\d.-]{1,61}[a-z\d]$/.test(name)) return '3 to 63 small letters, numbers or dashes. No dash at either end.'; if (!(await change(() => s3.createBucket(server, name), `Created ${name}`))) return 'It wasn’t created.'; go(name) },
   })
   useCommands({ 'data.database': writable && !server.bucket && create, 'data.refresh': refreshDb })
   const drop = (name: string) => openForm({
-    title: `Delete “${name}”?`, icon: <Trash2 size={16} />, danger: true, submitLabel: 'Delete bucket', description: 'The bucket and every file in it are deleted, for good. There is no undo. Type its name to go on.', fields: [{ key: 'name', label: 'Name of the bucket', required: true, placeholder: name }],
+    title: `Delete “${name}”?`, icon: <Trash2 size={16} />, danger: true, submitLabel: 'Delete bucket', description: 'Every file in it is deleted for good. Type its name to confirm.', fields: [{ key: 'name', label: 'Name of the bucket', required: true, placeholder: name }],
     onSubmit: async v => { if (v.name !== name) return 'That isn’t the bucket’s name.'; if (!(await change(() => s3.deleteBucket(server, name, { empty: true }), `Deleted ${name}`))) return 'It wasn’t deleted.'; go(null) },
   })
   const shown = buckets.data?.filter(b => b.name.includes(find.trim().toLowerCase()))
@@ -75,7 +75,7 @@ export function StoragePage({ server }: { server: DbServer }) {
               : <><PaneHead icon={<Archive size={16} />} title="Buckets" />
                 <DataTable label="Buckets" noun={['bucket', 'buckets']} data={buckets.data ?? []} loading={buckets.loading && !buckets.data} columns={columns} getRowId={b => b.name} onRowOpen={b => go(b.name)} searchPlaceholder="Find a bucket…" persistKey="db-buckets" cards={false} defaultState={{ pageSize: 50 }} actions={button}
                   rowActions={writable ? b => <Menu label={`Actions for ${b.name}`} placement="bottom-end" onPick={() => drop(b.name)} items={[{ value: 'drop', label: 'Delete bucket…', icon: <Trash2 size={14} />, danger: true }]} trigger={p => <IconButton small label={`Actions for ${b.name}`} {...p}><MoreHorizontal size={15} /></IconButton>} /> : undefined}
-                  empty={{ art: 'repo', title: 'No buckets yet', body: 'A bucket holds files, like a drive. Make the first one.', action: writable && !server.bucket && <Button variant="primary" icon={<Plus size={14} />} onClick={create}>New bucket</Button> }} /></>}
+                  empty={{ art: 'repo', title: 'No buckets yet', body: 'Create the first one.', action: writable && !server.bucket && <Button variant="primary" icon={<Plus size={14} />} onClick={create}>New bucket</Button> }} /></>}
         </Pane></section>
       </div></div>
     </Page>
@@ -121,7 +121,7 @@ function Bucket({ server, bucket, prefix, drop }: { server: DbServer; bucket: st
       await Promise.all([0, 1].map(async () => { for (let f = queue.shift(); f; f = queue.shift()) if (await put(f.file, prefix + f.path)) sent++ }))
       if (sent) { tell(`Uploaded ${sent === 1 && files.length === 1 ? files[0].file.name : plural(sent, 'file')}`); refreshDb() }
     }
-    if (clash.length) confirmAction(`Replace ${clash.length === 1 ? `“${clash[0].path}”` : plural(clash.length, 'file')}?`, 'There is already a file with this name here. The new one takes its place.', 'Replace', () => { void send() })
+    if (clash.length) confirmAction(`Replace ${clash.length === 1 ? `“${clash[0].path}”` : plural(clash.length, 'file')}?`, 'The existing file is replaced.', 'Replace', () => { void send() })
     else void send()
   }
   const put = async (file: File, key: string) => {
@@ -158,7 +158,7 @@ function Bucket({ server, bucket, prefix, drop }: { server: DbServer; bucket: st
     if (what === 'download') void save([e])
     if (what === 'share') share(server, bucket, e.key)
     if (what === 'usage') void s3.usage(server, bucket, { prefix: e.key }).then(u => tell(`${name}: ${fileSize(u.size)} in ${u.more ? 'over ' : ''}${plural(u.objects, 'file')}`), x => tell(x.message, 'error'))
-    if (what === 'rename') openForm({ title: `Rename ${name}`, icon: <Pencil size={16} />, submitLabel: 'Rename', description: e.folder ? 'S3 has no folders to rename: every file in it is copied to the new name, then the old ones are deleted.' : undefined, fields: [{ key: 'to', label: 'New name', required: true, initial: name }], onSubmit: ({ to }) => moveTo(e.key, prefix + to.replace(/^\/+|\/+$/g, '') + end, true, `Renamed to ${to}`) })
+    if (what === 'rename') openForm({ title: `Rename ${name}`, icon: <Pencil size={16} />, submitLabel: 'Rename', description: e.folder ? 'Copies every file to the new name, then deletes the old ones.' : undefined, fields: [{ key: 'to', label: 'New name', required: true, initial: name }], onSubmit: ({ to }) => moveTo(e.key, prefix + to.replace(/^\/+|\/+$/g, '') + end, true, `Renamed to ${to}`) })
     if (what === 'move' || what === 'copy') openForm({ title: `${what === 'move' ? 'Move' : 'Copy'} ${name}`, icon: what === 'move' ? <FolderInput size={16} /> : <Copy size={16} />, submitLabel: what === 'move' ? 'Move' : 'Copy', fields: [{ key: 'to', label: 'New path', required: true, initial: e.key.replace(/\/$/, ''), hint: `In ${bucket}. Folders are made as needed.` }], onSubmit: ({ to }) => moveTo(e.key, to.replace(/^\/+|\/+$/g, '') + end, what === 'move', `${what === 'move' ? 'Moved' : 'Copied'} ${name}`) })
     if (what === 'delete') remove([e])
   }
@@ -166,7 +166,7 @@ function Bucket({ server, bucket, prefix, drop }: { server: DbServer; bucket: st
   const save = (some: Entry[]) => (some.length === 1 && !some[0].folder ? openLink(server, bucket, some[0].key, true).then(() => true) : saveObjects(server, bucket, some))
   const moveTo = async (from: string, to: string, move: boolean, said: string) => {
     if (from === to) return 'Choose another name.'
-    if (entries.some(e => e.key === to)) return 'There is already something with this name.'
+    if (entries.some(e => e.key === to)) return 'That name is taken.'
     try { await s3.copy(server, bucket, { from, to, move }) } catch (e) { return (e as Error).message }
     tell(said)
     refreshDb()
@@ -176,8 +176,8 @@ function Bucket({ server, bucket, prefix, drop }: { server: DbServer; bucket: st
   useCommands({ 'data.folder': writable && newFolder, 'data.upload': writable && (() => picker.current?.click()) })
   const setAccess = (open: boolean) => {
     const go = () => change(() => s3.access(server, bucket, { open }), open ? 'Anyone can read this bucket now' : 'This bucket is private now')
-    const own = access.data?.custom ? ' The bucket has a policy of its own, which this replaces.' : ''
-    if (open || own) confirmAction(open ? `Let anyone read ${bucket}?` : `Make ${bucket} private?`, (open ? 'Anyone who knows a file’s address can open it, without a key.' : 'Files open only with a key or a share link.') + own, open ? 'Make public' : 'Make private', go)
+    const own = access.data?.custom ? ' Replaces the bucket’s own policy.' : ''
+    if (open || own) confirmAction(open ? `Let anyone read ${bucket}?` : `Make ${bucket} private?`, (open ? 'Anyone with a file’s address can open it.' : 'Opening needs a key or a share link.') + own, open ? 'Make public' : 'Make private', go)
     else void go()
   }
 
@@ -212,7 +212,7 @@ function Bucket({ server, bucket, prefix, drop }: { server: DbServer; bucket: st
           items={[...(e.folder ? [{ value: 'download', label: 'Download', icon: <Download size={14} /> }, { value: 'usage', label: 'Measure', icon: <Scale size={14} /> }] : [{ value: 'download', label: 'Download', icon: <Download size={14} /> }, { value: 'share', label: 'Share link…', icon: <Link2 size={14} /> }]),
             ...(writable ? ['divider' as const, { value: 'rename', label: 'Rename…', icon: <Pencil size={14} /> }, { value: 'move', label: 'Move…', icon: <FolderInput size={14} /> }, { value: 'copy', label: 'Copy…', icon: <Copy size={14} /> }, 'divider' as const, { value: 'delete', label: 'Delete…', icon: <Trash2 size={14} />, danger: true }] : [])]}
           trigger={p => <IconButton small label={`Actions for ${nameOf(e.key)}`} {...p}><MoreHorizontal size={15} /></IconButton>} />}
-        empty={{ art: 'repo', title: prefix ? 'This folder is empty' : 'This bucket is empty', body: writable ? 'Drop files here, or choose them.' : 'Files your apps store show up here.', action: writable && <Button variant="primary" icon={<Upload size={14} />} onClick={() => picker.current?.click()}>Upload</Button> }} />
+        empty={{ art: 'repo', title: prefix ? 'This folder is empty' : 'This bucket is empty', body: writable ? 'Drop files here, or choose them.' : 'Files show up here.', action: writable && <Button variant="primary" icon={<Upload size={14} />} onClick={() => picker.current?.click()}>Upload</Button> }} />
       {next && <div className="db-rows-bar"><Button size="s" variant="ghost" loading={busy} onClick={more}>Load more</Button><Button size="s" variant="ghost" onClick={() => openForm({ title: 'Find in the bucket', submitLabel: 'Find', fields: [{ key: 'q', label: 'Name starts with', required: true }], onSubmit: ({ q }) => setSearch(q) })}>Find by first letters…</Button></div>}
     </Pane>
   )
@@ -223,7 +223,7 @@ const MAX_ZIPPED = 50 * 1024 * 1024
 const saveObjects = (server: DbServer, bucket: string, some: Entry[], all?: { name: string; prefix: string; search?: string }) => downloadFiles(all?.name ?? (some.length === 1 ? nameOf(some[0].key) : bucket), async signal => {
   const out = new Bundle()
   const add = (dir: string, key: string, size: number | null) => out.add(dir, safeName(nameOf(key)), async () => {
-    if (size !== null && size > MAX_ZIPPED) throw new Error(`It is ${fileSize(size)}, too big for a .zip here. Download it by itself.`)
+    if (size !== null && size > MAX_ZIPPED) throw new Error(`${fileSize(size)} is too big for a .zip. Download it by itself.`)
     return base64ToBytes((await s3.read(server, bucket, { key, max: MAX_ZIPPED })).data)
   }, undefined, size !== null && size <= MAX_ZIPPED ? size : 0)
   const walk = async (dir: string, prefix: string, search?: string): Promise<void> => {
@@ -246,7 +246,7 @@ async function openLink(server: DbServer, bucket: string, key: string, save: boo
   try { const { url } = await s3.link(server, bucket, { key, expires: 600, download: save }); window.open(url, '_blank', 'noopener') } catch (e) { tell((e as Error).message, 'error') }
 }
 const share = (server: DbServer, bucket: string, key: string) => openForm({
-  title: 'Share link', icon: <Link2 size={16} />, submitLabel: 'Copy link', description: `Whoever has the link can open ${nameOf(key)} until it expires, without a key.${/^(127\.|localhost|172\.|192\.168\.|10\.)/.test(server.host) ? ' This storage is on your computer or network, so the link works only there.' : ''}`,
+  title: 'Share link', icon: <Link2 size={16} />, submitLabel: 'Copy link', description: `Anyone with the link can open it until it expires.${/^(127\.|localhost|172\.|192\.168\.|10\.)/.test(server.host) ? ' Works only on your network.' : ''}`,
   fields: [{ key: 'expires', label: 'Works for', type: 'select', required: true, initial: '86400', options: [{ value: '3600', label: 'An hour' }, { value: '86400', label: 'A day' }, { value: '604800', label: 'A week, the longest there is' }] }],
   onSubmit: async ({ expires }) => { try { await copyText((await s3.link(server, bucket, { key, expires: Number(expires) })).url, 'the link') } catch (e) { return (e as Error).message } },
 })

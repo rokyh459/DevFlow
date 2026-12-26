@@ -86,7 +86,7 @@ export function ProjectGoogleTab({ project }: { project: Project }) {
         {g.onMail && <ButtonLink href={href('google/gmail')} icon={<Mail size={14} />}>Open Gmail</ButtonLink>}
         {g.onCal && <ButtonLink href={href('google/calendar')} icon={<CalendarDays size={14} />}>Open Calendar</ButtonLink>}
         {!g.google && <ButtonLink variant="primary" href={href('settings/connections')}>Connect Google</ButtonLink>}</>}>
-        Choose “Add to project” on an email or a calendar event. It shows here with the tasks and notes made from it, and can be in several projects.
+        Choose “Add to project” on an email or event.
       </EmptyState>
     )
   }
@@ -94,7 +94,7 @@ export function ProjectGoogleTab({ project }: { project: Project }) {
   const events = g.coming.length + g.earlier.length
   return (
     <div className="stack">
-      {missing.length > 0 && <p className="notice">Connect {missing.join(' and ')} in <a href={href('settings/connections')}>Settings → Connections</a> to see these as Google has them now. Until then they show by their saved titles.</p>}
+      {missing.length > 0 && <p className="notice">Connect {missing.join(' and ')} in <a href={href('settings/connections')}>Settings → Connections</a> to see the latest.</p>}
       {events > 0 && <Section title="Calendar" count={events} actions={ticks.all}>
         {g.coming.length > 0 && <ItemList box={ticks.box} project={project} items={g.coming} made={g.made} onRemove={remove} />}
         {g.earlier.length > 0 && <><h3 className="gi-group">Earlier</h3><ItemList box={ticks.box} project={project} items={g.earlier} made={g.made} onRemove={remove} /></>}

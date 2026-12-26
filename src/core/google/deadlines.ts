@@ -128,7 +128,7 @@ export function syncDeadlines(before?: () => Promise<unknown>): Promise<Deadline
       if (!(await deadlinesOn())) return null
       if (!(await canSyncDeadlines())) {
         const a = await getGoogle()
-        await report({ ok: false, error: !a?.services.includes('calendar') ? 'Google Calendar isn’t connected.' : 'Google hasn’t let DevFlow keep a calendar of its own yet. Turn this off and on to ask again.' })
+        await report({ ok: false, error: !a?.services.includes('calendar') ? 'Google Calendar isn’t connected.' : 'Calendar access is missing. Turn this off and on again.' })
         return null
       }
       const known = before ? await deadlineCalendar(false) : null
@@ -164,5 +164,5 @@ export async function setDeadlinesOn(on: boolean) {
 /** Ask the background worker to sync now, and wait for how it went. */
 export async function syncDeadlinesNow(): Promise<{ ok: boolean; error?: string }> {
   const r = await chrome.runtime.sendMessage({ type: 'devflow:deadlines-now', workspace: currentWorkspace() }).catch((e: Error) => ({ ok: false, error: e.message }))
-  return r ?? { ok: false, error: 'DevFlow’s background worker didn’t answer. Reload the extension and try again.' }
+  return r ?? { ok: false, error: 'DevFlow didn’t answer. Reload the extension.' }
 }

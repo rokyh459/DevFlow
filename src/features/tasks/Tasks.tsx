@@ -26,7 +26,7 @@ export function ProjectTasks({ project }: { project: Project }) {
   const data = usePlan(project.id)
   if (!data) return <Ghost><ProjectTasks project={project} /></Ghost>
   return <Ghost on={false}><TaskTable project={project} tasks={data.tasks} milestones={data.plan.flatMap(p => p.milestones.map(m => m.milestone))}
-    empty="Add the first one above, plan them on the Roadmap, or ask an agent to write the plan." /></Ghost>
+    empty="Add the first one above." /></Ghost>
 }
 
 /** Tasks as a list by status, a board, a table or cards, with one search, set of filters and order for all four. Without `project`: tasks of any project and of none (those in `scope`). */

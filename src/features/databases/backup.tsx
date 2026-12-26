@@ -16,10 +16,10 @@ export function backUp(server: DbServer, database: string, table?: TableRef) {
   const [one, many, rows] = mongo ? ['Collection', 'Collections', 'documents'] : ['Table', 'Tables', 'rows']
   openForm({
     title: `Back up ${table?.table ?? nameOf(server, database)}`, icon: <DatabaseBackup size={16} />, submitLabel: 'Back up',
-    description: lite ? 'Saves a copy of the file to your Downloads folder.' : mongo ? 'Saves an archive to your Downloads folder. mongorestore can read it too.' : 'Saves a .sql file to your Downloads folder.',
+    description: lite ? 'Saved to Downloads.' : mongo ? 'Saved to Downloads. Works with mongorestore.' : 'Saved to Downloads.',
     fields: lite ? [] : [{ key: 'what', label: 'What to save', type: 'choice', initial: 'all', options: [
       { value: 'all', label: `${table ? one : many} and ${rows}`, description: table ? 'Its structure and all its data.' : 'Their structure and all their data.', icon: <Rows3 size={16} /> },
-      { value: 'structure', label: `${table ? one : many} only`, description: `${table ? 'Its' : 'Their'} ${mongo ? 'settings' : 'columns'} and indexes, with no data.`, icon: <TableProperties size={16} /> },
+      { value: 'structure', label: `${table ? one : many} only`, description: 'No data.', icon: <TableProperties size={16} /> },
     ] }],
     onSubmit: async ({ what }, say) => {
       say('Backing up…')
@@ -40,14 +40,14 @@ export function restore(server: DbServer, database: string) {
     const file = input.files?.[0]
     if (!file) return
     const copy = server.engine === 'sqlite' && (await file.slice(0, 15).text().catch(() => '')) === 'SQLite format 3'
-    const keep = 'What is here now is saved to your Downloads folder first.'
+    const keep = 'A copy goes to Downloads first.'
     openForm({
       title: `Restore into ${nameOf(server, database)}`, icon: <FileUp size={16} />, submitLabel: 'Restore', danger: true,
-      description: `From ${file.name} (${fileSize(file.size)}).${copy ? ` It takes the place of everything in this database. ${keep}` : ''}`,
+      description: `From ${file.name} (${fileSize(file.size)}).${copy ? ` Replaces this database. ${keep}` : ''}`,
       fields: copy ? [] : [{ key: 'how', label: 'What is here already', type: 'choice', initial: 'add', options: [
-        { value: 'add', label: 'Keep it, and add the file', icon: <Plus size={16} />, description: server.engine === 'mysql' || server.engine === 'mariadb' ? 'Tables in the file replace those with the same name. Other tables stay.'
-          : `If a ${server.engine === 'mongodb' ? 'collection' : 'table'} in the file is already here, nothing is changed.` },
-        { value: 'replace', label: 'Replace everything with the file', icon: <Replace size={16} />, description: `Whatever isn’t in the file is gone afterwards. ${keep}` },
+        { value: 'add', label: 'Keep it, and add the file', icon: <Plus size={16} />, description: server.engine === 'mysql' || server.engine === 'mariadb' ? 'Tables with the same name are replaced.'
+          : 'Stops if any name already exists.' },
+        { value: 'replace', label: 'Replace everything with the file', icon: <Replace size={16} />, description: `Removes what isn’t in the file. ${keep}` },
       ] }],
       onSubmit: async ({ how }, say) => {
         const { saved } = await db.restore(server, database, file, copy || how === 'replace', say).finally(refreshDb)

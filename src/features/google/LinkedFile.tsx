@@ -42,7 +42,7 @@ function Body({ doc, google }: { doc: Doc; google: GoogleAccount }) {
   const gone = meta.error instanceof GoogleError && (meta.error.status === 404 || meta.error.status === 403)
   if (gone) {
     return <EmptyState art="missing" title="DevFlow can’t open this file any more" actions={<Button icon={<Trash2 size={14} />} onClick={() => act('doc.delete', { id: doc.id })}>Remove from the project</Button>}>
-      It was deleted in Google Drive, or the person who shared it took it back. Removing it here leaves Drive as it is.
+      It was deleted, or no longer shared with you.
     </EmptyState>
   }
   if (!f) return meta.error ? <Trouble error={meta.error} service={service} retry={meta.reload} /> : <Ghost><FileShape name={doc.file!.name} mime={EXPORTED[doc.file!.mime] ?? doc.file!.mime} /></Ghost>
@@ -57,7 +57,7 @@ function Body({ doc, google }: { doc: Doc; google: GoogleAccount }) {
       </div>
       {body.error && <Trouble error={body.error} service={service} retry={body.reload} />}
       {inGoogle ? <GoogleEditor file={f} url={editor} /> : sheet ? <SheetView id={id} canEdit={editable && google.services.includes('docs')} service={service} />
-        : other || big ? <div className="card file-other"><p>{big ? 'This file is too big to show here.' : 'DevFlow can’t show this kind of Google file.'}</p>{f.webViewLink && <ButtonLink href={f.webViewLink} target="_blank" rel="noreferrer">Open in Google</ButtonLink>}</div>
+        : other || big ? <div className="card file-other"><p>{big ? 'Too big to show here.' : 'No preview for this kind of file.'}</p>{f.webViewLink && <ButtonLink href={f.webViewLink} target="_blank" rel="noreferrer">Open in Google</ButtonLink>}</div>
           : (body.data || !body.error) && <Ghost on={!body.data}>{!body.data ? <FileShape name={f.name} mime={EXPORTED[f.mimeType] ?? f.mimeType} />
             : f.mimeType === DRIVE_TYPE.doc ? <DocView doc={{ projectId: doc.projectId, title: f.name, format: 'md', body: new TextDecoder().decode(body.data) }} copyable />
               : <Shown file={f} bytes={body.data} onDownload={() => saveDriveFile(service, f)} />}</Ghost>}

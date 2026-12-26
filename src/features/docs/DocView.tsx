@@ -80,7 +80,7 @@ export function FileView({ doc, onDownload }: { doc: Doc; onDownload: () => void
   if (doc.file?.linked) return <LinkedFile doc={doc} />
   if (row === undefined) return <Ghost><FileShape name={doc.file?.name ?? doc.title} mime={doc.file?.mime ?? ''} /></Ghost>
   if (!row && (doc.file?.store === 'drive' || doc.file?.store === 'photos')) return <FromGoogle doc={doc} />
-  if (!row) return <p className="notice amber">This file hasn’t reached this device yet. It comes with the next backup.</p>
+  if (!row) return <p className="notice amber">Not on this device yet. It comes with the next backup.</p>
   if (doc.file?.written === 'md') return <DocView doc={{ ...doc, format: 'md', body: new TextDecoder().decode(base64ToBytes(row.data)) }} copyable />
   return <FileContents data={row.data} name={doc.file?.name ?? doc.title} mime={doc.file?.mime ?? ''} title={doc.title} projectId={doc.projectId} onDownload={onDownload} />
 }
@@ -99,7 +99,7 @@ export function FileContents({ data, name, mime: said, title, projectId = null, 
     const office = /\.docx$/i.test(name) || mime.endsWith('.wordprocessingml.document') ? 'word' : /\.xls[xm]$/i.test(name) || mime.endsWith('.spreadsheetml.sheet') ? 'excel' : /\.pptx$/i.test(name) || mime.endsWith('.presentationml.presentation') ? 'slides' : null
     if (mime === 'application/pdf' || (/\.pdf$/i.test(name) && !/^(image|audio|video)\//.test(mime))) return is === 'application/pdf' ? <PdfView data={data} title={title} onDownload={onDownload} /> : <NotAsNamed what="a PDF" bytes={bytes} />
     if (/^(image|audio|video)\//.test(mime)) return <MediaFile {...{ data, bytes, name, mime, title, onDownload }} />
-    if (is === 'application/x-ole-storage' && (office || /\.(doc|xls|ppt)$/i.test(name))) return <div className="card file-other"><p>{office ? 'This file is protected with a password.' : 'This is an Office file from before 2007, which can’t be shown here.'} Download it to open it.</p><Button onClick={onDownload}>Download {name}</Button></div>
+    if (is === 'application/x-ole-storage' && (office || /\.(doc|xls|ppt)$/i.test(name))) return <div className="card file-other"><p>{office ? 'Password protected.' : 'Office files from before 2007 can’t be shown.'} Download it to open it.</p><Button onClick={onDownload}>Download {name}</Button></div>
     if (office && is !== 'application/zip') return <NotAsNamed what={{ word: 'a Word file', excel: 'an Excel file', slides: 'a presentation' }[office]} bytes={bytes} />
     if (office === 'excel') return <ExcelView data={data} title={title} />
     if (office === 'word') return <WordView data={data} title={title} />
@@ -111,7 +111,7 @@ export function FileContents({ data, name, mime: said, title, projectId = null, 
   // Text that isn't UTF-8 (an old Windows file) still reads better as letters than as bytes.
   const shown = text ?? (isTextName(name) && !bytes.subarray(0, 8192).includes(0) && !looksEncrypted(bytes) ? new TextDecoder('windows-1252').decode(bytes) : null)
   if (shown === null) return <BytesView {...{ bytes, size, name, onDownload }} />
-  const note = cut && <p className="muted">The beginning of the file. Download it for the rest.</p>
+  const note = cut && <p className="muted">Showing the beginning. Download it for the rest.</p>
   if (!cut && (/\.html?$/i.test(name) || mime === 'text/html')) return <PageFrame className="page-doc" html={shown} title={title} />
   if (/\.(md|markdown)$/i.test(name) || mime === 'text/markdown') return <>{note}<DocView doc={{ projectId, title, format: 'md', body: shown }} /></>
   if (/\.(csv|tsv)$/i.test(name) || mime === 'text/csv') return <>{note}<Csv text={shown} separator={/\.tsv$/i.test(name) ? '\t' : ','} label={title} /></>
@@ -162,8 +162,8 @@ function FromGoogle({ doc }: { doc: Doc }) {
     return () => { live = false }
   }, [connected, doc.id])
   if (google === undefined) return <Ghost><FileShape name={doc.file?.name ?? doc.title} mime={doc.file?.mime ?? ''} /></Ghost>
-  if (!connected && photos) return <div className="card file-other"><p>This file is kept in Google Photos. Allow DevFlow to see the photos it added to open it here.</p><Button onClick={() => void connectServices(['photos'], { addPhotos: true })}>Connect Google Photos</Button></div>
-  if (!connected) return <p className="notice amber">This file is kept in Google Drive. Connect Google Drive in <a href="#/settings/connections">Settings → Connections</a> to open it here.</p>
+  if (!connected && photos) return <div className="card file-other"><p>Allow Google Photos access to open it here.</p><Button onClick={() => void connectServices(['photos'], { addPhotos: true })}>Connect Google Photos</Button></div>
+  if (!connected) return <p className="notice amber">Kept in Google Drive. Connect it in <a href="#/settings/connections">Settings → Connections</a> to open it here.</p>
   if (error) return <p className="notice amber">This file couldn’t be fetched from {place}: {error}</p>
   return <Ghost><FileShape name={doc.file?.name ?? doc.title} mime={doc.file?.mime ?? ''} /></Ghost>
 }
@@ -178,7 +178,7 @@ function WordView({ data, title }: { data: string; title: string }) {
       .then(r => { if (live) setHtml(DOMPurify.sanitize(r.value, { FORBID_TAGS: ['style', 'form'], FORBID_ATTR: ['style'] })) }, () => { if (live) setError(true) })
     return () => { live = false }
   }, [data])
-  if (error) return <p className="notice amber">This Word file can’t be read. Download it to open it.</p>
+  if (error) return <p className="notice amber">Can’t be read. Download it to open it.</p>
   return <Ghost on={html === null}><DocView doc={html === null ? { projectId: null, title, format: 'md', body: DOC_TEXT } : { projectId: null, title, format: 'raw' as 'md', body: html }} /></Ghost>
 }
 
@@ -193,7 +193,7 @@ function ExcelView({ data, title }: { data: string; title: string }) {
     readXlsx(base64ToBytes(data)).then(s => { if (live) setSheets(s) }, () => { if (live) setError(true) })
     return () => { live = false }
   }, [data])
-  if (error) return <p className="notice amber">This Excel file can’t be read. Download it to open it.</p>
+  if (error) return <p className="notice amber">Can’t be read. Download it to open it.</p>
   if (!sheets) return <Ghost><div className="stack excel"><Cells rows={CELLS.shown} label={title} /></div></Ghost>
   const sheet = sheets[at]
   if (!sheet) return <p className="muted">There are no cells in this file.</p>

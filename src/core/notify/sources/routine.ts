@@ -80,8 +80,8 @@ export function reviewNotices(written: readonly { date: string; kind: 'day' | 'w
   const today = dayAt(now, prefs.dayEnds), week = periodStart(today, 'week', prefs.weekStart), { review: r } = prefs, t0 = now.getTime()
   const due = (at: string, kind: 'day' | 'week', date: string) => near(momentOf(today, at, prefs.dayEnds), t0) && !written.some(j => j.kind === kind && j.date === date)
   return [
-    ...(r.remindDay && due(r.dayAt, 'day', today) ? [{ kind: 'app.review', dedupeKey: `review:day:${today}`, route: `routine/journal?day=${today}`, title: 'How was your day?', body: 'Look back on it for a minute.' }] : []),
-    ...(r.remindWeek && weekdayOf(today) === r.weekday && due(r.weekAt, 'week', week) ? [{ kind: 'app.review', dedupeKey: `review:week:${week}`, route: `routine/journal?kind=week&day=${today}`, title: 'How was your week?', body: 'See how it went, and choose one change for the next.' }] : []),
+    ...(r.remindDay && due(r.dayAt, 'day', today) ? [{ kind: 'app.review', dedupeKey: `review:day:${today}`, route: `routine/journal?day=${today}`, title: 'How was your day?', body: '' }] : []),
+    ...(r.remindWeek && weekdayOf(today) === r.weekday && due(r.weekAt, 'week', week) ? [{ kind: 'app.review', dedupeKey: `review:week:${week}`, route: `routine/journal?kind=week&day=${today}`, title: 'How was your week?', body: '' }] : []),
   ]
 }
 

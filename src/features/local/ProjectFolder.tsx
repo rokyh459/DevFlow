@@ -34,7 +34,7 @@ export function ProjectFolder({ project }: { project: Project }) {
   if (helper.state !== 'ready' && helper.state !== 'checking') return <HelperSetup helper={helper} check={check} />
   if (folder === undefined) return <Ghost><Standing project={project} folder="/home/you/project" status={SAMPLE} /></Ghost>
   if (!folder) return <EmptyState art="link" title="Link this project’s folder" actions={<Button variant="primary" icon={<FolderOpen size={14} />} onClick={() => openFolderPicker(project)}>Choose folder</Button>}>
-    See what has changed in it, open it in your editor, and start a task’s branch from here. It works without a GitHub repo, and the link stays on this computer.
+    See changes, open it in your editor and start branches.
   </EmptyState>
   return <Linked key={folder} project={project} folder={folder} />
 }
@@ -89,7 +89,7 @@ function Linked({ project, folder }: { project: Project; folder: string }) {
         {view === 'map' && <div ref={setRow} className="map-top" />}
       </div>
       {view === 'services' ? <Services folder={folder} scripts={scripts} compose={compose} find={find} clear={() => setFind('')} /> : view === 'env' ? <Env {...env} /> : view === 'map' ? <Suspense fallback={null}><MapPage key={folder} folder={folder} git={data.git} row={row} /></Suspense>
-        : data.git ? <Git git={data.git} folder={folder} /> : <p className="notice"><GitBranch size={15} /><span>Git doesn’t follow this folder, so there are no branches or changes to show.</span></p>}
+        : data.git ? <Git git={data.git} folder={folder} /> : <p className="notice"><GitBranch size={15} /><span>Not a git repo.</span></p>}
     </div>
   )
 }
@@ -205,7 +205,7 @@ function Changes({ folder, stamp, alone }: { folder: string; stamp: LocalGit; al
       {error ? <EmptyState compact art="missing" title="The changes can’t be shown" actions={<Button size="s" onClick={reload}>Try again</Button>}>{error.message}</EmptyState>
         : !data ? <Ghost><Diff files={stamp.files.slice(0, 5).map(f => ({ filename: f.path, previous: null, status: 'modified', additions: 0, deletions: 0, patch: null }) as never)} /></Ghost>
         : <Diff key={data.files.map(f => f.filename).join('\n')} files={data.files} />}
-      {!!data?.more && <p className="section-hint">{plural(data.more, 'more file')} changed. Open the folder in your editor to see all of them.</p>}
+      {!!data?.more && <p className="section-hint">{plural(data.more, 'more file')} changed. Open the folder to see all.</p>}
     </Part>
   )
 }

@@ -49,7 +49,7 @@ export function ServerPage({ server }: { server: DbServer }) {
     if (what === 'credentials') openCredentials(server, database)
     if (what === 'new-db') newDatabase(server, name => go({ db: name }))
     if (what === 'activity') go({ tab: 'activity' })
-    if (what === 'disconnect') void db.disconnect(server).then(() => useUi.getState().toast({ text: 'Disconnected. DevFlow connects again when you open something.' }))
+    if (what === 'disconnect') void db.disconnect(server).then(() => useUi.getState().toast({ text: 'Disconnected.' }))
   }
 
   let main: React.ReactNode
@@ -217,14 +217,13 @@ function DatabaseList({ server, databases, loading, open }: { server: DbServer; 
         rowActions={d => <Menu label={`Actions for ${d.name}`} placement="bottom-end" onPick={(v: string) => (v === 'open' ? open(d.name) : v === 'backup' ? backUp(server, d.name) : dropDatabase(server, d.name))}
           items={[{ value: 'open', label: 'Open', icon: <Database size={14} /> }, { value: 'backup', label: 'Back up…', icon: <DatabaseBackup size={14} /> }, ...(server.readOnly ? [] : ['divider' as const, { value: 'drop', label: 'Drop database…', icon: <Trash2 size={14} />, danger: true, disabled: d.system }])]}
           trigger={p => <IconButton small label={`Actions for ${d.name}`} {...p}><MoreHorizontal size={15} /></IconButton>} />}
-        empty={{ art: 'repo', title: 'No databases yet', body: 'Make the first one: it takes a name.', action: <Button icon={<Plus size={14} />} onClick={() => newDatabase(server, open)}>New database</Button> }} />
+        empty={{ art: 'repo', title: 'No databases yet', body: 'Create the first one.', action: <Button icon={<Plus size={14} />} onClick={() => newDatabase(server, open)}>New database</Button> }} />
   )
 }
 
 function newDatabase(server: DbServer, then?: (name: string) => void) {
   openForm({
     title: 'New database', icon: <Database size={16} />, submitLabel: 'Create database',
-    description: isPg(server) ? undefined : 'Made with utf8mb4, so it holds any text, emoji included.',
     fields: [{ key: 'name', label: 'Name', required: true, placeholder: 'my_app' }],
     onSubmit: async ({ name }) => {
       if (!(await change(() => db.createDatabase(server, name), `Created ${name}`))) return 'It wasn’t created.'
@@ -236,7 +235,7 @@ function newDatabase(server: DbServer, then?: (name: string) => void) {
 export function dropDatabase(server: DbServer, name: string, then?: () => void) {
   openForm({
     title: `Drop “${name}”?`, icon: <Trash2 size={16} />, danger: true, submitLabel: 'Drop database',
-    description: 'This deletes the database and every table in it, for good. There is no undo. Type its name to go on.',
+    description: 'Every table in it is deleted for good. Type its name to confirm.',
     fields: [{ key: 'name', label: 'Name of the database', required: true, placeholder: name }],
     onSubmit: async ({ name: typed }) => {
       if (typed !== name) return 'That isn’t the database’s name.'
@@ -265,8 +264,8 @@ const tableItems = (server: DbServer, kind: 'table' | 'view') => [
 
 function tableAction(server: DbServer, database: string, t: TableRef & { kind: 'table' | 'view' }, what: string, gone?: () => void, moved?: (name: string) => void) {
   const name = tableName({ schema: t.schema, name: t.table })
-  if (what === 'empty') confirmAction(`Empty “${name}”?`, 'Every row in it is deleted, for good. The table and its columns stay.', 'Empty table', () => change(() => db.emptyTable(server, database, t), `Emptied ${name}`))
-  else if (what === 'drop') confirmAction(`Drop “${name}”?`, `The ${t.kind} is deleted with everything in it, for good. There is no undo.`, t.kind === 'view' ? 'Drop view' : 'Drop table', async () => { if (await change(() => db.dropTable(server, database, { ...t, view: t.kind === 'view' }), `Dropped ${name}`)) gone?.() })
+  if (what === 'empty') confirmAction(`Empty “${name}”?`, 'Every row is deleted for good. The table stays.', 'Empty table', () => change(() => db.emptyTable(server, database, t), `Emptied ${name}`))
+  else if (what === 'drop') confirmAction(`Drop “${name}”?`, 'Everything in it is deleted for good.', t.kind === 'view' ? 'Drop view' : 'Drop table', async () => { if (await change(() => db.dropTable(server, database, { ...t, view: t.kind === 'view' }), `Dropped ${name}`)) gone?.() })
   else if (what === 'backup') backUp(server, database, { schema: t.schema, table: t.table })
   else if (['rename', 'duplicate', 'analyze', 'vacuum'].includes(what)) tableChange(server, database, { schema: t.schema, table: t.table }, what, moved)
   else setParams({ tab: what === 'data' ? null : what })
@@ -297,6 +296,6 @@ function TableList({ server, database, tables, loading, error, open, newTable: o
       actions={!server.readOnly && <Button size="s" icon={<Plus size={13} />} onClick={onNew}>New table</Button>}
       rowActions={t => <Menu label={`Actions for ${t.name}`} placement="bottom-end" onPick={(v: string) => (!['data', 'structure', 'sql'].includes(v) ? tableAction(server, database, { schema: t.schema, table: t.name, kind: t.kind }, v) : open(t, v === 'data' ? undefined : v))}
         items={tableItems(server, t.kind)} trigger={p => <IconButton small label={`Actions for ${t.name}`} {...p}><MoreHorizontal size={15} /></IconButton>} />}
-      empty={{ art: 'repo', title: 'No tables yet', body: 'Make the first one column by column, or run your migrations.', action: !server.readOnly && <Button variant="primary" icon={<Plus size={14} />} onClick={onNew}>New table</Button> }} />
+      empty={{ art: 'repo', title: 'No tables yet', body: 'Create the first one.', action: !server.readOnly && <Button variant="primary" icon={<Plus size={14} />} onClick={onNew}>New table</Button> }} />
   )
 }

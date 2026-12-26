@@ -43,7 +43,7 @@ export function ActivityView({ server }: { server: DbServer }) {
               <tr key={r.id}><td className="num">{r.id}</td><td>{r.user}</td><td>{r.database ?? <span className="faint">—</span>}</td><td>{/^(active|query|execute)$/i.test(r.state) ? <Pill tone="green">{r.state}</Pill> : <span className="muted">{r.state || '—'}</span>}</td><td className="num">{lasted(r.seconds)}</td>
                 <td className="mono"><span className="fade-end">{r.query || <span className="faint">—</span>}</span></td>
                 {!server.readOnly && <td className="db-struct-do"><IconButton small label={`Stop the statement of ${r.id}`} onClick={() => stop(r.id, false)}><Ban size={13} /></IconButton>
-                  <IconButton small label={`Close connection ${r.id}`} onClick={() => confirmAction(`Close connection ${r.id}?`, 'What it is doing is undone, and its app has to connect again.', 'Close connection', () => stop(r.id, true))}><OctagonX size={13} /></IconButton></td>}</tr>
+                  <IconButton small label={`Close connection ${r.id}`} onClick={() => confirmAction(`Close connection ${r.id}?`, 'Its work is undone and its app must reconnect.', 'Close connection', () => stop(r.id, true))}><OctagonX size={13} /></IconButton></td>}</tr>
             ))}</tbody>
           </table></div>
         )}</Ghost>
@@ -69,13 +69,13 @@ export function UsersView({ server }: { server: DbServer }) {
   })
   const pick = (u: DbUser, what: string) => {
     const who = { name: u.name, host: u.host ?? undefined }
-    if (what === 'password') openForm({ title: `New password for ${u.name}`, icon: <KeyRound size={16} />, submitLabel: 'Set password', description: 'Apps that use the old one can’t connect any more.', fields: [{ key: 'password', label: 'Password', type: 'password', required: true }], onSubmit: ({ password }) => alter(server, null, { action: 'setPassword', ...who, password }, `Set a new password for ${u.name}`) })
+    if (what === 'password') openForm({ title: `New password for ${u.name}`, icon: <KeyRound size={16} />, submitLabel: 'Set password', description: 'Apps using the old one can’t connect.', fields: [{ key: 'password', label: 'Password', type: 'password', required: true }], onSubmit: ({ password }) => alter(server, null, { action: 'setPassword', ...who, password }, `Set a new password for ${u.name}`) })
     if (what === 'grant') openForm({
       title: `Give ${u.name} access`, icon: <ShieldPlus size={16} />, submitLabel: 'Give access',
       fields: [{ key: 'database', label: 'Database', type: 'select', required: true, options: (databases.data ?? []).filter(d => !d.system).map(d => d.name) }, { key: 'level', label: 'May', type: 'select', required: true, options: [{ value: 'read', label: 'Read' }, { value: 'write', label: 'Read and change rows' }, { value: 'all', label: 'Everything' }] }],
       onSubmit: ({ database, level }) => alter(server, database, { action: 'grant', ...who, database, level }, `${u.name} can use ${database}`),
     })
-    if (what === 'drop') confirmAction(`Drop “${u.name}”?`, 'Apps that sign in with it can’t connect any more.', 'Drop user', async () => { const problem = await alter(server, null, { action: 'dropUser', ...who }, `Dropped ${u.name}`); if (problem) useUi.getState().toast({ text: problem, tone: 'error' }) })
+    if (what === 'drop') confirmAction(`Drop “${u.name}”?`, 'Apps using it can’t connect.', 'Drop user', async () => { const problem = await alter(server, null, { action: 'dropUser', ...who }, `Dropped ${u.name}`); if (problem) useUi.getState().toast({ text: problem, tone: 'error' }) })
   }
   const columns = useMemo<TableColumn<DbUser>[]>(() => [
     { id: 'name', header: 'User', hideable: false, card: 'title', sortValue: u => u.name, cell: u => <strong>{u.name || <span className="faint">Anyone</span>}</strong> },
@@ -101,8 +101,8 @@ export function ObjectsView({ server, database }: { server: DbServer; database: 
     { id: 'download', label: 'Download', icon: <Download size={15} />, formats: [{ value: 'sql', label: 'Their code', hint: '.sql' }], run: async (some, clear) => { const name = `${database} objects`; if (await downloadFiles(name, () => [{ path: `${name}.sql`, read: () => some.filter(o => o.definition).map(o => `-- ${o.kind} ${o.name}\n${o.definition}`).join('\n\n') }])) clear() } }] : []),
   table: { Name: o => o.name, Schema: o => o.schema ?? '', Kind: o => o.kind, About: o => o.about ?? '', Code: o => o.definition ?? '' } })
   if (objects.error) return <Trouble text={objects.error.message} />
-  if (objects.data && !objects.data.length) return <EmptyState compact art="tasks" title="No functions or triggers">Functions, triggers, enums and extensions made in this database are listed here with their code.</EmptyState>
-  const drop = (o: DbObject) => confirmAction(`Drop “${o.name}”?`, 'It is deleted, for good. If something still uses it, the server refuses.', `Drop ${o.kind === 'type' ? 'enum' : o.kind}`, async () => {
+  if (objects.data && !objects.data.length) return <EmptyState compact art="tasks" title="No functions or triggers">Functions, triggers and enums show up here.</EmptyState>
+  const drop = (o: DbObject) => confirmAction(`Drop “${o.name}”?`, 'This can’t be undone.', `Drop ${o.kind === 'type' ? 'enum' : o.kind}`, async () => {
     const problem = await alter(server, database, { action: 'dropObject', kind: o.kind, name: o.name, schema: o.schema, about: o.about }, `Dropped ${o.name}`)
     if (problem) useUi.getState().toast({ text: problem, tone: 'error' })
   })

@@ -47,7 +47,7 @@ test('a bug on a page becomes a task, with what went wrong while it was recorded
 
   // The page may ask our worker for nothing but this, and is told nothing while it isn't recorded.
   await page.getByRole('button', { name: 'Record the bug' }).click()
-  await expect(page.getByText('Go to the tab and make the bug happen.')).toBeVisible()
+  await expect(page.getByText('Make the bug happen in the tab.')).toBeVisible()
   await expect(page.getByText('1 problem so far')).toBeVisible() // the picture that isn't there
   await shop.getByRole('button', { name: 'Pay' }).click()
   await expect(page.getByText('4 problems so far')).toBeVisible()

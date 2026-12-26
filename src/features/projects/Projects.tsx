@@ -72,7 +72,7 @@ export function Projects() {
                       {done > 0 && <li data-part="done">{done} done</li>}{doing > 0 && <li data-part="doing">{doing} in progress</li>}{todo > 0 && <li data-part="todo">{todo} to do</li>}
                     </ul>
                   </div>
-                ) : <p className="project-empty">No tasks yet. Open the project to plan its roadmap.</p>}
+                ) : <p className="project-empty">No tasks yet.</p>}
                 <footer>
                   {next ? <span className={cx('project-next', late(next.targetDate) && 'late')}><Flag size={13} aria-hidden="true" />{next.title}{next.targetDate && <span className="faint"> · {day(next.targetDate)}</span>}</span>
                     : <span className="faint">No milestone ahead</span>}
@@ -84,7 +84,7 @@ export function Projects() {
           })}
         </div>{ticks.dock}</div>
       ) : <EmptyState art="projects" title="No projects yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={newProject}>New project</Button>}>
-        A project holds a roadmap, its tasks, notes and docs, and follows its GitHub repo.</EmptyState>}</Ghost>
+        Start from a GitHub repo, or without one.</EmptyState>}</Ghost>
     </Page>
   )
 }

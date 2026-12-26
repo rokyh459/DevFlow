@@ -71,9 +71,9 @@ export function Notifications() {
   return <>
     <ScopeNotice scope="notifications" />
     {p.error && !p.items.length ? <Problem error={p.error} retry={p.retry} /> : <Ghost on={!p.loaded}>{!items.length
-      ? p.loaded && <><div className="toolbar">{lead}</div><EmptyState art="approvals" title={all ? 'No notifications' : 'You’re all caught up'}>{all ? 'Reviews asked of you, mentions and answers show up here.' : 'New reviews, mentions and answers show up here.'}</EmptyState></>
+      ? p.loaded && <><div className="toolbar">{lead}</div><EmptyState art="approvals" title={all ? 'No notifications' : 'You’re all caught up'}>{all ? 'Nothing from GitHub yet.' : 'You’re up to date.'}</EmptyState></>
       : <GhList id="notifications" projectId="account" noun={['notification', 'notifications']} items={items} columns={noteColumns} filters={filters} rowId={n => n.id} open={n => open(n, n.type === 'PullRequest')} lead={lead}
-        actions={items.some(n => n.unread) && <Button small icon={<CheckCheck size={14} />} onClick={() => confirmAction('Mark every notification read?', 'Also those further down that aren’t loaded yet. They stay under All.', 'Mark all read', () => accountAct('account.notification.clear', {}))}>Mark all read</Button>}
+        actions={items.some(n => n.unread) && <Button small icon={<CheckCheck size={14} />} onClick={() => confirmAction('Mark every notification read?', 'Includes those not loaded yet.', 'Mark all read', () => accountAct('account.notification.clear', {}))}>Mark all read</Button>}
         more={p.more ? { load: p.error ? p.retry : p.loadMore, loading: p.busy, failed: !!p.error } : null} icon={() => ({ icon: <CircleDot size={18} /> })} row={row} />}</Ghost>}
   </>
 }
@@ -115,7 +115,7 @@ export function Work({ kind }: { kind: 'issue' | 'pr' }) {
       <Segmented<'open' | 'closed'> size="s" label="State" value={state} onChange={v => setParam('state', v === 'open' ? null : v)} options={[{ value: 'open', label: 'Open' }, { value: 'closed', label: 'Closed' }]} />
     </div>
     {p.error && !p.items.length ? <Problem error={p.error} retry={p.retry} /> : <Ghost key={id} on={!p.loaded}>{!items.length
-      ? p.loaded && <EmptyState art="repo" title={`No ${state} ${noun}s ${NONE[role]}`}>From every repo you can see, not only your projects.</EmptyState>
+      ? p.loaded && <EmptyState art="repo" title={`No ${state} ${noun}s ${NONE[role]}`}>They come from every repo you can see.</EmptyState>
       : <GhList id={`my-${kind}`} projectId="account" noun={[noun, `${noun}s`]} items={items} columns={workColumns} filters={filters} rowId={i => `${i.repo}#${i.number}`} open={i => visit(i.url)} pageKey={id}
         more={p.more ? { load: p.error ? p.retry : p.loadMore, loading: p.busy, failed: !!p.error } : null} icon={() => ({ icon: <CircleDot size={18} /> })} row={i => <WorkRow key={`${i.repo}#${i.number}`} item={i} />} />}</Ghost>}
   </>

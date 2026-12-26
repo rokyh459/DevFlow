@@ -143,7 +143,7 @@ test('a skill is added to a project with a pull request, once', async ({ blank: 
   await app.getByRole('button', { name: 'Reload' }).click()
   await app.getByRole('link', { name: 'lint', exact: true }).click()
   await use.getByRole('button', { name: 'Update' }).click()
-  await expect(use).toContainText('Merge it to bring the copy up to date.')
+  await expect(use).toContainText('Merge it to update.')
   await shot(app, 'use')
   await app.setViewportSize({ width: 420, height: 800 })
   await shot(app, 'narrow')

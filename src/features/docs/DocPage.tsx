@@ -68,7 +68,7 @@ export function DocPage({ project, id, scope }: { project: Project | null; id: s
       const r = await googleAct<{ documentId: string }>('docs.fromDevflow', { docId: id })
       if (r && !there) await act('doc.link', { projectId: doc.projectId, fileId: r.documentId, name: doc.title, mime: 'application/vnd.google-apps.document' }, { quiet: true })
     }
-    if (there) confirmAction(`Replace the text of “${there.name}”?`, 'It was copied from this doc before. Its text becomes this doc’s again: what was changed or commented in Google Docs is lost there.', 'Replace text', go)
+    if (there) confirmAction(`Replace the text of “${there.name}”?`, 'Changes and comments made in Google Docs are lost.', 'Replace text', go)
     else await go()
   }
   const pick = (v: string) => {
@@ -82,11 +82,11 @@ export function DocPage({ project, id, scope }: { project: Project | null; id: s
     else if (v === 'history') openVersions('doc', doc)
     else if (v === 'rename') openForm({
       title: 'Title and description', submitLabel: 'Save',
-      fields: [{ key: 'title', label: 'Title', required: true, initial: doc.title }, { key: 'description', label: 'Description', initial: doc.description ?? '', placeholder: 'One sentence: what this doc is for' }],
+      fields: [{ key: 'title', label: 'Title', required: true, initial: doc.title }, { key: 'description', label: 'Description', initial: doc.description ?? '', placeholder: 'What is this doc for?' }],
       onSubmit: async ({ title, description }) => { await act('doc.update', { id, title, description: description.trim() }, { quiet: true }) },
     })
     else if (v === 'publish') openForm({
-      title: 'Publish to the repo', description: `Opens a pull request in ${project!.repo} that adds this doc as a file.`, submitLabel: 'Open pull request',
+      title: 'Publish to the repo', description: `Opens a pull request in ${project!.repo}.`, submitLabel: 'Open pull request',
       fields: [{ key: 'path', label: 'File', required: true, initial: `docs/${doc.format === 'file' ? doc.file!.name : `${slug}.${doc.format}`}` }],
       onSubmit: async ({ path }) => { await repoAct('doc.publish', { projectId: project!.id, docId: id, path }) },
     })
@@ -236,7 +236,7 @@ function Editor({ doc, crumbs }: { doc: Doc; crumbs: { label: string; href: stri
     <Page title={doc.title} crumbs={crumbs} meta={dirty ? 'Not saved yet' : undefined} actions={<>
       <Button variant="ghost" onClick={leave}>{dirty ? 'Discard' : 'Close'}</Button>
       <Button variant="primary" loading={busy} disabled={problems.length > 0} onClick={save}>Save</Button></>}>
-      {changedElsewhere && <p className="notice amber"><TriangleAlert size={15} /><span>This doc was changed while you were editing. Saving replaces that version. <button type="button" className="link-btn" onClick={() => { saved.current = doc.body; setBody(doc.body) }}>Load it instead</button></span></p>}
+      {changedElsewhere && <p className="notice amber"><TriangleAlert size={15} /><span>Changed while you were editing. Saving replaces that version. <button type="button" className="link-btn" onClick={() => { saved.current = doc.body; setBody(doc.body) }}>Load it instead</button></span></p>}
       {problems.length > 0 && <div className="notice amber" role="status"><TriangleAlert size={15} /><div><strong>Fix this before saving</strong><ul className="problems">{problems.slice(0, 6).map(p => <li key={p}>{p}</li>)}</ul></div></div>}
       <div className="doc-editor">
         <textarea ref={area} className="textarea code-edit" aria-label={doc.format === 'page' ? `${doc.title}, HTML` : `${doc.title}, ${TEMPLATES[doc.template].label}`} spellCheck={doc.format !== 'page'} value={body} onChange={e => setBody(e.target.value)}

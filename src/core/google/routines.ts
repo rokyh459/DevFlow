@@ -140,7 +140,7 @@ export function syncRoutines(before?: () => Promise<unknown>): Promise<void> {
     if (!any && !last?.count) return
     const report = (s: Omit<RoutineStatus, 'at'>) => setKV(ROUTINE_STATUS_KEY, { at: new Date().toISOString(), ...s })
     try {
-      if (!(await canSyncDeadlines())) throw new Error('Google hasn’t let DevFlow keep a calendar of its own. Edit a routine and turn its calendar off and on to ask again.')
+      if (!(await canSyncDeadlines())) throw new Error('Calendar access is missing. Turn the routine’s calendar off and on again.')
       const cal = await deadlineCalendar(any > 0)
       if (!cal) return void await report({ ok: true, count: 0 })
       let now = await read(cal)

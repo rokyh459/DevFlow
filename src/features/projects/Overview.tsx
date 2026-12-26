@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react'
-import { CircleDot, ExternalLink, Flag, GitPullRequest, Github, MoreHorizontal, RefreshCw, Unplug, Workflow } from 'lucide-react'
+import { ArrowLeftRight, CircleDot, ExternalLink, Flag, GitPullRequest, Github, MoreHorizontal, RefreshCw, Unplug, Workflow } from 'lucide-react'
 import { isClosed, isReady, progressOf, rankReady, weightOf } from '../../core/model/plan'
 import { refreshRepo } from '../../core/github/automation'
 import { StatusLabel, StatusSelect } from '../statuses/status'
@@ -9,13 +9,14 @@ import { ago, dueLabel, plural } from '../../app/format'
 import { act, projectHref, usePlan, useRecords, useSnapshot, useTasks } from '../../app/hooks'
 import { confirmAction } from '../../app/FormDialog'
 import { href, setParam } from '../../app/router'
-import { Avatar, ButtonLink, Card, CardHeader, Ghost, IconButton, Menu, DateField, EmptyState, Pill, useGhosted } from '../../ui'
+import { Avatar, Button, ButtonLink, Card, CardHeader, Ghost, IconButton, Menu, DateField, EmptyState, Pill, useGhosted } from '../../ui'
 import { ListCard, ListItem } from '../home/cards'
 import { MarkdownField } from '../tasks/TaskDetail'
 import { TaskRow } from '../tasks/TaskRow'
 import { NoteItem } from '../notes/NoteItem'
 import { ProjectGoogle } from '../google/ProjectGoogle'
 import { SNAP } from '../../app/samples'
+import { connectRepo } from './NewProject'
 
 export const COLORS = ['#4f6ef7', '#7c5ce0', '#c24fa0', '#d9534f', '#c9822b', '#2f9e6b', '#1f93a8', '#5c6675']
 
@@ -52,10 +53,11 @@ export function Overview({ project }: { project: Project }) {
   return (
     <Ghost on={false}><div className="overview" data-aside={aside || undefined}>
       <div className="stack">
-        <EditableText className="goal" value={project.goal} label="Goal" placeholder="Add a goal: what is this for, and when is it done?" onSave={goal => update({ goal })} />
+        <EditableText className="goal" value={project.goal} label="Goal" placeholder="Add a goal" onSave={goal => update({ goal })} />
         {empty ? (
-          <EmptyState compact art="roadmap" title="Start with a plan" actions={<ButtonLink variant="primary" href={href(projectHref(project, 'roadmap'))}>Build the roadmap</ButtonLink>}>
-            Break the goal into phases, milestones and tasks, or ask your agent: “plan {project.name} in DevFlow”.</EmptyState>
+          <EmptyState compact art="roadmap" title="Start with a plan" actions={<><ButtonLink variant="primary" href={href(projectHref(project, 'roadmap'))}>Build the roadmap</ButtonLink>
+            {!project.repo && <Button icon={<Github size={14} />} onClick={() => connectRepo(project)}>Connect a repo</Button>}</>}>
+            Add phases and tasks, or ask your agent: “plan {project.name} in DevFlow”.</EmptyState>
         ) : <Standing project={project} tasks={data.tasks} update={update} />}
 
         {doing.length > 0 && <ListCard title="In progress" count={doing.length} all={next.length ? undefined : tasks}>{doing.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} />)}</ListCard>}
@@ -84,7 +86,7 @@ export function Overview({ project }: { project: Project }) {
 
 type Update = (patch: Partial<Project>) => unknown
 
-/** How much is done, in one bar, with the two things that go with it: the project's status and its date. */
+/** How much is done, in one bar, with what goes with it: the project's status, its date, and a repo while it has none. */
 export function Standing({ project, tasks, update }: { project: Project; tasks: Task[]; /** Without it, only to read. */ update?: Update }) {
   const { percent, done, total } = progressOf(tasks)
   const ids = new Set(tasks.map(t => t.id))
@@ -97,6 +99,7 @@ export function Standing({ project, tasks, update }: { project: Project; tasks: 
       <header>
         <p><strong>{percent}%</strong> done</p>
         {update ? <div className="standing-set">
+          {!project.repo && <Button size="s" variant="ghost" icon={<Github size={14} />} onClick={() => connectRepo(project)}>Connect a repo</Button>}
           <StatusSelect record={project} of="project" size="s" variant="ghost" onChange={update} />
           <DateField size="s" variant="ghost" label="Target date" placeholder="Target date" value={project.targetDate} onChange={targetDate => update({ targetDate })} />
         </div> : <StatusLabel record={project} />}
@@ -119,13 +122,13 @@ function RepoCard({ project, repo, snap: read, update }: { project: Project; rep
   const snap = read ?? SNAP
   const failing = snap.pulls.some(p => p.state === 'open' && p.checks === 'failing')
   const commit = snap.commits[0]
-  const pick = (v: string) => (v === 'open' ? window.open(`https://github.com/${repo}`, '_blank', 'noopener') : v === 'read' ? refreshRepo(project) : v === 'follow' ? update({ automation: !project.automation })
-    : confirmAction(`Disconnect ${repo}?`, 'Tasks keep their links, but stop following the repo. Nothing changes on GitHub.', 'Disconnect', () => act('project.update', { id: project.id, repo: null })))
+  const pick = (v: string) => (v === 'open' ? window.open(`https://github.com/${repo}`, '_blank', 'noopener') : v === 'read' ? refreshRepo(project) : v === 'follow' ? update({ automation: !project.automation }) : v === 'change' ? connectRepo(project)
+    : confirmAction(`Disconnect ${repo}?`, 'Tasks keep their links. Nothing changes on GitHub.', 'Disconnect', () => act('project.update', { id: project.id, repo: null })))
   return (
     <Card className="home-list repo-card">
       <CardHeader title={<><Github size={15} aria-hidden="true" /><span title={repo}>{repo.split('/')[1]}</span></>} actions={
         <Menu label="GitHub actions" placement="bottom-end" onPick={pick} items={[{ value: 'open', label: 'Open on GitHub', icon: <ExternalLink size={14} /> }, { value: 'read', label: 'Read the repo now', icon: <RefreshCw size={14} /> },
-          { value: 'follow', label: 'Follow GitHub', icon: <Workflow size={14} />, checked: project.automation, hint: 'Moves tasks' }, 'divider', { value: 'disconnect', label: 'Disconnect repo…', icon: <Unplug size={14} />, danger: true }]}
+          { value: 'follow', label: 'Follow GitHub', icon: <Workflow size={14} />, checked: project.automation, hint: 'Moves tasks' }, 'divider', { value: 'change', label: 'Connect a different repo…', icon: <ArrowLeftRight size={14} /> }, { value: 'disconnect', label: 'Disconnect repo…', icon: <Unplug size={14} />, danger: true }]}
           trigger={p => <IconButton small label="GitHub actions" {...p}><MoreHorizontal size={15} /></IconButton>} />} />
       {snap.error && <p className="notice amber">{snap.error}</p>}
       <Ghost on={!read}><div className="rows">

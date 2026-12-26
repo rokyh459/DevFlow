@@ -75,7 +75,7 @@ function FolderForm({ folder, at, close }: { folder: Collection | null; at: { pr
       // A value a script gave it would hide the one that was just written.
       if (folder) await changeApi(s => ({ ...s, folders: { ...s.folders, [folder.id]: (s.folders?.[folder.id] ?? []).filter(x => safe.vars.find(y => y.name === x.name)?.value === folder.vars.find(y => y.name === x.name)?.value) } }))
       if (folder && v.projectId !== folder.projectId) await moveTo(folder.id, v.projectId, folders, requests)
-      if (secrets.length) useUi.getState().toast({ text: `Saved. ${plural(secrets.length, 'secret')} in it ${secrets.length === 1 ? 'is now a variable' : 'are now variables'}, on this computer only` })
+      if (secrets.length) useUi.getState().toast({ text: `Saved. ${plural(secrets.length, 'secret')} kept on this computer only` })
       close()
     } finally { setBusy(false) }
   }
@@ -150,7 +150,7 @@ function EnvironmentForm({ start, active, missing, close }: { start: { shared: V
         {(vars.length > 10 || find) && <SearchField size="s" value={find} onChange={setFind} placeholder="Find a variable" aria-label="Find a variable" />}
         <VarRows key={at} secrets focus={missing[0]} list={vars} onChange={setVars} find={find} bad={bad} />
         {bad ? <p className="field-error" role="alert"><span>{!bad.name.trim() ? 'Give every variable a name.' : NAME.test(bad.name.trim()) ? `There are two variables called ${bad.name.trim()}.` : `“${bad.name}” can’t be a name. Use letters, numbers, dots, - and _.`}</span>{wrong.in.id !== at && <button type="button" className="link-btn" onClick={() => setAt(wrong.in.id)}>Show it in {wrong.in.name || 'Environment'}</button>}</p>
-          : <p className="field-hint">Write <code>{'{{name}}'}</code> in a request to use one. {env ? 'These win over those of every environment.' : v.environments.length ? 'An environment’s own win over these.' : 'An environment, like Local or Staging, has values of its own.'}</p>}
+          : <p className="field-hint">Write <code>{'{{name}}'}</code> in a request to use one. {env ? 'Override every environment.' : v.environments.length ? 'An environment’s own win over these.' : 'For example Local or Staging.'}</p>}
       </div>
     </WindowForm>
   )
@@ -164,7 +164,7 @@ function Past({ open }: { open: (d: RequestDraft) => void }) {
   return (
     <WindowPanel label="History" tools={!!data?.length && <Button size="s" variant="ghost" onClick={() => void clearHistory()}>Clear</Button>}>
       {error ? <EmptyState compact art="missing" title="The history can’t be opened" actions={<Button size="s" onClick={() => void clearHistory()}>Clear it</Button>}>{error.message}</EmptyState>
-        : data && !data.length ? <EmptyState compact art="clear" title="Nothing sent yet">The last 100 requests are kept here, on this computer only.</EmptyState>
+        : data && !data.length ? <EmptyState compact art="clear" title="Nothing sent yet">Last 100 requests, on this computer only.</EmptyState>
         : <Ghost on={!data}>{(data?.length ?? 0) > 6 && <SearchField size="s" value={text} onChange={setText} placeholder="Find a request" aria-label="Find in the history" />}{words && !list.length && <p className="muted">No request matches.</p>}<ul className="api-past">{list.map(s => <li key={s.id}><button type="button" onClick={() => open(draftOf(s.request))}>
           <Method method={s.request.method} url={s.request.url} /><span className="mono">{s.request.url}</span>
           <Pill tone={s.status === null ? 'red' : toneOf(s.status)}>{s.status ?? 'Failed'}</Pill><span className="faint">{ago(s.at)}</span>
@@ -182,7 +182,7 @@ const readSource = (s: Source): Read => { try { return { found: detect(s.text, s
 /** What was recognised, in a line. */
 const sayFound = (f: Found): string => {
   if (f.kind === 'request') return `A cURL command: ${f.request.method} ${f.request.url}`
-  if (f.kind === 'address') return 'An address. The file there is read first.'
+  if (f.kind === 'address') return 'The file at that address is read first.'
   if (f.kind === 'environment') return `The environment ${f.environment.name}, with ${plural(f.environment.vars.length, 'variable')}`
   const folders = countFolders(f.folder)
   return `${f.from}: ${f.folder.title}, ${plural(countRequests(f.folder), 'request')}${folders ? ` in ${plural(folders, 'folder')}` : ''}${f.left.length ? `, without ${f.left.join(', ')}` : ''}`
@@ -208,7 +208,7 @@ function Import({ projectId: first, open, close }: { projectId: string | null; o
   const get = async (url: string) => {
     const a = await sendRequest({ method: 'GET', url, headers: [] })
     if (a.status >= 400) throw new Error(`The server answered ${a.status} ${a.statusText}`.trim() + '. Look at the address.')
-    if (a.text === undefined || a.cut) throw new Error('What is there isn’t a text that can be read whole.')
+    if (a.text === undefined || a.cut) throw new Error('That address has no readable text.')
     add([{ name: url, text: a.text, at: url }]); setText('')
   }
   const submit = async (e: React.FormEvent) => {
@@ -234,13 +234,13 @@ function Import({ projectId: first, open, close }: { projectId: string | null; o
   }
   const one = found.length === 1 ? found[0].kind : null
   const go = one === 'request' ? 'Open the request' : one === 'address' ? 'Read the file' : requests ? `Import ${plural(requests, 'request')}` : 'Import'
-  const notes = [...(again.length ? [`${again.join(' and ')} ${again.length === 1 ? 'is' : 'are'} here already: this adds another.`] : []), ...(trees.some(hasScripts) ? ['It has scripts, which run when its requests are sent.'] : [])]
+  const notes = [...(again.length ? [`${again.join(' and ')} already here. This adds another.`] : []), ...(trees.some(hasScripts) ? ['Its scripts run when you send requests.'] : [])]
   return (
     <WindowForm size="l" title="Import" onSubmit={e => void submit(e)} onClose={close}
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button type="submit" variant="primary" loading={busy} disabled={files.length ? read.some(r => r.error) : !text.trim()}>{go}</Button></>}>
       <div className="api-import" data-over={over || undefined} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false) }} onDrop={e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setOver(false); addFiles(e.dataTransfer.files) }}>
         {files.length ? <ul className="api-files" aria-label="To import">{files.map((f, i) => <li key={i} data-bad={!!read[i].error || undefined}>{read[i].error ? <TriangleAlert size={15} aria-hidden="true" /> : <FileIcon size={15} aria-hidden="true" />}<span><span className="mono">{f.name}</span><span className="muted">{read[i].found ? sayFound(read[i].found!) : read[i].error}</span></span><IconButton small label={`Take out ${f.name}`} onClick={() => setFiles(files.filter((_, n) => n !== i))}><X size={14} /></IconButton></li>)}</ul>
-          : <TextArea className="code-edit" autoFocus autosize rows={5} maxRows={14} spellCheck={false} aria-label="What to import" invalid={!!error} placeholder={'Paste here, or drop files:\na Postman collection or environment, an OpenAPI file or its address,\na .env file, or a cURL command'} value={text} onChange={e => { setText(e.target.value); setError('') }} />}
+          : <TextArea className="code-edit" autoFocus autosize rows={5} maxRows={14} spellCheck={false} aria-label="What to import" invalid={!!error} placeholder={'Paste or drop Postman, OpenAPI, .env or cURL'} value={text} onChange={e => { setText(e.target.value); setError('') }} />}
         {error ? <p className="field-error" role="alert">{error}</p> : !files.length && typed?.found && <p className="api-found" role="status"><CircleCheck size={15} aria-hidden="true" /><span>{sayFound(typed.found)}</span></p>}
         {notes.map(n => <p key={n} className="field-hint">{n}</p>)}
         <div className="api-import-row">
@@ -279,7 +279,7 @@ function Cookies() {
   const add = (e: React.FormEvent) => { e.preventDefault(); const c: Cookie = { domain: v.domain.trim().toLowerCase().replace(/^https?:\/\/|[/:].*$/g, ''), name: v.name.trim(), value: v.value, path: '/', expires: null, secure: false, httpOnly: false, hostOnly: true }; if (!c.domain || !c.name) return; change(l => [...l.filter(x => !same(x, c)), c]); setV({ ...v, name: '', value: '' }) }
   return <WindowPanel label="Cookies" tools={jar.length > 0 && <Button size="s" variant="ghost" onClick={() => change(() => [])}>Clear</Button>}>
     <div className="stack">
-      {!jar.length ? <EmptyState compact art="clear" title="No cookies">What servers set is kept here, encrypted on this computer, and sent back to them.</EmptyState>
+      {!jar.length ? <EmptyState compact art="clear" title="No cookies">Encrypted, on this computer only.</EmptyState>
         : sites.map(d => <section key={d} className="api-jar"><h3>{d}</h3><ul>{jar.filter(c => c.domain === d).map(c => <li key={`${c.name}${c.path}`}><span className="mono">{c.name}</span><span className="mono" title={c.value}>{c.value}</span><span className="faint">{c.path === '/' ? '' : `${c.path} · `}{c.expires ? new Date(c.expires).toLocaleDateString() : 'Session'}</span><IconButton small label={`Remove ${c.name}`} onClick={() => change(l => l.filter(x => !same(x, c)))}><X size={14} /></IconButton></li>)}</ul></section>)}
       <form className="api-cookie-add" onSubmit={add}><Input size="s" value={v.domain} aria-label="Site" placeholder="localhost" onChange={e => setV({ ...v, domain: e.target.value })} /><Input size="s" value={v.name} aria-label="Name of the cookie" placeholder="Name" onChange={e => setV({ ...v, name: e.target.value })} /><Input size="s" value={v.value} aria-label="Value of the cookie" placeholder="Value" onChange={e => setV({ ...v, value: e.target.value })} /><Button size="s" type="submit" disabled={!v.domain.trim() || !v.name.trim()}>Add</Button></form>
     </div>

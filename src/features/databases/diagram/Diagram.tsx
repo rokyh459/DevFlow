@@ -37,7 +37,7 @@ export function Diagram({ server, database, open }: { server: DbServer; database
   const model = useMemo(() => schema.data && modelOf(schema.data, mode), [schema.data, mode])
   if (schema.error) return <p className="notice red" role="alert"><TriangleAlert size={15} /><span>{schema.error.message}</span></p>
   if (!model) return <BlockGhost />
-  if (!model.cards.length) return <EmptyState compact art="tasks" title="No tables to draw">Tables made in this database show up here, tied by their foreign keys.</EmptyState>
+  if (!model.cards.length) return <EmptyState compact art="tasks" title="No tables to draw">Tables show up here.</EmptyState>
   const stage = <Stage {...{ model, mode, at, full, setFull, active, setActive, hidden, view, left }} name={database === 'main' ? server.name : database} open={open}
     setMode={m => { setMode(m); write(`${at}:mode`, m); view.current = null }} setHidden={h => { setHidden(h); write(`${at}:hidden`, [...h]) }} />
   return full ? <Portal>{stage}</Portal> : stage

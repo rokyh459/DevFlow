@@ -64,7 +64,7 @@ test('a folder without git is linked too, and one that goes away says so', async
   await expect(page.locator('.folder-card')).toContainText('plain')
   await expect(page.getByText('Nothing to run here')).toBeVisible() // no changes to show, so what it runs comes first
   await page.getByRole('radio', { name: 'Changes' }).or(page.getByRole('button', { name: 'Changes', exact: true })).click()
-  await expect(page.getByText('Git doesn’t follow this folder')).toBeVisible()
+  await expect(page.getByText('Not a git repo.')).toBeVisible()
   await shot(page, 'plain')
   rmSync(join(home, 'code/plain'), { recursive: true })
   await page.getByRole('button', { name: 'Read the folder again' }).click()
@@ -104,7 +104,7 @@ test('scripts are started, read along with and stopped, also after DevFlow is lo
   await expect(log.locator('.log-line')).toHaveText([/asked for \/cart/])
   await log.getByRole('button', { name: 'Clear search' }).click()
   await log.getByRole('button', { name: 'Clear what is shown' }).click()
-  await expect(log.locator('pre')).toHaveText('Cleared. What it says from now on comes here.')
+  await expect(log.locator('pre')).toHaveText('Cleared.')
   await fetch(`${address}/pay`)
   await expect(log.locator('.log-line')).toHaveText([/asked for \/pay/])
   // Stopped and started from here: it is another log then.

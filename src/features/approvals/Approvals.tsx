@@ -14,11 +14,11 @@ import { currentWorkspace } from '../../core/workspace/scope'
 async function decide(id: string, decision: 'once' | 'hour' | 'deny') {
   const toast = useUi.getState().toast
   const r = await chrome.runtime.sendMessage({ type: 'devflow:decide', id, decision, workspace: currentWorkspace() }).catch(e => ({ ok: false, error: (e as Error).message }))
-  if (!r?.ok) return toast({ text: r?.error ?? 'DevFlow’s background worker didn’t answer. Try again.', tone: 'error' })
+  if (!r?.ok) return toast({ text: r?.error ?? 'DevFlow didn’t answer. Try again.', tone: 'error' })
   const a = r.approval as Approval
   if (a.status === 'done') toast({ text: (a.result as any)?.summary ?? 'Done' })
   else if (a.status === 'failed') toast({ text: a.error ?? 'That failed.', tone: 'error' })
-  else if (a.status === 'expired') toast({ text: 'That request had expired. Nothing was changed.', tone: 'error' })
+  else if (a.status === 'expired') toast({ text: 'That request had expired.', tone: 'error' })
 }
 
 const STATUS: Record<Approval['status'], { text: string; tone: Tone }> = {
@@ -35,7 +35,7 @@ export function Approvals() {
   return (
     <Page title="Approvals" icon={ShieldCheck}>
       {sorted.length ? sorted.map(a => <ApprovalCard key={a.id} approval={a} />) : (
-        <EmptyState art="approvals" title="Nothing is waiting">When an agent wants to change a project’s GitHub repo, your GitHub account or a connected Google service, it asks here first.</EmptyState>
+        <EmptyState art="approvals" title="Nothing is waiting">Changes agents want to make on GitHub or Google wait here.</EmptyState>
       )}
       {past.length > 0 && (
         <Section title="Earlier">
@@ -77,7 +77,7 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
       </header>
       <Changes approval={approval} />
       <footer>
-        {approval.always && <p className="muted">This kind of change is asked about every time.</p>}
+        {approval.always && <p className="muted">Always asks.</p>}
         <span className="page-spacer" />
         <Button variant="ghost" icon={<X size={14} />} disabled={!!busy} loading={busy === 'deny'} onClick={() => answer('deny')}>Deny</Button>
         <span className="split">

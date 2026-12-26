@@ -51,7 +51,7 @@ function ServerForm({ start, onClose }: { start: Start; onClose: () => void }) {
       if (path) set({ host: path, name: v.name === filename ? '' : v.name })
     } catch (e) {
       const message = (e as Error).message
-      setTest({ ok: false, text: message.includes('Unknown database request') ? 'Update the DevFlow helper and reload the extension to select a file.' : message })
+      setTest({ ok: false, text: message.includes('Unknown database request') ? 'Update the DevFlow helper to pick a file.' : message })
     } finally { setChoosing(false) }
   }
   const name = v.name.trim() || (sqlite ? v.host.trim().split(/[\\/]/).pop() || 'SQLite' : `${ENGINES[v.engine].label} on ${v.host}:${v.port}`)
@@ -77,15 +77,14 @@ function ServerForm({ start, onClose }: { start: Start; onClose: () => void }) {
 
   return (
     <WindowForm name={name} title={start.server ? 'Edit connection' : sqlite ? 'Open SQLite file' : storage ? 'Add object storage' : cache ? 'Add a cache' : 'Add a database'} onSubmit={save}
-      description={start.server ? undefined : 'Saved only on this computer, with the password encrypted. It’s never in your backup.'}
+      description={start.server ? undefined : 'Kept on this computer only, password encrypted.'}
       footer={<>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
         <Button icon={<PlugZap size={14} />} loading={test === 'testing'} onClick={run} disabled={!valid}>Test</Button>
         <Button type="submit" variant="primary" loading={busy} disabled={!valid}>{start.server ? 'Save' : sqlite ? 'Open file' : 'Connect'}</Button>
       </>}>
       <div className="db-form">
-        {!sqlite && !start.server && !start.found && <Field label={storage ? 'Paste an endpoint' : 'Paste a connection URL'} optional error={wrong ? `That isn’t ${storage ? 'an endpoint URL' : cache ? 'a Redis URL' : 'a database URL'} DevFlow knows.` : undefined}
-          hint={known ? 'Filled in below.' : 'Fills in the fields below for you.'}>
+        {!sqlite && !start.server && !start.found && <Field label={storage ? 'Paste an endpoint' : 'Paste a connection URL'} optional error={wrong ? `That isn’t ${storage ? 'an endpoint URL' : cache ? 'a Redis URL' : 'a database URL'} DevFlow knows.` : undefined}>
           <Input autoFocus data-secret value={pasted} spellCheck={false} placeholder={storage ? 'https://s3.example.com' : cache ? 'redis://:password@host:6379' : 'postgresql://user:password@host:5432/app'} onChange={e => paste(e.target.value)} onBlur={() => setLeft(true)} />
         </Field>}
         <fieldset className="form-grid">
@@ -100,7 +99,7 @@ function ServerForm({ start, onClose }: { start: Start; onClose: () => void }) {
             </Button>
             <span className="muted" aria-live="polite" title={v.host}>{filename || 'No file selected'}</span>
           </div> : <>
-            <Field label="Encryption" className={choices.length > 1 ? 'half' : undefined} hint={v.tls === 'require' ? 'Doesn’t check that it’s the right server.' : undefined}>
+            <Field label="Encryption" className={choices.length > 1 ? 'half' : undefined} hint={v.tls === 'require' ? 'Doesn’t verify the server.' : undefined}>
               <Select label="Encryption" searchable={false} value={v.tls || 'off'} onChange={t => set({ tls: t === 'off' ? '' : (t as 'require' | 'verify') })}
                 options={[{ value: 'off', label: 'None' }, ...(storage ? [] : [{ value: 'require', label: 'TLS' }]), { value: 'verify', label: storage ? 'HTTPS' : 'TLS, certificate checked' }]} />
             </Field>
@@ -108,7 +107,7 @@ function ServerForm({ start, onClose }: { start: Start; onClose: () => void }) {
               <Field label={storage ? 'Endpoint host' : 'Host'}><Input value={v.host} spellCheck={false} onChange={e => set({ host: e.target.value })} /></Field>
               <Field label="Port" error={v.port ? undefined : 'Required.'}><Input value={v.port || ''} inputMode="numeric" autoComplete="off" onChange={e => set({ port: Math.min(65535, Number(e.target.value.replace(/\D/g, ''))) })} /></Field>
             </div>
-            {v.engine === 'mongodb' && <Checkbox checked={!!v.srv} onChange={srv => set({ srv, tls: srv ? 'verify' : v.tls })} label="SRV address" description="For addresses that start with mongodb+srv://, as Atlas gives." />}
+            {v.engine === 'mongodb' && <Checkbox checked={!!v.srv} onChange={srv => set({ srv, tls: srv ? 'verify' : v.tls })} label="SRV address" description="For mongodb+srv:// addresses." />}
           </>}
         </fieldset>
         {!sqlite && <fieldset className="form-grid">
@@ -116,7 +115,7 @@ function ServerForm({ start, onClose }: { start: Start; onClose: () => void }) {
           <Field label={storage ? 'Access key' : 'User'} className="half" optional={cache || v.engine === 'mongodb'}><Input value={v.user} spellCheck={false} autoComplete="off" onChange={e => set({ user: e.target.value })} /></Field>
           <Field label={storage ? 'Secret key' : 'Password'} className="half" optional={!storage}><PasswordField value={v.password} autoComplete="new-password" onChange={e => set({ password: e.target.value })} /></Field>
           {!cache && <Field label={storage ? 'Region' : v.engine === 'mongodb' ? 'Authentication database' : v.engine === 'postgres' ? 'Database' : 'Default database'} optional={!storage} className={storage ? 'half' : undefined}
-            hint={storage ? undefined : v.engine === 'mongodb' ? 'Where your user was created. Usually admin.' : 'You can open the others too.'}>
+            hint={storage ? undefined : v.engine === 'mongodb' ? 'Usually admin.' : 'You can open the others too.'}>
             <Input value={v.database} spellCheck={false} placeholder={v.engine === 'postgres' ? v.user || 'postgres' : ''} onChange={e => set({ database: e.target.value })} />
           </Field>}
           {storage && <Field label="Only this bucket" optional className="half" hint="If your key can’t list buckets."><Input value={v.bucket ?? ''} spellCheck={false} onChange={e => set({ bucket: e.target.value.trim() })} /></Field>}
@@ -124,7 +123,7 @@ function ServerForm({ start, onClose }: { start: Start; onClose: () => void }) {
         <fieldset className="form-grid">
           <legend>In DevFlow</legend>
           <Field label="Name" optional><Input value={v.name} placeholder={name} onChange={e => set({ name: e.target.value })} /></Field>
-          <Checkbox checked={!!v.readOnly} onChange={readOnly => set({ readOnly })} label="Read-only" description="Nothing can be changed through this connection. Good for production." />
+          <Checkbox checked={!!v.readOnly} onChange={readOnly => set({ readOnly })} label="Read-only" description="Good for production." />
         </fieldset>
         {test && test !== 'testing' && (
           <p className={`notice ${test.ok ? 'green' : 'red'}`} role="status">{test.ok ? <CheckCircle2 size={15} /> : <TriangleAlert size={15} />}<span>{test.text}</span></p>

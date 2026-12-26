@@ -31,7 +31,7 @@ export function RunPage({ id }: { id: string }) {
   const steps = !routine ? [] : dayView(data.routines, data.habits, data.days, date, data.prefs).parts.flatMap(p => p.groups).find(g => g.routine?.id === id)?.items.filter(i => i.rule.measure !== 'avoid' && !i.spare) ?? []
   if (!routine || !steps.length) return (
     <Page title={routine?.title ?? 'Routine'} icon={ListChecks} actions={back}>
-      <EmptyState art="clear" title={routine ? 'Nothing to do in it today' : 'This routine isn’t here any more'}>{routine ? 'It has no habits on this day, or it is paused.' : 'It may be in Trash.'}</EmptyState>
+      <EmptyState art="clear" title={routine ? 'Nothing to do in it today' : 'This routine isn’t here any more'}>{routine ? 'No habits today, or it is paused.' : 'It may be in Trash.'}</EmptyState>
     </Page>
   )
 

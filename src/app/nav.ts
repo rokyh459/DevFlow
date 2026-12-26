@@ -68,7 +68,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'backup', label: 'Backup', icon: Archive, find: 'sync repo restore conflicts' }, { id: 'storage', label: 'Storage', icon: HardDrive, find: 'files space drive size' },
   { id: 'agents', label: 'AI agents', icon: Bot, find: 'mcp claude codex permissions approvals' }, { id: 'statuses', label: 'Statuses', icon: CircleDot, find: 'status colors todo done' },
   { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard, find: 'keyboard keys hotkeys bindings change' },
-  { id: 'appearance', label: 'Appearance', icon: Palette, find: 'theme dark light sidebar colors' }, { id: 'data', label: 'Your data', icon: Download, find: 'export import download delete' },
+  { id: 'appearance', label: 'Appearance', icon: Palette, find: 'theme dark light sidebar colors colour palette blue violet emerald amber crimson onyx' }, { id: 'data', label: 'Your data', icon: Download, find: 'export import download delete' },
 ] as const
 /** Those that mean something on the phone. */
 export const PHONE_SETTINGS: readonly string[] = ['account', 'notifications', 'backup', 'appearance']

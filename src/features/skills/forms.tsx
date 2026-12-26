@@ -29,13 +29,13 @@ function Connect({ used, close }: { used: string[]; close: () => void }) {
     <WindowForm title="Connect a skills repo" onSubmit={send(async () => {
       const library = await loadLibrary(repo!, branch)
       // An empty one of one's own is a place for the first skill; anybody else's is a mistake.
-      if (!library.skills.length && (!library.canPush || library.problems.length)) return `No skill was found in ${library.repo}. A skill is a folder with a SKILL.md that starts with its name and description.`
+      if (!library.skills.length && (!library.canPush || library.problems.length)) return `No SKILL.md found in ${library.repo}.`
       await act('skills.connect', { repo: library.repo, branch }, { throws: true, quiet: true })
     })} footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button type="submit" variant="primary" disabled={!repo} loading={busy}>Connect</Button></>}>
       <div className="form-grid">
         <RepoField used={used} value={repo} onChange={r => { setRepo(r); setBranch(null) }} />
         <Field label="Branch" hint="You can switch it later."><Dropdown label="Branch" value={branch} onChange={setBranch} allowEmpty="The default branch" disabled={!repo} searchable={(branches?.length ?? 0) > 8} options={(branches ?? []).map(b => ({ value: b, label: b }))} /></Field>
-        <p className="field-hint">Agents follow what a skill says, so connect only repos you trust. Agents can’t connect one themselves.</p>
+        <p className="field-hint">Agents follow skills, so connect only repos you trust.</p>
         {notice}
       </div>
     </WindowForm>
@@ -57,7 +57,7 @@ function AddTo({ library, skill, projects, copies, pull, close }: { library: Lib
       <div className="form-grid">
         <Field label="Project" required><Dropdown label="Project" value={id} onChange={setId} placeholder={projects.length ? 'Choose a project' : 'No project has a GitHub repo yet'} disabled={!projects.length}
           options={projects.map(p => ({ value: p.id, label: p.name, description: taken(p) ?? p.repo!, disabled: !!taken(p) }))} /></Field>
-        <p className="field-hint">{repo ? `Puts ${plural(skill.files.length, 'file')} in docs/ai/skills/${skill.name}/ of ${repo}, on a new branch. Nothing changes there until you merge it.` : 'It goes in through a pull request in the project’s repo. To add it to a folder on this computer, copy the prompt for your agent instead.'}</p>
+        <p className="field-hint">{repo ? `Opens a pull request in ${repo}.` : 'Opens a pull request in the project’s repo.'}</p>
         {notice}
       </div>
     </WindowForm>
@@ -75,8 +75,8 @@ function NewSkill({ libraries, close }: { libraries: Library[]; close: () => voi
       <div className="form-grid">
         <Field label="Name" required className="half" hint={bad ? 'Letters, digits, - _ and . only.' : 'Also the name of its folder.'}><Input autoFocus className="mono" value={name} onChange={e => setName(e.target.value.trim())} placeholder="release-notes" spellCheck={false} /></Field>
         <Field label="Repo" required className="half"><Dropdown label="Repo" value={repo} onChange={setRepo} options={libraries.map(l => ({ value: l.repo, label: l.repo }))} /></Field>
-        <Field label="Description" required hint="What it does, then “Use when …”. Agents decide by this whether to load it."><TextArea rows={3} maxLength={1024} value={description} onChange={e => setDescription(e.target.value)} /></Field>
-        <Field label="Instructions" hint="The rest of SKILL.md. You can write it later."><TextArea className="gh-editor mono" rows={12} spellCheck={false} value={body} onChange={e => setBody(e.target.value)} placeholder={'# Release notes\n\n## Steps\n\n1. '} /></Field>
+        <Field label="Description" required hint="What it does, then “Use when …”."><TextArea rows={3} maxLength={1024} value={description} onChange={e => setDescription(e.target.value)} /></Field>
+        <Field label="Instructions" hint="Optional"><TextArea className="gh-editor mono" rows={12} spellCheck={false} value={body} onChange={e => setBody(e.target.value)} placeholder={'# Release notes\n\n## Steps\n\n1. '} /></Field>
         {notice}
       </div>
     </WindowForm>
@@ -93,14 +93,14 @@ function EditFile({ library, skill, file, close }: { library: Library; skill: Sk
   return (
     <WindowForm size="l" title={file ? `Edit ${file.path}` : `New file in ${skill.name}`} name={path} onSubmit={send(async () => {
       const content = !text || text.endsWith('\n') ? text : `${text}\n`
-      if (!(await repoAct('skill.edit', { repo: library.repo, skill: skill.name, message: message.trim() || said, files: [{ path: path.trim(), content, was: file?.sha ?? null }] }))) return 'It wasn’t saved. Your text is still here.'
+      if (!(await repoAct('skill.edit', { repo: library.repo, skill: skill.name, message: message.trim() || said, files: [{ path: path.trim(), content, was: file?.sha ?? null }] }))) return 'It wasn’t saved. Try again.'
       readAgain(); setParam('file', path.trim() === 'SKILL.md' ? null : path.trim())
     })} footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button type="submit" variant="primary" disabled={!path.trim() || (!!file && text === file.text)} loading={busy}>Commit to {library.branch}</Button></>}>
       <div className="form-grid">
         {!file && <Field label="File" required><Input autoFocus className="mono" value={path} onChange={e => setPath(e.target.value)} placeholder="references/example.md" spellCheck={false} /></Field>}
         <Field label="Text"><TextArea className="gh-editor mono" rows={20} autoFocus={!!file} spellCheck={false} value={text} onChange={e => setText(e.target.value)} /></Field>
         <Field label="Commit message" hint={`Empty: “${said}”.`}><Input value={message} onChange={e => setMessage(e.target.value)} placeholder={said} /></Field>
-        <p className="field-hint">Projects keep the copy they have until you update it there.</p>
+        <p className="field-hint">Copies in projects don’t change.</p>
         {notice}
       </div>
     </WindowForm>

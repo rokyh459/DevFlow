@@ -10,10 +10,10 @@ import { Button, DataTable, Ghost, type TableColumn } from '../../ui'
 /** Why there is nothing to see. `what`: what its name or type says it is, with its article. */
 export function NotAsNamed({ what, bytes }: { what: string; bytes: Uint8Array }) {
   return <p className="notice amber file-note"><span>{looksEncrypted(bytes)
-    ? `This file says it is ${what}, but its contents are scrambled: the app that saved it has most likely encrypted it. Only that app can open it. Downloading it gives the same scrambled file.`
-    : `This file says it is ${what}, but what is in it isn’t one. It may be damaged, or have the wrong name or type.`}</span></p>
+    ? `Not readable as ${what}. The app that saved it has probably encrypted it.`
+    : `Not readable as ${what}. It may be damaged or misnamed.`}</span></p>
 }
-export const Empty = () => <p className="notice amber file-note"><span>This file is empty (0 bytes), so there is nothing to show. It was probably saved before its contents arrived.</span></p>
+export const Empty = () => <p className="notice amber file-note"><span>This file is empty.</span></p>
 
 function useRead<T>(read: () => Promise<T>, of: unknown) {
   const [got, setGot] = useState<{ of: unknown; data?: T; failed?: boolean }>({ of: null })
@@ -25,7 +25,7 @@ export function SlidesView({ bytes }: { bytes: Uint8Array }) {
   const { data, failed } = useRead(() => readSlides(bytes), bytes)
   if (failed) return <NotAsNamed what="a presentation" bytes={bytes} />
   return <Ghost on={!data}><div className="file-slides">
-    <p className="muted">The words on each slide. Download the file to see how it looks.</p>
+    <p className="muted">Text only. Download it to see the slides.</p>
     <ol>{(data ?? [['A title', 'Some words on it'], ['A title', 'Some words on it']]).map((lines, i) => <li key={i} className="card"><span className="faint num">{i + 1}</span><div>{lines.length ? lines.map((l, j) => (j ? <p key={j}>{l}</p> : <h3 key={j}>{l}</h3>)) : <p className="faint">No words on this slide</p>}</div></li>)}</ol>
   </div></Ghost>
 }
@@ -65,7 +65,7 @@ export function GzipView({ bytes, children }: { bytes: Uint8Array; children: (in
 export function BytesView({ bytes, size, name, onDownload }: { bytes: Uint8Array; size?: number; name: string; onDownload: () => void }) {
   const hex = useMemo(() => hexOf(bytes), [bytes]), all = size ?? bytes.length
   return <div className="stack">
-    <div className="file-bytes-head"><p className="muted">{looksEncrypted(bytes) ? 'The contents are scrambled, most likely encrypted by the app that saved it. ' : 'DevFlow has no viewer for this kind of file. '}{all > 4096 ? `These are its first ${plural(4096, 'byte')}.` : 'These are its bytes.'}</p><Button size="s" onClick={onDownload} aria-label={`Download ${name}`}>Download</Button></div>
+    <div className="file-bytes-head"><p className="muted">{looksEncrypted(bytes) ? 'Probably encrypted. ' : 'No preview for this kind of file. '}{all > 4096 ? `These are its first ${plural(4096, 'byte')}.` : 'These are its bytes.'}</p><Button size="s" onClick={onDownload} aria-label={`Download ${name}`}>Download</Button></div>
     <pre className="card file-text file-bytes" tabIndex={0}>{hex}</pre>
   </div>
 }

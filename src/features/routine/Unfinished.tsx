@@ -13,5 +13,5 @@ export function Unfinished({ data }: { data: RoutineData }) {
   const moving = how === 'move' ? left.map(u => `${u.date}:${u.id}`).join() : ''
   useEffect(() => { if (moving) void act('day.carry', { items: left.map(u => ({ date: u.date, id: u.id, to: today })) }) }, [moving, today])
   if (!left.length || how !== 'ask') return null
-  return <Carry left={left} today={today} first={today} title={`${plural(left.length, 'thing')} left from before`} hint="Choose where each goes. Dropping one only takes it off the plan; a task stays in its project." />
+  return <Carry left={left} today={today} first={today} title={`${plural(left.length, 'thing')} left from before`} hint="Dropping one only takes it off the plan." />
 }

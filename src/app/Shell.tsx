@@ -166,6 +166,7 @@ function Sidebar() {
   const entry = (i: NavItem, count = 0, attention = false) => ({ label: i.label, icon: <i.icon size={18} strokeWidth={1.8} />, count, attention })
   const entries: NavEntries = {
     ...Object.fromEntries(NAV.filter(i => !i.path.startsWith('google/') || google?.services.some(s => i.path === `google/${s}`)).map(i => [i.path, entry(i, i.path === 'inbox' ? open : 0)])),
+    [APPROVALS.path]: entry(APPROVALS, waiting, waiting > 0),
     ...Object.fromEntries(projects.map(p => [projectHref(p), { label: p.name, icon: <ProjectMark project={p} />, project: p }])),
   }
 
@@ -185,8 +186,7 @@ function Sidebar() {
       </Tooltip>
 
       <ScrollArea className="nav-scroll" focusable={false}>
-        <SidebarNav rail={rail} current={openId ? projectHref(openId) : navPath(route.path)} entries={entries} noProjects={!!loaded && !projects.length}
-          pinned={[APPROVALS.path, entry(APPROVALS, waiting, waiting > 0)]} />
+        <SidebarNav rail={rail} current={openId ? projectHref(openId) : navPath(route.path)} entries={entries} noProjects={!!loaded && !projects.length} />
       </ScrollArea>
 
       <div className="sidebar-foot">

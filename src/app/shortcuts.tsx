@@ -262,7 +262,7 @@ function AllShortcuts() {
   const page = groups.filter(g => COMMANDS.some(c => c.group === g && c.scope !== 'app' && isHere(c)))
   return (
     <WindowPanel label="Keyboard shortcuts" width={820} className="shortcuts">
-      <div className="shortcuts-top"><p>You can change any of these, except the last three lists.</p><Button size="s" onClick={() => { closeWindow(ID); navigate('settings/shortcuts') }}>Change shortcuts</Button></div>
+      <div className="shortcuts-top"><Button size="s" onClick={() => { closeWindow(ID); navigate('settings/shortcuts') }}>Change shortcuts</Button></div>
       <div className="shortcuts-in">
         {[...page, ...groups.filter(g => !page.includes(g))].map(g => (
           <section key={g}><h3>{g}</h3>

@@ -48,7 +48,8 @@ DevFlow folder in Drive, and labels under `DevFlow/Work/`.
 ## Projects
 
 **New project** asks where the code is: a repo you have, a new private repo, or none yet. The *key* (like `DF`) starts
-every task's number. When the repo has open issues, you can turn the ones you want into tasks.
+every task's number. When the repo has open issues, you can turn the ones you want into tasks. To move a project to
+another repo, choose **Connect a different repo…** in the ⋯ menu of the repo's card on the Overview.
 
 A project can have a **logo**: choose or drop a picture in **New project**, or later in **Edit project…** in the page's
 menu. It is made small and kept with the project, so it is in the backup too. Its colour shows behind a
@@ -336,6 +337,12 @@ secret's value can only be set on GitHub. A pull request that still waits for ch
 
 Pins, keys, password, billing and github.com's own preferences can only be changed on GitHub; **Account** links
 to each. If something says your sign-in doesn't allow it yet, sign in to GitHub again.
+
+## Colours
+
+Settings → Appearance has light, dark or your system's choice, and six **colour themes**: Blue, Violet, Emerald, Amber,
+Crimson and Onyx (black and white). Each works in light and dark, and docs follow it too. It is remembered in this
+browser only.
 
 ## Your sidebar
 

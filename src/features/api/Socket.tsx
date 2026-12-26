@@ -34,7 +34,7 @@ export function SocketPanel({ socket: s, message, onMessage, fill }: { socket: R
       <div className="api-facts"><Pill tone={s.state === 'open' ? 'green' : s.state === 'opening' ? 'amber' : undefined}>{s.state === 'open' ? 'Connected' : s.state === 'opening' ? 'Connecting' : 'Not connected'}</Pill>
         {s.lines.length > 0 && <span className="api-numbers"><SearchField size="s" value={find} onChange={setFind} placeholder="Find" aria-label="Find a message" /><IconButton small label="Clear the messages" onClick={s.clear}><Eraser size={14} /></IconButton></span>}</div>
       {s.lines.length ? <ul ref={end} className="api-lines" tabIndex={0} aria-label="Messages">{shown.map(l => <li key={l.id} data-way={l.way}>{l.way === 'in' ? <ArrowDown size={14} aria-label="Received" /> : l.way === 'out' ? <ArrowUp size={14} aria-label="Sent" /> : <span />}<pre className="mono">{l.text}</pre><time className="faint">{l.at}</time></li>)}</ul>
-        : <EmptyState compact art="link" title="No messages yet">Connect, and what is said both ways is listed here.</EmptyState>}
+        : <EmptyState compact art="link" title="No messages yet">Connect to see messages.</EmptyState>}
     </section>
   </>
 }

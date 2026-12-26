@@ -55,7 +55,7 @@ function SoundEditor({ sound, close, onSaved }: { sound: CustomSound | null; clo
       if (!live) return
       setBuffer(b)
       if (picked) { setStart(0); setEnd(Math.min(b.duration, 3)) }
-    }).catch(() => { if (live) { setBuffer(null); setError('This file can’t be played. Try an MP3, WAV, OGG or M4A file.') } })
+    }).catch(() => { if (live) { setBuffer(null); setError('Can’t be played. Try an MP3, WAV, OGG or M4A.') } })
     return () => { live = false }
   }, [file, picked])
 
@@ -128,7 +128,7 @@ function SoundEditor({ sound, close, onSaved }: { sound: CustomSound | null; clo
   const pick = (files: File[]) => {
     const f = files[0]
     if (!f) return
-    if (f.size > MAX_FILE) { setError('That file is over 10 MB. A short clip is enough.'); return }
+    if (f.size > MAX_FILE) { setError('Too big. The most is 10 MB.'); return }
     setFile(f)
     setPicked(f)
     if (!name.trim()) setName(f.name.replace(/\.[^.]+$/, '').slice(0, 40))
@@ -147,7 +147,7 @@ function SoundEditor({ sound, close, onSaved }: { sound: CustomSound | null; clo
 
   return (
     <WindowForm size="l" title={sound ? `Edit “${sound.name}”` : 'Your own sound'} name={name.trim() || undefined}
-      description="Add an audio file, then pick the part that plays. It goes into your backup, so every computer has it."
+      description="Pick the part that plays."
       onSubmit={e => { e.preventDefault(); void save() }}
       footer={<>
         {sound && <Button variant="danger" icon={<Trash2 size={14} />} onClick={remove} className="snd-delete">Delete</Button>}
@@ -156,7 +156,7 @@ function SoundEditor({ sound, close, onSaved }: { sound: CustomSound | null; clo
       </>}>
       {(!file && !sound) || (!buffer && error) ? (
         <div className="snd-pick">
-          <FileField files={[]} accept="audio/*" onChange={pick} hint="or drop one here: MP3, WAV, OGG or M4A, up to 10 MB" />
+          <FileField files={[]} accept="audio/*" onChange={pick} hint="or drop one here, up to 10 MB" />
           {error && <p className="field-error" role="alert">{error}</p>}
         </div>
       ) : (
@@ -206,7 +206,7 @@ function SoundEditor({ sound, close, onSaved }: { sound: CustomSound | null; clo
             </label>
           </div>
           {error && <p className="field-error" role="alert">{error}</p>}
-          <p className="snd-tip">Drag an edge or the lit part, or click the waveform to move it there. Arrow keys nudge a focused edge; Shift for bigger steps.</p>
+          <p className="snd-tip">Drag an edge, or move with the arrow keys.</p>
         </div>
       )}
     </WindowForm>

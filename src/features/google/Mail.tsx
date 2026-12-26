@@ -114,14 +114,14 @@ export function MailPage({ google }: { google: GoogleAccount }) {
           {list.error && <Trouble error={list.error} service="gmail" retry={list.reload} />}
           <ScrollArea className="g-mail-scroll" focusable={false}>
             {(list.items || !list.error) && <Ghost on={!list.items}>{list.items && !list.items.length
-              ? <EmptyState art={text ? 'search' : box.art ?? 'notes'} title={text ? `Nothing found for “${text}”` : box.empty}>{text ? 'Gmail’s own search words work here too: from:, subject:, has:attachment, older_than:1y.' : undefined}</EmptyState>
+              ? <EmptyState art={text ? 'search' : box.art ?? 'notes'} title={text ? `Nothing found for “${text}”` : box.empty}>{text ? 'Gmail search words work too, like from: and has:attachment.' : undefined}</EmptyState>
               : <ul>{(list.items ?? THREADS).map(t => <ThreadRow key={t.id} t={t} onTask={() => taskFrom(t)} projects={inProjects.get(t.id)} current={t.id === openId} inTrash={inTrash} box={ticks.box(t)} onOpen={() => go(t.id)} onMark={as => mark(t, as, as !== 'archive')} onBin={() => bin(t)} />)}</ul>}</Ghost>}
             {list.more && <div className="g-more"><Button size="s" loading={list.loading} onClick={list.more}>Show older mail</Button></div>}
           </ScrollArea>
         </section>
         <section className="g-mail-read" aria-label="Conversation">
           {openId ? <Conversation key={openId} id={openId} google={google} inTrash={inTrash} onBack={() => go()} onMark={mark} onBin={() => bin({ id: openId })} onWrite={compose} />
-            : <EmptyState art="notes" title="No conversation open">Pick one on the left to read it here.</EmptyState>}
+            : <EmptyState art="notes" title="No conversation open">Pick one to read it.</EmptyState>}
         </section>
       </div>
       {ticks.dock}
@@ -206,11 +206,11 @@ function Conversation({ id, google, inTrash, onBack, onClose, onMark, onBin, onW
     const rest = all ? [...(fromMe ? [] : m.to.split(',')), ...(m.cc ?? '').split(',')].map(s => s.trim()).filter(s => s && address(s).toLowerCase() !== me && address(s).toLowerCase() !== address(to).toLowerCase()) : []
     onWrite({ to, cc: rest.join(', '), subject: again('Re', m.subject), quote: quoted(m), replyTo: m.id })
   }
-  const forward = (m: Mail) => onWrite({ subject: again('Fwd', m.subject), quote: `\n\n---------- Forwarded message ----------\nFrom: ${m.from}\nDate: ${m.date}\nSubject: ${m.subject}\nTo: ${m.to}\n\n${m.text ?? ''}`, note: m.files?.length ? 'The attachments aren’t sent along. Forward it from Gmail if they are needed.' : undefined })
+  const forward = (m: Mail) => onWrite({ subject: again('Fwd', m.subject), quote: `\n\n---------- Forwarded message ----------\nFrom: ${m.from}\nDate: ${m.date}\nSubject: ${m.subject}\nTo: ${m.to}\n\n${m.text ?? ''}`, note: m.files?.length ? 'Attachments aren’t included.' : undefined })
   const editDraft = async (m: Mail) => {
     const draftId = await draftOf(m.id).catch(() => null)
-    if (!draftId) return useUi.getState().toast({ text: 'This draft is gone: it was sent or deleted elsewhere.', tone: 'error' })
-    if (m.files?.length) return useUi.getState().toast({ text: 'This draft has attachments, which DevFlow can’t keep. Finish it in Gmail.' })
+    if (!draftId) return useUi.getState().toast({ text: 'This draft was sent or deleted.', tone: 'error' })
+    if (m.files?.length) return useUi.getState().toast({ text: 'This draft has attachments. Finish it in Gmail.' })
     onWrite({ draftId, to: m.to, cc: m.cc, subject: m.subject, text: m.text })
   }
   const dropDraft = (m: Mail) => confirmAction('Delete this draft?', 'Gmail doesn’t keep deleted drafts.', 'Delete draft', async () => {

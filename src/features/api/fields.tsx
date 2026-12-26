@@ -164,3 +164,7 @@ export function VarRows({ list, onChange, secrets, focus, find = '', bad }: { fo
     })}
   </div>
 }
+
+/** Nothing is chosen yet: the kinds to choose from, a press each. The list beside the tabs has them too. */
+export const Starts = <T extends string>({ label, options, onPick }: { label: string; options: { value: T; label: string }[]; onPick: (v: T) => void }) =>
+  <div className="api-starts" role="group" aria-label={label}>{options.map(o => <Button key={o.value} size="s" onClick={() => onPick(o.value)}>{o.label}</Button>)}</div>

@@ -31,7 +31,7 @@ export function Search() {
       <Button small type="submit" variant="primary" disabled={!text.trim()}>Search</Button>
       <Segmented<work.SearchKind> size="s" label="What to search" value={kind} onChange={v => setParam('kind', v === 'repos' ? null : v)} options={[{ value: 'repos', label: 'Repositories' }, { value: 'issues', label: 'Issues and PRs' }, { value: 'code', label: 'Code' }, { value: 'users', label: 'People' }]} />
     </form>
-    {!q ? <EmptyState art="search" title="Search all of GitHub">Public repos, and the private ones you can see. {HINTS[kind]}.</EmptyState>
+    {!q ? <EmptyState art="search" title="Search all of GitHub"> {HINTS[kind]}.</EmptyState>
       : p.error && !p.items.length ? <Problem error={p.error} retry={p.retry} />
       : <Ghost key={`${kind}${q}`} on={!p.loaded}>{!items.length ? p.loaded && <EmptyState art="search" title={`Nothing found for “${q}”`}>{HINTS[kind]}.</EmptyState> : <>
         <div className="rows">{items.map(x => <Hit key={'number' in x ? `${x.repo}#${x.number}` : 'path' in x ? `${x.repo}/${x.path}` : 'login' in x ? x.login : x.repo} kind={kind} item={x} />)}</div>

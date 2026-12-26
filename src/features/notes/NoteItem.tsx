@@ -164,7 +164,7 @@ export function AddNote({ projectId, folderId = null, kind: startKind = 'note', 
       {title !== null && <div className="add-task-line add-title"><span className="quick-add-plus" aria-hidden /><input className="input bare" autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder="Title" aria-label="Title" /></div>}
       <div className="add-task-line">
         <span className="quick-add-plus" aria-hidden>+</span>
-        <NoteText className="input bare add-text" place={{ projectId: projectId ?? into, folderId: projectId ? folderId : null }} value={body} onChange={setBody} placeholder="Write a note, or type “/” for lists" autoFocus={autoFocus} />
+        <NoteText className="input bare add-text" place={{ projectId: projectId ?? into, folderId: projectId ? folderId : null }} value={body} onChange={setBody} placeholder="Write a note, or type “/”" autoFocus={autoFocus} />
         <Button small type="submit" variant={ready ? 'primary' : undefined} disabled={!ready}>Add note</Button>
       </div>
       <div className="task-options">

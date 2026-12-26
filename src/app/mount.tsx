@@ -1,7 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { GlassScroll } from 'glass-scroll'
-import { applyTheme, useUi } from './state'
+import { applyPalette, applyTheme, useUi } from './state'
 import { App } from './App'
 import { AutoTooltips, SlideRows, Windows, restoreWindows } from '../ui'
 import { saveSnapshotOnLeave } from './snapshot'
@@ -26,6 +26,7 @@ export function mountApp(surface: Surface) {
   document.documentElement.dataset.surface = surface
   SURFACE.current = surface
   applyTheme(useUi.getState().theme)
+  applyPalette(useUi.getState().palette)
   syncOnLeave()
   let windows: Promise<void> | undefined
   if (surface === 'popup') {

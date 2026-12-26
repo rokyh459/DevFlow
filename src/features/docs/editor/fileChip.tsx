@@ -80,7 +80,7 @@ function useFileSources({ node, editor, getPos }: Pick<ReactNodeViewProps, 'node
     into.current = store
     // Chrome opens a file window only right after a click, and Google's window may have come in between.
     if (had || navigator.userActivation?.isActive) picker.open()
-    else useUi.getState().toast({ text: 'Google Drive is ready. Choose it once more to pick the file.' })
+    else useUi.getState().toast({ text: 'Google Drive is ready. Choose it again.' })
   }
   const fromDrive = async () => {
     if (!on('drive') && !await connectServices(['drive'])) return
@@ -96,7 +96,7 @@ function useFileSources({ node, editor, getPos }: Pick<ReactNodeViewProps, 'node
     const going = stop.current = new AbortController()
     try {
       const [got] = await pickFromPhotos({ forDoc: true, signal: going.signal,
-        onWaiting: () => setWorking({ text: 'Pick a photo or video in the Google Photos tab, then press Done there.', stop: () => going.abort() }),
+        onWaiting: () => setWorking({ text: 'Pick in the Google Photos tab, then press Done.', stop: () => going.abort() }),
         onProgress: () => setWorking({ text: 'Adding it from Google Photos…' }) })
       if (!got) return
       show(await attachFiles(place, [await shown(got)], 'github', 'photos', undefined, undefined, { embed: true }))
@@ -107,9 +107,9 @@ function useFileSources({ node, editor, getPos }: Pick<ReactNodeViewProps, 'node
   }
   const groups: SourceGroup[] = [
     { title: 'Upload from this computer to', sources: [
-      { icon: <Github size={18} />, label: 'GitHub backup', hint: `With the rest of your DevFlow, up to ${fileSize(MAX_FILE_BYTES)}`, run: () => void uploadTo('github') },
+      { icon: <Github size={18} />, label: 'GitHub backup', hint: `Up to ${fileSize(MAX_FILE_BYTES)}`, run: () => void uploadTo('github') },
       { icon: <HardDrive size={18} />, label: 'Google Drive', hint: on('drive') ? `In its DevFlow folder, up to ${fileSize(MAX_MEDIA_BYTES)}` : 'Connect it to keep it there', run: () => void uploadTo('drive') },
-      { icon: <Images size={18} />, label: 'Google Photos', hint: on('photos') ? 'A photo or video, with your own' : 'Connect it to keep it there', run: () => void photos.choose() },
+      { icon: <Images size={18} />, label: 'Google Photos', hint: on('photos') ? 'Photo or video' : 'Connect it to keep it there', run: () => void photos.choose() },
     ] },
     { title: 'Or pick one from', sources: [
       { icon: <HardDrive size={18} />, label: 'Google Drive', hint: on('drive') ? 'A file you have there, linked' : 'Connect it to pick one', run: () => void fromDrive() },
@@ -134,8 +134,8 @@ function ChipView({ node, editor, getPos, selected, deleteNode }: ReactNodeViewP
   const name = doc?.title ?? String(node.attrs.name || 'File')
   if (doc === null || doc?.deletedAt) return (
     <NodeViewWrapper as="span" className="ed-chip-wrap">
-      <span className="ed-chip missing-file" contentEditable={false} title={doc?.deletedAt ? 'In Trash' : 'Not on this device yet, or removed'}><FileIcon size={14} className="ed-chip-icon" aria-hidden /><span className="ed-chip-name">{name}</span>
-        {doc?.deletedAt && <button type="button" className="ed-chip-more ed-chip-restore" title="It is in Trash: bring it back" aria-label={`Bring ${name} back from Trash`} onMouseDown={e => e.preventDefault()} onClick={() => void act('doc.restore', { id: doc.id })}><RotateCcw size={13} /></button>}</span>
+      <span className="ed-chip missing-file" contentEditable={false} title={doc?.deletedAt ? 'In Trash' : 'Not on this device'}><FileIcon size={14} className="ed-chip-icon" aria-hidden /><span className="ed-chip-name">{name}</span>
+        {doc?.deletedAt && <button type="button" className="ed-chip-more ed-chip-restore" title="In Trash" aria-label={`Bring ${name} back from Trash`} onMouseDown={e => e.preventDefault()} onClick={() => void act('doc.restore', { id: doc.id })}><RotateCcw size={13} /></button>}</span>
     </NodeViewWrapper>
   )
   const kind = doc?.file ? kindOf({ mimeType: doc.file.mime, name: doc.file.name }) : null

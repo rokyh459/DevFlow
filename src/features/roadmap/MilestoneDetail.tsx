@@ -21,7 +21,7 @@ import { DetailShape } from '../tasks/DetailShape'
 export function MilestoneDetail({ id }: { id: string }) {
   const milestone = useRecord('milestone', id)
   if (milestone === undefined) return <DetailShape label="Milestone details" />
-  if (!milestone || milestone.deletedAt) return <WindowPanel label="Milestone details"><p className="muted">This milestone is gone. If it was deleted, it may still be in Trash.</p></WindowPanel>
+  if (!milestone || milestone.deletedAt) return <WindowPanel label="Milestone details"><p className="muted">This milestone was deleted. It may be in Trash.</p></WindowPanel>
   return <Body milestone={milestone} />
 }
 
@@ -68,7 +68,7 @@ function Body({ milestone: m }: { milestone: Milestone }) {
       <div className="goal-progress"><progress max={100} value={progress.percent} aria-label="Milestone progress" /><p><strong>{progress.percent}%</strong> done</p></div>
       <div className="button-row">{m.completedAt ? <Button small icon={<RotateCcw size={13} />} onClick={() => complete(false)}>Reopen</Button>
         : <Button small variant={open.length || !top.length ? undefined : 'primary'} icon={<Check size={13} />} onClick={() => (open.length
-          ? confirmAction('Finish this milestone?', `${plural(open.length, 'task')} in it ${open.length === 1 ? 'is' : 'are'} still open and will stay open.`, 'Finish anyway', () => complete(true)) : complete(true))}>Finish line reached</Button>}</div>
+          ? confirmAction('Finish this milestone?', `${plural(open.length, 'open task')} will stay open.`, 'Finish anyway', () => complete(true)) : complete(true))}>Finish line reached</Button>}</div>
       </div>
       <div className="detail-main">
       <section className="section">
@@ -104,9 +104,9 @@ function InCalendar({ milestone: m }: { milestone: Milestone }) {
       <span className="ms-calendar-icon" aria-hidden="true">{on ? <CalendarCheck size={15} /> : <CalendarPlus size={15} />}</span>
       <div className="ms-calendar-text">
         <strong>{on ? 'In Google Calendar' : 'Google Calendar'}</strong>
-        <p>{!m.targetDate ? 'Give it a target date and it can go in your calendar.'
-          : on ? (status && !status.ok ? status.error : `In the DevFlow calendar, ${days}. Move it there and it moves here too.`)
-          : 'Put the roadmap in a calendar called “DevFlow”: each milestone and task due date, kept in step both ways.'}</p>
+        <p>{!m.targetDate ? 'Needs a target date.'
+          : on ? (status && !status.ok ? status.error : `In the DevFlow calendar, ${days}.`)
+          : 'Syncs milestones and due dates both ways.'}</p>
       </div>
       {on ? <ButtonLink size="s" variant="ghost" href={href('google/calendar')}>Open</ButtonLink>
         : <Button size="s" disabled={busy || !m.targetDate} onClick={() => void toggle(true)}>{busy ? 'Adding…' : 'Add to Calendar'}</Button>}

@@ -45,7 +45,7 @@ export function TaskActions({ task, project, projects, milestones = [], menuOnly
       onSubmit: async ({ milestoneId }) => { if (!await update({ milestoneId: milestoneId || null })) return 'It wasn’t saved.' },
     })
     else if (v === 'move') openForm({
-      title: 'Move to another project', description: 'It gets a new key there and leaves its milestone. The old key still finds it.', submitLabel: 'Move',
+      title: 'Move to another project', description: 'It gets a new key and leaves its milestone.', submitLabel: 'Move',
       fields: [{ key: 'projectId', label: 'Project', type: 'select', required: true, options: projectOptions(others) }],
       onSubmit: async ({ projectId }) => { if (!await update({ projectId }, false)) return 'It wasn’t moved.' },
     })

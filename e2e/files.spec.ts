@@ -27,7 +27,7 @@ const files = async () => ({
   'report.pdf': { type: 'application/pdf', data: b64(pdf(['First page', 'Second page', 'Third page'])), says: '.pdf .pdf-page canvas' },
   'unnamed-pdf': { type: oct, data: b64(pdf(['No name'])), says: '.pdf .pdf-page canvas' },
   'empty.pdf': { type: 'application/pdf', data: '', says: 'text=This file is empty' },
-  'secret.pdf': { type: oct, data: b64(scrambled()), says: 'text=its contents are scrambled' },
+  'secret.pdf': { type: oct, data: b64(scrambled()), says: 'text=has probably encrypted it' },
   'letter.docx': { type: oct, data: await zip({ '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>', '_rels/.rels': rels([['r1', 'officeDocument', 'word/document.xml']]), 'word/document.xml': '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Dear Ana, from Word</w:t></w:r></w:p></w:body></w:document>' }), says: 'text=Dear Ana, from Word' },
   'costs.xlsx': { type: oct, data: await zip({ 'xl/workbook.xml': `<workbook ${NS}><sheets><sheet name="Costs" sheetId="1" r:id="r1"/></sheets></workbook>`, 'xl/_rels/workbook.xml.rels': rels([['r1', 'worksheet', 'worksheets/sheet1.xml']]), 'xl/worksheets/sheet1.xml': '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>From Excel</t></is></c><c r="B1"><v>42</v></c></row></sheetData></worksheet>' }), says: 'text=From Excel' },
   'talk.pptx': { type: oct, data: await zip({ 'ppt/presentation.xml': `<p:presentation xmlns:p="p" ${NS}><p:sldIdLst><p:sldId id="256" r:id="r2"/><p:sldId id="257" r:id="r1"/></p:sldIdLst></p:presentation>`, 'ppt/_rels/presentation.xml.rels': rels([['r1', 'slide', 'slides/slide1.xml'], ['r2', 'slide', 'slides/slide2.xml']]), 'ppt/slides/slide1.xml': slide('Second', 'Later'), 'ppt/slides/slide2.xml': slide('Opening slide', 'Why we do this') }), says: '.file-slides li:first-child >> text=Opening slide' },
@@ -38,7 +38,7 @@ const files = async () => ({
   'table.csv': { type: 'text/csv', data: b64('name,count\nblue,3\n'), says: '.db-object .dt >> text=blue' },
   'main.ts': { type: 'video/mp2t', data: b64('export const answer = 42'), says: 'text=export const answer = 42' },
   'config': { type: oct, is: 'application/octet-stream', data: b64('port = 9000\nhost = local'), says: 'text=port = 9000' },
-  'huge.log': { type: 'text/plain', data: b64('a line of a very long log\n'.repeat(40)), size: 900_000_000, says: 'text=The beginning of the file' },
+  'huge.log': { type: 'text/plain', data: b64('a line of a very long log\n'.repeat(40)), size: 900_000_000, says: 'text=Showing the beginning' },
   'ding.wav': { type: 'audio/wav', data: b64(wav()), says: 'button[aria-label="Play"]' },
   'type.woff2': { type: oct, data: readFileSync(FONT).toString('base64'), says: '.file-font >> text=quick brown fox >> nth=0' },
   'thing.bin': { type: oct, is: oct, data: b64(Buffer.from([0, 1, 2, 3, 0, 0, 72, 105, 0, 0])), says: 'text=00000000' },
@@ -84,7 +84,7 @@ test('a PDF in Docs opens, an encrypted one says why it doesn’t, and the ring 
   if (OUT) { await page.waitForTimeout(500); await page.screenshot({ path: `${OUT}/f-docs-pdf.png` }) }
   const link = page.locator('.doc-side:visible a', { hasText: 'scrambled' })
   await link.focus(); await page.keyboard.press('Enter')
-  await expect(page.getByText('its contents are scrambled')).toBeVisible()
+  await expect(page.getByText('has probably encrypted it')).toBeVisible()
   await link.focus()
   // All of the ring is inside what the list shows.
   const ring = await link.evaluate(el => { const c = getComputedStyle(el), r = el.getBoundingClientRect(), box = el.closest('.scroll-area-inner')!.getBoundingClientRect(), out = parseFloat(c.outlineOffset) + parseFloat(c.outlineWidth); return { style: c.outlineStyle, left: r.left - out >= box.left, right: r.right + out <= box.right } })

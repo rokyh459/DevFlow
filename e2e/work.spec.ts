@@ -58,7 +58,7 @@ test('Start work brings up the containers, the dev script, the site and the edit
   docker.set('hold'); docker.set('slow')
   await page.keyboard.press('Shift+W')
   await expect(line.locator('[aria-current]')).toHaveText('Containers')
-  await expect(line).toContainText('fetches the images')
+  await expect(line).toContainText('takes longer')
   await expect(line.getByRole('button', { name: 'Log' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Start all' })).toBeDisabled()
   await shot(page, 'containers')

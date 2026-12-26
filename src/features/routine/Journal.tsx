@@ -128,9 +128,9 @@ function Entry({ data, journals, kind, date }: { data: RoutineData; journals: Jo
       </div>}
       <div className="journal-sheet">
         {all.map(q => <label key={q} className="journal-ask"><span>{q}</span><TextArea className="bare" autosize maxRows={40} rows={1} placeholder="Write an answer" value={answerOf(q)} onChange={e => answer(q, e.target.value)} /></label>)}
-        <div className="journal-ask"><span>Anything else</span><NoteText noFiles className="journal-body" label="Anything else" value={v.body} onChange={body => set({ body })} placeholder="Write freely, or type “/” for headings and lists" /></div>
+        <div className="journal-ask"><span>Anything else</span><NoteText noFiles className="journal-body" label="Anything else" value={v.body} onChange={body => set({ body })} placeholder="Write freely, or type “/”" /></div>
       </div>
-      <p className="journal-foot">Saved as you write, and never given to agents. <a href={href('settings/routine')}>Change the questions</a></p>
+      <p className="journal-foot">Never shared with agents. <a href={href('settings/routine')}>Change the questions</a></p>
     </Card>
   )
 }
@@ -147,7 +147,7 @@ function Scale({ label, of, value, onChange }: { label: string; of: typeof MOODS
 /** What is left of today's plan. */
 function StillOpen({ data }: { data: RoutineData }) {
   const tasks = useTasks(), open = tasks ? openOn(data.days, tasks.byId, data.today) : []
-  return open.length ? <Carry left={open} today={data.today} first={plusDays(data.today, 1)} title={`${plural(open.length, 'thing')} still open`} hint="Move them now, or leave them and be asked tomorrow." /> : null
+  return open.length ? <Carry left={open} today={data.today} first={plusDays(data.today, 1)} title={`${plural(open.length, 'thing')} still open`} /> : null
 }
 
 const ROWS = 4, PILLS = 6
@@ -206,7 +206,7 @@ function Month({ journals, kind, date, today, weekStart, onPick }: { journals: J
             style={{ ...(i ? {} : { gridColumnStart: lead + 1 }), ...(j?.mood ? { '--tone': TONES[j.mood - 1] } : {}) } as React.CSSProperties} onClick={() => onPick(d)}>{i + 1}</button>
         })}
       </div>
-      <p>{written.length ? <><b>{plural(written.length, 'day')}</b> written{usual && <>, {usual} on average</>}</> : by.size ? 'Nothing written this month' : 'Days you write about get the colour of their mood'}</p>
+      <p>{written.length ? <><b>{plural(written.length, 'day')}</b> written{usual && <>, {usual} on average</>}</> : by.size ? 'Nothing written this month' : ''}</p>
     </section>
   )
 }
@@ -228,7 +228,7 @@ function Earlier({ journals, kind, date, onOpen }: { journals: Journal[]; kind: 
           <span className="home-sign" style={j.mood ? { '--sign': TONES[j.mood - 1] } as React.CSSProperties : undefined}><Icon size={16} aria-hidden="true" /></span>
           <span className="routine-text"><b>{j.kind === 'week' ? `Week of ${dayText(j.date)}` : dayText(j.date)}{j.mood && <small>{MOODS[j.mood - 1].label}</small>}</b><span className="journal-excerpt">{text.join(' ').slice(0, 260) || 'Only how it was'}</span></span>
         </button></TickRow></li>
-      })}</ul> : <p className="muted">No entry has all of these words.</p>}
+      })}</ul> : <p className="muted">Try other words.</p>}
       {found.length > many && <Button small variant="ghost" onClick={() => setMany(many + 20)}>Show {Math.min(20, found.length - many)} more</Button>}
       {ticks.dock}
     </Card>

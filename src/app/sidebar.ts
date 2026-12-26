@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { GITHUB, GOOGLE, NAV, ROUTINE, SERVICES as DATA, UNSORTED } from './nav'
+import { APPROVALS, GITHUB, GOOGLE, NAV, ROUTINE, SERVICES as DATA, UNSORTED } from './nav'
 
 /**
  * The sidebar's width and collapsed state, kept in localStorage so it looks the same after a reload.
@@ -62,7 +62,10 @@ export const NAV_KEY = 'devflow-nav'
 export interface NavSection { id: string; name: string; items: string[] }
 export interface NavLayout { sections: NavSection[]; labels: Record<string, string>; hidden: string[]; folded: string[]; /** All projects show, not only the first few. */ all?: boolean }
 
-const PAGES = NAV.map(i => i.path)
+/** Approvals can be moved like any page, but not hidden: an agent waits there. */
+export const ALWAYS = APPROVALS.path
+const underSkills = (p: string) => (p === 'skills' ? [p, ALWAYS] : [p])
+const PAGES = NAV.map(i => i.path).flatMap(underSkills)
 const isProject = (path: string) => path.startsWith('projects/')
 /** New projects land in this group, or in the last one if it was removed. */
 export const PROJECTS_GROUP = 'projects'
@@ -136,7 +139,7 @@ export function normalize(layout: NavLayout, projects: string[] | null, pins: st
   const known = (p: string) => PAGES.includes(p) || (isProject(p) && (!projects || projects.includes(p)))
   const seen = new Set<string>()
   const fresh = (p: string) => known(p) && !seen.has(p) && !!seen.add(p)
-  const hidden = layout.hidden.filter(fresh)
+  const hidden = layout.hidden.filter(p => p !== ALWAYS && fresh(p))
   let sections = layout.sections.map(sec => ({ ...sec, items: sec.items.filter(fresh) }))
   if (!sections.length) sections = [{ id: 'top', name: '', items: [] }]
   for (const p of [...PAGES, ...(projects ?? [])]) if (!seen.has(p)) sections[homeOf(p, sections)].items.push(p)
@@ -235,12 +238,19 @@ function withSkills(old: NavLayout): NavLayout {
   return { ...old, sections: old.sections.map(g => ({ ...g, items: g.items.flatMap(p => (p === 'snippets' ? [p, 'skills'] : [p])) })) }
 }
 
+/** Version 16: Approvals, until then always drawn under Skills (or Snippets), has a place of its own. */
+function withApprovals(old: NavLayout): NavLayout {
+  const after = ['skills', 'snippets'].find(p => old.sections.some(g => g.items.includes(p)))
+  if (!after || old.sections.some(g => g.items.includes(ALWAYS))) return old
+  return { ...old, sections: old.sections.map(g => ({ ...g, items: g.items.flatMap(p => (p === after ? [p, ALWAYS] : [p])) })) }
+}
+
 function saved(): NavLayout {
   try {
     const s = JSON.parse(localStorage.getItem(NAV_KEY) ?? 'null')
     if (s?.version >= 3 && Array.isArray(s.sections) && Array.isArray(s.hidden)) {
       // Each step takes it one version further.
-      const steps = [withUnsorted, withGoogle, withEverything, withGitHub, withWaiting, withTools, withEngines, withServices, withRoutine, withToday, withJournal, withSkills]
+      const steps = [withUnsorted, withGoogle, withEverything, withGitHub, withWaiting, withTools, withEngines, withServices, withRoutine, withToday, withJournal, withSkills, withApprovals]
       return steps.slice(s.version - 3).reduce((layout, step) => step(layout), s as NavLayout)
     }
     // Version 2 arranged pages that are gone. Names given to the ones that stayed carry over.
@@ -291,7 +301,7 @@ export const useNavLayout = create<NavLayoutState>((set, get) => {
     const { sections, labels, hidden, folded, all } = { ...get(), ...next }
     const layout = normalize({ sections, labels, hidden, folded, all }, get().projects, get().pins)
     set(layout)
-    localStorage.setItem(NAV_KEY, JSON.stringify({ ...layout, version: 15 }))
+    localStorage.setItem(NAV_KEY, JSON.stringify({ ...layout, version: 16 }))
   }
   const without = (path: string) => get().sections.map(sec => ({ ...sec, items: sec.items.filter(p => p !== path) }))
   return {
@@ -355,7 +365,7 @@ export const useNavLayout = create<NavLayoutState>((set, get) => {
     renameItem: (path, label) => {
       const labels = { ...get().labels }
       const name = label.trim()
-      const original = NAV.find(i => i.path === path)?.label
+      const original = [...NAV, APPROVALS].find(i => i.path === path)?.label
       if (!name || name === original) delete labels[path]
       else labels[path] = label
       save({ labels })

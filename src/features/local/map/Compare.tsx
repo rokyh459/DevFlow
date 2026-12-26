@@ -43,8 +43,8 @@ export function Compare({ folder, git, map, row }: { folder: string; git: LocalG
     return () => { live = false }
   }, [folder, ref, git?.head, again, branches === null]) // eslint-disable-line react-hooks/exhaustive-deps
   const diff = useMemo(() => (got?.doc ? GraphDiff.between(got.doc, map.doc) : null), [got?.doc, map])
-  if (!git) return <EmptyState compact art="repo" title="Git doesn’t follow this folder">Comparing needs an earlier version, and git is what keeps those.</EmptyState>
-  if (!git.head) return <EmptyState compact art="repo" title="No commits yet">There is nothing to compare with until the first one.</EmptyState>
+  if (!git) return <EmptyState compact art="repo" title="Git doesn’t follow this folder">Comparing needs git.</EmptyState>
+  if (!git.head) return <EmptyState compact art="repo" title="No commits yet">Commit once to compare.</EmptyState>
   const pick = (v: string | null) => (v === COMMIT ? openForm({ title: 'Compare with a commit', icon: <GitCommitHorizontal size={16} />, submitLabel: 'Compare', fields: [{ key: 'ref', label: 'Commit or tag', required: true, placeholder: '3ffd1b3' }], onSubmit: async v => { setParam('with', v.ref.trim()) } }) : v && setParam('with', v))
   const listed = branches?.some(b => b.name === ref) || ref === 'HEAD'
   return (
@@ -55,7 +55,7 @@ export function Compare({ folder, git, map, row }: { folder: string; git: LocalG
           ...(branches ?? []).map(b => ({ value: b.name, label: b.name, description: ago(b.date) })), { value: COMMIT, label: 'A commit…', icon: <GitCommitHorizontal size={14} />, divided: true }]} />
       </InRow>
       {got?.error ? <EmptyState compact art="missing" title="That version can’t be read" actions={<Button onClick={() => { setGot(null); setAgain(n => n + 1) }}>Try again</Button>}>{got.error}</EmptyState>
-        : !diff ? <div className="map-first" role="status"><strong>Reading {ref === 'HEAD' ? 'the last commit' : ref ?? 'the branches'}</strong><span className="muted">{got?.total ? `${(got.read ?? 0).toLocaleString()} of ${plural(got.total, 'file')}. ` : ''}It is read from git: your files and branch stay as they are.</span><progress max={got?.total || 1} value={got?.total ? got.read ?? 0 : undefined} aria-label="Files read" /></div>
+        : !diff ? <div className="map-first" role="status"><strong>Reading {ref === 'HEAD' ? 'the last commit' : ref ?? 'the branches'}</strong><progress max={got?.total || 1} value={got?.total ? got.read ?? 0 : undefined} aria-label="Files read" /></div>
         : <Changes diff={diff} name={ref === 'HEAD' ? 'the last commit' : ref!} folder={folderName(folder)} />}
     </div>
   )

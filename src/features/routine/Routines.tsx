@@ -30,8 +30,8 @@ const placeRoutine = placeIn('routine'), placeHabit = placeIn('habit')
 const byOrder = (a: { order: number; createdAt: string }, b: { order: number; createdAt: string }) => a.order - b.order || a.createdAt.localeCompare(b.createdAt)
 
 const pause = (type: Type, row: Routine | Habit) => openForm({
-  title: `Pause ${row.title}`, icon: <CirclePause size={16} />, description: 'It isn’t asked for, and your streak stays as it is.', submitLabel: 'Pause',
-  fields: [{ key: 'to', label: 'Last day of the pause', type: 'date', hint: 'Left out, it lasts until you resume it.' }, { key: 'reason', label: 'Reason', placeholder: 'Travelling' }],
+  title: `Pause ${row.title}`, icon: <CirclePause size={16} />, description: 'Your streak is kept.', submitLabel: 'Pause',
+  fields: [{ key: 'to', label: 'Last day of the pause', type: 'date', hint: 'Optional' }, { key: 'reason', label: 'Reason', placeholder: 'Travelling' }],
   onSubmit: async v => { await act('routine.pause', { type, id: row.id, to: v.to || null, reason: v.reason }, { throws: true }) },
 })
 
@@ -67,7 +67,7 @@ function RowMenu({ type, row, paused, step, onTemplate }: { type: Type; row: Rou
 /** Before there is anything: how to begin. */
 export const RoutineEmpty = () => (
   <EmptyState art="routine" title={onPhone() ? 'No routine yet' : 'Build your day'} actions={!onPhone() && <><Button variant="primary" icon={<LayoutTemplate size={14} />} onClick={() => openTemplates()}>Start from a template</Button><Button icon={<Plus size={14} />} onClick={() => openRoutine()}>New routine</Button><Button variant="ghost" onClick={() => openHabit()}>Add a single habit</Button></>}>
-    {onPhone() ? 'Routines and habits you make on your computer show here after the next sync, to check off.' : 'A routine is a few habits you do together, like your morning. Say on which days, and what counts as done.'}
+    {onPhone() ? 'Routines sync from your computer.' : 'Habits you do together, like your morning.'}
   </EmptyState>
 )
 

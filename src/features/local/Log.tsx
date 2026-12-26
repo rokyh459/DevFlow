@@ -64,7 +64,7 @@ function Log({ name, read, say, turn }: { name: string; read: ReadLog; say: (now
   }
   const text = log?.list.join('\n').trim() ?? ''
   const copy = () => navigator.clipboard.writeText(text).then(() => useUi.getState().toast({ text: 'Copied the log' }))
-  const nothing = !log ? 'Reading the log…' : words ? `No line has “${words}”.` : from ? 'Cleared. What it says from now on comes here.' : running ? 'It hasn’t said anything yet.' : 'It said nothing.'
+  const nothing = !log ? 'Reading the log…' : words ? `No line has “${words}”.` : from ? 'Cleared.' : running ? 'It hasn’t said anything yet.' : 'It said nothing.'
   return (
     <WindowPanel label={`Log of ${name}`} bare width={760} height={480} tools={log && state && <Pill tone={state.tone}>{state.text}</Pill>}>
       <div className="log-tools">

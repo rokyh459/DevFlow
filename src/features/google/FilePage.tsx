@@ -68,10 +68,10 @@ export function FilePage({ id, service, google }: { id: string; service: 'drive'
       {f.webViewLink && <ButtonLink href={f.webViewLink} target="_blank" rel="noreferrer" icon={<ArrowUpRight size={13} />}>Open in Google</ButtonLink>}
       {!editor && canEdit && <Button icon={<Pencil size={13} />} disabled={!body.data} onClick={() => setParam('edit', '1')}>Edit</Button>}
       {menu}</>}>
-      {f.trashed && <div className="notice amber"><TriangleAlert size={15} /><div className="g-trouble"><span>This file is in the Drive trash. Google deletes it for good after 30 days.</span><Button size="s" icon={<RotateCcw size={13} />} onClick={() => googleAct('drive.restore', { fileId: id })}>Take it out</Button></div></div>}
+      {f.trashed && <div className="notice amber"><TriangleAlert size={15} /><div className="g-trouble"><span>In the Drive trash. Deleted for good after 30 days.</span><Button size="s" icon={<RotateCcw size={13} />} onClick={() => googleAct('drive.restore', { fileId: id })}>Take it out</Button></div></div>}
       {error && <Trouble error={error} service={service} retry={retry} />}
       {sheet ? <SheetView id={id} canEdit={f.capabilities?.canEdit !== false && !f.trashed && google.services.includes('docs')} service={service} />
-        : other || big ? <div className="card file-other"><p>{big ? `This file is ${fileSize(Number(f.size))}, too big to show here.` : 'DevFlow can’t show this kind of Google file.'}</p>{big ? <Button onClick={() => saveDriveFile(service, f)}>Download</Button> : <ButtonLink href={f.webViewLink} target="_blank" rel="noreferrer">Open it in Google</ButtonLink>}</div>
+        : other || big ? <div className="card file-other"><p>{big ? `This file is ${fileSize(Number(f.size))}, too big to show here.` : 'No preview for this kind of file.'}</p>{big ? <Button onClick={() => saveDriveFile(service, f)}>Download</Button> : <ButtonLink href={f.webViewLink} target="_blank" rel="noreferrer">Open it in Google</ButtonLink>}</div>
           : (body.data || !error) && <Ghost on={!body.data}>{!body.data ? <FileShape name={f.name} mime={EXPORTED[f.mimeType] ?? f.mimeType} />
             : doc ? <DocView doc={{ projectId: null, title: f.name, format: 'md', body: text() }} copyable />
               : <Shown file={f} bytes={body.data} onDownload={() => saveDriveFile(service, f)} />}</Ghost>}
@@ -105,8 +105,8 @@ function TextEditor({ file, text, doc, crumbs }: { file: DriveFile; text: string
     <Page title={file.name} crumbs={crumbs} meta={dirty ? 'Not saved yet' : undefined} actions={<>
       <Button variant="ghost" onClick={leave}>{dirty ? 'Discard' : 'Close'}</Button>
       <Button variant="primary" loading={busy} onClick={save}>Save to Google</Button></>}>
-      {file.modifiedTime !== started.current.at && <p className="notice amber"><TriangleAlert size={15} /><span>This file was changed in Google while you were editing. Saving replaces that version. <button type="button" className="link-btn" onClick={() => { started.current = { text, at: file.modifiedTime }; setBody(text) }}>Load it instead</button></span></p>}
-      {doc && <p className="hint-line"><span>You’re editing the Doc as Markdown. Saving replaces its text: comments, and formatting Markdown has no word for (colours, fonts, page layout), are lost. Google keeps the earlier version under File → Version history. For a styled Doc, close this and write in Google’s own editor.</span></p>}
+      {file.modifiedTime !== started.current.at && <p className="notice amber"><TriangleAlert size={15} /><span>Changed in Google while you were editing. Saving replaces that version. <button type="button" className="link-btn" onClick={() => { started.current = { text, at: file.modifiedTime }; setBody(text) }}>Load it instead</button></span></p>}
+      {doc && <p className="hint-line"><span>Saving replaces the text. Comments, colours, fonts and page layout are lost.</span></p>}
       <div className={doc ? 'doc-editor' : 'doc-editor g-plain'}>
         <textarea className="textarea code-edit" aria-label={file.name} value={body} autoFocus onChange={e => setBody(e.target.value)}
           onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); void save() } }} />

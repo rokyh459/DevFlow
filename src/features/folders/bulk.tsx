@@ -28,7 +28,7 @@ export function itemBulkActions<T extends Note | Doc>(type: 'note' | 'doc', rows
     }) }] : []),
     ...(!project && projects.length ? [{ id: 'project', label: 'Put in a project…', icon: <FolderKanban size={15} />, disabled: !loose.length, run: (_: T[], clear: () => void) => openForm({
       title: `Put ${plural(loose.length, type)} in a project`, submitLabel: 'Move', icon: <FolderKanban size={16} />,
-      description: loose.length < rows.length ? `${rows.length - loose.length} of the ${rows.length} selected ${rows.length - loose.length === 1 ? 'is' : 'are'} in a project already and will stay there.` : undefined,
+      description: loose.length < rows.length ? `${rows.length - loose.length} of ${rows.length} already in a project will stay there.` : undefined,
       fields: [{ key: 'projectId', label: 'Project', type: 'select', required: true, options: projectOptions(projects) }],
       onSubmit: async ({ projectId }) => {
         if (!await actMany(`${type}.update`, loose.map(r => ({ id: r.id, projectId })), n => `Moved ${plural(n, type)}`)) return 'Nothing was moved.'

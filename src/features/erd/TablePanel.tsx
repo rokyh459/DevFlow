@@ -57,7 +57,7 @@ export function TablePanel({ erd, table, change, close, goTo, toCode }: { erd: E
         </form>
         <h4 className="label">Relations</h4>
         {relations.length ? <ul className="erd-relations">{relations.map((r, i) => <RelationRow key={i} relation={r} table={table.name} change={change} goTo={goTo} />)}</ul>
-          : <p className="muted">Pull a line from either end of a column to another table.</p>}
+          : <p className="muted">Drag from a column to another table.</p>}
         <Relate erd={erd} table={table} change={change} />
       </div>
       <footer>

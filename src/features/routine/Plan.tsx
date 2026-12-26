@@ -117,7 +117,7 @@ export function DayPlan({ data, date, shown: open }: { data: RoutineData; date: 
           <IconButton small label={`Plan ${t.title} at the next free time`} onClick={() => void fit({ taskId: t.id }, lengthOf(t))}><CalendarPlus size={15} /></IconButton>
         </li>))}</ul>
         {worth.length > FEW && <Button small variant="ghost" onClick={() => setAll(!all)}>{all ? 'Fewer' : `Show ${worth.length - FEW} more`}</Button>}</div>}
-      {events.error && <p className="plan-trouble">Google Calendar couldn’t be read, so its events are missing. <button type="button" className="link-btn" onClick={events.reload}>Try again</button></p>}
+      {events.error && <p className="plan-trouble">Google Calendar couldn’t be read. <button type="button" className="link-btn" onClick={events.reload}>Try again</button></p>}
       {allDay.length > 0 && <ul className="plan-allday" aria-label="All day">{allDay.map(e => <li key={`${e.calendarId}|${e.id}`}><button type="button" style={tone(e.color)} onClick={() => openEvent(e)}>{e.summary || '(no title)'}</button></li>)}</ul>}
       <div className="plan-hours"><h3>{date === today ? 'Your hours' : 'Hours'}</h3><span>{past || look ? `${plural(items.length, 'thing')} planned` : 'Click an hour to plan it'}</span></div>
       <Line key={date} date={date} data={data} items={items} events={timed} spans={spans} locked={past || look} shown={open} onPut={put} />

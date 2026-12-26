@@ -171,7 +171,7 @@ function useSources(media: 'image' | 'video', { node, updateAttributes, editor, 
     into.current = store
     // Chrome opens a file window only right after a click, and Google's window may have come in between.
     if (had || navigator.userActivation?.isActive) picker.open()
-    else useUi.getState().toast({ text: `Google Drive is ready. Choose it once more to pick the ${what}.` })
+    else useUi.getState().toast({ text: 'Google Drive is ready. Choose it again.' })
   }
   const upload = useAddPhotos(place, { accept: `${media}/*`, onAdded: made => show(made, media) })
   const work = async (from: 'drive' | 'photos', get: () => Promise<File | undefined>) => {
@@ -214,7 +214,7 @@ function useSources(media: 'image' | 'video', { node, updateAttributes, editor, 
       { icon: <Images size={18} />, label: 'Google Photos', hint: on('photos', media === 'image' ? 'One of your photos' : 'One of your videos', 'Connect it to pick one'), run: () => void fromPhotos() },
     ] },
   ]
-  const working: Working | null = waiting ? { text: `Pick a ${what} in the Google Photos tab, then press Done there.`, stop: () => stop.current?.abort() }
+  const working: Working | null = waiting ? { text: 'Pick in the Google Photos tab, then press Done.', stop: () => stop.current?.abort() }
     : upload.busy ? { text: `Adding the ${what} to Google Photos…` } : busy ? { text: busy } : null
   return { groups, working, pickers: <>{picker.el}{upload.picker}</> }
 }
@@ -362,7 +362,7 @@ function ImageView({ node, updateAttributes, selected, deleteNode, editor, getPo
     <NodeViewWrapper className="ed-media" data-selected={selected || undefined}>
       {from.pickers}
       <Ask icon={<ImageIcon size={16} />} title="Add a picture" onRemove={() => deleteNode()} working={from.working} groups={from.groups}
-        link="Or paste a link to a picture (https://…)" linkHint="Show" onLink={url => /^https:\/\//.test(url) ? updateAttributes({ src: url }) : toast('Use a link that starts with https://')} />
+        link="Or paste a picture link" linkHint="Show" onLink={url => /^https:\/\//.test(url) ? updateAttributes({ src: url }) : toast('Use a link that starts with https://')} />
     </NodeViewWrapper>
   )
   return (
@@ -370,14 +370,14 @@ function ImageView({ node, updateAttributes, selected, deleteNode, editor, getPo
       <Resizable width={widthOf(node.attrs.width)} selected={selected} onSize={({ width }) => updateAttributes({ width })}>
         {file.url ? <img src={file.url} alt={node.attrs.alt ?? ''} draggable={false} className={drawing ? 'drawing' : undefined} title={drawing ? 'Click to draw on it' : undefined} onClick={drawing ? () => void open(false) : undefined} />
           : file.away ? <div className="ed-ask" contentEditable={false}>
-            <p className="ed-ask-title"><ImageIcon size={16} />This picture is kept in Google and isn’t on this computer yet</p>
+            <p className="ed-ask-title"><ImageIcon size={16} />Not on this computer yet</p>
             <div className="ed-ask-row"><button type="button" className="ed-ask-btn primary" disabled={file.fetching === 'yes'} onClick={() => void file.fetchIt()}>{file.fetching === 'yes' ? <Loader2 size={14} className="spin" /> : <ImageIcon size={14} />}Fetch it</button></div>
           </div>
           : file.trashed ? <div className="ed-ask" contentEditable={false}>
             <p className="ed-ask-title"><ImageIcon size={16} />This picture is in Trash</p>
             <div className="ed-ask-row"><button type="button" className="ed-ask-btn primary" onClick={() => void file.restore()}><RotateCcw size={14} />Bring it back</button></div>
           </div>
-          : <p className="missing" contentEditable={false}>{file.missing ? 'This picture isn’t on this device yet, or was removed.' : 'No picture'}</p>}
+          : <p className="missing" contentEditable={false}>{file.missing ? 'This picture isn’t on this device.' : 'No picture'}</p>}
         {drawing && <button type="button" className="ed-media-action" contentEditable={false} onMouseDown={e => e.preventDefault()} onClick={() => void open(true)}>
           <Maximize2 size={13} aria-hidden />Full screen
         </button>}
@@ -421,7 +421,7 @@ function VideoView({ node, updateAttributes, selected, deleteNode, editor, getPo
     <NodeViewWrapper className="ed-media" data-selected={selected || undefined}>
       {from.pickers}
       <Ask icon={<VideoIcon size={16} />} title="Add a video" onRemove={() => deleteNode()} working={from.working} groups={from.groups}
-        link="Or paste a link (YouTube, Vimeo, Loom, or a video file)" linkHint="Embed" onLink={linkTo} />
+        link="Or paste a video link" linkHint="Embed" onLink={linkTo} />
     </NodeViewWrapper>
   )
   return (
@@ -467,9 +467,9 @@ function YoutubeGate({ src, onAllow }: { src: string; onAllow: () => void }) {
           setAsking(true)
           const ok = await allowYoutube().catch(() => false)
           setAsking(false)
-          if (ok) onAllow(); else toast('YouTube wasn’t allowed, so the video can only be watched on YouTube.')
+          if (ok) onAllow(); else toast('YouTube wasn’t allowed. Watch it on YouTube.')
         }}><Play size={14} />Play here</button>
-        <p>Allow YouTube once, and its videos play here.</p>
+        <p>Allow YouTube to play videos here.</p>
       </div>
     </div>
   )
@@ -482,7 +482,7 @@ function EmbedView({ node, updateAttributes, selected, deleteNode }: ReactNodeVi
   useEffect(() => { if (e?.provider === 'YouTube' && youtube === null) void youtubeReady().then(setYoutube) }, [e?.provider, youtube])
   if (!src || !e) return (
     <NodeViewWrapper className="ed-media" data-selected={selected || undefined}>
-      <Ask icon={<Globe size={16} />} title="Embed a page" onRemove={() => deleteNode()} link="Paste a link: YouTube, Vimeo, Loom, Figma, Google Docs, Sheets, Slides, Maps, CodePen…" linkHint="Embed"
+      <Ask icon={<Globe size={16} />} title="Embed a page" onRemove={() => deleteNode()} link="Paste a link: YouTube, Figma, Google Docs, Maps…" linkHint="Embed"
         onLink={url => embedOf(url) ? updateAttributes({ src: url }) : toast('Use a link that starts with https://')} />
     </NodeViewWrapper>
   )

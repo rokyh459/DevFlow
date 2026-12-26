@@ -47,8 +47,8 @@ export function Discussions({ project, snap }: { project: Project; snap: RepoSna
     { id: 'state', label: 'State', options: [{ value: 'open', label: 'Open' }, { value: 'answered', label: 'Answered' }, { value: 'closed', label: 'Closed' }], value: x => [x.closed ? 'closed' : 'open', ...(x.answered ? ['answered'] : [])] },
   ]
   if (r.error && !d) return <p className="notice amber">{r.error}</p>
-  if (d && !d.on) return <EmptyState art="notes" title="Discussions are off" actions={snap.canPush && <Button onClick={() => void repoSettings(snap.repo)}>Open the repo’s settings</Button>}>They are for questions and ideas that aren’t issues yet. Turn them on in the repo’s settings.</EmptyState>
-  return <Ghost on={!d}>{!items.length ? d && <EmptyState art="notes" title="No discussions yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={start}>New discussion</Button>}>For questions and ideas that aren’t issues yet.</EmptyState> : (
+  if (d && !d.on) return <EmptyState art="notes" title="Discussions are off" actions={snap.canPush && <Button onClick={() => void repoSettings(snap.repo)}>Open the repo’s settings</Button>}>Turn them on in the repo’s settings.</EmptyState>
+  return <Ghost on={!d}>{!items.length ? d && <EmptyState art="notes" title="No discussions yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={start}>New discussion</Button>}>Start one for a question or an idea.</EmptyState> : (
     <GhList id="discussions" projectId={project.id} noun={['discussion', 'discussions']} items={items} columns={columns} filters={filters} rowId={x => String(x.number)} open={open}
       actions={<Button small icon={<Plus size={14} />} onClick={start}>New discussion</Button>} more={d?.more ? { load: () => setPages(n => n + 1), loading: !r.data && !r.error, failed: !!r.error } : null} icon={() => ({ icon: <MessagesSquare size={18} /> })}
       row={x => (

@@ -22,7 +22,7 @@ function NewNote({ projects, at, close }: { projects: Project[]; at?: string; cl
         <Field label="Title" className="half"><Input autoFocus value={title} onChange={e => setTitle(e.target.value)} /></Field>
         <Field label="Project" className="half"><Select label="Project" value={projectId} allowEmpty="Unsorted" options={projectOptions(projects)} onChange={setProjectId} /></Field>
         <div className="new-note-text"><span className="field-label" aria-hidden="true">Note</span>
-          <NoteText className="textarea" place={{ projectId, folderId: null }} value={body} onChange={setBody} placeholder="Write, or type “/” for lists, tables, pictures and files" /></div>
+          <NoteText className="textarea" place={{ projectId, folderId: null }} value={body} onChange={setBody} placeholder="Write, or type “/”" /></div>
       </div>
     </WindowForm>
   )

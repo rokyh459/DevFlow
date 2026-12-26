@@ -12,13 +12,13 @@ export function Env({ data, error, reload }: Pick<ReturnType<typeof useLoad<{ pl
   useEffect(() => { addEventListener('focus', reload); return () => removeEventListener('focus', reload) }, [reload])
   if (error) return <EmptyState art="missing" title="The .env files can’t be read" actions={<Button variant="primary" onClick={reload}>Try again</Button>}>{error.message}</EmptyState>
   if (!data) return <Ghost><Places places={[{ dir: '', example: '.env.example', files: ['.env'], count: 4, missing: ['DATABASE_URL'], extra: [] }]} /></Ghost>
-  if (!data.places.length) return <EmptyState art="search" title="No .env files here">DevFlow compares .env with .env.example, here and in the folders of a workspace, and says which keys are missing.</EmptyState>
+  if (!data.places.length) return <EmptyState art="search" title="No .env files here">Add a .env.example to see which keys are missing.</EmptyState>
   return <Places places={data.places} />
 }
 
 const said = (p: EnvPlace) => p.error ?? (!p.files.length ? `There is no .env yet. ${p.example} has ${plural(p.missing.length, 'key')}.`
   : !p.example ? `${plural(p.count, 'key')}, and no .env.example to compare with.`
-  : !p.missing.length && !p.extra.length ? `Every key in ${p.example} is set, and the other way round.` : `${plural(p.count, 'key')} in ${p.files.join(' and ')}, compared with ${p.example}.`)
+  : !p.missing.length && !p.extra.length ? 'Every key is set.' : `${plural(p.count, 'key')} in ${p.files.join(' and ')}, compared with ${p.example}.`)
 
 const Places = ({ places }: { places: EnvPlace[] }) => (
   <Section title="Settings files" count={places.length} hint="Values are never read out.">

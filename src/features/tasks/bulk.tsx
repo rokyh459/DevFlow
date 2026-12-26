@@ -51,7 +51,7 @@ export function taskBulkActions({ rows, projects, choices, byId, labels }: { row
     }) },
     ...(projects.length ? [{ id: 'move', label: 'Move…', icon: <FolderKanban size={15} />, disabled: !movable.length, run: (_: Task[], clear: () => void) => openForm({
       title: `Move ${plural(movable.length, 'task')}`, icon: <FolderKanban size={16} />, submitLabel: 'Move',
-      description: 'They get new keys there and leave their milestones. Their subtasks and notes go along; a subtask can’t move without its task.',
+      description: 'They get new keys and leave their milestones. Subtasks and notes move too.',
       fields: [{ key: 'projectId', label: 'Project', type: 'select', required: true, options: projectOptions(projects) }],
       onSubmit: async ({ projectId }) => {
         const going = movable.filter(t => t.projectId !== projectId)

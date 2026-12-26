@@ -66,7 +66,7 @@ function Tasks({ doc, text, close }: { doc: In; text: string; close: () => void 
   const [busy, run] = useBusy()
   const tasks = erd.tables.filter(t => picked.has(t.name)).map(t => tableTask(erd, t, doc))
   return (
-    <WindowForm title="Make tasks from tables" description={`Each table gets a task${doc.projectId ? '' : ' in Unsorted'} that lists its columns and relations and links to this diagram.`} onClose={close}
+    <WindowForm title="Make tasks from tables" description={`One task per table${doc.projectId ? '' : ', in Unsorted'}.`} onClose={close}
       onSubmit={e => { e.preventDefault(); run(async () => { if (await act('task.createMany', { projectId: doc.projectId, tasks })) close() }) }}
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" type="submit" loading={busy} disabled={!tasks.length}>{`Make ${plural(tasks.length, 'task')}`}</Button></>}>
       <Tables tables={tables} picked={picked} onChange={setPicked} />
@@ -94,11 +94,11 @@ function FromDatabase({ wanted, close }: { wanted: Wanted; close: () => void }) 
   const error = databases.error ?? schema.error
   if (servers && !servers.length) return (
     <WindowForm title={wanted.title} onClose={close} footer={<Button variant="ghost" onClick={close}>Close</Button>}>
-      <EmptyState compact art="missing" title="No database is connected" actions={<a className="btn" href={href('databases')} onClick={close}>Open Databases</a>}>Connect one on the Databases page first. PostgreSQL, MySQL, MariaDB and SQLite can be drawn.</EmptyState>
+      <EmptyState compact art="missing" title="No database is connected" actions={<a className="btn" href={href('databases')} onClick={close}>Open Databases</a>}>Connect one on the Databases page first.</EmptyState>
     </WindowForm>
   )
   return (
-    <WindowForm title={wanted.title} description="Reads the tables, columns and keys. No rows are read, and nothing in the database changes." onClose={close}
+    <WindowForm title={wanted.title} description="Reads structure only, never rows." onClose={close}
       onSubmit={e => { e.preventDefault(); run(async () => { await wanted.onPick(erdFromSchema(schema.data!, picked), chosen!); close() }) }}
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" type="submit" loading={busy} disabled={!schema.data || !picked.size}>{picked.size ? `${wanted.submit} ${plural(picked.size, 'table')}` : wanted.submit}</Button></>}>
       <Field label="Connection"><Dropdown label="Connection" value={server?.id ?? null} options={(servers ?? []).map(s => ({ value: s.id, label: s.name, description: ENGINES[s.engine].label }))} onChange={v => { setId(v); setDatabase(null) }} /></Field>

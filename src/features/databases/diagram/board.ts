@@ -99,7 +99,7 @@ export class Board {
     size.observe(canvas)
     // The theme is an attribute on <html>.
     const theme = new MutationObserver(() => this.theme())
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] })
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-palette', 'class', 'style'] })
     this.off.push(() => size.disconnect(), () => theme.disconnect())
     this.listen()
     this.resize()

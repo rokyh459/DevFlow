@@ -54,7 +54,7 @@ export function PdfView({ data, title, onDownload }: { data: string; title: stri
       })))
       if (!live) return
       setSizes(all); setPdf(doc); setCurrent(1)
-    }).catch((e: Error) => { if (live) setError(e?.name === 'PasswordException' ? 'This PDF is protected by a password. Download it to open it.' : 'This PDF can’t be read. Download it to open it.') })
+    }).catch((e: Error) => { if (live) setError(e?.name === 'PasswordException' ? 'Password protected. Download it to open it.' : 'Can’t be read. Download it to open it.') })
     return () => { live = false; void task?.destroy() }
   }, [data])
 

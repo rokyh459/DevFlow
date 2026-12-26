@@ -35,7 +35,7 @@ export function BugPage() {
   return (
     <Page title="Report a bug" icon={Bug} narrow>
       {report === undefined ? <Ghost><Review report={EMPTY} /></Ghost> : report ? <Review key={report.id} report={report} />
-        : <EmptyState art="search" title="Nothing to report yet">Right-click the page that has the bug and choose “Report a bug on this page”. DevFlow takes a picture of it and brings you here.</EmptyState>}
+        : <EmptyState art="search" title="Nothing to report yet">Right-click a page and choose “Report a bug on this page”.</EmptyState>}
     </Page>
   )
 }
@@ -51,7 +51,7 @@ function Review({ report: r }: { report: BugReport }) {
     // Chrome asks, and only for this site: soon after the click, or it won't.
     const site = new URL(r.url), origins = [`${site.protocol}//${site.hostname}/*`]
     const had = await chrome.permissions.contains({ origins }).catch(() => false)
-    if (!had && !await chrome.permissions.request({ origins }).catch(() => false)) return setError(`Recording needs your permission for ${site.hostname}. It is given back when you stop.`)
+    if (!had && !await chrome.permissions.request({ origins }).catch(() => false)) return setError(`Recording needs permission for ${site.hostname}.`)
     const done = await chrome.runtime.sendMessage({ type: 'devflow:record-start', had }) as { ok: boolean; error?: string }
     if (!done?.ok) setError(done?.error ?? 'Recording couldn’t start.')
   }
@@ -73,17 +73,17 @@ function Review({ report: r }: { report: BugReport }) {
       navigate(projectId ? projectHref(projectId, 'tasks') : 'inbox', { task: task.id })
     })
   }
-  if (r.recording) return <EmptyState art="search" title="Recording" actions={<Button variant="primary" onClick={() => void chrome.runtime.sendMessage({ type: 'devflow:record-stop' })}>Stop</Button>}>Go to the tab and make the bug happen. {problems.length ? `${plural(problems.length, 'problem')} so far.` : 'Nothing has gone wrong yet.'}</EmptyState>
+  if (r.recording) return <EmptyState art="search" title="Recording" actions={<Button variant="primary" onClick={() => void chrome.runtime.sendMessage({ type: 'devflow:record-stop' })}>Stop</Button>}>Make the bug happen in the tab. {problems.length ? `${plural(problems.length, 'problem')} so far.` : 'Nothing has gone wrong yet.'}</EmptyState>
   return (
     <form className="card add-form bug-form" onSubmit={submit}>
       <Field label="Title" required><Input autoFocus value={v.title} placeholder="The total is wrong after a refund" onChange={e => setV({ ...v, title: e.target.value })} /></Field>
       <Field label="What happened"><TextArea rows={4} value={v.what} placeholder="What you did, what you expected and what you saw" onChange={e => setV({ ...v, what: e.target.value })} /></Field>
       <Field label="Project"><Dropdown value={projectId} allowEmpty="Unsorted" options={projectOptions(projects)} onChange={projectId => setV({ ...v, projectId })} /></Field>
-      {r.shot && <div className="bug-shot"><Checkbox checked={v.shot} label="Add the picture" description="It is saved in your backup, with everything that can be seen in it." onChange={shot => setV({ ...v, shot })} />{v.shot && <img src={r.shot} alt="The page as it was" />}</div>}
+      {r.shot && <div className="bug-shot"><Checkbox checked={v.shot} label="Add the picture" description="Everything visible in it is saved in your backup." onChange={shot => setV({ ...v, shot })} />{v.shot && <img src={r.shot} alt="The page as it was" />}</div>}
       <dl className="bug-facts"><dt>Page</dt><dd>{cleanUrl(r.url)}</dd><dt>Browser</dt><dd>{browserName(r.agent)}</dd>{r.page && <><dt>Window</dt><dd>{r.page.width} × {r.page.height}</dd></>}</dl>
       <section className="bug-problems" aria-label="Errors in the page">
         <h2>Errors in the page {r.problems && <span className="muted">{problems.length}</span>}</h2>
-        {!r.problems ? <p className="muted">Chrome can’t tell what went wrong before now. Record it: the page loads again, you make the bug happen, and DevFlow collects the errors and failed requests.</p>
+        {!r.problems ? <p className="muted">Reload the page and record to collect errors and failed requests.</p>
           : !problems.length ? <p className="muted">Nothing went wrong while it recorded.</p>
           : <ul>{problems.map(p => { const line = problemLine(p); return <li key={line}><Checkbox checked={!off.includes(line)} aria-label={`Add: ${p.text}`} onChange={on => setOff(o => (on ? o.filter(x => x !== line) : [...o, line]))} /><pre className="mono">{line}</pre></li> })}</ul>}
         {canRecord && <div><Button icon={r.problems ? <RefreshCw size={14} /> : <CircleDot size={14} />} onClick={() => void record()}>{r.problems ? 'Record again' : 'Record the bug'}</Button></div>}

@@ -50,6 +50,8 @@ export async function toHtml(list: Written[], title: string): Promise<string> {
 async function takeApart(w: Written, pictures: boolean) {
   const [{ blocksOf }, { picturesIn }, { readerCss }, { html }] = await Promise.all([import('./blocks'), import('./pictures'), import('../docs/readerAssets'), bodyOf(w)])
   const host = document.createElement('div')
+  // The file has DevFlow's own colours, whatever colour theme the app is in.
+  for (const [name, own] of [['hue', '255'], ['accent-hue', '257'], ['grey-c', '1'], ['accent-c', '1']]) host.style.setProperty(`--df-${name}`, own)
   host.dataset.theme = 'light'; host.inert = true
   host.setAttribute('aria-hidden', 'true')
   host.style.cssText = 'position:fixed;left:-20000px;top:0;width:720px;pointer-events:none'

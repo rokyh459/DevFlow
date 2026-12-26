@@ -177,7 +177,7 @@ function FolderMenu({ folder, project, all }: { folder: Folder; project: Project
       { value: 'trash', label: 'Move to Trash…', icon: <Trash2 size={14} />, danger: true },
     ]} onPick={v => pickedFormat(v) !== null ? void downloadFolder(folder, pickedFormat(v)!) : v === 'rename' ? renameFolder(folder) : v === 'sub' ? newFolder(project, folder)
       : v === 'move' ? moveToFolder({ type: 'folder', id: folder.id, title: folder.name, folderId: folder.parentId }, project, all)
-        : confirmAction(`Move “${folder.name}” to Trash?`, 'The folders, notes and docs in it go with it, and come back together if you restore it.', 'Move to Trash', () => act('folder.delete', { id: folder.id }))}
+        : confirmAction(`Move “${folder.name}” to Trash?`, 'Everything in it goes to Trash.', 'Move to Trash', () => act('folder.delete', { id: folder.id }))}
       trigger={p => <IconButton small label={`More for ${folder.name}`} {...p}><MoreHorizontal size={15} /></IconButton>} />
   )
 }

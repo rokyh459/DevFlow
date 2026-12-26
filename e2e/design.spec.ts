@@ -272,7 +272,7 @@ test('the sidebar has an edit mode: rename, hide, move, add and remove groups, a
   await hidden.filter({ hasText: 'Beta' }).getByRole('button', { name: 'Show' }).click()
   await app.getByRole('button', { name: 'Done' }).click()
 
-  // Approvals is always there: after Skills, or after Snippets, or by itself where both are hidden.
+  // Approvals is always there.
   const expected = [['', 'Home', 'Projects', 'Skills', 'Approvals'], ['Routine', 'Today', 'Routines', 'Insights', 'Journal'], ['Everything', 'Tasks', 'Papers', 'Notes', 'Alpha'], ['Your projects', 'Beta'], account, data, ['Clients', 'Gamma']]
   expect(await groups()).toEqual(expected)
   await app.reload()
@@ -301,7 +301,7 @@ test('the sidebar has an edit mode: rename, hide, move, add and remove groups, a
 test('dragging in edit mode reorders live, and Esc cancels the drag', async ({ app }) => {
   await app.getByRole('button', { name: 'Edit sidebar' }).click()
   const order = () => app.locator('[data-section="top"] [data-edit-path]').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.editPath))
-  const start = ['home', 'projects', 'snippets', 'skills'], moved = ['home', 'snippets', 'projects', 'skills']
+  const start = ['home', 'projects', 'snippets', 'skills', 'approvals'], moved = ['home', 'snippets', 'projects', 'skills', 'approvals']
   expect(await order()).toEqual(start)
   const handle = (await app.getByRole('button', { name: /^Move Snippets/ }).boundingBox())!
   const above = (await app.locator('[data-edit-path="projects"]').boundingBox())!
@@ -466,4 +466,38 @@ test('projects in the sidebar: dragged without edit mode, pinned to the top, and
   await app.getByRole('menuitem', { name: 'Change status' }).click()
   await app.getByRole('menuitemradio', { name: 'Done' }).click()
   await expect.poll(names).toEqual(['Seven', 'Three', 'One', 'Four', 'Five'])
+})
+
+test('a held row opens a gap as soon as it is halfway to the next place, also between Skills and Approvals', async ({ app }) => {
+  const top = app.locator('.nav-group[data-section="top"]'), row = (name: string) => top.locator('.nav-item-fold', { hasText: name })
+  const order = () => top.locator('.nav-link .nav-text').allTextContents()
+  await expect.poll(order).toEqual(['Home', 'Projects', 'Snippets', 'Skills', 'Approvals'])
+  const box = (await row('Skills').boundingBox())!
+  // Held near its top edge: what counts is where the row is, not the pointer.
+  await app.mouse.move(box.x + 60, box.y + 5)
+  await app.mouse.down()
+  await app.mouse.move(box.x + 60, box.y + 5 + box.height * 0.6, { steps: 6 })
+  await expect.poll(order).toEqual(['Home', 'Projects', 'Snippets', 'Approvals', 'Skills'])
+  await expect(row('Skills').locator('.nav-more')).toHaveCSS('opacity', '0')
+  await expect(row('Skills').locator('.nav-link')).not.toBeFocused()
+  await app.mouse.up()
+  await app.reload()
+  await expect(app.locator('#snapshot')).toHaveCount(0)
+  await expect.poll(order).toEqual(['Home', 'Projects', 'Snippets', 'Approvals', 'Skills'])
+})
+
+test('a colour theme is chosen in Settings, works at once, and is there after a reload', async ({ app }) => {
+  const accent = () => app.evaluate(() => { const c = document.createElement('canvas').getContext('2d')!; c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent'); c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data.slice(0, 3)] })
+  await app.evaluate(() => { location.hash = '#/settings/appearance' })
+  await expect(app.getByRole('radio', { name: 'Blue' })).toBeChecked()
+  const [r0, , b0] = await accent()
+  expect(b0).toBeGreaterThan(r0)
+  await app.getByText('Crimson', { exact: true }).click()
+  const [r, g, b] = await accent()
+  expect(r).toBeGreaterThan(Math.max(g, b) + 60)
+  await app.getByText('Onyx', { exact: true }).click()
+  expect(new Set(await accent()).size).toBe(1)
+  await app.reload()
+  await expect(app.locator('html')).toHaveAttribute('data-palette', 'onyx')
+  await expect(app.getByRole('radio', { name: 'Onyx' })).toBeChecked()
 })

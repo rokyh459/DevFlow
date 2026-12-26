@@ -67,13 +67,13 @@ function RowForm({ spec, onClose }: { spec: Spec; onClose: () => void }) {
       onClose()
     } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }
-  const remove = () => confirmAction('Delete this row?', 'It is deleted from the table, for good. There is no undo.', 'Delete', async () => {
+  const remove = () => confirmAction('Delete this row?', 'This can’t be undone.', 'Delete', async () => {
     if (await change(() => db.delete(server, database, t, [key!]), `Deleted a row from ${t.table}`)) onClose()
   })
 
   return (
     <WindowForm size="l" title={adding ? `New row in ${t.table}` : readOnly ? `Row of ${t.table}` : `Edit row`} name={title} onSubmit={save}
-      description={readOnly ? (server.readOnly ? 'This connection is read-only.' : 'The table has no primary key, so this row can be read here but changed only in SQL.') : undefined}
+      description={readOnly ? (server.readOnly ? 'This connection is read-only.' : 'No primary key, so edit it in SQL.') : undefined}
       footer={<>
         {!adding && key && <Button variant="danger" icon={<Trash2 size={14} />} onClick={remove} className="db-row-delete">Delete</Button>}
         <Button variant="ghost" onClick={onClose}>{readOnly ? 'Close' : 'Cancel'}</Button>
@@ -83,7 +83,7 @@ function RowForm({ spec, onClose }: { spec: Spec; onClose: () => void }) {
         {columns.map((c, i) => {
           const cell = cells[c.name]
           const locked = readOnly || cut.includes(c.name)
-          const hint = [c.type, c.primary && 'primary key', c.auto && 'set by the server', cut.includes(c.name) && 'too long to change here: use SQL', adding && c.default !== null && !c.auto && `default ${c.default}`].filter(Boolean).join(' · ')
+          const hint = [c.type, c.primary && 'primary key', c.auto && 'set by the server', cut.includes(c.name) && 'too long: use SQL', adding && c.default !== null && !c.auto && `default ${c.default}`].filter(Boolean).join(' · ')
           return (
             <Field key={c.name} label={c.name} hint={hint} className={cx(!long(c) && columns.length > 4 && 'half')}
               aside={!locked && <CellMode cell={cell} column={c} adding={adding} onChange={m => set(c.name, m === 'value' ? { mode: 'value', text: cell.mode === 'value' ? cell.text : '' } : { mode: m })} />}>

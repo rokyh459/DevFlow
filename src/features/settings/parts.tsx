@@ -6,10 +6,10 @@ import React from 'react'
  * needs more room (a choice for agents, the steps to set something up) goes under it, in the text's column.
  */
 
-export function SetSection({ id, title, description, children }: { id: string; title: string; description: React.ReactNode; children: React.ReactNode }) {
+export function SetSection({ id, title, description, children }: { id: string; title: string; description?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="set-section" id={`settings-${id}`} aria-labelledby={`settings-${id}-title`}>
-      <header className="set-head"><h2 id={`settings-${id}-title`}>{title}</h2><p>{description}</p></header>
+      <header className="set-head"><h2 id={`settings-${id}-title`}>{title}</h2>{description && <p>{description}</p>}</header>
       <div className="set-body">{children}</div>
     </section>
   )

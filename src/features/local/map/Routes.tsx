@@ -36,7 +36,7 @@ export function Routes({ map }: { map: CodeMap }) {
     <div className="stack">
       {unreadRoutes.length > 0 && <p className="notice amber"><TriangleAlert size={15} /><span>{plural(unreadRoutes.length, 'route')} couldn’t be read, because the path is put together while the app runs: {unreadRoutes.slice(0, 3).map(u => `${nameOf(u.file)}:${u.line}`).join(', ')}{unreadRoutes.length > 3 ? ' and more' : ''}.</span></p>}
       <DataTable label="Routes" noun={['route', 'routes']} data={routes} columns={columns} filters={filters} getRowId={r => r.id} searchPlaceholder="Find a path or handler…" selectable={false} onRowOpen={r => showFile(r.file)} />
-      <p className="section-hint">Read from the source; nothing is run. “None found” means no check that DevFlow knows: the handler may still do its own.{lost > 0 && ` ${plural(lost, 'call')} in the code ${lost === 1 ? 'leads' : 'lead'} to no route here.`}</p>
+      <p className="section-hint">“None found” means no check DevFlow knows.{lost > 0 && ` ${plural(lost, 'call')} in the code ${lost === 1 ? 'leads' : 'lead'} to no route here.`}</p>
     </div>
   )
 }

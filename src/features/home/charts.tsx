@@ -118,14 +118,14 @@ export function TimeCard({ tasks, action }: { tasks: Task[]; action?: React.Reac
   const starts = useStarts(), sizes = useMemo(() => timeBySize(tasks, starts), [tasks, starts])
   return (
     <Card className="home-chart time-card">
-      <CardHeader title="Time taken" description="From start to finish, nights and weekends too" actions={action} />
+      <CardHeader title="Time taken" description="Includes nights and weekends" actions={action} />
       {sizes.length ? <div className="time-scroll"><table>
         <thead><tr><th scope="col">Size</th><th scope="col">Usually</th><th scope="col">Meant to be</th><th scope="col">Range</th><th scope="col">Tasks</th></tr></thead>
         <tbody>{sizes.map(s => <tr key={s.size}>
           <th scope="row">{s.size}</th><td><span className="time-usual">{lengthText(s.middle)}{s.over && <Pill tone="amber">Longer</Pill>}</span></td><td>{MEANT[s.size].text}</td>
           <td>{s.count > 1 ? `${lengthText(s.shortest)} to ${lengthText(s.longest)}` : '–'}</td><td>{s.count}</td>
         </tr>)}</tbody>
-      </table></div> : <p className="muted">Shows here once a task with a size has gone from In Progress to Done.</p>}
+      </table></div> : <p className="muted">Finish a task that has a size to see this.</p>}
     </Card>
   )
 }

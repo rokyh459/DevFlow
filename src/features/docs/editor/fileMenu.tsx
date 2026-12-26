@@ -36,7 +36,7 @@ async function bytesOf(doc: Doc): Promise<string | null> {
 export async function openFile(doc: Doc) {
   if (doc.file?.linked && doc.file.driveId) return void window.open(`https://drive.google.com/open?id=${encodeURIComponent(doc.file.driveId)}`, '_blank', 'noopener')
   const data = await bytesOf(doc)
-  if (!data || !doc.file) return toast(`${doc.title} isn’t on this computer yet. It comes with the next backup.`)
+  if (!data || !doc.file) return toast(`${doc.title} isn’t on this computer yet`)
   const blob = new Blob([base64ToBytes(data) as BlobPart], { type: doc.file.mime })
   if (/^(image\/|video\/|audio\/|text\/|application\/(pdf|json))/.test(doc.file.mime) && doc.file.mime !== 'image/svg+xml') {
     const url = URL.createObjectURL(blob)

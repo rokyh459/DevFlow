@@ -69,12 +69,12 @@ export async function attachFiles(place: Place, files: File[], to?: FileStore, f
         file = result.file
         if (file.size > MAX_MEDIA_BYTES) {
           toast({ text: result.compressed
-            ? `${f.name} is still ${fileSize(file.size)} compressed. Audio and video can be up to 20 MB: trim it and try again.`
-            : `${f.name} (${fileSize(f.size)}) wasn’t attached: ${result.problem ?? 'it couldn’t be made smaller'}. Audio and video can be up to 20 MB.`, tone: 'error' })
+            ? `${f.name} is still ${fileSize(file.size)}. The most is 20 MB.`
+            : `${f.name} wasn’t attached: ${result.problem ?? 'too big'}. The most is 20 MB.`, tone: 'error' })
           continue
         }
         if (result.compressed) toast({ text: `${f.name}: ${fileSize(f.size)} → ${fileSize(file.size)}` })
-      } else if (f.size > (store === 'github' ? MAX_FILE_BYTES : MAX_MEDIA_BYTES)) { toast({ text: photoIds ? `${f.name} is ${fileSize(f.size)}. It is in Google Photos, but only photos up to 20 MB can be shown here too.` : store === 'drive' ? `${f.name} is ${fileSize(f.size)}. Files kept in Google Drive can be up to 20 MB.` : `${f.name} is ${fileSize(f.size)}. Files in the GitHub backup can be up to 5 MB. In Google Drive they can be up to 20 MB.`, tone: 'error' }); continue }
+      } else if (f.size > (store === 'github' ? MAX_FILE_BYTES : MAX_MEDIA_BYTES)) { toast({ text: photoIds ? `${f.name} is in Google Photos. Over 20 MB, so it can’t be shown here.` : store === 'drive' ? `${f.name} is ${fileSize(f.size)}. The most is 20 MB.` : `${f.name} is ${fileSize(f.size)}. The most is 5 MB, or 20 MB in Google Drive.`, tone: 'error' }); continue }
       const bytes = new Uint8Array(await file.arrayBuffer())
       const mime = file.type || 'application/octet-stream'
       if (store === 'drive') row.to('drive', file.size)
@@ -146,7 +146,7 @@ export function ProjectDocs({ project, scope = 'all' }: { project: Project | nul
       onDrop={e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setOver(false); attachFiles(place, [...e.dataTransfer.files]) }}>
       {!docs || (project && !folders) ? <Ghost><ProjectDocs project={project} scope={scope} /></Ghost> : <Ghost on={false}>{folders && <FolderPath view={folders} root="Docs" />}{!docs.length ? <>
         {add}{grid}
-        {!folders?.inside.length && <EmptyState art="docs" title={here ? `Nothing in ${here.name} yet` : 'No docs yet'}>{here ? 'Name a doc above or drop a file here and it goes in this folder. Its notes are on the Notes tab.' : project ? 'Plans, specs and decisions, all in one format. Name one above, drop a file here, or ask your agent for one.' : scope === 'project' ? 'The docs in your projects show up here.' : 'Name one above or drop a file here. It belongs to no project until you put it in one.'}</EmptyState>}
+        {!folders?.inside.length && <EmptyState art="docs" title={here ? `Nothing in ${here.name} yet` : 'No docs yet'}>{here ? 'Name a doc above or drop a file here.' : project ? 'Name a doc above or drop a file here.' : scope === 'project' ? 'Docs from your projects show up here.' : 'Name a doc above or drop a file here.'}</EmptyState>}
       </> : (
         <DataTable label="Docs" noun={['doc', 'docs']} data={rows} columns={columns} filters={filters} getRowId={d => d.id} searchPlaceholder={here ? `Find a doc in ${here.name}…` : 'Find a doc…'} persistKey={pageViewKey('docs', projectId)} pageKey={scope}
           downloadAll={project && folders ? as => void downloadPlaced(here?.name ?? `${project.name} docs`, { type: 'doc', items: all ?? [] }, folders.all, here ?? null, as) : undefined}
@@ -182,7 +182,7 @@ export function moveDocFile(doc: Doc, to: FileStore) {
   if (doc.format === 'file' || to !== 'drive') return void move(doc, to)
   openForm({
     title: `Move “${doc.title}” to Google Drive?`, submitLabel: 'Move to Google Drive', fields: [],
-    description: `It becomes ${doc.format === 'page' ? 'an HTML' : 'a Markdown'} file in your Drive and still opens here, but its text can’t be edited in DevFlow until you move it back.`,
+    description: 'It can’t be edited in DevFlow until you move it back.',
     onSubmit: async () => { await move(doc, to) },
   })
 }
@@ -294,7 +294,7 @@ export function useAddPhotos(place: Place, one?: { accept: string; onAdded: (doc
     if (!had && !(await mayAddPhotos())) return
     // Chrome opens a file window only right after a click, and Google's window may have come in between.
     if (had || navigator.userActivation?.isActive) input.current?.click()
-    else useUi.getState().toast({ text: 'Google Photos is ready. Choose it once more to pick the photos.' })
+    else useUi.getState().toast({ text: 'Google Photos is ready. Choose it again.' })
   }
   return { picker, choose, busy }
 }
@@ -362,7 +362,7 @@ function fromDrive(place: Place) {
 export async function fromPhotos(place: Place) {
   const toast = useUi.getState().toast
   try {
-    toast({ text: 'Pick photos or videos in the Google Photos tab, then press Done there.' })
+    toast({ text: 'Pick in the Google Photos tab, then press Done.' })
     let row: Sending | undefined
     const files = await pickFromPhotos({ onProgress: (done, total) => {
       if (!total) return
@@ -403,8 +403,8 @@ function AddDoc({ project, folders, autoFocus }: { project: Project | null; /** 
       <div className="task-options">
         {format === 'md' && <TemplatePicker value={template} onChange={setTemplate} />}
         <Select size="s" searchable={false} icon={React.createElement(FORMAT_ICON[format], { size: 13 })} label="Format" value={format} onChange={v => v && setFormat(v)} options={[
-          { value: 'md', label: 'Markdown', description: 'Docs: callouts, steps, tabs, diagrams and the live roadmap' },
-          { value: 'page', label: 'Web page', description: 'Interactive work: any HTML, CSS and JavaScript, run in a sandbox' },
+          { value: 'md', label: 'Markdown', description: 'Written docs, with diagrams and tasks' },
+          { value: 'page', label: 'Web page', description: 'HTML, CSS and JavaScript, sandboxed' },
         ]} />
         {!project && !!projects?.length && <Select size="s" icon={<FolderKanban size={13} />} label="Project" prefix={into ? undefined : 'Project'} allowEmpty="Unsorted" value={into}
           options={projectOptions(projects)} onChange={setInto} />}

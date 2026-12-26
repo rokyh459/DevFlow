@@ -51,7 +51,7 @@ export async function backUpFiles(sent: { doc: Doc; row: Sending }[]) {
     for (let n = 0; n < 2 && await missing(); n++) {
       let timer: ReturnType<typeof setTimeout> | undefined
       const r = await Promise.race([requestBackup(), new Promise<null>(ok => { timer = setTimeout(ok, PATIENCE_MS, null) })]).finally(() => clearTimeout(timer))
-      if (!r) { useUi.getState().toast({ text: `${sent.length === 1 ? `${sent[0].doc.title} is` : `${sent.length} files are`} saved on this computer. The backup is taking long and goes on by itself: Settings → Backup says when it is done.` }); return }
+      if (!r) { useUi.getState().toast({ text: `${sent.length === 1 ? `${sent[0].doc.title} is` : `${sent.length} files are`} saved. Still backing up.` }); return }
       if (!r.ok) { useUi.getState().toast({ text: `${sent.length === 1 ? `${sent[0].doc.title} is` : `${sent.length} files are`} saved on this computer, but not backed up yet: ${r.error}`, tone: 'error' }); return }
     }
   } finally { for (const { row } of sent) row.done() }

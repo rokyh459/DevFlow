@@ -25,7 +25,7 @@ const full = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyl
 export function NoteDetail({ id, editing }: { id: string; editing: boolean }) {
   const note = useRecord('note', id)
   if (note === undefined) return null
-  if (!note || note.deletedAt) return <WindowPanel label="Note"><p className="muted">This note isn’t here. It may be in Trash, or deleted on another device.</p></WindowPanel>
+  if (!note || note.deletedAt) return <WindowPanel label="Note"><p className="muted">This note was deleted.</p></WindowPanel>
   return <NoteWindow note={note} startEditing={editing} />
 }
 
@@ -84,9 +84,9 @@ function NoteWindow({ note, startEditing }: { note: Note; startEditing: boolean 
               {edited && <><dt><History size={14} />Edited</dt><dd><time className="prop-text" dateTime={note.updatedAt} title={full(note.updatedAt)}>{ago(note.updatedAt)}{note.updatedBy && note.updatedBy !== note.createdBy ? ` by ${note.updatedBy}` : ''}</time></dd></>}
               <dt><WholeWord size={14} />Length</dt><dd><span className="prop-text">{words.toLocaleString()} {words === 1 ? 'word' : 'words'}</span></dd>
             </dl>
-            {handoff ? <div className="note-pin-row"><CircleCheck size={14} aria-hidden="true" /><div><strong>Done</strong><p>{note.doneAt ? `Since ${full(note.doneAt)}.` : 'What it asks for is finished, so nobody picks it up again.'}</p></div>
+            {handoff ? <div className="note-pin-row"><CircleCheck size={14} aria-hidden="true" /><div><strong>Done</strong><p>{note.doneAt ? `Since ${full(note.doneAt)}.` : 'Finished.'}</p></div>
               <Switch label="Done" checked={!!note.doneAt} onChange={done => act('handoff.done', { id: note.id, done }, { quiet: true })} /></div>
-            : <div className="note-pin-row"><Pin size={14} aria-hidden="true" /><div><strong>Pinned</strong><p>{note.projectId ? 'On the project’s overview. Agents read it before they start on a task.' : 'Stays at the top of the list.'}</p></div>
+            : <div className="note-pin-row"><Pin size={14} aria-hidden="true" /><div><strong>Pinned</strong><p>{note.projectId ? 'Agents read it before each task.' : ''}</p></div>
               <Switch label="Pinned" checked={note.pinned} onChange={pinned => update({ pinned })} /></div>}
           </ScrollArea>
           <footer>

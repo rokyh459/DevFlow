@@ -114,7 +114,7 @@ function WorkflowMenu({ project, snap, flow, onChanged }: { project: Project; sn
 async function dispatchForm(project: Project, snap: RepoSnapshot, flow: Workflow, refs: ReturnType<typeof useRefOptions>) {
   const branch = snap.defaultBranch ?? 'main'
   const inputs = await dispatchInputs(snap.repo, flow.path, branch).catch(() => null)
-  if (!inputs) return void confirmAction(`${flow.name} can’t be run by hand`, 'Its file has no workflow_dispatch trigger. Add one to run it from here.', 'See the file', () => setParams({ show: 'code', path: flow.path, workflow: null }))
+  if (!inputs) return void confirmAction(`${flow.name} can’t be run by hand`, 'It has no workflow_dispatch trigger.', 'See the file', () => setParams({ show: 'code', path: flow.path, workflow: null }))
   openForm({
     title: `Run ${flow.name}`, description: flow.path, submitLabel: 'Run workflow', icon: <Play size={16} />,
     fields: [

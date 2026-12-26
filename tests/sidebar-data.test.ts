@@ -48,8 +48,23 @@ describe('Skills', () => {
   beforeEach(() => { vi.unstubAllGlobals() })
   it('comes under Snippets, wherever that was put, once', async () => {
     const { sections } = await open({ version: 14, sections: [{ id: 'top', name: '', items: ['home'] }, { id: 'mine', name: 'Mine', items: ['snippets', 'projects'] }], labels: {}, hidden: [], folded: [] })
-    expect(sections.find(g => g.id === 'mine')!.items.slice(0, 3)).toEqual(['snippets', 'skills', 'projects'])
+    expect(sections.find(g => g.id === 'mine')!.items.slice(0, 4)).toEqual(['snippets', 'skills', 'approvals', 'projects'])
     expect(sections.flatMap(g => g.items).filter(p => p === 'skills')).toHaveLength(1)
+  })
+})
+
+describe('Approvals', () => {
+  beforeEach(() => { vi.unstubAllGlobals() })
+  const at = (items: string[], hidden: string[] = [], version = 15) => open({ version, sections: [{ id: 'top', name: '', items }], labels: {}, hidden, folded: [] })
+  it('keeps the place it was drawn at: under Skills, or Snippets where Skills is hidden', async () => {
+    expect((await at(['skills', 'snippets', 'home'])).sections[0].items.slice(0, 3)).toEqual(['skills', 'approvals', 'snippets'])
+    expect((await at(['snippets', 'home'], ['skills'])).sections[0].items.slice(0, 3)).toEqual(['snippets', 'approvals', 'home'])
+  })
+  it('stays where it was moved, and can’t be hidden', async () => {
+    expect((await at(['approvals', 'home', 'skills'], [], 16)).sections[0].items.slice(0, 3)).toEqual(['approvals', 'home', 'skills'])
+    const layout = await at(['home'], ['approvals'], 16)
+    expect(layout.hidden).toEqual([])
+    expect(layout.sections[0].items).toContain('approvals')
   })
 })
 

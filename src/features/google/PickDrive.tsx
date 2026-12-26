@@ -45,9 +45,9 @@ function PickDrive({ media, onClose, onPick }: { media: Media; onClose: () => vo
   const empty = text ? `No ${things} found for “${text}”.` : folder ? `No ${things} in this folder.` : tab === 'shared' ? `No ${things} shared with you.` : `No ${things} in the files DevFlow can see.`
   return (
     <WindowForm size="l" title={`Pick a ${{ image: 'picture', video: 'video', file: 'file', link: 'file' }[media]} from Google Drive`}
-      description={media === 'link' ? 'The doc links to the file, which stays in Google Drive.' : 'A copy goes in the project. The file in your Drive stays as it is.'} footer={<Button variant="ghost" onClick={onClose}>Cancel</Button>}>
+      description={media === 'link' ? 'The file stays in Google Drive.' : 'A copy goes in the project.'} footer={<Button variant="ghost" onClick={onClose}>Cancel</Button>}>
       <Field label={`Find ${things}`}><Input type="search" value={typed} onChange={e => setTyped(e.target.value)} placeholder="Name of the file" data-autofocus /></Field>
-      {google && !whole && <p className="g-pick-note">DevFlow sees only the files it added to your Drive. <button type="button" className="link-btn" onClick={() => void connectServices(['drive'], { wholeDrive: true })}>Show my whole Drive</button></p>}
+      {google && !whole && <p className="g-pick-note">Only files DevFlow added. <button type="button" className="link-btn" onClick={() => void connectServices(['drive'], { wholeDrive: true })}>Show my whole Drive</button></p>}
       {whole && (text ? <p className="g-pick-note">Results from your whole Drive and what is shared with you.</p>
         : <Segmented size="s" label="Show" value={tab} onChange={t => { setTab(t); setPath([]) }} options={[{ value: 'recent', label: 'Recent' }, { value: 'shared', label: 'Shared with me' }]} />)}
       {!text && folder && (
@@ -55,7 +55,7 @@ function PickDrive({ media, onClose, onPick }: { media: Media; onClose: () => vo
           {path.map((f, i) => <Fragment key={f.id}><ChevronRight size={13} aria-hidden="true" />{f === folder ? <span aria-current="page">{f.name}</span> : <button type="button" onClick={() => setPath(path.slice(0, i + 1))}>{f.name}</button>}</Fragment>)}</nav>
       )}
       {error ? <Trouble error={error} service="drive" retry={reload} /> : items && !items.length && !more
-        ? <p className="muted">{empty}{media === 'file' && ' Google Docs, Sheets and Slides aren’t listed, because they can’t be copied as files.'}</p>
+        ? <p className="muted">{empty}{media === 'file' && ' Google Docs, Sheets and Slides can’t be copied.'}</p>
         : <Ghost on={!items}><div className="g-pick">{(items ?? SAMPLE).map(f => <Tile key={f.id} file={f} media={media} onPick={isFolder(f) ? () => setPath([...path, f]) : onPick} />)}</div></Ghost>}
       {more && <Button size="s" variant="ghost" loading={loading} onClick={more}>Show more</Button>}
     </WindowForm>

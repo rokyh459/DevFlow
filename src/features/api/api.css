@@ -41,6 +41,11 @@
 .api-line { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .api-line > .api-verb { flex: 0 0 6.5rem; }
 .api-line > .control { flex: 1 1 14rem; min-width: 0; }
+/* The method and the address are one box. */
+.api-line > .api-verb { border-start-end-radius: 0; border-end-end-radius: 0; }
+.api-line > .api-verb + .control { margin-left: calc(-1 * var(--s-2) - 1px); border-start-start-radius: 0; border-end-start-radius: 0; }
+.api-line > :is(.api-verb, .control):is(:focus-within, :focus-visible) { z-index: 1; }
+.api-starts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .api-form .notice { flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3); border-radius: var(--r-control); }
 .api-form .notice svg { margin-top: 0; }
 .api-form .notice > span { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
@@ -87,6 +92,7 @@
   .api-pair > .control { padding-inline: var(--s-2); }
   .api-pair-still > :last-child { display: none; }
   .api-pair-still > :nth-child(3) { grid-column: 3 / -1; }
+  .api-line > .api-verb + .control { flex-basis: calc(100% - 6.5rem); }
   .api-line > [type='submit'] { flex: 1; }
   /* What it shows, and under it the tools. */
   .api-tools::before { content: ''; order: 1; flex-basis: 100%; }
@@ -108,6 +114,9 @@
 .api-files li > span { flex: 1; display: grid; min-width: 0; overflow-wrap: anywhere; font: var(--t-meta); }
 
 .api-answer { padding-top: var(--s-3); border-top: 1px solid var(--border-muted); }
+.api-answer-none { align-content: center; min-height: 17rem; }
+.api-answer-none > p { text-align: center; }
+.api-answer-none .empty { border: 0; padding: var(--s-4); }
 .api-answer[data-old] { opacity: 0.55; }
 .api-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .api-numbers { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin-left: auto; }

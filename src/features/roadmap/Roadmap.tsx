@@ -19,7 +19,7 @@ export const editPhase = (projectId: string, phase?: Phase) => openForm({
   title: phase ? 'Edit phase' : 'New phase', submitLabel: phase ? 'Save' : 'Add phase',
   fields: [
     { key: 'title', label: 'Name', required: true, initial: phase?.title, placeholder: 'Build' },
-    { key: 'goal', label: 'Goal', initial: phase?.goal, placeholder: 'What is true when this phase is over' },
+    { key: 'goal', label: 'Goal', initial: phase?.goal, placeholder: 'What is done by the end?' },
   ],
   onSubmit: async v => { if (!(await act(phase ? 'phase.update' : 'phase.create', phase ? { id: phase.id, ...v } : { projectId, ...v }, { quiet: true }))) return 'That didn’t work.' },
 })
@@ -30,7 +30,7 @@ export async function newMilestone(project: Project) {
     title: 'New milestone', description: `In ${project.name}.`, icon: <Flag size={16} />, submitLabel: 'Add milestone',
     fields: [
       { key: 'title', label: 'Name', required: true, placeholder: 'First public version' },
-      { key: 'finishLine', label: 'Finish line', placeholder: 'What is true once it is reached' },
+      { key: 'finishLine', label: 'Finish line', placeholder: 'What is done by then?' },
       ...(phases.length ? [{ key: 'phaseId', label: 'Phase', type: 'select' as const, half: true, initial: phases.at(-1)!.id, options: phases.map(p => ({ value: p.id, label: p.title })) }] : []),
       { key: 'targetDate', label: 'Target date', type: 'date', half: true },
     ],
@@ -58,7 +58,7 @@ export function Roadmap({ project }: { project: Project }) {
   if (!plan.length) {
     return (
       <Ghost on={false}><EmptyState art="roadmap" title="No roadmap yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={() => editPhase(project.id)}>Add the first phase</Button>}>
-        Phases are the stages of the project. Each holds milestones, and each milestone the tasks that get you there. An agent can write a first version: “plan {project.name} in DevFlow”.
+        Add a phase, or ask an agent: “plan {project.name} in DevFlow”.
       </EmptyState></Ghost>
     )
   }
@@ -178,7 +178,7 @@ function MilestoneItem({ item: { milestone: m, tasks, progress, state }, current
         <div className="rm-now">
           {shown.slice(0, TASKS_SHOWN).map(function row(t: Task): React.ReactNode { return <TaskRow key={t.id} task={t} project={project} byId={byId} subtasks={row} /> })}
           {shown.length > TASKS_SHOWN && <button type="button" className="rm-more" onClick={open}>{plural(shown.length - TASKS_SHOWN, 'more task')}</button>}
-          {state !== 'done' && <QuickAdd defaults={{ projectId: project.id, milestoneId: m.id }} placeholder={tasks.length ? 'Add a task…' : 'What has to be done for it? Add a task…'} />}
+          {state !== 'done' && <QuickAdd defaults={{ projectId: project.id, milestoneId: m.id }} placeholder={tasks.length ? 'Add a task…' : 'Add a task…'} />}
           {state === 'done' && !shown.length && <p className="rm-none">No tasks in it.</p>}
         </div>
       </Fold>
@@ -238,7 +238,7 @@ function Timeline({ plan, tick }: { plan: PlanPhase[]; tick: Tick }) {
     }))
   }, [plan])
   const dated = bars.flatMap(b => b.items).filter(i => i.end)
-  if (!dated.length) return <EmptyState art="timeline" title="No dates yet">Give a milestone a target date (open it in the list) and it appears here.</EmptyState>
+  if (!dated.length) return <EmptyState art="timeline" title="No dates yet">Milestones with a target date show up here.</EmptyState>
   const first = [...dated.map(d => d.start!), today].sort()[0], last = [...dated.map(d => d.end!), today].sort().at(-1)!
   const from = ms(`${first.slice(0, 7)}-01`)
   const months: { label: string; at: number }[] = []

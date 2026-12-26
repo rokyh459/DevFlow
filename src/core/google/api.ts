@@ -757,7 +757,7 @@ async function whyNoPhotos(refused: GoogleError): Promise<GoogleError> {
   }
   if (e?.code === 'reconnect' || e?.status === 401) {
     await forgetPhotosAdd() // so the next try asks Google again
-    return new GoogleError('Google hasn’t allowed DevFlow to add photos. Try again and tick the box for Google Photos when Google asks.', 'reconnect', e.status)
+    return new GoogleError('Google Photos access is missing. Try again and allow it.', 'reconnect', e.status)
   }
   return e?.status === 403 ? e : refused
 }

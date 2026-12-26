@@ -42,7 +42,7 @@ function Compose({ start, onClose }: { start: ComposeStart; onClose: () => void 
     const ok = await save()
     setBusy(null)
     if (!ok) win.show()
-    if (!ok) return setProblem({ field: 'all', text: 'The draft wasn’t saved. Try again, or discard it.' })
+    if (!ok) return setProblem({ field: 'all', text: 'The draft wasn’t saved. Try again.' })
     useUi.getState().toast({ text: 'Kept as a draft in Gmail' })
     onClose()
   }
@@ -56,7 +56,7 @@ function Compose({ start, onClose }: { start: ComposeStart; onClose: () => void 
     // Saved first, then sent: if sending fails, the message is still in Drafts.
     const ok = await save() && await googleAct('gmail.send', { draftId: draft.current }, { quiet: true })
     setBusy(null)
-    if (!ok) return setProblem({ field: 'all', text: draft.current ? 'It wasn’t sent. What you wrote is in your drafts; try again.' : 'It wasn’t sent. Try again.' })
+    if (!ok) return setProblem({ field: 'all', text: draft.current ? 'Not sent. It is in your drafts.' : 'It wasn’t sent. Try again.' })
     useUi.getState().toast({ text: `Sent to ${tidy(v.to)}` })
     onClose()
   }

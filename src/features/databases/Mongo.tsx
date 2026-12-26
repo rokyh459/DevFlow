@@ -32,7 +32,7 @@ export function MongoPage({ server }: { server: DbServer }) {
   const writable = !server.readOnly
 
   const newCollection = (into: string | null) => openForm({
-    title: into ? 'New collection' : 'New database', icon: <Plus size={16} />, submitLabel: into ? 'Create collection' : 'Create database', description: into ? undefined : 'MongoDB makes a database with its first collection.',
+    title: into ? 'New collection' : 'New database', icon: <Plus size={16} />, submitLabel: into ? 'Create collection' : 'Create database', description: into ? undefined : 'Needs a first collection.',
     fields: [...(into ? [] : [{ key: 'db', label: 'Database', required: true, placeholder: 'my_app' }]), { key: 'name', label: into ? 'Name' : 'First collection', required: true, placeholder: 'users' }],
     onSubmit: async v => { const name = into ?? v.db; if (!(await change(() => db.manage(server, name, 'createCollection', { name: v.name }), `Created ${v.name}`))) return 'It wasn’t created.'; go({ db: name, table: v.name }) },
   })
@@ -40,8 +40,8 @@ export function MongoPage({ server }: { server: DbServer }) {
   const act = (what: string, t: DbTable) => {
     if (what === 'open') go({ db: database, table: t.name })
     if (what === 'backup') backUp(server, database!, { schema: null, table: t.name })
-    if (what === 'rename') openForm({ title: `Rename ${t.name}`, icon: <Pencil size={16} />, submitLabel: 'Rename', description: 'Code that uses the old name stops finding it.', fields: [{ key: 'name', label: 'New name', required: true, initial: t.name }], onSubmit: async ({ name }) => { if (!(await change(() => db.manage(server, database!, 'renameCollection', { table: t.name, name }), `Renamed to ${name}`))) return 'It wasn’t renamed.'; go({ db: database, table: table ? name : null }) } })
-    if (what === 'drop') confirmAction(`Drop “${t.name}”?`, 'The collection and every document in it are deleted, for good. There is no undo.', 'Drop collection', async () => { if (await change(() => db.manage(server, database!, 'dropCollection', { table: t.name }), `Dropped ${t.name}`)) go({ db: database }) })
+    if (what === 'rename') openForm({ title: `Rename ${t.name}`, icon: <Pencil size={16} />, submitLabel: 'Rename', description: 'Code using the old name will break.', fields: [{ key: 'name', label: 'New name', required: true, initial: t.name }], onSubmit: async ({ name }) => { if (!(await change(() => db.manage(server, database!, 'renameCollection', { table: t.name, name }), `Renamed to ${name}`))) return 'It wasn’t renamed.'; go({ db: database, table: table ? name : null }) } })
+    if (what === 'drop') confirmAction(`Drop “${t.name}”?`, 'Every document in it is deleted. This can’t be undone.', 'Drop collection', async () => { if (await change(() => db.manage(server, database!, 'dropCollection', { table: t.name }), `Dropped ${t.name}`)) go({ db: database }) })
   }
   const saving = { value: 'backup', label: 'Back up…', icon: <DatabaseBackup size={14} /> }
   const itemsOf = (t: DbTable) => [...(t.kind === 'view' ? [] : [saving]), ...(writable ? changes : [])]
@@ -98,7 +98,7 @@ function MongoDatabases({ server, databases, loading, open, make }: { server: Db
   return <DataTable label="Databases" noun={['database', 'databases']} data={databases ?? []} loading={loading && !databases} columns={columns} getRowId={d => d.name} onRowOpen={d => open(d.name)} searchPlaceholder="Find a database…" persistKey="db-mongo-databases" cards={false} defaultState={{ pageSize: 50 }} actions={button}
     rowActions={d => <Menu label={`Actions for ${d.name}`} placement="bottom-end" onPick={(v: string) => (v === 'open' ? open(d.name) : v === 'backup' ? backUp(server, d.name) : dropDatabase(server, d.name))}
       items={[{ value: 'open', label: 'Open', icon: <Database size={14} /> }, { value: 'backup', label: 'Back up…', icon: <DatabaseBackup size={14} /> }, ...(server.readOnly ? [] : ['divider' as const, { value: 'drop', label: 'Drop database…', icon: <Trash2 size={14} />, danger: true, disabled: d.system }])]} trigger={p => <IconButton small label={`Actions for ${d.name}`} {...p}><MoreHorizontal size={15} /></IconButton>} />}
-    empty={{ art: 'repo', title: 'No databases yet', body: 'Make the first one, or let your app write to it.', action: !server.readOnly && <Button variant="primary" icon={<Plus size={14} />} onClick={make}>New database</Button> }} />
+    empty={{ art: 'repo', title: 'No databases yet', body: 'Add the first one.', action: !server.readOnly && <Button variant="primary" icon={<Plus size={14} />} onClick={make}>New database</Button> }} />
 }
 
 function Collections({ server, database, tables, loading, error, open, make, actions }: { server: DbServer; database: string; tables?: DbTable[]; loading: boolean; error?: string; open: (t: DbTable) => void; make: () => void; actions?: (t: DbTable) => React.ReactNode }) {
@@ -109,7 +109,7 @@ function Collections({ server, database, tables, loading, error, open, make, act
   ], [server, database])
   const button = !server.readOnly && <Button size="s" icon={<Plus size={13} />} onClick={make}>New collection</Button>
   return <DataTable label={`Collections in ${database}`} noun={['collection', 'collections']} data={tables ?? []} loading={loading && !tables} error={error} columns={columns} getRowId={t => t.name} onRowOpen={open} searchPlaceholder="Find a collection…" persistKey="db-collections" cards={false} defaultState={{ pageSize: 50 }} actions={button} rowActions={actions}
-    empty={{ art: 'repo', title: 'No collections yet', body: 'Make the first one, or let your app write to it.', action: !server.readOnly && <Button variant="primary" icon={<Plus size={14} />} onClick={make}>New collection</Button> }} />
+    empty={{ art: 'repo', title: 'No collections yet', body: 'Add the first one.', action: !server.readOnly && <Button variant="primary" icon={<Plus size={14} />} onClick={make}>New collection</Button> }} />
 }
 
 /* ── Documents ── */
@@ -150,7 +150,7 @@ function Documents({ server, database, table, editable }: { server: DbServer; da
   const data = found.data ?? (found.loading ? last.current : undefined)
   const n = data?.documents.length ?? 0
   useCommands({ 'data.add': editable && (() => openDocument(server, database, table)) })
-  const remove = (id: string) => confirmAction('Delete this document?', `It is deleted from ${table}, for good. There is no undo.`, 'Delete', async () => { if (await change(() => db.documents(server, database, table, 'delete', '{}', { documentId: id }), 'Deleted the document') && offset && n === 1) setOffset(offset - PAGE) })
+  const remove = (id: string) => confirmAction('Delete this document?', 'This can’t be undone.', 'Delete', async () => { if (await change(() => db.documents(server, database, table, 'delete', '{}', { documentId: id }), 'Deleted the document') && offset && n === 1) setOffset(offset - PAGE) })
   return (
     <div className="db-rows">
       <form className="db-mongo-find" onSubmit={e => { e.preventDefault(); setAsked(draft); setOffset(0); if (JSON.stringify(draft) === JSON.stringify(asked)) found.reload() }}>
@@ -173,7 +173,7 @@ function Documents({ server, database, table, editable }: { server: DbServer; da
         {editable && <Button size="s" icon={<Plus size={13} />} onClick={() => openDocument(server, database, table)}>Add document</Button>}
       </div>
       {found.error ? <Trouble text={found.error.message} />
-        : data && !n ? <EmptyState compact art={asked.filter ? 'missing' : 'tasks'} title={asked.filter ? 'No document matches' : 'This collection is empty'}>{asked.filter ? 'Check the names and the types: "5" is not 5.' : 'Documents added here or by your app show up here.'}</EmptyState>
+        : data && !n ? <EmptyState compact art={asked.filter ? 'missing' : 'tasks'} title={asked.filter ? 'No document matches' : 'This collection is empty'}>{asked.filter ? '"5" is not 5.' : 'Documents show up here.'}</EmptyState>
           : <Ghost on={!data}>{!data ? <DocumentList documents={DOCS} /> : <DocumentList documents={data.documents} faded={found.loading && !found.data}
             // A document read in part can't be put back whole.
             actions={(id, json) => <>
@@ -219,7 +219,7 @@ function Aggregate({ server, database, table }: { server: DbServer; database: st
   }
   return (
     <div className="db-sql">
-      <Field label="Pipeline" hint="A JSON array of stages. Ctrl+Enter runs it."><TextArea className="code-edit" rows={9} value={text} spellCheck={false} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void run() } }} /></Field>
+      <Field label="Pipeline" hint="JSON array. Ctrl+Enter runs it."><TextArea className="code-edit" rows={9} value={text} spellCheck={false} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void run() } }} /></Field>
       <div className="db-rows-bar"><span className="db-rows-count" aria-live="polite">{out && !error ? `${plural(out.documents.length, 'result')}${out.more ? ', and more' : ''}` : ''}</span><span className="page-spacer" /><Button size="s" variant="primary" icon={<Play size={13} />} loading={busy} onClick={run}>Run</Button></div>
       {error ? <Trouble text={error} /> : out && <DocumentList documents={out.documents} />}
     </div>
@@ -230,7 +230,7 @@ function Indexes({ server, database, table }: { server: DbServer; database: stri
   const list = useLoad(`mongo-indexes:${server.id}:${database}:${table}`, () => db.manage<{ indexes: DbStructure['indexes'] }>(server, database, 'indexes', { table }).then(r => r.indexes))
   const add = () => openForm({
     title: `New index on ${table}`, icon: <Plus size={16} />, submitLabel: 'Add index',
-    fields: [{ key: 'json', label: 'Fields', required: true, placeholder: '{ "email": 1 }', hint: '1 is ascending, -1 descending, "text" for text search.' }, { key: 'name', label: 'Name' }, { key: 'unique', label: 'Values must be unique', type: 'checkbox' }],
+    fields: [{ key: 'json', label: 'Fields', required: true, placeholder: '{ "email": 1 }', hint: '1 ascending, -1 descending, "text" for search.' }, { key: 'name', label: 'Name' }, { key: 'unique', label: 'Values must be unique', type: 'checkbox' }],
     onSubmit: async v => { try { await db.manage(server, database, 'createIndex', { table, json: v.json, name: v.name, unique: v.unique === 'true' }) } catch (e) { return (e as Error).message } useUi.getState().toast({ text: 'Added the index' }); refreshDb() },
   })
   if (list.error) return <Trouble text={list.error.message} />
@@ -239,7 +239,7 @@ function Indexes({ server, database, table }: { server: DbServer; database: stri
       <header><h3 className="label">Indexes</h3>{!server.readOnly && <Button size="s" icon={<Plus size={13} />} onClick={add}>Add index</Button>}</header>
       <ul className="db-indexes">{list.data?.map(i => (
         <li key={i.name}><strong>{i.name}</strong>{i.primary ? <Pill tone="accent">Primary</Pill> : i.unique && <Pill outline>Unique</Pill>}
-          {!server.readOnly && !i.primary && <IconButton small label={`Drop ${i.name}`} onClick={() => confirmAction(`Drop “${i.name}”?`, 'Queries that use it get slower. The documents stay as they are.', 'Drop index', () => change(() => db.manage(server, database, 'dropIndex', { table, name: i.name }), `Dropped ${i.name}`))}><Trash2 size={13} /></IconButton>}
+          {!server.readOnly && !i.primary && <IconButton small label={`Drop ${i.name}`} onClick={() => confirmAction(`Drop “${i.name}”?`, 'Queries that use it get slower.', 'Drop index', () => change(() => db.manage(server, database, 'dropIndex', { table, name: i.name }), `Dropped ${i.name}`))}><Trash2 size={13} /></IconButton>}
           <code>{i.definition}</code></li>
       ))}</ul>
     </section></div>

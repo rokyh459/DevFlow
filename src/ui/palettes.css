@@ -1,0 +1,78 @@
+/*
+ * The colour themes, chosen in Settings → Appearance; each works in light and dark. A theme is a hue for the greys and
+ * one for the accent, with how strong each is: every token in tokens.css follows. To add one: its line here, and its
+ * name in PALETTES (app/state.ts). Blue is what tokens.css has by itself.
+ * On <html> (theme-init.js, state.ts), and on each preview in Settings.
+ */
+[data-palette='blue'] { --hue: 255; --accent-hue: 257; --grey-c: 1; --accent-c: 1; }
+[data-palette='violet'] { --hue: 290; --accent-hue: 295; --grey-c: 1.3; --accent-c: 1; }
+[data-palette='emerald'] { --hue: 170; --accent-hue: 162; --grey-c: 1; --accent-c: 0.75; }
+[data-palette='amber'] { --hue: 75; --accent-hue: 62; --grey-c: 1.1; --accent-c: 0.72; }
+[data-palette='crimson'] { --hue: 12; --accent-hue: 16; --grey-c: 1.7; --accent-c: 1.15; }
+[data-palette='onyx'] { --hue: 255; --accent-hue: 257; --grey-c: 0; --accent-c: 0; }
+
+/* Crimson: what is wrong or deletes things leans to orange, so it isn't taken for the accent. */
+:root[data-palette='crimson'][data-theme='light'] { --red: oklch(0.56 0.18 35); }
+:root[data-palette='crimson'][data-theme='dark'] {
+  --red: oklch(0.76 0.15 45);
+  /* Deeper than the other accents: as light as they are, crimson is pink. */
+  --accent: oklch(0.63 0.22 20); --accent-hover: oklch(0.69 0.2 20); --accent-text: oklch(0.71 0.18 20); --accent-soft: oklch(0.63 0.22 20 / 0.18);
+  --focus: oklch(0.65 0.21 20); --chart: oklch(0.63 0.22 20);
+}
+
+/* Emerald: beside what is done (green), what is being done is blue. */
+:root[data-palette='emerald'] :is(.project-bar, .project-legend) [data-part='doing'] { --part: var(--blue); }
+
+/* Onyx: black, white and no colour but the ones that mean something. The accent stands out by contrast alone. */
+:root[data-palette='onyx'][data-theme='light'] {
+  --frame: oklch(0.12 0 0);
+  --bg-selected: oklch(0.885 0 0);
+  --accent: oklch(0.25 0 0); --accent-hover: oklch(0.36 0 0); --accent-text: oklch(0.22 0 0); --accent-soft: oklch(0.2 0 0 / 0.09);
+  --focus: oklch(0.4 0 0); --chart: oklch(0.38 0 0);
+  --accent-gradient: linear-gradient(160deg, oklch(0.36 0 0), oklch(0.18 0 0));
+}
+:root[data-palette='onyx'][data-theme='dark'] {
+  --frame: oklch(0.165 0 0);
+  --bg-page: oklch(0 0 0); --bg: oklch(0.15 0 0); --bg-raised: oklch(0.19 0 0); --bg-float: oklch(0.23 0 0); --bg-sunk: oklch(0.11 0 0);
+  --field-bg: oklch(0.13 0 0); --bg-hover: oklch(0.235 0 0); --bg-selected: oklch(0.3 0 0);
+  --border: oklch(0.3 0 0); --border-muted: oklch(0.23 0 0); --border-strong: oklch(0.42 0 0);
+  --window-frame: oklch(0.225 0 0); --window-card: oklch(0.15 0 0); --bg-modal: oklch(0.19 0 0);
+  --accent: oklch(0.9 0 0); --accent-hover: oklch(0.97 0 0); --accent-text: oklch(0.93 0 0); --accent-soft: oklch(1 0 0 / 0.13);
+  --focus: oklch(0.8 0 0); --chart: oklch(0.82 0 0);
+}
+
+/* ── Choosing one: a small DevFlow in each theme's own colours, light or dark like the app is now. */
+.palette-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); margin: 0; padding: 0; border: 0; min-width: 0; }
+@media (max-width: 40rem) { .palette-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.palette-option {
+  position: relative; display: grid; gap: var(--s-2); padding: 6px 6px var(--s-2); border: 1px solid var(--border-muted); border-radius: var(--r-item); background: var(--bg-raised); cursor: pointer;
+  transition: border-color var(--dur-2), box-shadow var(--dur-2);
+}
+@media (hover: hover) { .palette-option:hover { border-color: var(--border-strong); } }
+.palette-option:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.palette-option:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
+.palette-option input { position: absolute; opacity: 0; pointer-events: none; }
+.palette-name { display: flex; align-items: center; justify-content: space-between; min-height: 1.25rem; padding: 0 6px; font: var(--t-strong); }
+.palette-name svg { color: var(--accent-text); opacity: 0; scale: 0.6; transition: opacity var(--dur-2), scale var(--dur-3) var(--ease-spring); }
+.palette-option:has(input:checked) .palette-name svg { opacity: 1; scale: 1; }
+.palette-view {
+  --p-frame: oklch(0.175 calc(0.01 * var(--grey-c)) var(--hue)); --p-page: oklch(0.962 calc(0.004 * var(--grey-c)) var(--hue)); --p-card: oklch(1 0 0);
+  --p-line: oklch(0.885 calc(0.006 * var(--grey-c)) var(--hue)); --p-accent: oklch(0.53 calc(0.17 * var(--accent-c)) var(--accent-hue));
+  display: grid; grid-template-columns: 28% 1fr; height: 4.75rem; padding: 4px 4px 4px 0; border-radius: 9px; background: var(--p-frame); overflow: hidden;
+}
+:root[data-theme='dark'] .palette-view {
+  --p-frame: oklch(0.225 calc(0.009 * var(--grey-c)) var(--hue)); --p-page: oklch(0.155 calc(0.006 * var(--grey-c)) var(--hue)); --p-card: oklch(0.222 calc(0.008 * var(--grey-c)) var(--hue));
+  --p-line: oklch(0.36 calc(0.01 * var(--grey-c)) var(--hue)); --p-accent: oklch(0.72 calc(0.15 * var(--accent-c)) var(--accent-hue));
+}
+.palette-view[data-palette='onyx'] { --p-frame: oklch(0.12 0 0); --p-accent: oklch(0.25 0 0); }
+:root[data-theme='dark'] .palette-view[data-palette='crimson'] { --p-accent: oklch(0.63 0.22 20); }
+:root[data-theme='dark'] .palette-view[data-palette='onyx'] { --p-frame: oklch(0.165 0 0); --p-page: oklch(0 0 0); --p-card: oklch(0.19 0 0); --p-accent: oklch(0.9 0 0); }
+.palette-side { display: grid; align-content: start; gap: 5px; padding: 8px 7px; }
+.palette-side i { height: 4px; border-radius: 2px; background: oklch(1 0 0 / 0.22); }
+.palette-side i:first-child { background: oklch(1 0 0 / 0.7); }
+.palette-page { display: grid; align-content: start; gap: 6px; padding: 8px; border-radius: 6px; background: var(--p-page); }
+.palette-page i { height: 4px; border-radius: 2px; background: var(--p-line); }
+.palette-page i:first-child { width: 45%; height: 6px; border-radius: 3px; background: var(--p-accent); }
+.palette-page b { display: flex; align-items: center; justify-content: space-between; height: 1.625rem; padding: 0 6px; border: 1px solid var(--p-line); border-radius: 5px; background: var(--p-card); }
+.palette-page b::before { content: ''; width: 45%; height: 4px; border-radius: 2px; background: var(--p-line); }
+.palette-page b::after { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--p-accent); }

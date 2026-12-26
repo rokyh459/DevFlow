@@ -9,18 +9,18 @@
 :host, :root {
   --ff: 'Outfit Variable', 'Outfit', ui-sans-serif, system-ui, sans-serif;
   --ff-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', monospace;
-  --bg: oklch(0.995 0.001 255);
+  --bg: oklch(0.995 calc(0.001 * var(--df-grey-c, 1)) var(--df-hue, 255));
   --surface: oklch(1 0 0);
-  --muted: oklch(0.965 0.004 255);
+  --muted: oklch(0.965 calc(0.004 * var(--df-grey-c, 1)) var(--df-hue, 255));
   --raised: oklch(1 0 0);
-  --hover: oklch(0.945 0.006 255);
-  --fg: oklch(0.2 0.012 255);
-  --fg-muted: oklch(0.46 0.012 255);
-  --fg-faint: oklch(0.6 0.01 255);
-  --border: oklch(0.9 0.006 255);
-  --border-strong: oklch(0.8 0.008 255);
-  --primary: oklch(0.49 0.16 257);
-  --primary-soft: oklch(0.53 0.17 257 / 0.1);
+  --hover: oklch(0.945 calc(0.006 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --fg: oklch(0.2 calc(0.012 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --fg-muted: oklch(0.46 calc(0.012 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --fg-faint: oklch(0.6 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --border: oklch(0.9 calc(0.006 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --border-strong: oklch(0.8 calc(0.008 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --primary: oklch(0.49 calc(0.16 * var(--df-accent-c, 1)) var(--df-accent-hue, 257));
+  --primary-soft: oklch(0.53 calc(0.17 * var(--df-accent-c, 1)) var(--df-accent-hue, 257) / 0.1);
   --on-primary: oklch(0.99 0 0);
   --success: oklch(0.55 0.13 155);
   --warning: oklch(0.62 0.14 65);
@@ -40,19 +40,19 @@
 *::-webkit-scrollbar-thumb { min-width: 2rem; min-height: 2rem; border: 2px solid transparent; border-radius: 999px; background: color-mix(in oklch, var(--fg) 26%, transparent) padding-box; }
 *::-webkit-scrollbar-thumb:hover { background-color: color-mix(in oklch, var(--fg) 42%, transparent); }
 :host([data-theme='dark']) {
-  --bg: oklch(0.198 0.007 255);
-  --surface: oklch(0.218 0.007 255);
-  --muted: oklch(0.245 0.008 255);
-  --raised: oklch(0.31 0.01 255);
-  --hover: oklch(0.27 0.009 255);
-  --fg: oklch(0.94 0.004 255);
-  --fg-muted: oklch(0.74 0.01 255);
-  --fg-faint: oklch(0.59 0.01 255);
-  --border: oklch(0.3 0.009 255);
-  --border-strong: oklch(0.4 0.01 255);
-  --primary: oklch(0.79 0.13 257);
-  --primary-soft: oklch(0.72 0.15 257 / 0.16);
-  --on-primary: oklch(0.17 0.02 255);
+  --bg: oklch(0.198 calc(0.007 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --surface: oklch(0.218 calc(0.007 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --muted: oklch(0.245 calc(0.008 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --raised: oklch(0.31 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --hover: oklch(0.27 calc(0.009 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --fg: oklch(0.94 calc(0.004 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --fg-muted: oklch(0.74 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --fg-faint: oklch(0.59 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --border: oklch(0.3 calc(0.009 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --border-strong: oklch(0.4 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --primary: oklch(0.79 calc(0.13 * var(--df-accent-c, 1)) var(--df-accent-hue, 257));
+  --primary-soft: oklch(0.72 calc(0.15 * var(--df-accent-c, 1)) var(--df-accent-hue, 257) / 0.16);
+  --on-primary: oklch(0.17 calc(0.02 * var(--df-grey-c, 1)) var(--df-hue, 255));
   --success: oklch(0.76 0.14 155);
   --warning: oklch(0.8 0.13 75);
   --important: oklch(0.77 0.13 300);
@@ -61,19 +61,19 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: oklch(0.198 0.007 255);
-    --surface: oklch(0.218 0.007 255);
-    --muted: oklch(0.245 0.008 255);
-    --raised: oklch(0.31 0.01 255);
-    --hover: oklch(0.27 0.009 255);
-    --fg: oklch(0.94 0.004 255);
-    --fg-muted: oklch(0.74 0.01 255);
-    --fg-faint: oklch(0.59 0.01 255);
-    --border: oklch(0.3 0.009 255);
-    --border-strong: oklch(0.4 0.01 255);
-    --primary: oklch(0.79 0.13 257);
-    --primary-soft: oklch(0.72 0.15 257 / 0.16);
-    --on-primary: oklch(0.17 0.02 255);
+    --bg: oklch(0.198 calc(0.007 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --surface: oklch(0.218 calc(0.007 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --muted: oklch(0.245 calc(0.008 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --raised: oklch(0.31 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --hover: oklch(0.27 calc(0.009 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --fg: oklch(0.94 calc(0.004 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --fg-muted: oklch(0.74 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --fg-faint: oklch(0.59 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --border: oklch(0.3 calc(0.009 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --border-strong: oklch(0.4 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --primary: oklch(0.79 calc(0.13 * var(--df-accent-c, 1)) var(--df-accent-hue, 257));
+    --primary-soft: oklch(0.72 calc(0.15 * var(--df-accent-c, 1)) var(--df-accent-hue, 257) / 0.16);
+    --on-primary: oklch(0.17 calc(0.02 * var(--df-grey-c, 1)) var(--df-hue, 255));
     --success: oklch(0.76 0.14 155);
     --warning: oklch(0.8 0.13 75);
     --important: oklch(0.77 0.13 300);
@@ -246,7 +246,7 @@
 .tabs[data-enhanced] .tabs-panel + .tabs-panel { border-top: 0; }
 /* As in a browser: the open tab is one piece with the page under it and flares out at its feet; the others lie flat on a
    darker strip with a hairline between them, and a soft shape under the one pointed at. */
-.tabs-list { display: flex; align-items: flex-end; height: 2.625rem; padding: 0 0.625rem; background: light-dark(oklch(0.925 0.007 255), oklch(0.16 0.007 255)); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.tabs-list { display: flex; align-items: flex-end; height: 2.625rem; padding: 0 0.625rem; background: light-dark(oklch(0.925 calc(0.007 * var(--df-grey-c, 1)) var(--df-hue, 255)), oklch(0.16 calc(0.007 * var(--df-grey-c, 1)) var(--df-hue, 255))); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .tabs-tab { position: relative; isolation: isolate; flex: none; min-width: 6.5rem; max-width: 15rem; height: 2.125rem; padding: 0 0.75rem; border: 0; border-radius: 10px 10px 0 0; background: none; color: var(--fg-muted); font: 500 0.8125rem/2.125rem var(--ff); text-align: left; white-space: nowrap; cursor: pointer; transition: color var(--dur) var(--ease); }
 .tabs-tab:hover { color: var(--fg); }
 .tabs-tab:not([aria-selected='true'])::before { content: ''; position: absolute; z-index: -1; inset: 0 2px 5px; border-radius: var(--r-md); background: color-mix(in oklab, var(--fg) 9%, transparent); opacity: 0; transition: opacity var(--dur) var(--ease); }

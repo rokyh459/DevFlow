@@ -19,7 +19,7 @@ export async function openWeekReview(projects: Project[], at?: string) {
   const today = localDay(new Date()), first = periodStart(today, 'week', (await getRoutinePrefs()).weekStart)
   const weeks = Array.from({ length: WEEKS }, (_, i) => { const from = plusDays(first, -7 * i); return { value: from, label: `${i === 0 ? 'This week' : i === 1 ? 'Last week' : 'Week'}, ${weekText(from, plusDays(from, 6))}` } })
   openForm({
-    title: 'Weekly review', description: 'A doc with what shipped, what is stuck and which pull requests wait.', icon: <CalendarCheck2 size={16} />, submitLabel: 'Write it',
+    title: 'Weekly review', icon: <CalendarCheck2 size={16} />, submitLabel: 'Write it',
     fields: [
       { key: 'week', label: 'Week', type: 'select', required: true, initial: first, options: weeks },
       { key: 'project', label: 'Projects', type: 'select', required: true, initial: at ?? ALL, options: [{ value: ALL, label: 'All projects' }, ...projectOptions(projects)] },

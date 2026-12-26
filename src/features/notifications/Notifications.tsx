@@ -118,7 +118,7 @@ export function NotificationsPage() {
       </div>}
       {all && !list.length && (
         <EmptyState art="clear" title={show === 'unread' ? 'You’re all caught up' : 'Nothing here yet'}>
-          {show === 'unread' ? 'Nothing unread. Older notifications are under All.' : onPhone() ? 'Your routine, tasks coming due, reviews asked of you on GitHub: they show up here. Choose what in Settings.' : 'Agents asking for approval, tasks coming due, reviews asked of you on GitHub, events about to start: they show up here. Choose what in Settings.'}
+          {show === 'unread' ? 'Older ones are under All.' : onPhone() ? 'Choose what you hear about in Settings.' : 'Choose what you hear about in Settings.'}
         </EmptyState>
       )}
       {days.length > 0 && (

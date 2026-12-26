@@ -61,7 +61,7 @@ export function GitHubDetail({ projectId, kind, number }: { projectId: string; k
         <span><strong>{pull.author ?? 'Someone'}</strong> {pull.state === 'merged' ? 'merged' : 'wants to merge'} <code>{pull.head}</code> into <code>{pull.base}</code></span>
         <span className="pr-size">{plural(pull.files, 'file')} <span className="add">+{pull.additions.toLocaleString('en-US')}</span> <span className="del">−{pull.deletions.toLocaleString('en-US')}</span></span>
       </p>}
-      {issue && extra.data?.locked && <p className="notice"><Lock size={14} />The conversation is locked: only people with push access can comment.</p>}
+      {issue && extra.data?.locked && <p className="notice"><Lock size={14} />Locked: only people with push access can comment.</p>}
       <div className="button-row">
         <ButtonLink size="s" href={item.url} target="_blank" rel="noreferrer" icon={<ExternalLink size={13} />}>GitHub</ButtonLink>
         {issue && !linked.length && <Button small icon={<Plus size={13} />} onClick={makeTask}>Make a task</Button>}
@@ -136,9 +136,9 @@ function MergeForm({ project, opened, onClose, onMerged }: { project: Project; o
           : conflicts ? <p className="notice red"><TriangleAlert size={15} /><span>It conflicts with {pull.base}. <a href={`${pull.url}/conflicts`} target="_blank" rel="noreferrer">Resolve on GitHub</a></span></p>
             : warn && <p className="notice amber"><TriangleAlert size={15} />{warn}</p>}
         <RadioGroup legend="How to merge" variant="cards" columns={1} value={method} onChange={setMethod} options={[
-          { value: 'squash', label: 'Squash into one commit', description: `${pull.base} gets a single commit with all the changes.`, icon: <GitCommitHorizontal size={16} /> },
-          { value: 'merge', label: 'Merge commit', description: 'Keeps every commit, and adds one that joins them.', icon: <GitMerge size={16} /> },
-          { value: 'rebase', label: 'Rebase', description: `Puts every commit on top of ${pull.base}, in a straight line.`, icon: <ListEnd size={16} /> },
+          { value: 'squash', label: 'Squash into one commit', description: 'One commit', icon: <GitCommitHorizontal size={16} /> },
+          { value: 'merge', label: 'Merge commit', description: 'Every commit, plus a merge commit', icon: <GitMerge size={16} /> },
+          { value: 'rebase', label: 'Rebase', description: 'Every commit, in a straight line', icon: <ListEnd size={16} /> },
         ]} />
       </div>
     </WindowForm>
@@ -185,7 +185,7 @@ async function reviewersForm(project: Project, snap: RepoSnapshot, pull: Pull) {
   const people: string[] = ((await gh.call<any[]>('GET', `/repos/${project.repo}/collaborators?per_page=100`).catch(() => null)) ?? []).map(c => c.login)
   const logins = [...new Set([...people, ...pull.reviewers])].filter(l => l !== pull.author)
   openForm({
-    title: `Reviews on #${pull.number}`, description: 'Everyone chosen is asked to review; anyone taken off isn’t any more.', submitLabel: 'Save', icon: <UserPlus size={16} />,
+    title: `Reviews on #${pull.number}`, submitLabel: 'Save', icon: <UserPlus size={16} />,
     fields: logins.length
       ? [{ key: 'who', label: 'Reviewers', type: 'multiselect', initial: pull.reviewers.join(','), options: logins.map(l => ({ value: l, label: l, icon: <Avatar login={l} /> })) }]
       : [{ key: 'who', label: 'Reviewers', initial: pull.reviewers.join(', '), hint: 'GitHub logins, separated by commas.' }],
@@ -225,7 +225,7 @@ function CloseButton({ base }: { base: { projectId: string; number: number } }) 
 function lockForm(projectId: string, number: number, locked: boolean, onDone: () => void) {
   if (locked) return void repoAct('issue.lock', { projectId, number, locked: false }).then(ok => ok && onDone())
   openForm({
-    title: `Lock the conversation on #${number}?`, description: 'Only people with push access can comment until it is unlocked.', submitLabel: 'Lock', icon: <Lock size={16} />,
+    title: `Lock the conversation on #${number}?`, description: 'Only people with push access can comment.', submitLabel: 'Lock', icon: <Lock size={16} />,
     fields: [{ key: 'reason', label: 'Reason', type: 'select', initial: '', options: [{ value: 'off-topic', label: 'Off-topic' }, { value: 'too heated', label: 'Too heated' }, { value: 'resolved', label: 'Resolved' }, { value: 'spam', label: 'Spam' }] }],
     onSubmit: async v => { if (!(await repoAct('issue.lock', { projectId, number, locked: true, ...(v.reason ? { reason: v.reason } : {}) }))) return 'GitHub didn’t accept it.'; onDone() },
   })
@@ -244,7 +244,7 @@ function IssueMenu({ project, issue, locked, onChanged }: { project: Project; is
     else if (v === 'pin' || v === 'unpin') void repoAct('issue.pin', { ...base, pinned: v === 'pin' })
     else if (v === 'lock') lockForm(project.id, issue.number, locked, onChanged)
     else openForm({
-      title: `Move #${issue.number} to another repo`, description: `A repo of ${project.repo!.split('/')[0]}. Labels and the milestone stay behind when the other repo doesn’t have them.`, submitLabel: 'Move', icon: <ArrowRightLeft size={16} />,
+      title: `Move #${issue.number} to another repo`, description: 'Labels and milestones that don’t exist there are dropped.', submitLabel: 'Move', icon: <ArrowRightLeft size={16} />,
       fields: [{ key: 'to', label: 'Repo', required: true, placeholder: `${project.repo!.split('/')[0]}/other` }],
       onSubmit: async x => { if (!(await repoAct('issue.transfer', { ...base, to: x.to.trim() }))) return 'GitHub didn’t accept it.'; setParam('issue', null) },
     })
@@ -295,11 +295,11 @@ function MergeBox({ project, snap, pull, onMerge }: { project: Project; snap: Re
   const failing = lines.some(l => l.ok === false), waiting = lines.some(l => l.ok === null)
   // One sentence for the whole box, so nobody has to add the lines up.
   const verdict: { tone: 'ready' | 'wait' | 'stop' | 'none'; title: string; note: string } =
-    pull.draft ? { tone: 'none', title: 'Draft', note: 'A draft can’t be merged until it is ready for review.' }
-      : auto.data ? { tone: 'wait', title: 'Merges when ready', note: 'GitHub merges it once the needed reviews and checks pass.' }
+    pull.draft ? { tone: 'none', title: 'Draft', note: 'Drafts can’t be merged.' }
+      : auto.data ? { tone: 'wait', title: 'Merges when ready', note: 'Merges once reviews and checks pass.' }
         : pull.mergeable === false ? { tone: 'stop', title: 'Can’t be merged', note: `It conflicts with ${pull.base}.` }
-          : failing ? { tone: 'stop', title: 'Not ready', note: 'Merging now goes around what isn’t ready, if the repo allows it.' }
-            : waiting ? { tone: 'wait', title: 'Waiting', note: 'It can be merged as soon as the rest is in.' }
+          : failing ? { tone: 'stop', title: 'Not ready', note: 'Merging now skips what isn’t ready.' }
+            : waiting ? { tone: 'wait', title: 'Waiting', note: 'Waiting for the rest.' }
               : { tone: 'ready', title: 'Ready to merge', note: lines.some(l => l.ok === true) ? 'Nothing stands in the way.' : 'No reviews or checks are needed.' }
   return (
     <section className="merge-box" aria-label="Merging">
@@ -317,7 +317,7 @@ function MergeBox({ project, snap, pull, onMerge }: { project: Project; snap: Re
           ? <Button small variant="primary" icon={<GitPullRequestDraft size={13} />} disabled={busy} onClick={() => run(() => repoAct('pr.draft', { ...base, draft: false }))}>Ready for review</Button>
           : <>
             {auto.data ? <Button small disabled={busy} onClick={() => setAuto(false)}>Don’t merge by itself</Button>
-              : (waiting || failing) && !blocked && auto.data === false && <Button small disabled={busy} onClick={() => confirmAction(`Merge #${pull.number} once it is ready?`, `GitHub squashes it into ${pull.base} by itself as soon as the needed reviews and checks pass.`, 'Merge when ready', () => setAuto(true))}>Merge when ready…</Button>}
+              : (waiting || failing) && !blocked && auto.data === false && <Button small disabled={busy} onClick={() => confirmAction(`Merge #${pull.number} once it is ready?`, `Squashes into ${pull.base} once reviews and checks pass.`, 'Merge when ready', () => setAuto(true))}>Merge when ready…</Button>}
             <Button small variant={verdict.tone === 'ready' ? 'primary' : undefined} icon={<GitMerge size={13} />} disabled={blocked} onClick={onMerge}>{verdict.tone === 'ready' ? 'Merge…' : 'Merge anyway…'}</Button>
           </>}
       </footer>}

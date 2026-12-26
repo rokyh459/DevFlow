@@ -13,7 +13,7 @@ export function RepoField({ value, onChange, used }: { value: string | null; onC
   useEffect(() => { github().then(g => g.listRepos()).then(setRepos, e => setError((e as Error).message)) }, [])
   if (typed !== null || error) {
     return (
-      <Field label="Repository" required hint={error ? `Your repos couldn’t be listed: ${error}` : undefined}
+      <Field label="Repository" required hint={error ? `${error}` : undefined}
         aside={!error && <button type="button" className="link-btn" onClick={() => { setTyped(null); onChange(null) }}>Choose from your repos</button>}>
         <Input autoFocus={typed !== null} value={typed ?? value ?? ''} placeholder="owner/name or a GitHub address" spellCheck={false}
           onChange={e => { setTyped(e.target.value); onChange(parseRepo(e.target.value)) }} />

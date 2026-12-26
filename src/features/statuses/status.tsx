@@ -73,14 +73,13 @@ export const statusPatch = (choice: Pick<StatusChoice, 'value' | 'base'>): Recor
 export function statusForm(of: StatusOf, { edit, base, then }: { edit?: Status; base?: string; then?: (s: Status) => unknown } = {}) {
   openForm({
     title: edit ? 'Change the status' : `New ${of} status`,
-    description: edit ? undefined : `You can use it on every ${of}. Change or remove it in Settings.`,
     submitLabel: edit ? 'Save' : 'Add status',
     fields: [
       { key: 'title', label: 'Name', required: true, initial: edit?.title, placeholder: of === 'task' ? 'Testing' : 'Waiting for the client' },
       { key: 'color', label: 'Colour', type: 'color', initial: edit?.color ?? STATUS_COLORS[1], swatches: STATUS_COLORS },
       ...(edit ? [] : [{
         key: 'base', label: 'Works like', type: 'select' as const, required: true, initial: base ?? (of === 'task' ? 'In Progress' : 'Active'),
-        hint: 'Progress, GitHub and agents treat it like this one. It can’t be changed later.',
+        hint: 'Can’t be changed later.',
         options: BUILT_IN[of].map(s => ({ value: s, label: s, description: WORKS_LIKE[s], icon: <StatusIcon base={s} /> })),
       }]),
     ],

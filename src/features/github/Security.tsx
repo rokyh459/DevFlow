@@ -23,7 +23,7 @@ export function Security({ project, snap }: { project: Project; snap: RepoSnapsh
   const r = useRead(readKey(snap.repo, 'alerts'), () => alerts(snap.repo))
   const all = r.data?.items ?? ALERTS, list = all.filter(a => a.open !== closed), off = Object.keys(r.data?.off ?? {}) as AlertKind[]
   const enable = () => openForm({
-    title: 'Turn on Dependabot alerts?', description: 'GitHub watches this repo’s dependencies and tells you when one has a known vulnerability.', submitLabel: 'Turn on', icon: <ShieldCheck size={16} />,
+    title: 'Turn on Dependabot alerts?', submitLabel: 'Turn on', icon: <ShieldCheck size={16} />,
     fields: [{ key: 'fixes', label: 'Open pull requests that fix them', type: 'checkbox', initial: 'true' }],
     onSubmit: async v => { if (!(await repoAct('alert.enable', { projectId: project.id, fixes: v.fixes === 'true' }))) return 'GitHub didn’t accept it.'; r.reload() },
   })
@@ -47,7 +47,7 @@ export function Security({ project, snap }: { project: Project; snap: RepoSnapsh
         {snap.canPush && off.includes('dependency') && <Button small icon={<ShieldCheck size={14} />} onClick={enable}>Turn on Dependabot alerts</Button>}
       </div>
       <Ghost on={!r.data}>{!list.length ? r.data && <EmptyState art="approvals" title={off.length === 3 ? 'Security alerts are off' : closed ? 'Nothing was closed' : 'No open alerts'}>
-        {off.length === 3 ? 'GitHub can watch the dependencies, the code and leaked secrets of this repo.' : closed ? 'Fixed and dismissed alerts show up here.' : `GitHub looked at ${(Object.keys(KIND) as AlertKind[]).filter(k => !off.includes(k)).map(k => KIND[k].name.toLowerCase()).join(', ')}.`}</EmptyState> : (
+        {off.length === 3 ? 'Turn alerts on to watch this repo.' : closed ? 'Closed alerts show up here.' : `GitHub looked at ${(Object.keys(KIND) as AlertKind[]).filter(k => !off.includes(k)).map(k => KIND[k].name.toLowerCase()).join(', ')}.`}</EmptyState> : (
         <div className="stack"><div className="rows">{list.map(a => {
           const Icon = KIND[a.kind].icon
           return (

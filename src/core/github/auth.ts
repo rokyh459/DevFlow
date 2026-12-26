@@ -13,7 +13,7 @@ class Unreachable extends Error {}
 const post = async (path: string, body: Record<string, string>, fetchImpl: typeof fetch) => {
   const res = await fetchImpl(`${GITHUB_WEB}${path}`, {
     method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  }).catch(() => { throw new Unreachable('GitHub can’t be reached. Check your connection and try again.') })
+  }).catch(() => { throw new Unreachable('Can’t reach GitHub. Check your connection.') })
   if (res.status >= 500) throw new Unreachable(`GitHub has trouble (${res.status}). Try again in a minute.`)
   if (!res.ok) throw new Error(`GitHub sign-in failed (${res.status}). Try again in a minute.`)
   return res.json()
@@ -60,7 +60,7 @@ export async function waitForToken(code: DeviceCode, signal: AbortSignal, fetchI
 /** Whose token it is, without signing any workspace in. */
 export async function identify(token: string, method: GitHubAuth['method'], fetchImpl = realFetch, renew: ReturnType<typeof renewal> = {}): Promise<GitHubAuth> {
   const trimmed = token.trim()
-  if (method === 'token' && !/^(github_pat_|ghp_|gho_)/.test(trimmed)) throw new Error('That doesn’t look like a GitHub token. It starts with github_pat_ or ghp_.')
+  if (method === 'token' && !/^(github_pat_|ghp_|gho_)/.test(trimmed)) throw new Error('Not a GitHub token. It starts with github_pat_ or ghp_.')
   const user = await new GitHub(trimmed, fetchImpl).getUser()
   return { token: trimmed, method, ...user, ...renew }
 }

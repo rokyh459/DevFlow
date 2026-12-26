@@ -41,7 +41,7 @@ export function Google() {
     return <Page title={nav.label} icon={nav.icon}><EmptyState art={ART[service]} title={`${SERVICES[service].label} isn’t connected`} actions={<Connect services={[service]}>Connect {SERVICES[service].label}</Connect>}>{SERVICES[service].about}</EmptyState></Page>
   }
   if (needsMoreAccess(google, service)) {
-    return <Page title={nav.label} icon={nav.icon}><EmptyState art={ART[service]} title={`${SERVICES[service].label} needs one more yes`} actions={<Connect services={[service]}>Ask Google</Connect>}>You connected it before DevFlow could do this much. Google will show what is new, and you allow it there.</EmptyState></Page>
+    return <Page title={nav.label} icon={nav.icon}><EmptyState art={ART[service]} title={`${SERVICES[service].label} needs one more yes`} actions={<Connect services={[service]}>Ask Google</Connect>}>DevFlow needs one more permission from Google.</EmptyState></Page>
   }
   if (service === 'calendar') return <CalendarPage google={google} />
   if (service === 'gmail') return <MailPage google={google} />
@@ -87,7 +87,7 @@ export function Trouble({ error, service, retry }: { error: Error; service: Goog
   const signIn = (error as GoogleError).code === 'reconnect'
   return (
     <div className="notice amber" role="alert"><TriangleAlert size={15} />
-      <div className="g-trouble"><span>{signIn ? 'Google wants you to sign in again before it shows this.' : /quota|rate limit|\(429\)|too many requests/i.test(error.message) ? 'Google is getting too many requests from DevFlow right now. Wait a minute, then try again.' : error.message}</span>
+      <div className="g-trouble"><span>{signIn ? 'Sign in to Google again.' : /quota|rate limit|\(429\)|too many requests/i.test(error.message) ? 'Too many requests. Try again in a minute.' : error.message}</span>
         {signIn ? <Connect size="s" services={[service]}>Sign in to Google</Connect> : <Button size="s" icon={<RefreshCw size={13} />} onClick={retry}>Try again</Button>}</div>
     </div>
   )

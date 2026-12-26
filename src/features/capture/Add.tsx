@@ -49,14 +49,14 @@ export function AddPage() {
     }, e => setError((e as Error).message))
   }, [url])
   if (!projects || !tasks) return <Page title="Add to DevFlow" icon={CirclePlus} narrow><Ghost><AddShape /></Ghost></Page>
-  if (!target) return <Page title="Add to DevFlow" icon={CirclePlus} narrow><EmptyState art="missing" title="That isn’t something on GitHub">Open an issue, pull request, branch, commit or repo on github.com and choose “Add to DevFlow”.</EmptyState></Page>
+  if (!target) return <Page title="Add to DevFlow" icon={CirclePlus} narrow><EmptyState art="missing" title="That isn’t something on GitHub">Open something on github.com and choose “Add to DevFlow”.</EmptyState></Page>
 
   if (target.kind === 'repo') {
     return (
       <Page title="Add to DevFlow" icon={CirclePlus} narrow>
         <EmptyState art="link" title={known ? `${target.repo} is ${known.name}` : target.repo}
           actions={known ? <Button variant="primary" onClick={() => navigate(projectHref(known))}>Open the project</Button> : <Button variant="primary" onClick={() => newProjectFrom(target.repo)}>Make it a project</Button>}>
-          {known ? 'This repo is already connected.' : 'Its issues, pull requests and commits will show up in the project.'}
+          {known ? 'This repo is already connected.' : ''}
         </EmptyState>
       </Page>
     )

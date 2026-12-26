@@ -51,5 +51,5 @@ function colourBars() {
   const root = document.documentElement, dark = root.dataset.theme === 'dark', plain = 'signin' in root.dataset
   void call('bars', { top: { ...colourOf(plain ? '--bg-page' : '--hero'), dark: dark || !plain }, bottom: { ...colourOf('--bg-page'), dark } })
 }
-new MutationObserver(colourBars).observe(document.documentElement, { attributeFilter: ['data-theme', 'data-signin'] })
+new MutationObserver(colourBars).observe(document.documentElement, { attributeFilter: ['data-theme', 'data-palette', 'data-signin'] })
 colourBars()

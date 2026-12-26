@@ -26,9 +26,9 @@ import './databases.css'
  * (scan.ts).
  */
 const KINDS: Record<ServiceKind, { title: string; icon: LucideIcon; noun: string; add: string; none: string; how: string }> = {
-  databases: { title: 'Databases', icon: Database, noun: 'database', add: 'Add database', none: 'No databases yet', how: 'Start a PostgreSQL, MySQL, MariaDB or MongoDB container and it shows up here by itself. For one somewhere else, paste its URL; for SQLite, open its file.' },
-  caches: { title: 'Caches', icon: Zap, noun: 'cache', add: 'Add cache', none: 'No caches yet', how: 'Start a Redis, Valkey, KeyDB or Dragonfly container and it shows up here by itself. For one somewhere else, paste its URL.' },
-  storage: { title: 'Object storage', icon: Archive, noun: 'storage', add: 'Add storage', none: 'No object storage yet', how: 'Start a MinIO, RustFS or LocalStack container and it shows up here by itself. For Amazon S3, Cloudflare R2 and others, add the endpoint and keys.' },
+  databases: { title: 'Databases', icon: Database, noun: 'database', add: 'Add database', none: 'No databases yet', how: 'Local containers show up by themselves. Or add a URL or SQLite file.' },
+  caches: { title: 'Caches', icon: Zap, noun: 'cache', add: 'Add cache', none: 'No caches yet', how: 'Local containers show up by themselves. Or add a URL.' },
+  storage: { title: 'Object storage', icon: Archive, noun: 'storage', add: 'Add storage', none: 'No object storage yet', how: 'Local containers show up by themselves. Or add an endpoint and keys.' },
 }
 export const Databases = () => <Services kind="databases" />
 export const Caches = () => <Services kind="caches" />
@@ -46,7 +46,7 @@ function Services({ kind }: { kind: ServiceKind }) {
   if (!id || Object.hasOwn(ENGINES, id)) return <Opening.Provider value={!ready}><Overview kind={kind} servers={servers?.filter(s => ENGINES[s.engine]?.kind === kind)} /></Opening.Provider>
   if (!servers) return <Page title={title} icon={icon}><Ghost><CardGhosts kind={kind} /></Ghost></Page>
   const server = servers.find(s => s.id === id)
-  if (!server) return <Page title={title} icon={icon}><EmptyState art="missing" title="This connection isn’t here" actions={<ButtonLink href={href(kind)}>All {title.toLowerCase()}</ButtonLink>}>It was removed, or saved on another computer: connections stay on the computer they were added on.</EmptyState></Page>
+  if (!server) return <Page title={title} icon={icon}><EmptyState art="missing" title="This connection isn’t here" actions={<ButtonLink href={href(kind)}>All {title.toLowerCase()}</ButtonLink>}>It was removed, or is on another computer.</EmptyState></Page>
   const View = server.engine === 'mongodb' ? MongoPage : server.engine === 'redis' ? RedisPage : server.engine === 's3' ? StoragePage : ServerPage
   return <Opening.Provider value={!ready}><View key={server.id} server={server} /></Opening.Provider>
 }
@@ -134,7 +134,7 @@ export function ServerCard({ server, found, project, box: tick }: { /** The box 
     if (what === 'projects') openPickProjects(server)
     if (what === 'out') void takeOut(server, project!)
     if (what === 'start' || what === 'stop' || what === 'restart') void container(what)
-    if (what === 'remove') confirmAction(`Remove “${server.name}”?`, 'DevFlow forgets how to connect to it, and the scan leaves it alone. The server and what is in it stay as they are.', 'Remove', async () => { await db.disconnect(server).catch(() => {}); await removeServer(server.id) })
+    if (what === 'remove') confirmAction(`Remove “${server.name}”?`, 'The server and its data stay.', 'Remove', async () => { await db.disconnect(server).catch(() => {}); await removeServer(server.id) })
   }
   // The last known one until it answers, so the line doesn't grow under the reader.
   const version = status.data ? status.data.version.split(/[\s-]/).find(w => /\d/.test(w))?.split('.')[0] : readSeen<string | undefined>(`db-version:${server.id}`, undefined)
@@ -230,14 +230,14 @@ export function HelperSetup({ helper, check }: { helper: HelperState; check: (fr
           {release && <Button variant="primary" icon={<Download size={14} />} onClick={() => window.open(release, '_blank', 'noopener')}>Get the desktop app</Button>}
           <Button icon={<RefreshCw size={14} />} loading={busy} onClick={again}>Check again</Button>
         </>}>
-        A browser can’t connect to databases, caches or storage, so a small helper does it on this computer. It is the same one that connects your AI agents, and it never sends your data anywhere else.
-        {release && ' The desktop app brings it: install it, open it once, and come back here.'}
+        Databases need a small helper on this computer. Your data stays here.
+        {release && ' The desktop app includes it.'}
       </EmptyState>
       <ol className="agent-steps db-steps">
         <li><strong>{release ? 'Or run this in a terminal' : 'Run this in a terminal'}</strong>
-          <p className="set-hint">In any folder, with Node.js 22.13 or newer. Only once per computer: after this the helper updates itself with DevFlow.</p>
+          <p className="set-hint">Needs Node.js 22.13 or newer.</p>
           <div className="command"><code>{command}</code><Button size="s" variant="ghost" icon={<Copy size={13} />} onClick={copy}>Copy</Button></div></li>
-        <li><strong>Come back here</strong><p className="set-hint">DevFlow then finds and connects what runs here: Docker containers, WampServer, XAMPP and services.</p></li>
+        <li><strong>Come back here</strong><p className="set-hint">DevFlow then finds your local databases.</p></li>
       </ol>
       {helper.state === 'broken' && <p className="notice red" role="alert"><Unplug size={15} /><span>{helper.message}</span></p>}
     </div>

@@ -42,7 +42,7 @@ function Connections({ project, ready: helper, row }: { project: Project; ready:
     items={KINDS.map(k => ({ value: k.kind, label: k.add, icon: k.icon }))}
     trigger={p => <Button variant={mine.length || !servers.length ? 'primary' : undefined} icon={<Plus size={14} />} iconRight={<ChevronDown size={14} />} {...p}>Connect new</Button>} />
   if (!mine.length) return <EmptyState art="link" title="No data in this project yet" actions={<>{servers.length > 0 && pick}{connect}</>}>
-    Put the databases, caches and object storage it uses here, to open them from the project. They stay on this computer and aren’t in your backup.
+    Add what this project uses. Kept on this computer only.
   </EmptyState>
   return (
     <Opening.Provider value={!ready}>

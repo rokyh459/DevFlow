@@ -29,7 +29,7 @@ export function ScopeNotice({ scope, children }: { scope: Scope; children?: Reac
     <div className="notice amber gh-scope">
       <KeyRound size={15} />
       <span>{children ?? `Your GitHub sign-in doesn’t allow ${WHAT[scope]} yet.`} {auth.method === 'token' ? <>Give your token the <code>{scope}</code> scope, then sign in with it again.</> : 'Sign in again once to allow it.'}</span>
-      {auth.method === 'oauth' && <Button small onClick={() => confirmAction('Sign in to GitHub again?', 'DevFlow signs you out, and GitHub then asks you to allow what it needs. Everything stays in this browser and in the backup repo.', 'Sign in again', () => setAuth(null))}>Sign in again</Button>}
+      {auth.method === 'oauth' && <Button small onClick={() => confirmAction('Sign in to GitHub again?', 'You sign in to GitHub again to allow it. Nothing is lost.', 'Sign in again', () => setAuth(null))}>Sign in again</Button>}
     </div>
   )
 }

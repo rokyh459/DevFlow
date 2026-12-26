@@ -248,7 +248,8 @@ async function prepare(name: string, raw: unknown, via: 'ui' | 'agent', actor: s
   const project = await db.projects.get((parsed.data as any).projectId)
   if (!project || project.deletedAt) throw new ActionError('There is no such project.', 'not_found')
   const creating = name === 'repo.create'
-  if (creating && project.repo) throw new ActionError(`This project is already connected to ${project.repo}.`, 'conflict')
+  // A person can give a project a new repo in place of the one it has; an agent only its first.
+  if (creating && project.repo && via === 'agent') throw new ActionError(`This project is already connected to ${project.repo}.`, 'conflict')
   if (!creating && !project.repo) throw new ActionError('This project has no GitHub repo yet. Connect one, or use repo.create.', 'conflict')
   const repo = project.repo ?? `new/${(parsed.data as any).name}`
   if (!REPO_NAME.test(repo)) throw new ActionError('That isn’t a repo name.')

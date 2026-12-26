@@ -89,7 +89,7 @@ export function useHelper() {
     try {
       const { version, engines } = await db.ping(fresh)
       setHelper(engines?.includes('redis') && engines.includes('s3')
-        ? { state: 'ready', version } : { state: 'old', message: 'The helper on this computer is from before caches and object storage.' })
+        ? { state: 'ready', version } : { state: 'old', message: 'The DevFlow helper is out of date.' })
     } catch (e) {
       const error = e as DbError
       setHelper({ state: error.code === 'no-helper' ? 'missing' : error.code === 'old-helper' ? 'old' : 'broken', message: error.message })

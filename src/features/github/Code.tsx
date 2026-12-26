@@ -177,7 +177,7 @@ function Folder_({ items, path, truncated, snap, refName, onOpen }: { items: Tre
   const readme = inside.find(i => i.type === 'blob' && README.test(nameOf(i.path)))
   const waiting = !last.data && !last.error, head = waiting ? lastOf([]).head : last.data?.head
   return <>
-    {truncated && <p className="notice amber">The repo is too big to list in one go: some files may be missing here. Open them on GitHub.</p>}
+    {truncated && <p className="notice amber">Too big to list fully. Some files may be missing.</p>}
     <div className="gh-files">
       <div className="gh-files-head">
         {ticks.all}
@@ -305,7 +305,7 @@ function FileHistory({ snap, refName, path }: { snap: RepoSnapshot; refName: str
 }
 
 const deleteFile = (project: Project, branch: string, path: string) =>
-  confirmAction(`Delete ${nameOf(path)}?`, `It is deleted on ${branch} with a commit. Its history stays.`, 'Delete file', async () => {
+  confirmAction(`Delete ${nameOf(path)}?`, `Committed to ${branch}.`, 'Delete file', async () => {
     if (await repoAct('files.commit', { projectId: project.id, branch, message: `Delete ${path}`, files: [{ path, content: null }] })) setParam('path', parent(path) || null)
   })
 
@@ -348,7 +348,7 @@ function EditFile({ project, snap, branch, file, folder, close }: { project: Pro
         <Field label="Text"><TextArea className="gh-editor mono" value={text} onChange={e => setText(e.target.value)} rows={18} spellCheck={false} autoFocus={!!file} /></Field>
         <Field label="Commit message" hint={`Empty: “${summary}”.`}><Input value={message} onChange={e => setMessage(e.target.value)} placeholder={summary} /></Field>
         <div>
-          <Checkbox checked={viaPull} onChange={setViaPull} label="Commit to a new branch and open a pull request" />
+          <Checkbox checked={viaPull} onChange={setViaPull} label="New branch and pull request" />
           {isDefault && !viaPull && <p className="field-hint">{branch} is the default branch: the commit goes straight in.</p>}
         </div>
         {viaPull && <Field label="New branch"><Input value={newBranch} onChange={e => setNewBranch(e.target.value)} className="mono" /></Field>}

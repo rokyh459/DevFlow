@@ -68,7 +68,7 @@ function FolderPicker({ project, from, close }: { project: Pick<Project, 'id' | 
     } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }
   return (
-    <WindowForm title={`Folder of ${project.name}`} description="Find the project’s own folder, open it, then link it. It doesn’t need git or a GitHub repo." onClose={close} onSubmit={submit}
+    <WindowForm title={`Folder of ${project.name}`} onClose={close} onSubmit={submit}
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" type="submit" loading={busy} disabled={!chosen}>{chosen ? `Link ${folderName(chosen)}` : 'Link folder'}</Button></>}>
       <Field label="Folder" error={error || undefined}>
         <Input ref={input} className="mono" value={text} placeholder="Type a name or a path" spellCheck={false} autoComplete="off" onChange={e => { setText(e.target.value); setError('') }}
@@ -77,7 +77,7 @@ function FolderPicker({ project, from, close }: { project: Pick<Project, 'id' | 
       </Field>
       {seen && <div className="folder-found">{shown.length ? <ul ref={list} className="folder-list edge-y" aria-label={`Folders in ${folderName(seen.path)}`} onKeyDown={step}>{shown.map((f, i) => (
         <li key={f.path}><button type="button" data-first={(here && !!find && !i) || undefined} onClick={() => pick(f.path)}>{f.git ? <FolderGit2 size={16} aria-hidden="true" /> : <Folder size={16} aria-hidden="true" />}<span><Highlight text={f.name} query={here ? find : ''} /></span>{f.git && <span className="faint">git</span>}<ChevronRight size={14} aria-hidden="true" /></button></li>))}</ul>
-        : find && seen.folders.length ? <EmptyState compact art="projects" title={`No folder here matches “${find}”`}>Hidden folders aren’t listed. Write the whole name and press Open.</EmptyState>
+        : find && seen.folders.length ? <EmptyState compact art="projects" title={`No folder here matches “${find}”`}>Hidden folders aren’t listed. Type the path instead.</EmptyState>
           : <EmptyState compact art="projects" title="No folders in here">Link this one, or go up.</EmptyState>}</div>}
     </WindowForm>
   )

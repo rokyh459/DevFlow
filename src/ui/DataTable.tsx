@@ -326,7 +326,7 @@ function KeyedTable<T>(props: DataTableProps<T>) {
   } else if (!loading && total === 0) {
     // There are rows, just none in this view: say so, and offer the way back (the default view can filter too).
     body = data.length && canReset
-      ? <Empty art="search" title={`No ${noun[1]} match`} body="Nothing matches the search and filters. Loosen them, or start again."
+      ? <Empty art="search" title={`No ${noun[1]} match`} body="Try fewer filters."
           action={<Button size="s" icon={<RotateCcw size={14} />} onClick={reset}>Reset search and filters</Button>} />
       : data.length && narrowed
       ? <Empty art={empty?.art ?? 'tasks'} title={`No ${noun[1]} here`} body={`None of the ${plural(data.length, noun)} are in this view.`}
@@ -631,7 +631,7 @@ function SavedViews({ list, now, canSave, open, save, remove }: SavedProps) {
               <input className="input" value={name} onChange={e => setName(e.target.value)} placeholder="Name what is on now" aria-label="Name for these filters" maxLength={40} />
               <Button size="s" type="submit" variant="primary" disabled={!name.trim()}>Save</Button>
             </form>
-          ) : !now && <p className="muted">Search or filter first, then keep it here.</p>}
+          ) : !now && <p className="muted">Search or filter first.</p>}
         </div>
       )}
     </Popover>

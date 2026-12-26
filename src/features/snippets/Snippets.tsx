@@ -76,8 +76,8 @@ export function Snippets() {
             </article>
           ))}
         </div>{ticks.dock}</div>
-      ) : narrowed ? <EmptyState art="search" title="No snippet matches">Search looks at titles, tags, languages and the code itself.</EmptyState>
-        : <EmptyState art="snippets" title="No snippets yet">Keep commands and bits of code you look up again and again. Copying one takes a click.</EmptyState>}</Ghost>
+      ) : narrowed ? <EmptyState art="search" title="No snippet matches">Try other words.</EmptyState>
+        : <EmptyState art="snippets" title="No snippets yet">Save code you use often.</EmptyState>}</Ghost>
     </Page>
   )
 }

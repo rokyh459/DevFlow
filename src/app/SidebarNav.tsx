@@ -6,7 +6,7 @@ import type { Project } from '../core/model/schemas'
 import { newProject } from '../features/projects/NewProject'
 import { useProjectQuick } from '../features/projects/quick'
 import { href } from './router'
-import { PROJECTS_GROUP, PROJECTS_SHOWN, useNavLayout, useSidebar } from './sidebar'
+import { ALWAYS, PROJECTS_GROUP, PROJECTS_SHOWN, useNavLayout, useSidebar } from './sidebar'
 import { useUi } from './state'
 import { useNavDrag, type NavDrag } from './useNavDrag'
 
@@ -35,8 +35,8 @@ export function editSidebar(focus?: { path?: string; section?: string }) {
 /* ─────────────────────────────── Normal mode ─────────────────────────────── */
 
 /** One nav link. In the icon rail its label becomes a tooltip; counts become a dot on the icon. */
-function NavLink({ path, entry: { label, icon, count = 0, attention, project }, current, rail, editable = true, dragging }: {
-  path: string; entry: NavEntry; current: boolean; rail: boolean; editable?: boolean; dragging?: boolean
+function NavLink({ path, entry: { label, icon, count = 0, attention, project }, current, rail, dragging }: {
+  path: string; entry: NavEntry; current: boolean; rail: boolean; dragging?: boolean
 }) {
   const quick = useProjectQuick(project)
   const more = useRef<HTMLElement | null>(null)
@@ -47,7 +47,7 @@ function NavLink({ path, entry: { label, icon, count = 0, attention, project }, 
     else if (v === 'edit') editSidebar()
   }
   return (
-    <div className="nav-item" data-path={path} onContextMenu={editable ? e => { e.preventDefault(); more.current?.click() } : undefined}>
+    <div className="nav-item" data-path={path} onContextMenu={e => { e.preventDefault(); more.current?.click() }}>
       <Tooltip content={count ? `${label} · ${count}` : label} side="right" labelOnly disabled={!rail || dragging}>
         <a href={href(path)} className="nav-link" draggable={false} aria-current={current ? 'page' : undefined}
           aria-label={rail || count ? `${label}${count ? `, ${count}${attention ? ' waiting' : ''}` : ''}` : undefined}>
@@ -57,11 +57,10 @@ function NavLink({ path, entry: { label, icon, count = 0, attention, project }, 
           {project?.pinned && <Pin size={12} className="nav-pin" aria-label="Pinned" />}
         </a>
       </Tooltip>
-      {editable && (
-        <Menu label={`${label} options`} onPick={pick} placement="right-start"
+      <Menu label={`${label} options`} onPick={pick} placement="right-start"
           items={[
             ...(project ? [...quick.items, 'divider' as const] : [{ value: 'rename', label: 'Rename', icon: <Pencil size={14} /> }]),
-            { value: 'hide', label: 'Hide from sidebar', icon: <EyeOff size={14} /> },
+            ...(path === ALWAYS ? [] : [{ value: 'hide', label: 'Hide from sidebar', icon: <EyeOff size={14} /> }]),
             'divider',
             { value: 'edit', label: 'Edit sidebar…', icon: <GripVertical size={14} /> },
           ]}
@@ -71,7 +70,6 @@ function NavLink({ path, entry: { label, icon, count = 0, attention, project }, 
               <MoreHorizontal size={15} />
             </button>
           )} />
-      )}
     </div>
   )
 }
@@ -124,17 +122,15 @@ function useNotch(list: React.RefObject<HTMLElement | null>, deps: unknown[], re
   return box
 }
 
-const PIN_AFTER = ['skills', 'snippets']
-
-/** `current` is the open page's or project's path; `pinned` (Approvals, always there) shows right under Skills (or Snippets, or on top if both are hidden) and can't be moved or hidden. */
-export function SidebarNav({ rail, current, entries, pinned, noProjects }: {
-  rail: boolean; current: string; entries: NavEntries; pinned?: [path: string, entry: NavEntry]; noProjects: boolean
+/** `current` is the open page's or project's path. */
+export function SidebarNav({ rail, current, entries, noProjects }: {
+  rail: boolean; current: string; entries: NavEntries; noProjects: boolean
 }) {
   const layout = useNavLayout()
   const list = useRef<HTMLElement>(null)
   const editing = layout.editing && !rail
   const { drag, shown, grab } = useNavDrag(list, !editing)
-  const notch = useNotch(list, [current, rail, editing, layout.sections, layout.folded, layout.all, layout.labels, drag, shown.map(s => s.items.join()).join('|'), pinned?.[0], Object.keys(entries).length], `${current}|${rail}|${editing}`)
+  const notch = useNotch(list, [current, rail, editing, layout.sections, layout.folded, layout.all, layout.labels, drag, shown.map(s => s.items.join()).join('|'), Object.keys(entries).length], `${current}|${rail}|${editing}`)
   // The notch's first placement is instant (nothing slides in on load); after that it animates between items.
   const [notchMoves, setNotchMoves] = useState(false)
   useEffect(() => {
@@ -146,19 +142,16 @@ export function SidebarNav({ rail, current, entries, pinned, noProjects }: {
   // Entering or leaving edit mode swaps the whole list: start at its top (scroll anchoring would otherwise keep
   // the clicked "Edit sidebar" link's spot and land mid-list).
   useLayoutEffect(() => { list.current?.closest('.scroll-area-inner')?.scrollTo({ top: 0 }) }, [editing])
-  const pinnedLink = pinned && <NavLink path={pinned[0]} entry={pinned[1]} current={current === pinned[0]} rail={rail} editable={false} />
   // The open page's mark waits while the page itself is held, alone or in its group.
   const holding = !!drag && (drag.kind === 'item' ? drag.key === current : !!shown.find(s => s.id === drag.key)?.items.includes(current))
   // On touch a press and move scrolls the list; there the edit mode's handles move things.
   const hold = (d: NavDrag) => (e: React.PointerEvent<HTMLElement>) => { if (e.pointerType === 'mouse' && !(e.target as Element).closest('.nav-more, .menu')) grab(d)(e) }
-  const pinAfter = PIN_AFTER.find(p => entries[p] && layout.sections.some(sec => sec.items.includes(p)))
 
   return (
     <nav ref={list} className="nav" aria-label="Main" data-editing={editing || undefined} data-dragging={drag ? drag.kind : undefined} onDragStart={e => e.preventDefault()}>
       <span className="notch" aria-hidden="true" data-on={(!!notch && !editing && !holding) || undefined} data-animate={(notchMoves && !notch?.follow) || undefined}
         style={notch ? { transform: `translateY(${notch.top}px)`, height: notch.height } : undefined} />
       {editing ? <EditNav entries={entries} /> : <>
-        {pinned && !pinAfter && <div className="nav-group"><div className="nav-items" data-flip="approvals">{pinnedLink}</div></div>}
         {shown.map(sec => {
           const items = sec.items.filter(p => entries[p])
           // With no projects yet, their group is the way to the first one.
@@ -191,12 +184,11 @@ export function SidebarNav({ rail, current, entries, pinned, noProjects }: {
                 </div>
               )}
               <div className="nav-items">
-                {items.flatMap((p, i) => [
+                {items.map((p, i) => (
                   <div key={p} className="nav-item-fold" data-flip={`i:${p}`} data-folded={away(p, i) || undefined} data-lifted={lifted(p) || undefined} onPointerDown={hold({ kind: 'item', key: p })}>
                     <div><NavLink path={p} entry={withName(p, entries, layout.labels)} current={current === p} rail={rail} dragging={!!drag} /></div>
-                  </div>,
-                  p === pinAfter && pinnedLink && <div key={pinned![0]} data-flip="approvals">{pinnedLink}</div>,
-                ])}
+                  </div>
+                ))}
                 {(more > 0 || (many && !short)) && (
                   <div className="nav-item-fold" data-flip="more" data-folded={folded || undefined}><div>
                     <Tooltip content={short ? `Show ${more} more` : 'Show less'} side="right" labelOnly disabled={!rail || !!drag}>
@@ -285,7 +277,7 @@ function EditNav({ entries }: { entries: NavEntries }) {
                     data-lifted={(drag?.kind === 'item' && drag.key === p) || undefined}>
                     <span className="nav-edit-icon">{entry.icon}</span>
                     {entry.project ? <span className="nav-edit-name project">{label}</span> : <NameField value={label} placeholder={entry.label} onChange={v => layout.renameItem(p, v)} />}
-                    <IconButton small className="nav-edit-btn" label="Hide" tooltipSide="right" onClick={() => layout.hideItem(p)}><EyeOff size={14} /></IconButton>
+                    {p !== ALWAYS && <IconButton small className="nav-edit-btn" label="Hide" tooltipSide="right" onClick={() => layout.hideItem(p)}><EyeOff size={14} /></IconButton>}
                     <Handle label={`Move ${label}`} onGrab={grab({ kind: 'item', key: p })} onNudge={by => layout.nudgeItem(p, by, x => !!entries[x])} />
                   </div>
                 )

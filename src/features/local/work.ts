@@ -31,7 +31,7 @@ export async function startWork(folder: string) {
   set(folder, work)
   try {
     const [found, scripts] = await Promise.all([local.containers(folder), local.scripts(folder)]), script = workScript(scripts, chosenScript(folder))
-    go({ script, steps: [...(found.file ? ['containers', 'ready'] as const : []), ...(script ? ['script'] as const : [])], at: found.file ? 'containers' : 'script', note: found.file ? 'Starting. The first time, this fetches the images.' : '' })
+    go({ script, steps: [...(found.file ? ['containers', 'ready'] as const : []), ...(script ? ['script'] as const : [])], at: found.file ? 'containers' : 'script', note: found.file ? 'Starting. The first time takes longer.' : '' })
     if (found.file) await containers(folder, found.error ? undefined : allUp(found), go, live)
     const site = script && await serve(folder, script, go, live)
     live()
@@ -55,7 +55,7 @@ async function containers(folder: string, up: boolean | undefined, go: (change: 
       live()
       if (now.up?.running) { await wait(700); continue }
       if (now.error) throw new Error(now.error)
-      if (now.up && now.up.code !== 0) throw new Error(now.up.stopped ? 'Starting the containers was stopped.' : 'The containers couldn’t start. The log says why.')
+      if (now.up && now.up.code !== 0) throw new Error(now.up.stopped ? 'Starting the containers was stopped.' : 'The containers couldn’t start. See the log.')
       break
     }
   }

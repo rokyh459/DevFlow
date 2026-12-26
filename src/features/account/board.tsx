@@ -15,12 +15,12 @@ const REFUSED = 'GitHub didn’t accept it.'
 const ICON = { issue: CircleDot, pr: GitPullRequest, draft: StickyNote, hidden: Lock }
 
 export const newBoard = () => openForm({
-  title: 'New board', description: 'A GitHub Projects board on your account.', submitLabel: 'Create board', icon: <SquareKanban size={16} />, fields: [{ key: 'title', label: 'Title', required: true, placeholder: 'Launch' }],
+  title: 'New board', submitLabel: 'Create board', icon: <SquareKanban size={16} />, fields: [{ key: 'title', label: 'Title', required: true, placeholder: 'Launch' }],
   onSubmit: async v => { if (!(await accountAct('account.board.create', { title: v.title }))) return REFUSED },
 })
 const editBoard = (b: BoardView) => openForm({
   title: `Edit ${b.title}`, submitLabel: 'Save board', icon: <Pencil size={16} />,
-  fields: [{ key: 'title', label: 'Title', required: true, initial: b.title }, { key: 'about', label: 'Description', initial: b.about }, { key: 'closed', label: 'Closed', type: 'checkbox', initial: b.closed ? 'true' : '', hint: 'It keeps everything on it, and leaves your open boards.' }],
+  fields: [{ key: 'title', label: 'Title', required: true, initial: b.title }, { key: 'about', label: 'Description', initial: b.about }, { key: 'closed', label: 'Closed', type: 'checkbox', initial: b.closed ? 'true' : '' }],
   onSubmit: async v => {
     const next = { ...(v.title !== b.title ? { title: v.title } : {}), ...(v.about !== b.about ? { about: v.about } : {}), ...((v.closed === 'true') !== b.closed ? { closed: v.closed === 'true' } : {}) }
     if (Object.keys(next).length && !(await accountAct('account.board.edit', { board: b.id, ...next }))) return REFUSED
@@ -29,7 +29,7 @@ const editBoard = (b: BoardView) => openForm({
 /** An issue or pull request by its address or owner/name#12; anything else becomes a draft. */
 const addTo = (b: BoardView, column?: string) => openForm({
   title: column ? `Add to ${column}` : `Add to ${b.title}`, submitLabel: 'Add', icon: <Plus size={16} />,
-  fields: [{ key: 'what', label: 'What', required: true, placeholder: 'A title, or owner/name#12', hint: 'Paste an issue or pull request, or write a title for a draft.' }],
+  fields: [{ key: 'what', label: 'What', required: true, placeholder: 'A title, or owner/name#12', hint: 'Issue or PR link, or a title for a draft.' }],
   onSubmit: async v => {
     const at = /(?:github\.com\/)?([\w.-]+\/[\w.-]+)(?:#|\/(?:issues|pull)\/)(\d+)/.exec(v.what)
     const r = await accountAct<{ item: string }>('account.board.add', { board: b.id, ...(at ? { repo: at[1], number: Number(at[2]) } : { title: v.what }) })
@@ -69,8 +69,8 @@ export function BoardPage({ id }: { id: string }) {
         {b.canEdit && <IconButton small label="Edit board" onClick={() => editBoard(b)}><Pencil size={14} /></IconButton>}
         <IconButton small label="Open this board on GitHub" onClick={() => visit(b.url)}><ExternalLink size={14} /></IconButton>
       </div>
-      {b.total > b.items.length && b.items.length >= 500 && <p className="notice">Only the first 500 items are shown here.</p>}
-      {!b.items.length ? r.data && <EmptyState art="timeline" title="Nothing on this board yet" actions={b.canEdit && <Button variant="primary" icon={<Plus size={14} />} onClick={() => addTo(b)}>Add item</Button>}>Put issues and pull requests of any repo on it, or drafts.</EmptyState> : (
+      {b.total > b.items.length && b.items.length >= 500 && <p className="notice">Showing the first 500 items.</p>}
+      {!b.items.length ? r.data && <EmptyState art="timeline" title="Nothing on this board yet" actions={b.canEdit && <Button variant="primary" icon={<Plus size={14} />} onClick={() => addTo(b)}>Add item</Button>}>Add issues, pull requests or drafts.</EmptyState> : (
         <ScrollArea axis="x" className="board-scroll" innerClassName="board" role="list" aria-label={b.title} focusable={false}>
           {columns.map(name => {
             const items = shown.filter(i => at(i) === name), key = name ?? ''
@@ -85,7 +85,7 @@ export function BoardPage({ id }: { id: string }) {
                     <article key={i.id} className="item-card board-card" draggable={b.canEdit && !!field} onDragStart={e => { e.dataTransfer.setData('text/github-item', i.id); e.dataTransfer.effectAllowed = 'move' }}>
                       <button className="row-open" aria-label={`Open ${i.title}`} onClick={() => open(i)} />
                       <div className="board-card-top"><span className="key acc-item"><Icon size={13} />{i.repo ? `${i.repo.split('/')[1]} #${i.number}` : i.kind === 'draft' ? 'Draft' : 'Private'}</span>
-                        {b.canEdit && <Menu label={`Move ${i.title}`} onPick={(v: string) => (v === '-remove' ? confirmAction(`Take “${i.title}” off the board?`, i.kind === 'draft' ? 'It is a draft, so it is deleted.' : 'The issue or pull request itself stays.', 'Take it off', () => accountAct('account.board.remove', { item: i.id })) : void move(i, v))}
+                        {b.canEdit && <Menu label={`Move ${i.title}`} onPick={(v: string) => (v === '-remove' ? confirmAction(`Take “${i.title}” off the board?`, i.kind === 'draft' ? 'The draft is deleted.' : 'It stays on GitHub.', 'Take it off', () => accountAct('account.board.remove', { item: i.id })) : void move(i, v))}
                           items={[...(field?.options ?? []).map(o => ({ value: o.name, label: o.name, checked: o.name === at(i) })), 'divider', { value: '-remove', label: 'Take off the board…', icon: <Trash2 size={14} />, danger: true }]}
                           trigger={p => <IconButton small label={`Move ${i.title}`} className="board-card-menu" {...p}><MoreHorizontal size={14} /></IconButton>} />}</div>
                       <p className={i.state && i.state !== 'open' ? 'done' : ''}>{i.title}</p>

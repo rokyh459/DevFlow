@@ -73,7 +73,7 @@ export function GitHubTab({ project }: { project: Project }) {
   const viewsRow = useCallback((el: HTMLDivElement | null) => { views.current = el; toOpen() }, [])
   if (!project.repo) {
     return <EmptyState art="repo" title="No repo connected" actions={<Button variant="primary" icon={<GitBranch size={14} />} onClick={() => connectRepo(project)}>Connect a repo</Button>}>
-      With a repo, its issues, pull requests, commits and checks show up here, and tasks move along with their branches.</EmptyState>
+      Connect one to see its issues, pull requests and commits.</EmptyState>
   }
   if (!snap) return <Ghost><GitHubTab project={project} /></Ghost>
   const details = snap.details
@@ -84,9 +84,9 @@ export function GitHubTab({ project }: { project: Project }) {
   const issueActions = <><Button small variant="ghost" icon={<Tag size={14} />} onClick={() => setParam('show', 'labels')}>Labels</Button><Button small icon={<Plus size={14} />} onClick={newIssue}>New issue</Button></>
   const viewUrl = `${snap.url}${{ summary: '', code: '', pulls: '/pulls', issues: '/issues', actions: '/actions', labels: '/labels', insights: '/graphs/contributors', commits: '/commits', branches: '/branches', tags: '/tags', releases: '/releases', discussions: '/discussions', security: '/security', settings: '/settings' }[view]}`
   const WHY: Record<string, string> = {
-    'pull requests': 'Push a branch and open one here or on GitHub. It shows up with its checks and review, and moves the task it names.',
-    issues: 'Nothing is waiting on GitHub. A task can be published as an issue from its menu.',
-    commits: 'Commits on the default branch show up here.', branches: 'Branches show up here as they are pushed.', releases: 'Publish one from a branch: GitHub can write its notes from what was merged.',
+    'pull requests': 'Push a branch to open one.',
+    issues: 'Nothing open.',
+    commits: 'Commits show up here.', branches: 'Branches show up here.', releases: 'Publish one from a branch.',
   }
   const create: Record<string, React.ReactNode> = {
     issues: <Button variant="primary" icon={<Plus size={14} />} onClick={newIssue}>New issue</Button>,
@@ -98,7 +98,7 @@ export function GitHubTab({ project }: { project: Project }) {
   return (
     <Ghost on={false}><div className="stack gh-tab">
       <PageCommands runs={{ ...Object.fromEntries(VIEWS.map(v => [`repo.${v}`, (v !== 'settings' || snap.canPush) && (() => setParam('show', v === 'summary' ? null : v))])), 'repo.open': () => void window.open(viewUrl, '_blank', 'noopener') }} />
-      {(snap.error || problem) && <p className="notice amber"><TriangleAlert size={15} /><span>{snap.error ? 'GitHub couldn’t be read just now, so this may be out of date.' : details ? 'Some of this may be out of date.' : 'GitHub didn’t answer everything, so some of it is missing here.'} {snap.error || problem}</span></p>}
+      {(snap.error || problem) && <p className="notice amber"><TriangleAlert size={15} /><span>{snap.error ? 'GitHub couldn’t be read. This may be out of date.' : details ? 'Some of this may be out of date.' : 'Some of it is missing.'} {snap.error || problem}</span></p>}
       <div className="toolbar gh-oneline">
         <span className={`gh-branch-pick${ON_BRANCH.has(view) ? '' : ' off'}`} title={ON_BRANCH.has(view) ? undefined : 'This view is the same on every branch'}>
           <BranchPicker snap={snap} value={branch} withTags={false} label="Branch" onChange={r => setParam('ref', r === snap.defaultBranch ? null : r)} />
@@ -135,7 +135,7 @@ export function GitHubTab({ project }: { project: Project }) {
                       : view === 'discussions' ? <Discussions project={project} snap={snap} /> : view === 'security' ? <Security project={project} snap={snap} /> : view === 'settings' ? <RepoSettings key={branch} project={project} snap={snap} branch={branch} />
                       : view === 'branches' ? (snap.branches.length ? <Branches project={project} snap={snap} /> : none('branches'))
                         : view === 'tags' ? <Tags project={project} snap={snap} releases={details?.releases ?? []} lead={releaseSwitch} />
-                          : !details && problem ? <EmptyState art="repo" title="Releases couldn’t be read" actions={<Button icon={<RefreshCw size={14} />} loading={busy} onClick={() => run(() => refreshRepo(project).catch(() => {}))}>Try again</Button>}>They are still on GitHub; DevFlow just didn’t get an answer.</EmptyState>
+                          : !details && problem ? <EmptyState art="repo" title="Releases couldn’t be read" actions={<Button icon={<RefreshCw size={14} />} loading={busy} onClick={() => run(() => refreshRepo(project).catch(() => {}))}>Try again</Button>}>GitHub didn’t answer.</EmptyState>
                             : <Ghost on={!details}>{details && !details.releases.length ? none('releases') : <Releases project={project} snap={snap} items={(details ?? SNAP.details!).releases} total={details?.totalReleases ?? 0} lead={releaseSwitch} />}</Ghost>}
     </div></Ghost>
   )

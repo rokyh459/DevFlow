@@ -111,7 +111,7 @@ it('renews a sign-in that is about to run out, and keeps the rest of it', async 
 it('says so when a sign-in can no longer be renewed, and waits when offline', async () => {
   const old = { token: 'gho_old', login: 'octo', name: null, avatarUrl: null, method: 'oauth' as const, refreshToken: 'ghr_1', expiresAt: Date.now() - 1 }
   await setAuth(old)
-  await expect(freshAuth(async () => new Response(JSON.stringify({ error: 'bad_refresh_token' })))).rejects.toThrow(/sign in again/)
+  await expect(freshAuth(async () => new Response(JSON.stringify({ error: 'bad_refresh_token' })))).rejects.toThrow(/sign in again/i)
   await expect(freshAuth(async () => { throw new TypeError('offline') })).rejects.toThrow(/reach GitHub/)
   expect(await getAuth()).toMatchObject({ refreshToken: 'ghr_1' })
 })
@@ -292,5 +292,12 @@ describe('permission', () => {
     await runRepoAction('repo.create', { projectId: p.id, name: 'fresh' }, 'octo')
     expect((await db.projects.get(p.id))!.repo).toBe('octo/fresh')
     expect(ctx.gh.repo('octo/fresh').private).toBe(true)
+  })
+  it('gives a project a new repo in place of its own when the person asks, not when an agent does', async () => {
+    const p = await project({ name: 'Moved' })
+    await runRepoAction('repo.create', { projectId: p.id, name: 'first' }, 'octo')
+    await expect(requestRepoActions([{ action: 'repo.create', input: { projectId: p.id, name: 'second' } }], { agent: 'Claude Code', session: 's' })).rejects.toThrow('already connected')
+    await runRepoAction('repo.create', { projectId: p.id, name: 'second' }, 'octo')
+    expect((await db.projects.get(p.id))!.repo).toBe('octo/second')
   })
 })

@@ -41,7 +41,7 @@ function BlockForm({ draft, onClose }: { draft: BlockDraft; onClose: () => void 
   }
   return (
     <WindowForm name={v.title} title={there || routine ? (named ? v.title : 'Edit block') : named ? `Plan ${v.title}` : 'Plan time'} onSubmit={save}
-      description={routine ? `Only on ${dayText(first)}. Its usual time stays as it is.` : undefined}
+      description={routine ? `Only on ${dayText(first)}.` : undefined}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" disabled={(!named && !v.title.trim()) || (routine && !v.start)}>{there || routine ? 'Save' : 'Plan it'}</Button></>}>
       <div className="form-grid">
         {!named && <Field label="What for" required><Input autoFocus maxLength={200} placeholder="Answer mail" value={v.title} onChange={e => set({ title: e.target.value })} /></Field>}

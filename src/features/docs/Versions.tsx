@@ -31,7 +31,7 @@ function Versions({ type, record: opened, onClose }: { type: 'doc' | 'note'; rec
   return (
     <WindowForm size="xl" title={`Earlier versions of “${doc.title || 'this note'}”`} description={`One for every backup in which this ${type} changed.`}
       footer={<><Button variant="ghost" onClick={onClose}>Close</Button><Button variant="primary" disabled={!picked || picked.body === doc.body} loading={busy} onClick={() => run(async () => { if (await act(`${type}.update`, { id: doc.id, body: picked!.body })) onClose() })}>Bring this version back</Button></>}>
-      {error ? <p className="notice red">{error}</p> : <Ghost on={!list}>{list && !list.length ? <p className="muted">Nothing yet. The first version is kept with the next backup.</p> : (
+      {error ? <p className="notice red">{error}</p> : <Ghost on={!list}>{list && !list.length ? <p className="muted">Nothing yet.</p> : (
         <div className="versions">
           <ol>{(list ?? VERSIONS).map((v, i) => <li key={v.sha}><button type="button" aria-pressed={picked?.sha === v.sha} onClick={() => open(v.sha)}>{i === 0 ? 'Latest backup' : ago(v.date)}<span className="faint">{new Date(v.date).toLocaleString()}</span></button></li>)}</ol>
           <div className="doc-preview">{picked ? !('format' in doc) ? <Markdown source={picked.body} />  : doc.format === 'page' ? <PageFrame key={picked.sha} html={picked.body} title={doc.title} /> : <DocView key={picked.sha} doc={{ ...doc, body: picked.body }} /> : <p className="muted">Pick a version to read it.</p>}</div>

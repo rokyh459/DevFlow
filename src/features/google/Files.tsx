@@ -64,8 +64,8 @@ const DOC_TYPES = { all: Object.values(DOC_KINDS).flat(), ...DOC_KINDS }
 
 const EMPTY: Record<DriveView, { title: string; body?: string }> = {
   folder: { title: 'This folder is empty', body: 'Drop files here, or use New.' }, recent: { title: 'No files yet' },
-  starred: { title: 'Nothing is starred', body: 'Star a file from its menu to find it here.' }, shared: { title: 'Nobody has shared anything with you' },
-  trash: { title: 'The trash is empty', body: 'Files stay here for 30 days, then Google deletes them for good.' },
+  starred: { title: 'Nothing is starred', body: 'Starred files show up here.' }, shared: { title: 'Nobody has shared anything with you' },
+  trash: { title: 'The trash is empty', body: 'Deleted for good after 30 days.' },
 }
 
 /**
@@ -159,7 +159,7 @@ function FileList({ service, google, folder, view, text }: { service: Service; g
     ])
   const showView = (v: DriveView) => href('google/drive', { view: v === 'folder' ? null : v })
   const crumbs = trail.data ?? []
-  const empty = text ? { title: `Nothing found for “${text}”`, body: 'Google looks in names and in what files say. Try fewer or other words.' } : service === 'docs' ? { title: 'No documents yet', body: 'Make a Google Doc or Sheet here, and it is in your Drive at once.' } : EMPTY[view]
+  const empty = text ? { title: `Nothing found for “${text}”`, body: 'Try other words.' } : service === 'docs' ? { title: 'No documents yet', body: 'Create one to start.' } : EMPTY[view]
 
   return (
     <Page title={nav.label} icon={nav.icon} meta={<AgentNote google={google} service={service} />}
@@ -176,7 +176,7 @@ function FileList({ service, google, folder, view, text }: { service: Service; g
             <span className="g-scope-icon"><HardDrive size={16} aria-hidden="true" /></span>
             <div className="g-scope-text">
               <strong>Only files made with DevFlow are shown</strong>
-              <p>Open your whole Drive to see the rest. Agents with access to {service === 'docs' ? 'Docs and Sheets' : 'Drive'} can then read all of it too, but every change still asks you.</p>
+              <p>Open your whole Drive to see the rest. Agents with access to {service === 'docs' ? 'Docs and Sheets' : 'Drive'} can read all of it too.</p>
             </div>
             <Connect size="s" variant="secondary" services={[service]} wholeDrive>Show my whole Drive</Connect>
           </div>
@@ -224,12 +224,12 @@ export function FileMenu({ file: f, places = [], service, markdown, onMove, onGo
     else if (v === 'restore') void googleAct('drive.restore', { fileId: f.id })
     else if (v.startsWith('doc:')) { const p = placed.find(x => x.docId === v.slice(4)); if (p) navigate(placeHref(p.project!.id, 'docs', p.docId)) }
     else if (v === 'project') pickProject({
-      title: `Add “${f.name}” to a project`, description: 'It shows among the project’s docs and opens from Drive. It stays in Drive: DevFlow keeps only its name.', submit: 'Add to project',
+      title: `Add “${f.name}” to a project`, description: 'It stays in Drive.', submit: 'Add to project',
       // One that waits in Unsorted moves from there: it isn't a second doc.
       onPick: projectId => (places[0] ? act('doc.update', { id: places[0].docId, projectId }) : act('doc.link', { projectId, fileId: f.id, name: f.name, mime: f.mimeType })),
     })
     else if (v === 'devflow') pickProject({
-      title: `Copy “${f.name}” into DevFlow`, description: 'A DevFlow doc in Markdown with the same text. The two are separate from then on.', submit: 'Copy', none: 'Unsorted',
+      title: `Copy “${f.name}” into DevFlow`, description: 'A separate copy in Markdown.', submit: 'Copy', none: 'Unsorted',
       onPick: async projectId => {
         try {
           const body = new TextDecoder().decode(await driveExport(service, f.id, 'text/markdown'))
@@ -241,7 +241,7 @@ export function FileMenu({ file: f, places = [], service, markdown, onMove, onGo
     })
     else {
       const go = () => googleAct('drive.trash', { fileId: f.id }).then(ok => { if (ok) onGone?.() })
-      if (isFolder(f)) confirmAction(`Move “${f.name}” to the trash?`, 'Everything in the folder goes with it. You can bring it back from the Drive trash for 30 days.', 'Move to trash', go)
+      if (isFolder(f)) confirmAction(`Move “${f.name}” to the trash?`, 'Everything in it goes too. Kept in the Drive trash for 30 days.', 'Move to trash', go)
       else void go()
     }
   }

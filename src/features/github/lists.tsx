@@ -124,11 +124,11 @@ function BranchMenu({ branch: b, snap, project }: { branch: Branch; snap: RepoSn
     else if (v === 'copy') void copy(b.name, 'the branch name')
     else if (v === 'github') visit(`${snap.url}/tree/${b.name.split('/').map(encodeURIComponent).join('/')}`)
     else if (v === 'rename') openForm({
-      title: `Rename ${b.name}`, submitLabel: 'Rename', description: isDefault ? 'This is the default branch: other clones will need to rename theirs too.' : 'Its open pull requests move with it.',
+      title: `Rename ${b.name}`, submitLabel: 'Rename', description: isDefault ? 'Default branch: other clones must rename theirs too.' : 'Open pull requests move with it.',
       fields: [{ key: 'to', label: 'New name', required: true, initial: b.name }],
       onSubmit: async v => { if (v.to !== b.name && !(await repoAct('branch.rename', { projectId: project.id, name: b.name, to: v.to }))) return 'GitHub didn’t accept it.' },
     })
-    else if (v === 'delete') confirmAction(`Delete branch ${b.name}?`, `Its last commit is ${b.sha.slice(0, 7)}: right after, DevFlow offers to restore it.`, 'Delete branch', async () => {
+    else if (v === 'delete') confirmAction(`Delete branch ${b.name}?`, `Last commit ${b.sha.slice(0, 7)}. You can restore it right after.`, 'Delete branch', async () => {
       if (!(await repoAct('branch.delete', { projectId: project.id, name: b.name }))) return
       useUi.getState().toast({ text: `Deleted ${b.name}`, action: { label: 'Restore', run: () => void repoAct('branch.create', { projectId: project.id, name: b.name, sha: b.sha }) } })
     })
@@ -196,7 +196,7 @@ export function Tags({ project, snap, releases, lead }: { project: Project; snap
     else if (v === 'code') setParams({ show: 'code', ref: t.name, path: null })
     else if (v === 'commits') setParams({ show: 'commits', ref: t.name })
     else if (v === 'copy') void copy(t.name, 'the tag')
-    else confirmAction(`Delete tag ${t.name}?`, released.has(t.name) ? 'Its release stays, as a draft without a tag.' : 'The commit it points at stays.', 'Delete tag', () => repoAct('tag.delete', { projectId: project.id, name: t.name }))
+    else confirmAction(`Delete tag ${t.name}?`, released.has(t.name) ? 'Its release becomes a draft.' : 'The commit it points at stays.', 'Delete tag', () => repoAct('tag.delete', { projectId: project.id, name: t.name }))
   }} items={[
     { value: 'release', label: released.has(t.name) ? 'Release' : 'Publish a release…', icon: <Rocket size={14} /> },
     { value: 'code', label: 'Browse code', icon: <FolderTree size={14} /> },
@@ -211,7 +211,7 @@ export function Tags({ project, snap, releases, lead }: { project: Project; snap
   ]
   if (!pages.loaded && pages.busy) return <Ghost><Tags project={project} snap={snap} releases={releases} lead={lead} /></Ghost>
   if (pages.error && !pages.items.length) return <p className="notice amber">{pages.error} <button type="button" className="link-btn" onClick={pages.retry}>Try again</button></p>
-  return <Ghost on={false}><GhList lead={lead} id="tags" projectId={project.id} noun={['tag', 'tags']} empty={{ art: 'tasks', title: 'No tags yet', body: 'A tag names one commit, such as the one a version was built from.', action: snap.canPush && <Button variant="primary" icon={<Plus size={14} />} onClick={() => newTag(project, { from: snap.defaultBranch ?? undefined })}>New tag</Button> }} items={pages.items} columns={columns} filters={[]} rowId={t => t.name} open={t => setParam('commit', t.sha)}
+  return <Ghost on={false}><GhList lead={lead} id="tags" projectId={project.id} noun={['tag', 'tags']} empty={{ art: 'tasks', title: 'No tags yet', body: 'Tags show up here.', action: snap.canPush && <Button variant="primary" icon={<Plus size={14} />} onClick={() => newTag(project, { from: snap.defaultBranch ?? undefined })}>New tag</Button> }} items={pages.items} columns={columns} filters={[]} rowId={t => t.name} open={t => setParam('commit', t.sha)}
     more={pages.more ? { load: pages.loadMore, loading: pages.busy, failed: !!pages.error } : null} rowActions={menu}
     actions={snap.canPush && <Button small icon={<Plus size={14} />} onClick={() => newTag(project, { from: snap.defaultBranch ?? undefined })}>New tag</Button>}
     icon={() => ({ icon: <Tag size={18} /> })} row={t => (

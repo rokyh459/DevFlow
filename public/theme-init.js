@@ -4,6 +4,7 @@
   var t = localStorage.getItem('devflow-theme') || 'system'
   var dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
   root.dataset.theme = dark ? 'dark' : 'light'
+  root.dataset.palette = localStorage.getItem('devflow-palette') || 'blue'
   try {
     var s = JSON.parse(localStorage.getItem('devflow-sidebar') || '{}')
     var w = Math.min(352, Math.max(192, Number(s.width) || 240))

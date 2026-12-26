@@ -39,7 +39,7 @@ const canWrite = (c: Cal) => c.accessRole === 'owner' || c.accessRole === 'write
 const useCalendars = () => useGoogleData<Cal[]>('calendar', 'calendars', async () => (await calendars()).sort((a, b) => Number(!!b.primary) - Number(!!a.primary) || Number(canWrite(b)) - Number(canWrite(a)) || nameOf(a).localeCompare(nameOf(b))))
 /** Due dates and target dates from DevFlow itself: a layer of their own, kept apart from Google's calendars. */
 const DEVFLOW = 'devflow'
-const DEVFLOW_COLOR = 'oklch(0.53 0.17 var(--accent-hue))'
+const DEVFLOW_COLOR = 'oklch(0.53 calc(0.17 * var(--accent-c)) var(--accent-hue))'
 const open = (e: Entry) => (e.calendarId === 'devflow:task' ? setParams({ task: e.id, event: null, cal: null }) : e.calendarId === 'devflow:milestone' ? setParams({ milestone: e.id, event: null, cal: null }) : setParams({ event: e.id, cal: e.calendarId }))
 function useDeadlines(from: string, to: string, shown: boolean): Entry[] {
   return useLiveQuery(async () => {
@@ -108,7 +108,7 @@ export function CalendarPage({ google }: { google: GoogleAccount }) {
       actions={<><Reload keys={keysNow('calendar.refresh')} loading={cals.loading || events.loading} onClick={retry} />
         <span className="g-cal-pop"><Popover label="Calendars" trigger={p => <Button icon={<ListFilter size={13} />} {...p}>Calendars</Button>}>{picker}</Popover></span>
         <Menu label="Download" placement="bottom-end" items={[{ value: 'shown', label, icon: <CalendarDays size={14} />, items: spanFormats('shown') }, { value: 'all', label: 'All events, past and future', icon: <CalendarRange size={14} />, items: spanFormats('all') }]}
-          onPick={picked => { const [v, as] = picked.split(':'), list = cals.data!.filter(c => shownIds.includes(c.id)); if (!list.length) return useUi.getState().toast({ text: 'No calendar is ticked. Tick the ones you want to download.' }); void (v === 'all' ? downloadCalendars(list.length === 1 ? nameOf(list[0]) : `Google Calendar ${todayIso()}`, list, undefined, as) : downloadCalendars(`Calendar ${label}`, list, { from: new Date(`${view === 'month' ? `${on.slice(0, 7)}-01` : from}T00:00:00`).toISOString(), to: new Date(`${view === 'month' ? plusMonths(`${on.slice(0, 7)}-01`, 1) : to}T00:00:00`).toISOString() }, as)) }}
+          onPick={picked => { const [v, as] = picked.split(':'), list = cals.data!.filter(c => shownIds.includes(c.id)); if (!list.length) return useUi.getState().toast({ text: 'Tick a calendar first.' }); void (v === 'all' ? downloadCalendars(list.length === 1 ? nameOf(list[0]) : `Google Calendar ${todayIso()}`, list, undefined, as) : downloadCalendars(`Calendar ${label}`, list, { from: new Date(`${view === 'month' ? `${on.slice(0, 7)}-01` : from}T00:00:00`).toISOString(), to: new Date(`${view === 'month' ? plusMonths(`${on.slice(0, 7)}-01`, 1) : to}T00:00:00`).toISOString() }, as)) }}
           trigger={p => <Button icon={<Download size={14} />} disabled={!cals.data} {...p}>Download</Button>} />
         <KeyHint id="calendar.add"><Button variant="primary" icon={<Plus size={14} />} disabled={!cals.data} onClick={() => addAt({ day: on })}>New event</Button></KeyHint></>}>
       {error && <Trouble error={error} service="calendar" retry={retry} />}
@@ -151,7 +151,7 @@ function Tray() {
   if (!tasks?.length) return null
   return (
     <div className="g-tray" role="group" aria-label="Tasks to plan time for">
-      <span className="g-tray-label faint">Drag a task onto the week to plan time for it</span>
+      <span className="g-tray-label faint">Drag a task onto the week</span>
       <ul>{tasks.map(({ task, key }) => (
         <li key={task.id} draggable onDragStart={e => { e.dataTransfer.setData(TASK_MIME, task.id); e.dataTransfer.setData('text/plain', `${key} ${task.title}`); e.dataTransfer.effectAllowed = 'copy' }}
           title={`${key} ${task.title}`}><GripVertical size={12} aria-hidden="true" /><span className="key">{key}</span><span className="g-name">{task.title}</span></li>
@@ -171,7 +171,7 @@ function Agenda({ days, list, waiting, onAdd }: { days: string[]; list: Entry[];
   const items = useMemo(() => [...new Map(filled.flatMap(x => x.here).map(e => [e.key, e])).values()], [list, days[0]]) // eslint-disable-line react-hooks/exhaustive-deps
   const ticks = useTicks<Entry>({ items: waiting ? [] : items, loading: waiting, idOf: e => e.key, noun: ['event', 'events'], actions: () => [
     { id: 'download', label: 'Download', icon: <Download size={15} />, formats: EVENT_FORMATS, run: async (some, clear, as) => { if (await downloadEvents(some.map(asEvent), as)) clear() } }] })
-  return <Ghost on={waiting}>{!filled.length ? <EmptyState art="clear" title="Nothing in these 30 days" actions={<Button icon={<Plus size={14} />} onClick={onAdd}>New event</Button>}>No events in the calendars you have ticked.</EmptyState> : (
+  return <Ghost on={waiting}>{!filled.length ? <EmptyState art="clear" title="Nothing in these 30 days" actions={<Button icon={<Plus size={14} />} onClick={onAdd}>New event</Button>}>No events.</EmptyState> : (
     <div className="g-agenda">
       {filled.map(({ d, here }) => (
         <section key={d} data-today={d === today || undefined}>
@@ -245,7 +245,7 @@ export function EventDetail({ calendarId, id }: { calendarId: string; id: string
     if (await googleAct('calendar.event.respond', { calendarId, eventId: id, response })) patch(d => ({ ...d, attendees: d.attendees?.map(a => (a.self ? { ...a, responseStatus: response } : a)) }))
     setAnswering(null)
   }
-  const remove = () => confirmAction(`Delete “${entry.title}”?`, [e.recurringEventId ? 'Only this one is deleted, not the others it repeats with.' : 'It goes to the trash in Google Calendar, where it can be brought back for 30 days.', others.length ? 'The guests get an email.' : ''].join(' '), 'Delete event', async () => { if (await googleAct('calendar.event.delete', { calendarId, eventId: id })) close() })
+  const remove = () => confirmAction(`Delete “${entry.title}”?`, [e.recurringEventId ? 'Only this one is deleted.' : 'Kept in Google’s trash for 30 days.', others.length ? 'The guests get an email.' : ''].join(' '), 'Delete event', async () => { if (await googleAct('calendar.event.delete', { calendarId, eventId: id })) close() })
   const notes = () => {
     const day = entry.start.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
     const who = e.attendees?.map(a => (a.self ? 'me' : a.displayName ?? a.email)) ?? []
@@ -267,7 +267,7 @@ export function EventDetail({ calendarId, id }: { calendarId: string; id: string
       <h2 className="g-event-title" data-declined={entry.declined || undefined}>{entry.title}</h2>
       <ul className="g-facts">
         <li><Clock size={15} /><span>{whenText(entry)}{!entry.allDay && <span className="faint"> · {minutes(entry.start, entry.end)}</span>}</span></li>
-        {e.recurringEventId && <li><Repeat size={15} /><span className="muted">Repeats. Changes here are for this one only.</span></li>}
+        {e.recurringEventId && <li><Repeat size={15} /><span className="muted">Changes apply to this one only.</span></li>}
         {showPlace && <li><MapPin size={15} /><a href={place!} target="_blank" rel="noreferrer" title={e.location}>{placeUrl ? shortUrl(placeUrl, 44) : e.location}</a></li>}
         {forTask && <li><CheckSquare size={15} /><span>Time for <a href={href(placeHref(forTask.projectId, 'tasks'), { task: forTask.id })}>{forTask.title}</a></span></li>}
       </ul>
@@ -341,7 +341,7 @@ function EventForm({ draft, event, calendarId, calendars: all, onClose }: EventS
       : await googleAct('calendar.event.create', { calendarId: v.calendar, title: v.title.trim(), ...when, attendees: guests, ...(v.place ? { location: v.place } : {}), ...(v.about ? { description: v.about } : {}), ...(v.meet ? { meet: true } : {}) })
     setBusy(false)
     if (ok) onClose()
-    else setProblem({ field: 'all', text: 'Google didn’t save it. Nothing you typed is lost: try again.' })
+    else setProblem({ field: 'all', text: 'Google didn’t save it. Try again.' })
   }
   const html = !!event?.description && /<[a-z][^>]*>/i.test(event.description)
   return (
@@ -361,8 +361,8 @@ function EventForm({ draft, event, calendarId, calendars: all, onClose }: EventS
         {!event && writable.length > 1 && <Field label="Calendar"><Select value={v.calendar} options={writable.map(c => ({ value: c.id, label: nameOf(c), icon: <span className="g-cal-dot" style={{ '--cal': c.backgroundColor } as React.CSSProperties} /> }))} onChange={c => c && set({ calendar: c })} label="Calendar" /></Field>}
         <Field label="Where"><Input value={v.place} onChange={e => set({ place: e.target.value })} placeholder="A place or a link" /></Field>
         <div className="g-allday"><Checkbox checked={v.meet} onChange={meet => set({ meet })} label="Google Meet link" /></div>
-        <Field label="Guests" error={error('guests')} hint="Google emails each guest an invitation, and again when something changes."><PeopleInput bare value={v.guests} onValue={guests => set({ guests })} placeholder="ana@example.com, bo@example.com" /></Field>
-        {html ? <p className="hint-line"><span>The description is formatted. Change it in Google Calendar, so its formatting stays.</span></p>
+        <Field label="Guests" error={error('guests')} hint="Guests get an email."><PeopleInput bare value={v.guests} onValue={guests => set({ guests })} placeholder="ana@example.com, bo@example.com" /></Field>
+        {html ? <p className="hint-line"><span>Formatted description: edit it in Google Calendar.</span></p>
           : <Field label="Description"><TextArea rows={3} autosize value={v.about} onChange={e => set({ about: e.target.value })} /></Field>}
         {error('all') && <p className="notice red" role="alert">{error('all')}</p>}
       </div>

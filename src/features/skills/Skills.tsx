@@ -86,7 +86,7 @@ function AllSkills({ data }: { data: Data }) {
       {failed.map(e => <RepoError key={e.repo} repo={e.repo} error={e.error} branch={repos?.find(r => r.fullName === e.repo)?.branch} />)}
       {none ? (
         <EmptyState art="skills" title="Connect your skills repo" actions={<Button variant="primary" onClick={connect}>Connect repo</Button>}>
-          A skill is a folder with a SKILL.md that teaches an agent one kind of task. Connect the GitHub repo you keep yours in, then add them to any project.
+          Connect the GitHub repo you keep skills in, then add them to projects.
         </EmptyState>
       ) : shelf && !entries.length ? libraries.map(l => <RepoSkills key={l.repo} library={l} count={0} />)
         : <DataTable label="Skills" noun={['skill', 'skills']} data={entries} columns={COLUMNS} getRowId={e => `${e.library.repo}:${e.skill.name}`} filters={filters}
@@ -207,9 +207,9 @@ function SkillPage({ repo, name, data }: { repo: string; name: string; data: Dat
   const failed = data.error ?? shelf?.errors.find(e => e.repo.toLowerCase() === repo.toLowerCase())?.error
   if ((shelf || failed) && !skill) return (
     <Page title={name} crumbs={crumbs} views={library && <BranchPick library={library} />}>{failed ? <RepoError repo={repo} error={failed} branch={data.repos?.find(r => r.fullName.toLowerCase() === repo.toLowerCase())?.branch} />
-      : <EmptyState art="missing" title="This skill isn’t here" actions={<ButtonLink href={href('skills')}>All skills</ButtonLink>}>{library ? `${library.repo} has no skill called ${name} on the branch ${library.branch}. It may be on another branch, or have been renamed or deleted.` : `${repo} isn’t connected.`}</EmptyState>}</Page>
+      : <EmptyState art="missing" title="This skill isn’t here" actions={<ButtonLink href={href('skills')}>All skills</ButtonLink>}>{library ? `No skill called ${name} on ${library.branch} in ${library.repo}.` : `${repo} isn’t connected.`}</EmptyState>}</Page>
   )
-  const copyPrompt = () => navigator.clipboard.writeText(agentPrompt(library!.repo, name)).then(() => useUi.getState().toast({ text: 'Copied. Paste it into an agent in the project’s folder.' }))
+  const copyPrompt = () => navigator.clipboard.writeText(agentPrompt(library!.repo, name)).then(() => useUi.getState().toast({ text: 'Copied. Paste it to an agent in the project’s folder.' }))
   return (
     <Page title={name} crumbs={crumbs} views={library && <BranchPick library={library} />} actions={<>
       <Button icon={<Bot size={14} />} disabled={!skill} onClick={copyPrompt}>Copy prompt for an agent</Button>
@@ -240,7 +240,7 @@ function Detail({ library, skill, data }: { library: Library; skill: Skill; data
               {used.map(u => <Use key={u.project.id} project={u.project} skill={skill.name} copy={u.copy} pull={data.pull(u.project, skill.name)} />)}
               {asked.map(a => <Use key={a.project.id} project={a.project} skill={skill.name} pull={a.pull} />)}
               {!used.length && !asked.length && <Use project={STAND_IN.project[0]} skill={skill.name} copy={STAND_IN_COPY} />}
-            </div> : <p className="faint">Not in any project yet. A copy shows here once it is on the project’s default branch.</p>}
+            </div> : <p className="faint">Not in any project yet.</p>}
           </Ghost>
           {unread.length > 0 && <p className="faint" title={unread.map(u => `${u.project.name}: ${u.error}`).join('\n')}>{plural(unread.length, 'project')} couldn’t be read: {unread.map(u => u.project.name).join(', ')}.</p>}
         </Section>
@@ -263,7 +263,7 @@ const STAND_IN_COPY: Copy = { skill: 'one', repo: 'someone/skills', commit: '0'.
 function Use({ project, skill, copy, pull }: { project: Project; skill: string; copy?: Copy; pull?: SkillPull }) {
   const [busy, run] = useBusy(), look = copy && LOOK[copy.state]
   const update = () => run(async () => { await repoAct('skill.update', { projectId: project.id, skills: [skill] }); readAgain() })
-  const remove = () => confirmAction(`Remove ${skill} from ${project.name}?`, `Opens a pull request in ${project.repo} that takes it out. The skill itself stays in ${copy!.repo}.`, 'Open a pull request', async () => {
+  const remove = () => confirmAction(`Remove ${skill} from ${project.name}?`, `Opens a pull request in ${project.repo}.`, 'Open a pull request', async () => {
     await repoAct('skill.remove', { projectId: project.id, skills: [skill] }); readAgain()
   })
   return (
@@ -275,7 +275,7 @@ function Use({ project, skill, copy, pull }: { project: Project; skill: string; 
       </header>
       {pull ? <PullStep project={project} pull={pull} />
         : copy?.state === 'behind' ? <footer><p>The skill has changed since.</p><Button small variant="primary" loading={busy} onClick={update}>Update</Button></footer>
-          : copy?.state === 'edited' ? <p className="skill-note">Changed in this project, so an update leaves it alone: {copy.edited.join(', ')}</p>
+          : copy?.state === 'edited' ? <p className="skill-note">Changed in this project, so it isn’t updated: {copy.edited.join(', ')}</p>
             : copy?.reason && <p className="skill-note">{copy.reason}</p>}
       {copy && !pull && copy.state !== 'edited' && <button type="button" className="link-btn skill-remove" onClick={remove}>Remove from project</button>}
     </article>
@@ -283,9 +283,9 @@ function Use({ project, skill, copy, pull }: { project: Project; skill: string; 
 }
 
 /** What merging it does, in words: people know the skill, not the pull request. */
-const doesOf = (pull: Pull) => (/^Update/i.test(pull.title) ? 'Merge it to bring the copy up to date.' : /^Remove/i.test(pull.title) ? 'Merge it to take the skill out.' : 'Merge it to add the skill.')
+const doesOf = (pull: Pull) => (/^Update/i.test(pull.title) ? 'Merge it to update.' : /^Remove/i.test(pull.title) ? 'Merge it to remove the skill.' : 'Merge it to add the skill.')
 function PullStep({ project, pull }: { project: Project; pull: SkillPull }) {
-  const stop = pull.draft ? 'It is a draft.' : pull.mergeable === false ? `It conflicts with ${pull.base}.` : !pull.canPush ? 'Someone who can write to the repo has to merge it.' : null
+  const stop = pull.draft ? 'It is a draft.' : pull.mergeable === false ? `It conflicts with ${pull.base}.` : !pull.canPush ? 'Someone with write access has to merge it.' : null
   const warn = pull.checks === 'failing' ? 'Its checks fail.' : pull.checks === 'running' ? 'Its checks are still running.' : null
   return (
     <div className="skill-pull">
@@ -325,7 +325,7 @@ function FileCard({ library, skill, path }: { library: Library; skill: Skill; pa
     void highlightIn(words.current).catch(() => {})
     for (const t of words.current.querySelectorAll('table')) if (!t.parentElement!.matches('.skill-table')) { const box = document.createElement('div'); box.className = 'skill-table'; box.tabIndex = 0; t.replaceWith(box); box.append(t) }
   })
-  const remove = () => confirmAction(`Delete ${path}?`, `It is deleted from ${library.repo} with a commit to ${library.branch}. Its history stays.`, 'Delete file', async () => {
+  const remove = () => confirmAction(`Delete ${path}?`, `Committed to ${library.branch}.`, 'Delete file', async () => {
     if (await repoAct('skill.edit', { repo: library.repo, skill: skill.name, message: `delete ${path} of the ${skill.name} skill`, files: [{ path, content: null, was: file.sha }] })) { setParam('file', null); readAgain() }
   })
   /** A link to another file of the skill opens it here; it has no address of its own in DevFlow. */

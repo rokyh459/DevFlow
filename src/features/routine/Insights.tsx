@@ -50,7 +50,7 @@ export default function InsightsPage() {
   return (
     <Page title="Insights" icon={ChartColumn} views={!none && <Segmented size="s" label="Time shown" value={range} onChange={pick} options={RANGES} />}
       actions={!none && <Button icon={<Download size={14} />} disabled={!data?.habits.length} onClick={() => data && exportCsv(data)}>Export CSV</Button>}>
-      {none ? <EmptyState art="timeline" title="Nothing to show yet" actions={<ButtonLink variant="primary" href={href('routine/routines')}>Add a habit</ButtonLink>}>Once you check habits off or use the focus timer, this is where you see how it goes.</EmptyState>
+      {none ? <EmptyState art="timeline" title="Nothing to show yet" actions={<ButtonLink variant="primary" href={href('routine/routines')}>Add a habit</ButtonLink>}>Check off a habit or use the focus timer first.</EmptyState>
         : <Ghost on={!data || !ready}><Charts range={range} /></Ghost>}
     </Page>
   )
@@ -90,8 +90,8 @@ function Drawn({ data, tasks, projects, journals, range }: { data: RoutineData; 
       </div></div>
       <div className="insight-pair" data-lead>
         <Card>
-          <CardHeader title="How much you kept up" description={range === '4w' ? 'Of the habits due each day' : `Of the habits due each ${range === '3m' ? 'week' : 'month'}`} />
-          <Columns label="Kept up" items={columns.map(c => ({ ...c, at: c.rate, tip: c.of ? `${percent(c.rate)}, ${c.done} of ${c.of}` : 'Nothing was due, or it isn’t over' }))} ticks={PERCENT} />
+          <CardHeader title="How much you kept up" />
+          <Columns label="Kept up" items={columns.map(c => ({ ...c, at: c.rate, tip: c.of ? `${percent(c.rate)}, ${c.done} of ${c.of}` : 'Nothing due' }))} ticks={PERCENT} />
         </Card>
         <Card>
           <CardHeader title="By weekday" description="Which days are harder" />
@@ -99,7 +99,7 @@ function Drawn({ data, tasks, projects, journals, range }: { data: RoutineData; 
         </Card>
       </div>
       <Card>
-        <CardHeader title={<>By habit{rows.length > 0 && <span className="home-count">{rows.length}</span>}</>} description={`A square for each ${range === '4w' ? 'day' : range === '3m' ? 'week' : 'month'}. Click a habit for its history.`}
+        <CardHeader title={<>By habit{rows.length > 0 && <span className="home-count">{rows.length}</span>}</>}
           actions={<span className="heat-scale" aria-hidden="true">Less{[0, 1, 2, 3, 4].map(l => <i key={l} className="habit-cell" data-level={l} />)}More</span>} />
         {rows.length ? <div className="rows habit-grid">{rows.map(r => (
           <div key={r.h.id} className="row habit-line">
@@ -108,11 +108,11 @@ function Drawn({ data, tasks, projects, journals, range }: { data: RoutineData; 
             <div className="routine-text"><span className="routine-habit-title">{r.h.title}</span><span className="routine-meta">{r.done} of {r.of} · Strength {percent(standings.get(r.h.id)?.strength ?? 0)}</span></div>
             <span className="habit-cells" aria-hidden="true">{v.buckets.map(b => { const k = kept(inBucket(r.asked, b)); return <i key={b.from} className="habit-cell" title={`${nameOf(b, range)}: ${k.of ? `${k.done} of ${k.of}` : 'nothing due'}`} data-level={k.rate === null ? undefined : Math.ceil(k.rate * 4)} /> })}</span>
             <b>{percent(r.rate)}</b>
-          </div>))}</div> : <p className="muted">No habit was due in this time yet.</p>}
+          </div>))}</div> : <p className="muted">No habits due yet.</p>}
       </Card>
       <div className="insight-pair" data-solo={v.moods.length > 1 ? undefined : true}>
       {v.moods.length > 1 && <Card>
-        <CardHeader title="Mood and what you did" description={v.mood ? `On good days you did ${percent(v.mood.good)} of it, on the others ${percent(v.mood.rest)}. That doesn’t say which leads to which.` : 'With a few more entries in the journal you can compare your good days with the others.'} />
+        <CardHeader title="Mood and what you did" description={v.mood ? `Good days: ${percent(v.mood.good)} done. Others: ${percent(v.mood.rest)}.` : 'Needs more journal entries.'} />
         <h3 className="insight-panel">Mood</h3>
         <Columns short dots label="Mood" items={columns.map(c => ({ ...c, at: c.mood === null ? null : (c.mood - 1) / 4, tip: c.mood === null ? 'No mood written down' : MOOD[Math.round(c.mood) - 1] }))} ticks={[{ at: 0, label: 'Bad' }, { at: 0.5, label: 'OK' }, { at: 1, label: 'Great' }]} bare />
         <h3 className="insight-panel">Kept up</h3>
@@ -121,7 +121,7 @@ function Drawn({ data, tasks, projects, journals, range }: { data: RoutineData; 
         <div className="insight-side"><Card>
           <CardHeader title="Focus time" description="By project" />
           {v.focus.length ? <ul className="insight-bars" data-tone="focus">{v.focus.map(f => <li key={f.key}><div><span>{nameFor(f.key)}</span><b>{lengthText(Math.max(1, Math.round(f.seconds / 60)))}</b><i aria-hidden="true"><i style={{ width: `${(f.seconds / v.focus[0].seconds) * 100}%` }} /></i></div></li>)}</ul>
-            : <p className="muted">Nothing yet. Start the focus timer from Today or a task.</p>}
+            : <p className="muted">Nothing yet.</p>}
         </Card>
         {numbers.map(n => <NumberTrend key={n.h.id} habit={n.h} values={n.values} />)}</div>
       </div>

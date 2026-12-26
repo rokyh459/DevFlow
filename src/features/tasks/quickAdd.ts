@@ -10,7 +10,7 @@ import { addDays, dueLabel, todayIso } from '../../app/format'
 
 export interface QuickFields { priority?: string; size?: string; dueDate?: string; dueTime?: string; labels?: string[]; projectId?: string; repeat?: Repeat }
 type Named = Pick<Project, 'id' | 'key' | 'name'>
-export const HOW = 'You can type !high, ~s, #label, due:fri, at:15:00 or every:week in it.'
+export const HOW = 'Try !high, ~s, #label, due:fri or every:week'
 
 const PRIORITIES: Record<string, string> = { low: 'Low', medium: 'Medium', med: 'Medium', high: 'High', urgent: 'Urgent' }
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']

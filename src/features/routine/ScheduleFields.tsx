@@ -44,15 +44,15 @@ function WeekendDays({ onClose }: { onClose: () => void }) {
   const usual = USUAL.find(u => sameDays(u, days))
   return (
     <div className="routine-pop">
-      <div><h3>Your weekend</h3><p>Weekday and weekend routines follow these days.</p></div>
+      <div><h3>Your weekend</h3></div>
       <Segmented size="s" label="Usual weekends" value={usual?.join() ?? ''} onChange={v => pick(v.split(',').map(Number))} options={USUAL.map(u => ({ value: u.join(), label: u.length > 1 ? u.map(name).join(', ') : `Only ${name(u[0])}` }))} />
       <div className="weekend-days" role="group" aria-label="Days of the weekend">{week.map(d => { const on = days.includes(d); return <button key={d} type="button" aria-pressed={on} aria-label={WEEKDAYS[d]} onClick={() => pick(on ? days.filter(x => x !== d) : [...days, d])}>{name(d)}</button> })}</div>
       <dl className="weekend-says" aria-live="polite">
         <div data-weekend><dt>Weekend</dt><dd>{runText(days, prefs.weekStart)}</dd></div>
         <div><dt>Weekdays</dt><dd>{runText(rest, prefs.weekStart)}</dd></div>
       </dl>
-      {stuck && <p className="weekend-stuck" role="status">Keep at least one weekday and one day of weekend.</p>}
-      {changed && on > 0 && <Checkbox checked={move} onChange={setMove} label={`Move ${plural(on, 'routine or habit', 'routines and habits')} too`} description="Those set to weekdays or the weekend. Days gone by stay as they were." />}
+      {stuck && <p className="weekend-stuck" role="status">Keep at least one of each.</p>}
+      {changed && on > 0 && <Checkbox checked={move} onChange={setMove} label={`Move ${plural(on, 'routine or habit', 'routines and habits')} too`} description="Past days stay as they were." />}
       <div className="routine-pop-foot"><Button small variant="ghost" onClick={onClose}>Cancel</Button><Button small variant="primary" disabled={!changed} onClick={() => void save()}>Save</Button></div>
     </div>
   )
@@ -112,7 +112,7 @@ export function ScheduleFields({ value, onChange, inherit }: { value: Schedule |
         : <Field label="Date" className="half"><DateField label="Date" required value={value.dates[0]} onChange={d => d && onChange({ ...value, dates: [d] })} /></Field>)}
       {value?.kind === 'weekdays' && kind === 'weekdays' && <Days legend="Days of the week" bare all={week} value={value.days} label={d => WEEKDAYS[d]} show={d => WEEKDAYS[d].slice(0, 3)} onChange={days => onChange({ ...value, days })} />}
       {value?.kind === 'interval' && <Field label="Every" className="half"><NumberField min={1} max={99} value={value.every} unit={value.unit === 'week' ? 'weeks' : 'days'} onChange={n => n && onChange({ ...value, every: Math.round(n) })} /></Field>}
-      {value?.kind === 'monthdays' && <Days legend="Days of the month" bare month hint={value.days.some(d => d > 28) ? 'In a shorter month, the last day.' : undefined} all={Array.from({ length: 31 }, (_, i) => i + 1)} value={value.days} label={String} show={String} onChange={days => onChange({ ...value, days })} />}
+      {value?.kind === 'monthdays' && <Days legend="Days of the month" bare month hint={value.days.some(d => d > 28) ? 'The last day in shorter months.' : undefined} all={Array.from({ length: 31 }, (_, i) => i + 1)} value={value.days} label={String} show={String} onChange={days => onChange({ ...value, days })} />}
       {value?.kind === 'monthweek' && <>
         <Field label="Which" className="half"><Select label="Which" value={String(value.nth)} options={[1, 2, 3, 4, -1].map(n => ({ value: String(n), label: NTH[n] }))} onChange={n => n && onChange({ ...value, nth: Number(n) as 1 })} /></Field>
         <Field label="Day" className="half"><Select label="Day" value={String(value.day)} options={week.map(d => ({ value: String(d), label: WEEKDAYS[d] }))} onChange={d => d && onChange({ ...value, day: Number(d) })} /></Field>

@@ -27,7 +27,7 @@ function Group({ of }: { of: StatusOf }) {
 
 function Own({ status: s }: { status: Status }) {
   const pick = (v: string) => v === 'edit' ? statusForm(s.for, { edit: s })
-    : confirmAction(`Remove “${s.title}”?`, `What has it goes back to ${s.base}. You can restore the status from Trash.`, 'Remove', () => act('status.delete', { id: s.id }))
+    : confirmAction(`Remove “${s.title}”?`, `Items with it go back to ${s.base}.`, 'Remove', () => act('status.delete', { id: s.id }))
   return (
     <SetRow icon={<StatusIcon base={s.base} color={s.color} />} title={s.title} hint={`Works like ${s.base}`} className="status-row own">
       <Menu label={`Actions for “${s.title}”`} placement="bottom-end" onPick={pick} items={[

@@ -42,17 +42,17 @@ export function AccountChanged({ auth, backup }: { auth: GitHubAuth; backup: Bac
         <p className="signin-brand">{ws && <WorkspaceMark ws={ws} size="l" />}{name}</p>
         <div className="signin-body">
           <h1>You’re signed in with another account</h1>
-          <p className="signin-lead">{name} backs up to <span className="mono">{repo}</span>, set up with @{before}. You’re now @{auth.login}. Everything in {name} is still on this computer, and nothing is sent until you choose.</p>
+          <p className="signin-lead">{name} backs up to <span className="mono">{repo}</span> with @{before}. Nothing is sent until you choose.</p>
           {error && <p className="notice red" role="alert">{error}</p>}
           <div className="signin-choices">
             <button type="button" className="signin-choice" disabled={busy} onClick={() => act(() => setAuth(null))}>
-              <strong>Go back to @{before}</strong><span>Signs out @{auth.login}, so you can sign in again. The backup goes on as before.</span>
+              <strong>Go back to @{before}</strong><span>Signs out @{auth.login}.</span>
             </button>
             <button type="button" className="signin-choice" disabled={busy} onClick={() => act(async () => { const next = await workspaceFor(auth.login); await moveAuth(next.id); await openWorkspace(next.id) })}>
-              <strong>Open @{auth.login} as a separate workspace</strong><span>Keeps the two accounts’ work apart. {name} stays here, signed out until you sign in to it.</span>
+              <strong>Open @{auth.login} as a separate workspace</strong><span>{name} stays here, signed out.</span>
             </button>
             <button type="button" className="signin-choice" disabled={busy} onClick={() => act(async () => { await newBackupRepo(); sendNow() })}>
-              <strong>Move {name} to @{auth.login}</strong><span>Everything in it goes to a new private repo there. {repo} stays as it is.</span>
+              <strong>Move {name} to @{auth.login}</strong><span>In a new private repo. {repo} stays.</span>
             </button>
             {canKeep && <button type="button" className="signin-choice" disabled={busy} onClick={() => act(async () => { await keepBackup(); sendNow() })}>
               <strong>Keep using {repo}</strong><span>@{auth.login} can write to it too.</span>

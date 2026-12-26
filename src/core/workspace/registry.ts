@@ -88,7 +88,7 @@ const tidy = (w: Partial<Pick<Workspace, 'name' | 'logo' | 'color'>>) => {
     out.name = name
   }
   if (w.logo !== undefined) {
-    if (w.logo.image && w.logo.image.length > LOGO_MAX_LENGTH) throw new Error('That picture is too big. Pick one under 48 KB, or an emoji.')
+    if (w.logo.image && w.logo.image.length > LOGO_MAX_LENGTH) throw new Error('Too big. Pick a picture under 48 KB.')
     out.logo = { emoji: w.logo.emoji?.trim() || null, image: w.logo.image || null }
   }
   if (w.color !== undefined) out.color = (WORKSPACE_COLORS as string[]).includes(w.color) ? w.color : 'blue'

@@ -16,7 +16,7 @@ import { Standing } from './Overview'
 export function ProjectReading({ id }: { id: string }) {
   const project = useRecord('project', id)
   if (project === undefined) return <Page title=""><Ghost><p className="goal">What this project is for</p></Ghost></Page>
-  if (!project || project.deletedAt) return <Page title="Project"><EmptyState art="missing" title="This project isn’t here">It may have been deleted on another device.</EmptyState></Page>
+  if (!project || project.deletedAt) return <Page title="Project"><EmptyState art="missing" title="This project isn’t here">It may have been deleted.</EmptyState></Page>
   return <Page title={project.name}><Body project={project} /></Page>
 }
 
@@ -33,7 +33,7 @@ function Body({ project }: { project: Project }) {
   return (
     <div className="stack">
       {project.goal && <p className="goal">{project.goal}</p>}
-      {data.tasks.length > 0 ? <Standing project={project} tasks={data.tasks} /> : <EmptyState compact art="tasks" title="No tasks yet">Tasks you add on your computer show here after the next sync.</EmptyState>}
+      {data.tasks.length > 0 ? <Standing project={project} tasks={data.tasks} /> : <EmptyState compact art="tasks" title="No tasks yet">Tasks sync from your computer.</EmptyState>}
       {card('In progress', doing)}
       {card('Up next', next)}
       {milestones.length > 0 && <ListCard title="Milestones" count={milestones.length}>{milestones.map(({ milestone: m, phase, progress: p, state }) => {
@@ -54,7 +54,7 @@ export function ProjectsReading() {
   const active = projects.filter(p => p.status === 'Active'), others = projects.filter(p => p.status !== 'Active')
   const card = (title: string, list: Project[]) => list.length > 0 && <ListCard title={title} count={list.length}>{list.map(p => <ProjectItem key={p.id} project={p} tasks={tasks.list} />)}</ListCard>
   const list = <div className="stack">
-    {projects.length ? <>{card('Active', active)}{card('Not active', others)}</> : <EmptyState art="projects" title="No projects yet">Projects you make on your computer show here after the next sync.</EmptyState>}
+    {projects.length ? <>{card('Active', active)}{card('Not active', others)}</> : <EmptyState art="projects" title="No projects yet">Projects sync from your computer.</EmptyState>}
   </div>
   return ghosted ? list : <Page title="Projects" icon={FolderKanban}><Ghost on={false}>{list}</Ghost></Page>
 }
@@ -64,5 +64,5 @@ export function UnsortedReading() {
   const tasks = useTasks(), open = tasks?.list.filter(t => !t.projectId && !t.parentId && !isClosed(t))
   return <Page title="Tasks" icon={CheckSquare}>{tasks && open && (open.length
     ? <ListCard title="Not in a project" count={open.length}>{open.map(t => <TaskRow key={t.id} task={t} project={null} byId={tasks.byId} />)}</ListCard>
-    : <EmptyState art="clear" title="Nothing here">Every task is finished or in a project.</EmptyState>)}</Page>
+    : <EmptyState art="clear" title="Nothing here">Nothing unsorted.</EmptyState>)}</Page>
 }

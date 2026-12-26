@@ -70,7 +70,7 @@ export async function downloadFiles(name: string, make: (signal: AbortSignal) =>
     abort.signal.throwIfAborted()
     if (!files.length) { toast({ text: `There is nothing to download in ${name}.` }); return false }
     const size = files.reduce((n, f) => n + (f.size ?? 0), 0)
-    if (size > MAX_ZIP) { toast({ text: `${name} is ${fileSize(size)}. One download can be up to ${fileSize(MAX_ZIP)}: choose fewer files.`, tone: 'error' }); return false }
+    if (size > MAX_ZIP) { toast({ text: `${name} is ${fileSize(size)}. The most is ${fileSize(MAX_ZIP)}.`, tone: 'error' }); return false }
     patch({ total: files.length })
     if (files.length === 1 && !zip) {
       const [f] = files
@@ -108,7 +108,7 @@ export async function downloadPdf(name: string, make: (signal: AbortSignal) => P
   try {
     const { texts, left = 0 } = await make(abort.signal)
     abort.signal.throwIfAborted()
-    if (!texts.length) { toast({ text: 'A PDF can’t be made of these files. Download them as they are.' }); return false }
+    if (!texts.length) { toast({ text: 'These files can’t become a PDF.' }); return false }
     // The page's own script (tabs, copy buttons) can't run here, and paper has no use for it.
     const html = (await toHtml(texts, safeName(name))).replace(/<script>[\s\S]*?<\/script>/g, '')
     abort.signal.throwIfAborted()
@@ -187,7 +187,7 @@ export const downloadDrive = (service: GoogleService, files: DriveFile[], format
 export const downloadDriveList = (name: string, service: GoogleService, load: (page?: string) => Promise<{ items: DriveFile[]; next?: string }>, format?: string) =>
   collected(name, async (out, signal) => addDrive(out, '', service, await everyPage(load, signal), signal, format || undefined), true)
 
-const cutMail = () => useUi.getState().toast({ text: `There is more mail than one download can take: you get the newest ${MOST_MAIL} conversations. For older ones, search with before: and download what it finds.` })
+const cutMail = () => useUi.getState().toast({ text: `Only the newest ${MOST_MAIL} conversations are included.` })
 export const downloadMail = (name: string, ids: string[], format = '') => format !== 'pdf' ? collected(name, (out, signal) => addMail(out, '', ids, signal, (format || 'eml') as MailFormat, name))
   : downloadPdf(name, async signal => {
     const got = await mailWritten(ids, signal), bad = got.find(c => 'failed' in c)

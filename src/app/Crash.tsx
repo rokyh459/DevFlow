@@ -16,7 +16,7 @@ export class Crash extends React.Component<{ children: ReactNode; place: string 
     return (
       <div className="crash" role="alert">
         <h1>This page broke</h1>
-        <p className="muted">The rest of DevFlow still works. Copy what went wrong and send it along, then try again.</p>
+        <p className="muted">The rest of DevFlow still works.</p>
         <pre>{text}</pre>
         <div className="button-row">
           <button type="button" className="btn small primary" onClick={() => this.setState({ error: null })}>Try again</button>

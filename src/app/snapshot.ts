@@ -24,7 +24,7 @@ const SETTLE_MS = 1400 // > glass-scroll's 1100ms hide delay
 const USER_EVENTS = ['wheel', 'pointerdown', 'keydown', 'touchstart'] as const
 
 /** css: the stylesheets the page had (a page's own come with its code, later than the first paint). */
-interface Snapshot { css?: string[]; hash: string; theme?: string; sidebar?: string; w: number; h: number; at: number; html: string; scroll: number[]; /** What the canvases showed: markup has only their size. */ drawn?: string[]; frame?: boolean }
+interface Snapshot { css?: string[]; hash: string; theme?: string; palette?: string; sidebar?: string; w: number; h: number; at: number; html: string; scroll: number[]; /** What the canvases showed: markup has only their size. */ drawn?: string[]; frame?: boolean }
 /** The sidebar and an empty page, kept for good: what a reload without a snapshot (a new tab, a resized window) shows. */
 const FRAME_KEY = 'devflow-frame'
 
@@ -108,7 +108,7 @@ export function saveSnapshotOnLeave(popup = false) {
     const own = [...document.adoptedStyleSheets, ...[...document.querySelectorAll('style')].filter(el => !el.closest('#snapshot')).map(el => el.sheet)].flatMap(sheet => [...sheet?.cssRules ?? []].map(r => r.cssText)).join('\n')
     const scroll = [...root.querySelectorAll<HTMLElement>('.scroll-area-inner')].map(el => el.scrollTop)
     const s: Snapshot = {
-      hash: location.hash, theme: document.documentElement.dataset.theme, sidebar: document.documentElement.dataset.sidebar,
+      hash: location.hash, theme: document.documentElement.dataset.theme, palette: document.documentElement.dataset.palette, sidebar: document.documentElement.dataset.sidebar,
       w: innerWidth, h: innerHeight, at: Date.now(), html: own ? `<style>${own.replace(/<\//g, '<\\/')}</style>${html}` : html, scroll, drawn,
       css: [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].map(l => l.href),
     }

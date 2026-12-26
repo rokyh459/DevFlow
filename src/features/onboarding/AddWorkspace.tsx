@@ -46,11 +46,11 @@ function NewWorkspace({ tabs, close }: { tabs: React.ReactNode; close: () => voi
     <WindowForm title="New workspace" name={name} onSubmit={submit}
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button type="submit" variant="primary" loading={busy}>Create and open</Button></>}>
       {tabs}
-      <p className="win-about">A workspace has its own projects, GitHub and Google sign-ins and backup. It can use the same accounts as another one.</p>
+      <p className="win-about">Separate projects, sign-ins and backup.</p>
       <Field label="Name" required error={missing ? 'Name is required.' : undefined}>
         <Input value={name} placeholder="Work" autoFocus onChange={e => { setName(e.target.value); setMissing(false) }} />
       </Field>
-      <Field label="Emoji" hint="Optional. A picture and a colour can be set in its settings.">
+      <Field label="Emoji" hint="Optional">
         <Input value={emoji} placeholder="The first letter of the name" onChange={e => setEmoji(e.target.value)} />
       </Field>
       {error && <p className="notice red" role="alert">{error}</p>}
@@ -148,31 +148,31 @@ function ConnectWorkspace({ tabs, close }: { tabs: React.ReactNode; close: () =>
         found?.length ? <>
           <CheckboxGroup legend={`Workspaces on @${account.login}`} value={picked} onChange={v => { if (!busy) setPicked(v) }}
             options={found.map(b => ({ value: keyOf(b), label: nameOf(b), description: `${b.fullName}${b.branch.startsWith(WORKSPACE_BRANCH) ? `, ${b.branch}` : ''}` }))} />
-          <p className="field-hint">They stay signed in as @{account.login} and back up there. Your other workspaces keep their own accounts.</p>
+          <p className="field-hint">They back up to @{account.login}.</p>
         </> : found ? <div role="status">
           <p><strong>No workspaces to connect on @{account.login}</strong></p>
-          <p className="win-about">DevFlow looks in its private repos named devflow-backup…. Those already on this computer aren’t listed.</p>
+          <p className="win-about">Workspaces already on this computer aren’t listed.</p>
         </div> : !error && <p className="signin-wait" role="status"><LoaderCircle size={16} className="spin" />Looking for workspaces on @{account.login}…</p>
       ) : code ? <>
-        <p className="win-about">Enter this code on GitHub. GitHub signs in the account that is open in your browser, so switch to the one with the workspace there first.</p>
+        <p className="win-about">Enter this code on GitHub, signed in to the account that has the workspace.</p>
         <button type="button" className="device-code" data-copied={copied || undefined} aria-label={`Copy code ${code.userCode}`} onClick={copy}>
           <span>{code.userCode}</span><small>{copied ? <><Check size={14} />Copied</> : <><Copy size={14} />Copy</>}</small>
         </button>
         <Button variant="primary" block iconRight={<ExternalLink size={15} />} onClick={() => { void copy(); window.open(code.verificationUri, '_blank', 'noopener') }}>Copy and open GitHub</Button>
         <div className="signin-foot">
-          <p className="signin-wait" role="status"><LoaderCircle size={14} className="spin" />Waiting for you to approve it there</p>
+          <p className="signin-wait" role="status"><LoaderCircle size={14} className="spin" />Waiting for GitHub…</p>
           <Button variant="ghost" size="s" onClick={back}>Back</Button>
         </div>
       </> : useToken ? <>
-        <Field label="GitHub token" hint={<>Of the account that has the workspace. A <a href={TOKEN_URL} target="_blank" rel="noreferrer">classic token with the repo scope</a> works best.</>}>
+        <Field label="GitHub token" hint={<>A <a href={TOKEN_URL} target="_blank" rel="noreferrer">classic token with the repo scope</a> works best.</>}>
           <PasswordField value={token} onChange={e => setToken(e.target.value)} placeholder="ghp_…" autoComplete="off" spellCheck={false} autoFocus />
         </Field>
         {GITHUB_CLIENT_ID && <Button variant="ghost" size="s" icon={<ArrowLeft size={14} />} onClick={back}>Choose an account instead</Button>}
       </> : <>
-        <p className="win-about">Bring in a workspace you use on another computer or with another GitHub account. Which account is it on?</p>
+        <p className="win-about">Which account is it on?</p>
         <div className="signin-choices">
           <button type="button" className="signin-choice" disabled={busy} onClick={signIn}>
-            <strong><Github size={15} />Another GitHub account</strong><span>Sign in to it. It is used only for the workspaces you connect.</span>
+            <strong><Github size={15} />Another GitHub account</strong><span>Sign in to it.</span>
           </button>
           {known.map(k => (
             <button key={k.ws.id} type="button" className="signin-choice" disabled={busy} onClick={() => look(k.auth.login, { from: k.ws.id })}>

@@ -84,7 +84,7 @@ export function Repositories({ login }: { login: string }) {
   const filters = useMemo(() => repoFilters(items, login), [items, login])
   const create = <Button small={items.length > 0} variant={items.length ? undefined : 'primary'} icon={<Plus size={14} />} onClick={newRepo}>New repository</Button>
   if (r.error && !r.data) return <Problem error={r.error} retry={r.reload} />
-  return <Ghost on={!r.data}>{!items.length ? r.data && <EmptyState art="repo" title="No repositories yet" actions={create}>Yours, and those you were invited to, show up here.</EmptyState> : <GhList id="repos" projectId="account" noun={['repository', 'repositories']} items={items} columns={repoColumns} filters={filters} rowId={x => x.fullName} open={x => visit(x.url)} actions={create}
+  return <Ghost on={!r.data}>{!items.length ? r.data && <EmptyState art="repo" title="No repositories yet" actions={create}>Repos you can access show up here.</EmptyState> : <GhList id="repos" projectId="account" noun={['repository', 'repositories']} items={items} columns={repoColumns} filters={filters} rowId={x => x.fullName} open={x => visit(x.url)} actions={create}
     icon={() => ({ icon: <BookMarked size={18} /> })} row={x => <RepoRow key={x.fullName} repo={x} login={login} />} />}</Ghost>
 }
 
@@ -93,7 +93,7 @@ export function Stars() {
   const seen = useSeen('stars', p.loaded ? p.items : undefined, REPOS), items = p.loaded ? p.items : seen
   const filters = useMemo(() => repoFilters(items), [items])
   if (p.error && !p.items.length) return <Problem error={p.error} retry={p.retry} />
-  return <Ghost on={!p.loaded}>{!items.length ? p.loaded && <EmptyState art="repo" title="No stars yet">Star a repository to find it again here.</EmptyState> : <GhList id="stars" projectId="account" noun={['starred repository', 'starred repositories']} items={items} columns={repoColumns} filters={filters} rowId={x => x.fullName} open={x => visit(x.url)}
+  return <Ghost on={!p.loaded}>{!items.length ? p.loaded && <EmptyState art="repo" title="No stars yet">Repos you star show up here.</EmptyState> : <GhList id="stars" projectId="account" noun={['starred repository', 'starred repositories']} items={items} columns={repoColumns} filters={filters} rowId={x => x.fullName} open={x => visit(x.url)}
     more={p.more ? { load: p.error ? p.retry : p.loadMore, loading: p.busy, failed: !!p.error } : null} icon={() => ({ icon: <Star size={18} /> })} row={x => <RepoRow key={x.fullName} repo={x} starred />} />}</Ghost>
 }
 
@@ -116,7 +116,7 @@ export function Gists() {
     try {
       const full = await account.gist(g.id)
       // Saving a file GitHub cut short would lose the rest of it.
-      if (full.files.some(f => f.content === null)) return say('A file in this gist is too big to edit here. Open it on GitHub.')
+      if (full.files.some(f => f.content === null)) return say('Too big to edit here. Open it on GitHub.')
       openGist(full)
     } catch (e) { say((e as Error).message) }
   }
@@ -124,12 +124,12 @@ export function Gists() {
   const pick = (g: account.Gist) => (v: Pick) => {
     if (v === 'open') visit(g.url)
     else if (v === 'edit') void edit(g)
-    else confirmAction(`Delete “${account.gistTitle(g)}”?`, 'It goes for good, with its history and comments.', 'Delete gist', () => accountAct('account.gist.delete', { id: g.id }))
+    else confirmAction(`Delete “${account.gistTitle(g)}”?`, 'This can’t be undone.', 'Delete gist', () => accountAct('account.gist.delete', { id: g.id }))
   }
   return <>
     <ScopeNotice scope="gist" />
     {r.error && !r.data ? <Problem error={r.error} retry={r.reload} />
-      : <Ghost on={!r.data}>{!items.length ? r.data && <EmptyState art="snippets" title="No gists yet" actions={create}>A gist is a file or two to share by link.</EmptyState>
+      : <Ghost on={!r.data}>{!items.length ? r.data && <EmptyState art="snippets" title="No gists yet" actions={create}>Share a file by link.</EmptyState>
       : <GhList id="gists" projectId="account" noun={['gist', 'gists']} items={items} columns={columns} filters={filters} rowId={g => g.id} open={g => void edit(g)} actions={create} icon={() => ({ icon: <Code2 size={18} /> })}
         row={g => (
           <Row key={g.id} icon={<Code2 size={16} className="gh" />} label={`Edit ${account.gistTitle(g)}`} onOpen={() => void edit(g)} title={<>{account.gistTitle(g)}{!g.public && <Pill outline><Lock size={11} />Secret</Pill>}</>}
@@ -166,7 +166,7 @@ export function Packages() {
   const r = useAccount('packages', () => account.packages())
   return <>
     <ScopeNotice scope="read:packages" />
-    <Short id="packages" idOf={p => String(p.id)} noun={['package', 'packages']} table={{ Name: p => p.name, Type: p => p.type, Repository: p => p.repo ?? '', Versions: p => p.versions, Private: p => p.private, Updated: p => new Date(p.updatedAt), Link: p => p.url }} sample={PACKAGES} read={r} none={<EmptyState art="docs" title="No packages">Container images and npm, Maven, NuGet or Ruby packages you publish to GitHub show up here.</EmptyState>} rows={list => list.map(p => (
+    <Short id="packages" idOf={p => String(p.id)} noun={['package', 'packages']} table={{ Name: p => p.name, Type: p => p.type, Repository: p => p.repo ?? '', Versions: p => p.versions, Private: p => p.private, Updated: p => new Date(p.updatedAt), Link: p => p.url }} sample={PACKAGES} read={r} none={<EmptyState art="docs" title="No packages">Packages you publish show up here.</EmptyState>} rows={list => list.map(p => (
       <Row key={p.id} icon={<PackageIcon size={16} className="gh" />} label={`Open ${p.name} on GitHub`} onOpen={() => visit(p.url)} title={<>{p.name}{p.private && <Pill outline><Lock size={11} />Private</Pill>}</>} about={p.repo}>
         <span>{p.type}</span><span>{plural(p.versions, 'version')}</span><span className="acc-when">{ago(p.updatedAt)}</span>
       </Row>))} />
@@ -195,7 +195,7 @@ export function Organizations() {
           about={[i.by ? `${i.by} invited you` : 'You’re invited', ACCESS[i.access] ?? i.access, i.about].filter(Boolean).join(' · ')}>
           {i.at && <span className="acc-when">{ago(i.at)}</span>}
           {i.kind === 'org' ? <Button small icon={<ExternalLink size={13} />} onClick={() => visit(i.url)}>Answer on GitHub</Button> : <>
-            <Button small variant="quiet" loading={busy === `${i.name}:false`} disabled={!!busy} onClick={() => confirmAction(`Decline the invitation to ${i.name}?`, 'To join later, you would have to be invited again.', 'Decline', () => answer(i.name, false))}>Decline</Button>
+            <Button small variant="quiet" loading={busy === `${i.name}:false`} disabled={!!busy} onClick={() => confirmAction(`Decline the invitation to ${i.name}?`, 'You’d need a new invitation to rejoin.', 'Decline', () => answer(i.name, false))}>Decline</Button>
             <Button small variant="primary" loading={busy === `${i.name}:true`} disabled={!!busy} onClick={() => answer(i.name, true)}>Accept</Button></>}
         </Row>))}</div>
     </section>}</Ghost>
@@ -203,7 +203,7 @@ export function Organizations() {
       <Row key={o.login} icon={o.avatar ? <Avatar login={o.login} url={o.avatar} /> : <Building2 size={16} className="gh" />} label={`Open ${o.login} on GitHub`} onOpen={() => visit(o.url)} title={<>{o.login}{!o.member && <Pill outline>Repos only</Pill>}</>} about={o.description}>
         {o.repos > 0 && <span>{plural(o.repos, 'repository', 'repositories')}</span>}
       </Row>))} />
-    {r.data && auth?.method === 'oauth' && <p className="acc-note">Is one missing? GitHub hides an organization until it approves DevFlow. <a href={`https://github.com/settings/connections/applications/${GITHUB_CLIENT_ID}`} target="_blank" rel="noreferrer">Ask for it or approve it on GitHub</a>, then refresh this page.</p>}
+    {r.data && auth?.method === 'oauth' && <p className="acc-note">One missing? <a href={`https://github.com/settings/connections/applications/${GITHUB_CLIENT_ID}`} target="_blank" rel="noreferrer">Approve DevFlow on GitHub</a>, then refresh this page.</p>}
   </>
 }
 

@@ -59,10 +59,10 @@ export function SqlConsole({ server, database, start = '' }: { server: DbServer;
         <SqlEditor value={text} onChange={edit} onRun={() => void run()} engine={server.engine} schema={schema} handle={editor} hint={server.engine === 'sqlite' ? 'One SQLite statement at a time' : `SELECT * FROM … runs in ${database}`} />
         <div className="db-sql-bar">
           <Popover label="History" placement="bottom-start" width="30rem" trigger={p => <IconButton small label="History" {...p}><History size={15} /></IconButton>}>
-            {close => <Picks none="What you run here is listed, newest first." items={history(server, database).map(h => ({ sql: h.sql, about: `${ago(h.at)} · ${h.ok ? `${h.ms.toLocaleString()} ms` : 'failed'}` }))} pick={sql => { edit(sql); close() }} />}
+            {close => <Picks none="Queries you run show up here." items={history(server, database).map(h => ({ sql: h.sql, about: `${ago(h.at)} · ${h.ok ? `${h.ms.toLocaleString()} ms` : 'failed'}` }))} pick={sql => { edit(sql); close() }} />}
           </Popover>
           <Popover label="Saved queries" placement="bottom-start" width="30rem" trigger={p => <IconButton small label="Saved queries" {...p}><Bookmark size={15} /></IconButton>}>
-            {close => <Picks none="Save a query to have it at hand in every database of this server." items={kept.map(k => ({ name: k.name, sql: k.sql }))} pick={sql => { edit(sql); close() }} drop={name => { dropQuery(server, name); setKept(keptQueries(server)) }} />}
+            {close => <Picks none="Saved queries show up here." items={kept.map(k => ({ name: k.name, sql: k.sql }))} pick={sql => { edit(sql); close() }} drop={name => { dropQuery(server, name); setKept(keptQueries(server)) }} />}
           </Popover>
           <IconButton small label="Save this query" disabled={!text.trim()} onClick={keep}><BookmarkPlus size={15} /></IconButton>
           <span className="faint db-sql-keys"><Kbd>{mac ? '⌘' : 'Ctrl'}</Kbd> <Kbd>Enter</Kbd> runs it, or only what is selected</span>
@@ -114,7 +114,7 @@ function Results({ out }: { out: DbQuery }) {
           </header>
           {r.rows && (!r.rows.length ? <p className="faint">No rows.</p> : isLines(r.columns) ? <pre className="db-code">{r.rows.map(x => x[0]).join('\n')}</pre>
             : <Grid label={`Result ${i + 1}`} columns={r.columns} rows={r.rows.length > 500 ? r.rows.slice(0, 500) : r.rows} maxHeight="28rem" />)}
-          {r.rows && r.rows.length > 500 && <p className="faint">The first 500 are drawn here; a download has all {r.rows.length.toLocaleString()}.</p>}
+          {r.rows && r.rows.length > 500 && <p className="faint">Showing the first 500. A download has all {r.rows.length.toLocaleString()}.</p>}
         </section>
       ))}
       {out.error && <p className="notice red" role="alert"><TriangleAlert size={15} /><span>{out.error.message}{out.error.code ? <span className="faint"> ({out.error.code})</span> : null}</span></p>}

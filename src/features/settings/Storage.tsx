@@ -82,20 +82,20 @@ export function Storage() {
         {repo.data
           ? <PlaceRow icon={<Github size={16} />} title={<a className="set-link" href={`https://github.com/${repo.data.repo}`} target="_blank" rel="noreferrer">GitHub backup<ExternalLink size={12} /></a>}
             main={`${fileSize(Math.max(0, GITHUB_ADVISED - repo.data.used))} left`}
-            hint={`${fileSize(repo.data.used)} used of the 10 GB GitHub advises for a repo.`}
+            hint={`${fileSize(repo.data.used)} of 10 GB`}
             share={repo.data.used / GITHUB_ADVISED} label="Used of what GitHub advises" parts={repo.data.parts} />
           : repo.data === null ? <SetRow icon={<Github size={16} />} title="GitHub backup" hint="The backup isn’t set up yet." />
             : <StateRow icon={<Github size={16} />} title="GitHub backup" error={repo.error} />}
         {account.data
           ? <PlaceRow icon={<HardDrive size={16} />} title={<a className="set-link" href="https://one.google.com/storage" target="_blank" rel="noreferrer">Google account<ExternalLink size={12} /></a>}
             main={account.data.limit === null ? 'No limit' : `${fileSize(Math.max(0, account.data.limit - account.data.used))} left`}
-            hint={`${fileSize(account.data.used)} used${account.data.limit === null ? '' : ` of ${fileSize(account.data.limit)}`}. ${inDrive.count ? `${fileSize(inDrive.size)} of it is ${plural(inDrive.count, 'file')} DevFlow keeps in Drive.` : 'Shared by Drive, Gmail and Photos; DevFlow keeps no files there.'}`}
+            hint={`${fileSize(account.data.used)} used${account.data.limit === null ? '' : ` of ${fileSize(account.data.limit)}`}. ${inDrive.count ? `${fileSize(inDrive.size)} by DevFlow.` : ''}`}
             share={account.data.limit ? account.data.used / account.data.limit : null} label="Used in your Google account" parts={account.data.parts} />
-          : account.data === null ? <SetRow icon={<HardDrive size={16} />} title="Google account" hint="Connect Google Drive to see how much space is left."><ButtonLink size="s" href={href('settings/connections')}>Connect</ButtonLink></SetRow>
+          : account.data === null ? <SetRow icon={<HardDrive size={16} />} title="Google account" hint="Not connected"><ButtonLink size="s" href={href('settings/connections')}>Connect</ButtonLink></SetRow>
             : <StateRow icon={<HardDrive size={16} />} title="Google account" error={account.error} />}
       </SetGroup>
       <SetGroup title={<>Attached files{files.count > 0 && <span className="set-group-about">{plural(files.count, 'file')} · {fileSize(files.size)}{split.length > 1 && ` · ${split.join(', ')}`}{files.count > files.largest.length && ' · the largest'}</span>}</>}>
-        {!files.count && <SetRow icon={<Paperclip size={16} />} title="No files yet" hint="Files you attach to a project are listed here, the largest first." />}
+        {!files.count && <SetRow icon={<Paperclip size={16} />} title="No files yet" />}
         {files.largest.map(({ doc, place, size }) => {
           const kind = kindOf({ name: doc.file!.name, mimeType: doc.file!.mime }), Icon = kind.icon
           return (
@@ -106,7 +106,7 @@ export function Storage() {
           )
         })}
       </SetGroup>
-      <SetNote>The GitHub repo keeps earlier versions of everything, so it doesn’t get smaller when you delete something. GitHub measures it now and then, so the number can lag behind.</SetNote>
+      <SetNote>The GitHub repo keeps old versions, so deleting doesn’t shrink it.</SetNote>
     </>
   )
 }

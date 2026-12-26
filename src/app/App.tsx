@@ -151,7 +151,7 @@ function PopupSignIn() {
     <div className="boot"><main className="boot-stage p-center">
       <img src={logo} alt="" width={48} height={48} />
       <h1>Sign in to start</h1>
-      <p className="muted">DevFlow keeps your projects in a private GitHub repo of yours. Signing in opens in a tab.</p>
+      <p className="muted">Your projects are kept in a private GitHub repo.</p>
       <Button variant="primary" onClick={() => inTab()}>Open DevFlow</Button>
     </main></div>
   )

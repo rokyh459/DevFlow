@@ -8,6 +8,7 @@ import { runRequest } from '../../core/api/run'
 import { fill } from '../../core/api/variables'
 import { REQUEST_METHOD, type ApiRequest, type Collection } from '../../core/model/schemas'
 import { act, useMedia, useProjects, useRecords } from '../../app/hooks'
+import { plural } from '../../app/format'
 import { setParam, setParams, useRoute } from '../../app/router'
 import { Page } from '../../app/Shell'
 import { KeyHint, keysNow, useCommands } from '../../app/shortcuts'
@@ -19,7 +20,7 @@ import { HelperSetup } from '../databases/Databases'
 import { useHelper } from '../databases/shared'
 import { Answer, CodeText, languageFor, toneOf, typeOf } from './Answer'
 import { AuthForm } from './Auth'
-import { AddedHeaders, CodeField, FilePick, HEADERS, headerValues, Pairs, Tools, ToolSlot, VarInput, VarsProvider } from './fields'
+import { AddedHeaders, CodeField, FilePick, HEADERS, headerValues, Pairs, Starts, Tools, ToolSlot, VarInput, VarsProvider } from './fields'
 import { Method, Sidebar } from './Sidebar'
 import { SocketPanel, useSocket } from './Socket'
 import { becomes, closeTab, isNew, openTab, restoreOpen, setBusy, setDraft, setResult, useApiSettings, useWork } from './state'
@@ -83,7 +84,7 @@ function Client({ projectId, ready }: { projectId: string | null; ready: boolean
   useEffect(() => { if (!idle || !able) return; if (last) setParams({ request: last }, true); else startRequest(blankRequest(projectId), true) }, [idle, able, last, projectId])
   useEffect(() => { if (loaded && asked && there) openTab(asked) }, [loaded, asked, there])
   if (settings.error) return <EmptyState art="missing" title="The variables can’t be opened" actions={<><Button variant="primary" onClick={settings.reload}>Try again</Button><Button onClick={() => void forgetApi().then(settings.reload)}>Start with none</Button></>}>
-    {settings.error.message || 'The key they were saved with isn’t on this computer any more.'} Your saved requests are all still there.
+    {settings.error.message || 'Their key isn’t on this computer.'} Your saved requests are still there.
   </EmptyState>
   if (!list || !mine || !settings.data || !loaded) return <Ghost><div className="api-split"><Sidebar folders={[]} requests={SAMPLES} open={null} drafts={{}} projectId={null} onNew={nothing} nameOf={nothing} /></div></Ghost>
   const fresh = () => startRequest(blankRequest(projectId))
@@ -93,7 +94,7 @@ function Client({ projectId, ready }: { projectId: string | null; ready: boolean
       <div className="api-work">
         {shown.length > 0 && <Tabs tabs={shown} open={asked} list={list} drafts={drafts} alone={empty} onNew={fresh} />}
         {draft ? <Editor key={asked} id={asked!} saved={saved} draft={draft} settings={settings.data} folders={folders!} alone={empty} />
-          : asked && !isNew(asked) && <EmptyState art="missing" title="This request isn’t here" actions={<Button onClick={fresh}>New request</Button>}>It was deleted, or it belongs to another project.</EmptyState>}
+          : asked && !isNew(asked) && <EmptyState art="missing" title="This request isn’t here" actions={<Button onClick={fresh}>New request</Button>}>It was deleted or moved.</EmptyState>}
       </div>
     </div>
   )
@@ -174,7 +175,7 @@ function Editor({ id, saved, draft: d, settings, folders: every, alone }: { id: 
     if (!saved) { const last = useWork.getState().results[id]; setResult(done.id, last); setResult(id, undefined); becomes(id, done.id) }
     setDraft(id, null)
     if (!saved) setParam('request', done.id)
-    toast(secrets.length ? `Saved. ${secrets.length === 1 ? `The secret in it is now {{${secrets[0].name}}}, on this computer only` : `The ${secrets.length} secrets in it are now variables, on this computer only`}` : 'Saved')
+    toast(secrets.length ? `Saved. ${plural(secrets.length, 'secret')} kept on this computer as ${secrets.length === 1 ? 'a variable' : 'variables'}` : 'Saved')
     return true
   }
   const save = () => (saved ? void store(d) : openSaveRequest(d, 'Save request', store))
@@ -215,10 +216,10 @@ function Editor({ id, saved, draft: d, settings, folders: every, alone }: { id: 
     put('User-Agent', 'DevFlow', 'DevFlow'); put('Accept', '*/*', 'DevFlow'); put('Accept-Encoding', 'gzip, deflate, br', 'DevFlow')
     return out
   }
-  const example = (a: ApiAnswer) => { set({ examples: [...(useWork.getState().drafts[id] ?? d).examples, { name: `${a.status} ${a.statusText}`.trim(), status: a.status, type: typeOf(a), body: (a.text ?? '').slice(0, 100_000) }] }); setPart('about'); toast('Saved as an example. Save the request to keep it.') }
+  const example = (a: ApiAnswer) => { set({ examples: [...(useWork.getState().drafts[id] ?? d).examples, { name: `${a.status} ${a.statusText}`.trim(), status: a.status, type: typeOf(a), body: (a.text ?? '').slice(0, 100_000) }] }); setPart('about'); toast('Example added. Save the request to keep it.') }
   const count = (n: number) => (n ? <span className="count">{n}</span> : null), dot = (on: boolean) => on && <span className="api-dot" role="img" aria-label="Set" />
   const kind = d.bodyKind, code = { json: 'json', xml: 'markup', html: 'markup', text: 'text' }[kind as 'json'] as 'json' | 'markup' | 'text' | undefined
-  const tidy = () => { try { set({ body: tidyJson(d.body) }) } catch { toast('This isn’t valid JSON, so it stays as it is') } }
+  const tidy = () => { try { set({ body: tidyJson(d.body) }) } catch { toast('Not valid JSON') } }
   return (
     <VarsProvider value={vars}><div className="api-main">
       <form ref={form} className="api-form" onSubmit={e => { e.preventDefault(); void go() }}
@@ -257,8 +258,8 @@ function Editor({ id, saved, draft: d, settings, folders: every, alone }: { id: 
               <Tools>{unusual && <Button size="s" variant="ghost" icon={<RotateCcw size={14} />} onClick={() => set({ settings: PLAIN_SETTINGS })}>Back to the usual</Button>}<Button size="s" variant="ghost" icon={<Cookie size={14} />} onClick={openCookies}>Cookies</Button></Tools>
               <div className="api-settings">
                 <label className="api-setting"><span className="check-text"><span>Give up after</span><span className="check-desc">At most 600</span></span><NumberField size="s" unit="s" aria-label="Seconds until it gives up" value={d.settings.timeout} min={1} max={600} onChange={v => set({ settings: { ...d.settings, timeout: v ?? 30 } })} /></label>
-                <Checkbox label="Follow redirects" description="Go on to where the server sends it" checked={d.settings.follow} onChange={follow => set({ settings: { ...d.settings, follow } })} />
-                <Checkbox label="Check the server’s certificate" description="Turn off for one you made yourself" checked={d.settings.verify} onChange={verify => set({ settings: { ...d.settings, verify } })} />
+                <Checkbox label="Follow redirects" checked={d.settings.follow} onChange={follow => set({ settings: { ...d.settings, follow } })} />
+                <Checkbox label="Check the server’s certificate" description="Turn off for self-signed ones" checked={d.settings.verify} onChange={verify => set({ settings: { ...d.settings, verify } })} />
                 <Checkbox label="Send and keep cookies" description="Those this server set before" checked={d.settings.cookies} onChange={cookies => set({ settings: { ...d.settings, cookies } })} />
               </div>
             </>
@@ -277,8 +278,8 @@ function Editor({ id, saved, draft: d, settings, folders: every, alone }: { id: 
               {kind === 'form' || kind === 'multipart' ? <Pairs noun="field" files={kind === 'multipart'} list={d.form} onChange={form => set({ form })} />
                 : kind === 'file' ? <FilePick wide file={d.file} label="The file to send" onChange={file => set({ file: file ?? null })} />
                 : kind === 'graphql' ? <div className="api-two"><Field label="Query"><CodeField kind="graphql" label="Query" value={d.body} hint="query { orders { id } }" onChange={body => set({ body })} /></Field><Field label="Variables" error={wrongJson(d.graphql && fill(d.graphql, vars))}><CodeField kind="json" label="Variables" value={d.graphql} hint={'{ "id": "{{id}}" }'} onChange={graphql => set({ graphql })} /></Field></div>
-                : code ? <Field label="Body" hideLabel error={kind === 'json' ? wrongJson(wire.body) : undefined} hint={SECRET.test(d.body) ? 'There may be a password in it, and saving puts it in your backup. A {{variable}} stays on this computer.' : undefined}><CodeField kind={code} label="Body" value={d.body} hint={kind === 'json' ? '{ "name": "{{name}}" }' : ''} onChange={body => set({ body })} /></Field>
-                : <p className="muted">It is sent without a body.</p>}
+                : code ? <Field label="Body" hideLabel error={kind === 'json' ? wrongJson(wire.body) : undefined} hint={SECRET.test(d.body) ? 'May hold a password, which would go in your backup. Use a {{variable}} instead.' : undefined}><CodeField kind={code} label="Body" value={d.body} hint={kind === 'json' ? '{ "name": "{{name}}" }' : ''} onChange={body => set({ body })} /></Field>
+                : <Starts label="Send a body as" options={BODIES.filter(b => b.value !== 'none')} onPick={bodyKind => set({ bodyKind })} />}
             </>}
           </div></ToolSlot>
         </>}
@@ -309,7 +310,7 @@ export function Scripts({ pre, post, onChange, above = [] }: { pre: string; post
       <Segmented size="s" label="When it runs" value={when} onChange={setWhen} options={[{ value: 'pre', label: <>Before {dot(pre)}</> }, { value: 'post', label: <>After, tests {dot(post)}</> }]} />
     </Tools>
     {first.length > 0 && <p className="field-hint">{first.length === 1 ? `The script of ${first[0]} runs first.` : `The scripts of ${first.join(', then ')} run first.`}</p>}
-    <CodeField key={when} kind="javascript" label={when === 'pre' ? 'Script before the request' : 'Script after the request'} value={text} hint={when === 'pre' ? 'JavaScript with Postman’s pm, before it is sent' : "pm.test('Status is 200', () => pm.response.to.have.status(200))"} onChange={v => onChange({ [when]: v })} />
+    <CodeField key={when} kind="javascript" label={when === 'pre' ? 'Script before the request' : 'Script after the request'} value={text} hint={when === 'pre' ? 'JavaScript, runs before sending' : "pm.test('Status is 200', () => pm.response.to.have.status(200))"} onChange={v => onChange({ [when]: v })} />
   </>
 }
 
@@ -321,7 +322,7 @@ function lineOf(message: string, body: string) {
 /** With its variables filled in: `{"id": {{id}}}` is right once it is sent. */
 function wrongJson(body?: string) {
   if (!body?.trim()) return undefined
-  try { JSON.parse(body) } catch (e) { return `This isn’t valid JSON${lineOf((e as Error).message, body)}. It is sent as it is.` }
+  try { JSON.parse(body) } catch (e) { return `Not valid JSON${lineOf((e as Error).message, body)}.` }
 }
 /** Also with a variable in the place of a value: it stands in as a text for a moment. */
 export function tidyJson(body: string) {

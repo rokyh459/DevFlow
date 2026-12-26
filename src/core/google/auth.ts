@@ -84,7 +84,7 @@ async function authorize(scopes: string[], opts: { interactive: boolean; hint?: 
     const msg = String((e as Error)?.message ?? e)
     if (opts.interactive && /cancel|closed|did not approve/i.test(msg)) throw new GoogleError('Google sign-in was cancelled.', 'cancelled')
     // Chrome runs one sign-in at a time, and a window left open from an earlier try still counts.
-    if (opts.interactive && /only one web auth flow/i.test(msg)) throw new GoogleError('A Google sign-in window is already open. Finish or close it, then try again.', 'cancelled')
+    if (opts.interactive && /only one web auth flow/i.test(msg)) throw new GoogleError('A Google sign-in window is already open.', 'cancelled')
     throw new GoogleError(opts.interactive ? `Google sign-in didn’t finish: ${msg}` : 'Google needs you to sign in again.', opts.interactive ? 'api' : 'reconnect')
   }
   const got = new URLSearchParams(new URL(back ?? '').hash.slice(1))
@@ -126,9 +126,9 @@ export async function connectGoogle(wanted: GoogleService[], opts: { wholeDrive?
     return { connected, missing }
   }
   await saveGoogle({ email: me.email ?? now?.email ?? 'Google account', name: me.name ?? now?.name ?? null, picture: me.picture ?? now?.picture ?? null, services, agents: now?.agents ?? {}, scopes })
-  if (opts.deadlines && !scopes.includes(DEADLINE_SCOPE)) throw new GoogleError('Google didn’t let DevFlow make its own calendar, so due dates stay in DevFlow.', 'cancelled')
-  if (opts.addPhotos && !PHOTOS_ADD.every(s => scopes.includes(s))) throw new GoogleError('Google didn’t let DevFlow add to your photos. You can still pick photos from there.', 'cancelled')
-  if (opts.wholeDrive && !scopes.includes(WHOLE_DRIVE)) throw new GoogleError('Google didn’t give access to your whole Drive. DevFlow still sees its own files.', 'cancelled')
+  if (opts.deadlines && !scopes.includes(DEADLINE_SCOPE)) throw new GoogleError('No calendar access, so due dates stay in DevFlow.', 'cancelled')
+  if (opts.addPhotos && !PHOTOS_ADD.every(s => scopes.includes(s))) throw new GoogleError('No access to add photos. You can still pick them.', 'cancelled')
+  if (opts.wholeDrive && !scopes.includes(WHOLE_DRIVE)) throw new GoogleError('No access to your whole Drive.', 'cancelled')
   return { connected, missing }
 }
 

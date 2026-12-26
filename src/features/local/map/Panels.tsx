@@ -96,7 +96,7 @@ export function FilePanel({ map, folder, path, reached, go, close }: { map: Code
     </>}>
       <Facts of={[['Lines', f.loc], ['Used by', by.length], ['Uses', uses.length]]} />
       {f.role !== 'source' && <p className="map-facts"><Pill tone={TONES[kindOf(f.role)]}>{f.role}</Pill></p>}
-      {map.unused.has(path) && <p className="map-say"><FileX2 size={14} aria-hidden="true" /><span>Nothing imports this file, and nothing that DevFlow knows starts it.</span></p>}
+      {map.unused.has(path) && <p className="map-say"><FileX2 size={14} aria-hidden="true" /><span>Nothing imports this file.</span></p>}
       {cycle && !reached && <p className="map-say"><RefreshCcwDot size={14} aria-hidden="true" /><span>In a cycle of {plural(cycle.length, 'file')}: they all need each other to load.</span></p>}
       {reached ? <>
         <p>{reached.length ? <>A change here can reach <strong>{plural(reached.length, 'file')}</strong>.</> : 'Nothing depends on this file.'}</p>

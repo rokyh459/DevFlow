@@ -65,7 +65,7 @@ function Templates({ start, onClose }: { start: Days | null; onClose: () => void
           items={[{ value: 'empty' as const, label: 'Empty template', icon: <Plus size={14} /> }, { value: 'weekdays' as const, label: 'From my weekdays', icon: <Copy size={14} />, disabled: !has(false) }, { value: 'weekend' as const, label: 'From my weekend', icon: <Copy size={14} />, disabled: !has(true) }]}
           trigger={p => <Button small icon={<Plus size={14} />} {...p}>New template</Button>} /></span>
       </div>
-      {!t ? <EmptyState compact art="search" title="No template for this" actions={<Button small onClick={() => create('empty')}>New template</Button>}>Choose other days or another block, or make one of your own.</EmptyState> : (
+      {!t ? <EmptyState compact art="search" title="No template for this" actions={<Button small onClick={() => create('empty')}>New template</Button>}>Try other days, or make your own.</EmptyState> : (
         <div className="tpl">
           <div className="tpl-list">{groups.map(g => <fieldset key={g.label}><legend>{g.label}</legend>{g.of.map(x => (
             <label key={x.id} className="tpl-item"><input type="radio" name="tpl" className="visually-hidden" autoFocus={x.id === t.id} checked={x.id === t.id} onChange={() => pick(x.id)} />
