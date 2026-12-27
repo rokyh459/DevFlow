@@ -8,7 +8,7 @@ import { customStatusOf } from '../../core/model/status'
 import type { Project, Task } from '../../core/model/schemas'
 import { linkUrl } from '../../core/github/repo'
 import { linkLabel } from '../../core/actions/entities'
-import { ago, dueLabel } from '../../app/format'
+import { ago, doneLabel, dueLabel } from '../../app/format'
 import { act, projectHref, useRecord, useTasks } from '../../app/hooks'
 import { href, setParam } from '../../app/router'
 import { Checkbox, Pill, TaskCheck, WindowPanel } from '../../ui'
@@ -48,6 +48,7 @@ export function TaskReading({ task, project }: { task: Task; project: Project | 
       {waits.length > 0 && <p className="waits-line"><Ban size={14} /><span>Waits for {waits.map((w, i) => <React.Fragment key={w.id}>{i > 0 && ', '}<button type="button" className="link-btn" onClick={() => setParam('task', w.id)}>{w.title}</button></React.Fragment>)}</span></p>}
       <dl className="reading-facts">
         <dt>Status</dt><dd><StatusLabel record={task} /></dd>
+        {task.status === 'Done' && task.completedAt && <><dt>Done</dt><dd><time dateTime={task.completedAt}>{doneLabel(task.completedAt)}</time></dd></>}
         {due && <><dt>Due</dt><dd>{due.tone ? <Pill tone={due.tone}>{due.text}</Pill> : due.text}{task.dueTime && ` at ${task.dueTime}`}</dd></>}
         {task.priority !== 'None' && <><dt>Priority</dt><dd><Pill tone={priorityTone(task.priority)}>{task.priority}</Pill></dd></>}
         {task.size && <><dt>Size</dt><dd>{task.size}</dd></>}

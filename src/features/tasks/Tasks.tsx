@@ -14,7 +14,7 @@ import { TaskOptions } from './TaskOptions'
 import { taskBulkActions } from './bulk'
 import { placeTask, useReorder } from './useReorder'
 import { AddTask, TaskRow, toggleDone } from './TaskRow'
-import { addDays, todayIso } from '../../app/format'
+import { addDays, doneLabel, todayIso } from '../../app/format'
 import { priorityOptions } from '../../app/options'
 import { TASKS } from '../../app/samples'
 
@@ -55,6 +55,7 @@ export function TaskTable({ project, scope = 'all', tasks, milestones = [], empt
       { id: 'priority', header: 'Priority', width: '8rem', sortValue: t => (t.priority === 'None' ? null : PRIORITY.indexOf(t.priority)), cell: option('priority') },
       { id: 'size', header: 'Size', width: '7rem', sortValue: t => (t.size ? SIZE.indexOf(t.size) : null), cell: option('size') },
       { id: 'due', header: 'Due', width: '9.5rem', sortValue: t => t.dueDate, cell: option('dueDate') },
+      { id: 'done', header: 'Done', width: '11rem', hiddenByDefault: true, sortValue: t => (t.status === 'Done' ? t.completedAt : null), cell: t => (t.status === 'Done' && t.completedAt ? <time dateTime={t.completedAt}>{doneLabel(t.completedAt)}</time> : null) },
       ...(milestones.length ? [{ id: 'milestone', header: 'Milestone', width: '10rem', hiddenByDefault: true, sortValue: milestone, searchValue: () => '', cell: (t: Task) => milestone(t) ?? <span className="faint">None</span> }] : []),
     ]
   }, [project, projectOf, scope, milestones, choices, mine])

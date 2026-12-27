@@ -7,7 +7,7 @@ import { act } from '../../app/hooks'
 import { dueLabel } from '../../app/format'
 import { setParam, useRoute } from '../../app/router'
 import { NEW_STATUS, statusForm, statusPatch, statusValue, useStatusChoices, useStatuses, StatusLabel, type StatusChoice } from '../statuses/status'
-import { LinkMark, priorityTone, QuickAdd, RepeatMark } from './TaskRow'
+import { DoneAt, LinkMark, priorityTone, QuickAdd, RepeatMark } from './TaskRow'
 import { placeTask } from './useReorder'
 
 const DONE_SHOWN = 20
@@ -39,11 +39,12 @@ export function TaskCard({ task: t, project, byId, draggable, showStatus, tick, 
           trigger={props => <IconButton small label={`Change status of ${t.title}`} className="board-card-menu" {...props}><MoreHorizontal size={14} /></IconButton>} />
       </div>
       <p className={closed ? 'done' : ''}>{t.title}</p>
-      {(claim || waits.length || t.links.length || tone || t.size || due || t.repeat) ? <div className="board-card-meta">
+      {(claim || waits.length || t.links.length || tone || t.size || due || t.repeat || t.completedAt) ? <div className="board-card-meta">
         {claim && <span className="claim"><Bot size={13} />{claim.agent}</span>}
         {waits.length > 0 && <span className="waits" title={waits.map(w => w.title).join(', ')}><Ban size={12} />{waits.length === 1 ? taskKey(waits[0], project) : `${waits.length} tasks`}</span>}
         {tone && <Pill tone={tone}>{t.priority}</Pill>}
-        {due && (due.tone ? <Pill tone={due.tone}>{due.text}</Pill> : <span>{due.text}</span>)}
+        <DoneAt task={t} />
+        {due && !(t.status === 'Done' && t.completedAt) && (due.tone ? <Pill tone={due.tone}>{due.text}</Pill> : <span>{due.text}</span>)}
         <LinkMark task={t} />
         <RepeatMark task={t} />
         {t.size && <span className="size">{t.size}</span>}
