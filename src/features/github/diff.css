@@ -22,6 +22,7 @@
 .diff-scroll-area[data-scroll-right='true'] { --fade-right: var(--fade); }
 .diff-scroll-area .scroll-area-inner { mask-image: none; }  /* a shadow over the code: fading it out hardly shows on tinted lines */
 .diff-scroll-area::after {
+  --fade-top: inherit; --fade-bottom: inherit; --fade-left: inherit; --fade-right: inherit;
   content: ''; position: absolute; inset: 0; pointer-events: none;
   background:
     linear-gradient(to bottom, var(--shade), transparent) top / 100% var(--fade-top) no-repeat,

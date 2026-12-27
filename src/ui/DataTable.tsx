@@ -7,7 +7,7 @@ import {
 import { RangeCalendar } from './Calendar'
 import { Art, type ArtName } from './Art'
 import { Button, IconButton } from './Button'
-import { cx, usePresence, useStableId } from './core'
+import { cx, useMark, usePresence, useStableId } from './core'
 import { Dropdown } from './Dropdown'
 import { Menu, type MenuEntry } from './Menu'
 import { saveRows, tableFormats } from './table-files'
@@ -908,6 +908,7 @@ export function SelectionDock<T>({ anchor, count, total, noun, onSelectAll, acti
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [open, onClear])
+  useMark('rowsTicked', open && state === 'open')
   if (!mounted) return null
   const plain = shown.actions.filter(a => !a.danger)
   const danger = shown.actions.filter(a => a.danger)
