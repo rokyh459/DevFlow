@@ -157,3 +157,18 @@ test('“New task” pressed outside opens the form where it was asked', async (
   await expect(win(app, 'New task')).toBeVisible()
   expect(await worker.evaluate(() => chrome.storage.session.get('devflow-asked'))).toEqual({})
 })
+
+test('Escape right after a menu opens closes it', async ({ app: page }) => {
+  const r = await page.evaluate(async () => {
+    const wait = (ms: number) => new Promise(ok => setTimeout(ok, ms)), open: boolean[] = []
+    const b = [...document.querySelectorAll<HTMLElement>('[aria-haspopup="menu"]')].find(x => x.offsetWidth)!
+    for (const after of [0, 5, 300]) {
+      b.focus(); b.click(); await wait(after)
+      const at = document.activeElement!
+      at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await wait(400)
+      open.push(b.getAttribute('aria-expanded') === 'true')
+    }
+    return open
+  })
+  expect(r).toEqual([false, false, false])
+})
