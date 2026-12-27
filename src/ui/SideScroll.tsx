@@ -25,11 +25,14 @@ export function SideScroll({ label, className, children, onView, ...rest }: { la
   }
   const latest = useRef(measure)
   latest.current = measure
-  useEffect(() => { latest.current() })
+  const sizes = useRef<ResizeObserver | null>(null)
+  // Observed anew after each render: it then answers once the browser has laid the page out, before the paint. Reading the sizes here would
+  // make it lay out one time more.
+  useEffect(() => { const el = ref.current!; sizes.current?.unobserve(el); sizes.current?.observe(el) })
   useEffect(() => {
     const el = ref.current!
-    const sizes = new ResizeObserver(() => latest.current())
-    sizes.observe(el)
+    const seen = sizes.current = new ResizeObserver(() => latest.current())
+    seen.observe(el)
     const page = (e: WheelEvent) => {
       const fresh = e.timeStamp - lastWheel > 250
       lastWheel = e.timeStamp
@@ -45,7 +48,7 @@ export function SideScroll({ label, className, children, onView, ...rest }: { la
     }
     window.addEventListener('wheel', page, { capture: true, passive: true })
     el.addEventListener('wheel', wheel, { passive: false })
-    return () => { sizes.disconnect(); window.removeEventListener('wheel', page, { capture: true }); el.removeEventListener('wheel', wheel) }
+    return () => { seen.disconnect(); window.removeEventListener('wheel', page, { capture: true }); el.removeEventListener('wheel', wheel) }
   }, [])
   // Touch pans by itself; a mouse drags.
   const drag = useRef<{ x: number; left: number } | null>(null)
