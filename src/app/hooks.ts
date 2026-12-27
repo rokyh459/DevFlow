@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Approval } from '../database/db'
 import { ActionError, execute, undoRun } from '../core/actions/registry'
@@ -8,6 +8,7 @@ import { buildPlan } from '../core/model/plan'
 import { ENTITY_META, type EntityType, type Project, type Task, type TypeMap } from '../core/model/schemas'
 import { currentLogin } from '../core/session'
 import { currentWorkspace } from '../core/workspace/scope'
+import { followRows, rowsNow } from './rows'
 import { inPopup } from './surface'
 import type { RepoSnapshot } from '../core/github/repo'
 import { todayIso } from './format'
@@ -30,17 +31,30 @@ function useKeptQuery<T>(key: string | null, query: () => Promise<T> | T, deps: 
   return kept.get(key) as T | undefined
 }
 
+const noFollow = () => () => {}, noRows = () => null
+/** Everything in a table, Trash too, from the one read the page's lists share; null: nothing is asked. */
+function useRows<T>(table: string | null): readonly T[] | undefined {
+  const now = useSyncExternalStore(useCallback((tell: () => void) => (table ? followRows(table, tell) : noFollow()), [table]), table ? () => rowsNow(table) : noRows)
+  if (now?.error) throw now.error
+  useHoldSnapshot(!!now && !now.live)
+  return now?.rows as readonly T[] | undefined
+}
+
+/** Tasks by id, made once for all that look one up. */
+const looked = new WeakMap<readonly Task[], { list: Task[]; byId: Map<string, Task> }>()
+const lookUp = (all: readonly Task[]) => {
+  let made = looked.get(all)
+  if (!made) looked.set(all, made = { list: all.filter(t => !t.deletedAt), byId: new Map(all.map(t => [t.id, t])) })
+  return made
+}
+
 /** Live list of a record type, without Trash. Re-renders on any change, from any tab, an agent or a backup. */
 export function useRecords<T extends EntityType>(type: T, filter?: (r: TypeMap[T]) => boolean, deps: unknown[] = []): TypeMap[T][] | undefined {
   const ghosted = useGhosted()
   // What the filters ask for first is nearly always the project: the stand-ins are put in it.
   const stand = useMemo(() => (ghosted ? (STAND_IN[type] as TypeMap[T][]).map(r => (typeof deps[0] === 'string' && 'projectId' in r ? { ...r, projectId: deps[0] } : r)).filter(r => !filter || filter(r)) : undefined), [ghosted, type, ...deps])
-  // The filter's own text tells two lists with the same deps apart.
-  const rows = useKeptQuery(ghosted ? null : `records:${type}:${filter?.toString() ?? ''}:${JSON.stringify(deps)}`, async () => {
-    if (ghosted) return undefined
-    const rows = await db.table(ENTITY_META[type].table).toArray() as TypeMap[T][]
-    return rows.filter(r => !r.deletedAt && (!filter || filter(r)))
-  }, [type, ...deps])
+  const all = useRows<TypeMap[T]>(ghosted ? null : ENTITY_META[type].table)
+  const rows = useMemo(() => all?.filter(r => !r.deletedAt && (!filter || filter(r))), [all, ...deps])
   return ghosted ? stand : rows
 }
 
@@ -64,9 +78,8 @@ export const useProjects = () => {
 /** Every task, with a lookup by id (Trash included, so a blocker that was deleted can be told apart). */
 export function useTasks() {
   const ghosted = useGhosted()
-  const read = useKeptQuery(ghosted ? null : 'tasks', async () => (ghosted ? undefined : db.tasks.toArray()), [])
-  const all = ghosted ? TASKS : read
-  return useMemo(() => all && { list: all.filter(t => !t.deletedAt), byId: new Map(all.map(t => [t.id, t])) }, [all])
+  const read = useRows<Task>(ghosted ? null : 'tasks'), all = ghosted ? TASKS : read
+  return all && lookUp(all)
 }
 
 /** A project's phases, milestones and tasks, put together as its plan. */

@@ -77,6 +77,10 @@ export const getAction = (name: string) => actions.get(name)
 export const formatIssues = (error: z.ZodError) =>
   error.issues.map(i => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ')
 
+/** What only this device keeps for itself, which no action touches: a save doesn't wait for the backup or GitHub to write there. */
+const APART = new Set(['repoCache', 'syncBase', 'backup', 'linkBase', 'approvals', 'notifications', 'conflicts', 'rejected'])
+const written = () => db.tables.filter(t => !APART.has(t.name))
+
 const KEEP_RUNS = 500, KEEP_QUIET = 100
 const tableType = Object.fromEntries(Object.entries(ENTITY_META).map(([type, m]) => [m.table, type as EntityType]))
 
@@ -163,7 +167,7 @@ export async function execute(name: string, rawInput: unknown, opts: ExecuteOpti
   }
 
   let runId: string | null = null
-  const output = await db.transaction('rw', db.tables, async () => {
+  const output = await db.transaction('rw', written(), async () => {
     const out = await def.run(ctx, parsed.data)
     if (changes.length) {
       const projectId = projectOf(changes)
@@ -207,7 +211,7 @@ export async function undoRun(runId: string, opts: { actor?: string | null; via?
   const actor = opts.actor !== undefined ? opts.actor : await currentLogin()
   const via = opts.via ?? 'ui'
   const now = nowIso()
-  await db.transaction('rw', db.tables, async () => {
+  await db.transaction('rw', written(), async () => {
     for (const { table: name, id, before: was, after } of [...run.changes].reverse() as (Change & { before: any; after: any })[]) {
       const table = db.table(name)
       const current: any = await table.get(id)
