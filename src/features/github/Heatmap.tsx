@@ -94,7 +94,7 @@ export function Heatmap({ days, noun, onEarlier }: { days: ContributionDay[]; no
         <p>{seen.length > 0 && <><b>{long(seen[0].date)} – {long(seen[seen.length - 1].date)}</b> {sum ? `${plural(sum, noun)} on ${plural(active, 'day')}` : `No ${noun}s`}</>}</p>
         <HeatScale />
       </div>
-      <table className="visually-hidden"><caption>{name} each month</caption><thead><tr><th>Month</th><th>{name}</th></tr></thead><tbody>{months.map(m => <tr key={m.name}><td>{m.name}</td><td>{m.count}</td></tr>)}</tbody></table>
+      <div className="visually-hidden"><table><caption>{name} each month</caption><thead><tr><th>Month</th><th>{name}</th></tr></thead><tbody>{months.map(m => <tr key={m.name}><td>{m.name}</td><td>{m.count}</td></tr>)}</tbody></table></div>
     </>
   )
 }

@@ -11,7 +11,7 @@ import { projectHref } from '../../app/hooks'
 import { href } from '../../app/router'
 import { Button, ButtonLink, Card, CardHeader, Ghost, useGhosted } from '../../ui'
 import { Heatmap, HeatStats } from '../github/Heatmap'
-import { ListCard, ListItem } from './cards'
+import { FEED, FeedCard, ListItem } from './cards'
 
 /** A year of nothing, for the card's shape while the first year is read. */
 const emptyYear = () => Array.from({ length: 366 }, (_, i) => ({ date: new Date(Date.now() - (365 - i) * 864e5).toISOString().slice(0, 10), count: 0, level: 0 as const }))
@@ -60,10 +60,10 @@ export function useFreshRepos(projects: Project[] | undefined, repos: RepoSnapsh
 /** What happened in the active projects' repos. */
 export function GitHubCard({ projects, repos }: { projects: Project[]; repos: RepoSnapshot[] }) {
   const byRepo = new Map(projects.filter(p => p.repo).map(p => [p.repo!.toLowerCase(), p]))
-  const events = githubEvents(repos.filter(r => byRepo.has(r.repo.toLowerCase())), 5)
+  const events = githubEvents(repos.filter(r => byRepo.has(r.repo.toLowerCase())), FEED)
   if (!events.length) return null
   return (
-    <ListCard title="GitHub activity">
+    <FeedCard title="GitHub activity">
       {events.map(e => {
         const { icon: Icon, tone, text } = KIND[e.kind], project = byRepo.get(e.repo.toLowerCase())!
         const tab = projectHref(project, 'github')
@@ -72,6 +72,6 @@ export function GitHubCard({ projects, repos }: { projects: Project[]; repos: Re
           end={<time dateTime={e.at} title={new Date(e.at).toLocaleString()}>{ago(e.at)}</time>} label={`Open ${e.title}`}
           to={href(tab, e.kind === 'commit' ? { show: 'commits' } : { [e.kind.startsWith('pull') ? 'pr' : 'issue']: String(e.number) })} />
       })}
-    </ListCard>
+    </FeedCard>
   )
 }

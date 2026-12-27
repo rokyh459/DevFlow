@@ -1,4 +1,4 @@
-import React, { type ReactNode } from 'react'
+import React, { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { CalendarDays, CheckSquare, CircleDot, Code2, FileText, Flag, FolderKanban, Github, GitPullRequest, History, Mail, StickyNote, Video, Repeat, type LucideIcon } from 'lucide-react'
 import { db } from '../../database/db'
@@ -22,6 +22,35 @@ export function ListCard({ title, count, all, children }: { title: string; count
     <Card className="home-list">
       <CardHeader title={<>{title}{count !== undefined && <span className="home-count">{count}</span>}</>} actions={all && <ButtonLink size="s" variant="quiet" href={all.href}>{all.label}</ButtonLink>} />
       <div className="rows">{children}</div>
+    </Card>
+  )
+}
+
+const FEW = 5
+/** How many lines a feed asks for: it shows as many as there is room for. */
+export const FEED = 20
+/**
+ * What happened, at the end of a column: as many lines as the column has room for, so it ends where the one beside it does.
+ * On one column, a few.
+ */
+export function FeedCard({ title, all, children }: { title: string; all?: { label: string; href: string }; children: ReactNode[] }) {
+  const ref = useRef<HTMLDivElement>(null), [fits, setFits] = useState(FEW)
+  useLayoutEffect(() => {
+    const el = ref.current!
+    const measure = () => {
+      const row = el.firstElementChild
+      if (!row) return
+      const gap = parseFloat(getComputedStyle(el).rowGap) || 0
+      setFits(Math.max(FEW, Math.floor((el.clientHeight + gap + 1) / (parseFloat(getComputedStyle(row).minHeight) + gap))))
+    }
+    const sizes = new ResizeObserver(measure)
+    measure(); sizes.observe(el)
+    return () => sizes.disconnect()
+  }, [])
+  return (
+    <Card className="home-list home-feed" style={{ '--least': Math.min(FEW, children.length), '--most': children.length } as React.CSSProperties}>
+      <CardHeader title={title} actions={all && <ButtonLink size="s" variant="quiet" href={all.href}>{all.label}</ButtonLink>} />
+      <div ref={ref} className="rows">{children.slice(0, fits)}</div>
     </Card>
   )
 }
@@ -96,11 +125,11 @@ const signOf = (a: Activity) => (a.via === 'github' || a.action.startsWith('repo
 
 /** What changed last. Reads more than it shows, because the same change many times over is one line. */
 export function ActivityCard({ projects }: { projects: Project[] }) {
-  const recent = useLiveQuery(() => db.activity.orderBy('at').reverse().limit(60).toArray(), [])
+  const recent = useLiveQuery(() => db.activity.orderBy('at').reverse().limit(120).toArray(), [])
   if (!recent?.length) return null
   return (
-    <ListCard title="Recent activity" all={onPhone() ? undefined : { label: 'All activity', href: href('activity') }}>
-      {activityLines(recent, 5).map(line => {
+    <FeedCard title="Recent activity" all={onPhone() ? undefined : { label: 'All activity', href: href('activity') }}>
+      {activityLines(recent, FEED).map(line => {
         const { entry: a, titles } = line
         const by = a.via === 'agent' ? a.actor ?? 'Agent' : a.via === 'github' ? 'GitHub' : a.via === 'repo' || a.via === 'system' ? 'Backup' : null
         const where = projects.find(p => p.id === a.projectId)?.name
@@ -108,6 +137,6 @@ export function ActivityCard({ projects }: { projects: Project[] }) {
         return <ListItem key={a.id} sign={React.createElement(signOf(a), { size: 16 })} title={titles.length ? titles.join(', ') : what} sub={[titles.length > 0 && what, where !== titles[0] && where, by && `by ${by}`].filter(Boolean).join(' · ')}
           end={<time dateTime={a.at} title={new Date(a.at).toLocaleString()}>{ago(a.at)}</time>} />
       })}
-    </ListCard>
+    </FeedCard>
   )
 }

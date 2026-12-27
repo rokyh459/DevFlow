@@ -145,21 +145,19 @@ export function Home() {
         <EmptyState compact art="tasks" title="No tasks yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={() => newTask(projects)}>New task</Button>}>
           Add the first one.</EmptyState>
       )}
-      {/* What to do, beside what it belongs to. Then the two feeds side by side: they are as long as each other. */}
+      {/* The work, beside the day and what the work belongs to. Each column ends with a feed, which takes the room that is left. */}
       <div className="home-grid">
         <div className="stack">
           <TodayCard today={today} due={due} />
-          {!ghosted && <RoutineCard />}
           {doingCard}{nextCard}{clear}
+          <GitHubCard projects={projects} repos={repos} />
         </div>
         <div className="stack">
           {pullsCard}{lateCard}
+          {!ghosted && <RoutineCard />}
           <ProjectsCard projects={projects} tasks={mine} repos={repos} />
+          <ActivityCard projects={projects} />
         </div>
-      </div>
-      <div className="home-grid">
-        <div className="stack"><GitHubCard projects={projects} repos={repos} /></div>
-        <div className="stack"><ActivityCard projects={projects} /></div>
       </div>
       {mine.length > 0 && <div className="home-grid home-charts"><FlowChart tasks={mine} /><StatusChart tasks={mine} />
         {!ghosted && <TimeCard tasks={mine} action={<Button size="s" icon={<CalendarCheck2 size={14} />} onClick={() => void openWeekReview(projects)}>Weekly review</Button>} />}</div>}
