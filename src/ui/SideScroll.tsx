@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, type ReactNode } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { cx } from './core'
 
@@ -25,8 +25,11 @@ export function SideScroll({ label, className, children, onView, ...rest }: { la
   }
   const latest = useRef(measure)
   latest.current = measure
+  // The first time it is read before the paint, though that lays the page out: what shows the view (the dates under a chart) would
+  // else be painted empty, and the page would move when it fills.
+  useLayoutEffect(() => { latest.current() }, [])
   const sizes = useRef<ResizeObserver | null>(null)
-  // Observed anew after each render: it then answers once the browser has laid the page out, before the paint. Reading the sizes here would
+  // Later, observed anew after each render: it then answers once the browser has laid the page out, before the paint. Reading the sizes here would
   // make it lay out one time more.
   useEffect(() => { const el = ref.current!; sizes.current?.unobserve(el); sizes.current?.observe(el) })
   useEffect(() => {
