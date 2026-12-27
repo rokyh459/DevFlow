@@ -378,7 +378,8 @@ native helper does it for the page: page → `devflow:db` → the service worker
 helper's `ping` doesn't name `redis` and `s3` among its engines.
 
 **In projects** (`links.tsx`, `ProjectData.tsx`). A connection carries the ids of its projects (`DbServer.projects`), not the other way round: it stays on
-this computer, so the backup never names one. `linkServers` writes them as stored, without the key, and saving a connection keeps them.
+this computer, so the backup never names one. A project that uses only some of a server's databases has their names in `DbServer.only`; `usedBy` gives what a
+project has of a connection, and each is a card and one in the tab's count. `linkServers` writes both as stored, without the key, and saving a connection keeps them.
 The tab's count reads `peekServers`, so opening a project doesn't start the helper.
 
 **The helper.** `mysql.js`, `pg.js` and `redis.js` speak the wire protocols themselves; `s3.js` signs its requests (SigV4);

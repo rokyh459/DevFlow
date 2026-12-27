@@ -41,6 +41,22 @@ describe('saved passwords', () => {
     await again.saveServers([], [{ ...a, port: 1 }])
     expect((await again.loadServers()).map(s => [s.port, s.projects, s.password])).toEqual([[1, ['p1', 'p2'], SECRET], [5432, [], SECRET]])
   })
+  it('a project can use some of a server’s databases, which saving, the scan and other projects keep', async () => {
+    const c = await page(), { id: _, createdAt: __, ...given } = plain, a = await c.saveServer(given as any), at = { server: a.id, project: 'p1' }
+    const used = async () => { const [s] = await c.loadServers(); return [c.usedBy(s, 'p1'), c.usedBy(s, 'p2')] }
+    await c.linkServers([{ ...at, databases: ['shop', 'audit'] }, { server: a.id, project: 'p2' }], [])
+    expect(await used()).toEqual([['shop', 'audit'], [null]])
+    await c.saveServer({ ...a, name: 'Renamed' })
+    await c.saveServers([], [{ ...a, port: 1 }])
+    await c.linkServers([at], []) // as the scan does: what was chosen stays
+    expect(await used()).toEqual([['shop', 'audit'], [null]])
+    await c.linkServers([{ ...at, databases: [] }], [])
+    expect(await used()).toEqual([[null], [null]])
+    await c.linkServers([{ ...at, databases: ['shop'] }], [])
+    await c.linkServers([], [at])
+    expect(await used()).toEqual([[], [null]])
+    expect((await c.loadServers())[0].only).toBeUndefined()
+  })
   it('left in the clear by an earlier version are sealed when they are next read', async () => {
     local = { devflow_db_servers: [plain] }
     const c = await page()

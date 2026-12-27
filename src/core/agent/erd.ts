@@ -123,7 +123,7 @@ export function addErdTools(add: Add, write: Write, host: ToolHost) {
         known = await loadServers()
       }
       const servers = known.filter(s => ENGINES[s.engine]?.kind === 'databases' && s.engine !== 'mongodb')
-      if (!i.connection) return { connections: servers.map(s => ({ name: s.name, engine: s.engine, ...(s.projects?.length ? { projects: s.projects } : {}) })), ...(servers.length ? {} : { note: 'None yet. The person connects one on DevFlow’s Databases page.' }) }
+      if (!i.connection) return { connections: servers.map(s => ({ name: s.name, engine: s.engine, ...(s.projects?.length ? { projects: s.projects } : {}), ...(s.only ? { projectDatabases: s.only } : {}) })), ...(servers.length ? {} : { note: 'None yet. The person connects one on DevFlow’s Databases page.' }) }
       const found = servers.filter(s => s.name.toLowerCase() === i.connection!.toLowerCase())
       if (found.length !== 1) throw new ActionError(found.length ? `Several connections are called “${i.connection}”. Ask the person to rename one.` : `There is no connection “${i.connection}”. Call erd_import without arguments for their names.`, 'not_found')
       const server = found[0]
