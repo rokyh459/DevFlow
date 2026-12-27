@@ -221,8 +221,8 @@ export function useWindow() {
 function useMeta(id: string, title: string, name: string, width?: number, height?: number) {
   useLayoutEffect(() => { set(id, { title, name }) }, [id, title, name])
   useLayoutEffect(() => {
-    if (!width) return
-    const w = findWindow(id)!
+    const w = findWindow(id)
+    if (!width || !w) return  // closed before what is in it was here
     const wide = Math.min(width, innerWidth - 2 * EDGE)
     set(id, { width: wide, ...(height ? { height: Math.min(height, innerHeight - 2 * EDGE), y: Math.max(EDGE, Math.round((innerHeight - height) / 2)) } : {}), x: keepIn(w.x - (wide - w.width) / 2, w.y, wide).x })
   }, [id])

@@ -427,6 +427,15 @@ test('handoffs have their own tab, and stay out of the notes', async ({ app }) =
   await expect(form).toBeHidden()
   await expect(app.locator('.handoff')).toContainText('The whole project')
   await expect(app.locator('.handoff-next')).toContainText('Handle declined cards')
+  // Closed again the moment it shows, before what is in it has loaded (only the first time does it still have to).
+  await app.evaluate(() => new Promise<void>(done => {
+    new MutationObserver((_, seen) => {
+      if (!document.querySelector('[data-window]')) return
+      seen.disconnect(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); setTimeout(done, 1000)
+    }).observe(document.body, { childList: true, subtree: true })
+    document.querySelector<HTMLElement>('[aria-label="Open the handoff about The whole project"]')!.click()
+  }))
+  await expect(app).not.toHaveURL(/note=/)
   // The card opens the whole handoff.
   await app.getByRole('button', { name: 'Open the handoff about The whole project' }).click()
   await expect(app).toHaveURL(/note=/)
