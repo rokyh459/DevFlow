@@ -3,7 +3,7 @@ import { CalendarCheck, CalendarDays, ClipboardList, Contact, Copy, Download, Fi
 import { DeadlineSwitch } from '../google/links-ui'
 import { agentAccess, disconnectGoogle, getClientId, leaveWholeDrive, needsMoreAccess, redirectUrl, seesWholeDrive, setAgentAccess, setClientId } from '../../core/google/auth'
 import { GOOGLE_CLIENT_ID, SERVICES, SERVICE_IDS, type AgentAccess, type GoogleService } from '../../core/google/config'
-import { setFileStore } from '../../core/google/files'
+import { setFileStore } from '../../core/google/fileStore'
 import { connectServices, forgetGoogle, touch, useGoogle, useFileStore } from '../../app/google'
 import { openGoogleDownload } from '../../app/DownloadForm'
 import type { GoogleFormats } from '../../core/export/google'

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Approval } from '../database/db'
 import { ActionError, execute, undoRun } from '../core/actions/registry'
-import { runRepoAction } from '../core/actions/repoActions'
 import { googleLocationPrompt, locationPrompt, type GoogleLocatable, type Locatable } from '../core/model/locate'
 import { buildPlan } from '../core/model/plan'
 import { ENTITY_META, type EntityType, type Project, type Task, type TypeMap } from '../core/model/schemas'
@@ -223,6 +222,7 @@ export async function undo(runIds: string[]) {
 /** Change something on GitHub. The click is the permission; merging and deleting are confirmed by the caller. */
 export async function repoAct<R = any>(name: string, input: unknown): Promise<R | null> {
   try {
+    const { runRepoAction } = await import('../core/actions/repoActions')
     const { result, summary } = await runRepoAction(name, input, await currentLogin())
     useUi.getState().toast({ text: summary })
     return (result ?? {}) as R
