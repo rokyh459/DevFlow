@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useMemo } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowRightLeft, Bell, Boxes, CheckSquare, CircleDot, Code2, FileText, Flag, Folder, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Layers, Repeat, ShieldCheck, StickyNote, Tag, NotebookPen, GraduationCap } from 'lucide-react'
 import { statusName } from '../../core/model/status'
@@ -82,13 +82,13 @@ export function useLocal(): { entries: Entry[]; projects: Project[] } | undefine
   }, [])
   const news = useLiveQuery(async () => (await shared.notifications.where('workspaceIds').equals(currentWorkspace()).toArray()).filter(n => !n.hidden).sort((a, b) => b.at.localeCompare(a.at)), [])
   const workspaces = useWorkspaces()
-  if (!records) return undefined
-  return {
+  // The same list until something in it changes: what is typed is looked for in all of it.
+  return useMemo(() => records && {
     projects: records.projects,
     entries: [
       ...records.entries,
       ...(news ?? []).map((n): Entry => ({ id: `news-${n.id}`, label: n.title, body: n.body, icon: <Bell size={15} />, group: 'Notifications', open: () => openNotification(n) })),
       ...(workspaces ?? []).filter(w => w.id !== currentWorkspace()).map((w): Entry => ({ id: `workspace-${w.id}`, label: w.name, keys: ['workspace'], hint: 'Switch to it', icon: <Boxes size={15} />, group: 'Workspaces', open: () => void openWorkspace(w.id) })),
     ],
-  }
+  }, [records, news, workspaces])
 }
