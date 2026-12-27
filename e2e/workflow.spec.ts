@@ -439,6 +439,7 @@ test('handoffs have their own tab, and stay out of the notes', async ({ app }) =
   // The card opens the whole handoff.
   await app.getByRole('button', { name: 'Open the handoff about The whole project' }).click()
   await expect(app).toHaveURL(/note=/)
+  await expect(app.getByRole('dialog', { name: 'Handoff' })).toBeVisible()
   await app.keyboard.press('Escape')
   await expect(app).not.toHaveURL(/note=/)
   await app.getByRole('button', { name: 'Mark as done' }).click()
