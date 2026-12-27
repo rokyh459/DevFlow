@@ -181,7 +181,7 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
 .btn.accent { --btn-bg: var(--accent); --btn-fg: var(--on-accent); --btn-border: transparent; --btn-hover: var(--accent-hover); background: var(--accent-gradient); }
 .btn.ghost { --btn-bg: transparent; --btn-border: transparent; --btn-fg: var(--text-muted); box-shadow: none; }
 .btn.danger { --btn-fg: var(--red); }
-.btn.danger.solid { --btn-bg: var(--red); --btn-border: var(--red); --btn-fg: oklch(0.99 0 0); --btn-hover: color-mix(in oklch, var(--red) 85%, black); }
+.btn.danger.solid { --btn-bg: var(--red-fill); --btn-border: var(--red-fill); --btn-fg: var(--on-red); --btn-hover: color-mix(in oklch, var(--red-fill) 85%, black); }
 .btn.small { height: var(--control-h-s); padding: 0 var(--s-3); font: var(--t-meta); font-weight: 500; gap: var(--s-1); border-radius: calc(var(--r-control) - 2px); }
 .btn.large { height: var(--control-h-l); padding: 0 var(--s-5); font-size: var(--fs-m); border-radius: calc(var(--r-control) + 2px); }
 .btn.icon { width: var(--control-h); padding: 0; }

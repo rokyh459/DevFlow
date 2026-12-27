@@ -501,3 +501,20 @@ test('a colour theme is chosen in Settings, works at once, and is there after a 
   await expect(app.locator('html')).toHaveAttribute('data-palette', 'onyx')
   await expect(app.getByRole('radio', { name: 'Onyx' })).toBeChecked()
 })
+
+test('the bar for selected rows is dark in every colour theme, and its count stands out on it', async ({ app }) => {
+  for (const palette of ['blue', 'violet', 'emerald', 'amber', 'crimson', 'onyx']) for (const theme of ['light', 'dark']) {
+    const [bar, count] = await app.evaluate(([p, t]) => {
+      Object.assign(document.documentElement.dataset, { palette: p, theme: t })
+      const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+      const light = (name: string) => {
+        c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(name); c.fillRect(0, 0, 1, 1)
+        const [r, g, b] = [...c.getImageData(0, 0, 1, 1).data].map(v => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      return [light('--dock-bg'), light('--dock-count')]
+    }, [palette, theme])
+    expect(bar, `${palette} ${theme}`).toBeLessThan(0.05)
+    expect((count + 0.05) / (bar + 0.05), `${palette} ${theme}`).toBeGreaterThan(2.5)
+  }
+})

@@ -760,7 +760,7 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 .dt-card-title .cell-name { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
 /* A choice that reads as one more word on its line. */
 .dropdown-trigger.inline-pick { display: inline-flex; width: auto; height: auto; padding: 0; border: 0; border-radius: 4px; vertical-align: top; font: inherit; }
-.dropdown-trigger.inline-pick .dropdown-value { color: var(--accent-text); }
+.dropdown-trigger.inline-pick .dropdown-value { color: var(--inline-action); }
 .dropdown-trigger.inline-pick .dropdown-chevron { display: none; }
 .dropdown-trigger.inline-pick:is(:focus-visible, [aria-expanded='true']) { box-shadow: none; text-decoration: underline; text-underline-offset: 3px; }
 @media (hover: hover) { .dropdown-trigger.inline-pick:not(:disabled):hover { background: none; text-decoration: underline; text-underline-offset: 3px; } }
