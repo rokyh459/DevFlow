@@ -93,8 +93,9 @@ export function Home() {
   const trend = week === before ? 'Same as the week before' : `${Math.abs(week - before)} ${week > before ? 'more' : 'fewer'} than the week before`
 
   const heat = <HeatmapCard login={auth.login} />
-  const doingCard = doing.length > 0 && <ListCard title="In progress" count={doing.length}>{doing.slice(0, 10).map(t => <TaskRow key={t.id} task={t} project={active.get(t.projectId!)} byId={tasks.byId} />)}</ListCard>
-  const nextCard = next.length > 0 && <ListCard title="Ready to start" count={ready.length}>{next.map(t => <TaskRow key={t.id} task={t} project={active.get(t.projectId!)} byId={tasks.byId} showStatus={false} />)}</ListCard>
+  const all = onPhone() ? undefined : { label: 'All tasks', href: href('inbox') }
+  const doingCard = doing.length > 0 && <ListCard title="In progress" count={doing.length} all={all}>{doing.slice(0, 8).map(t => <TaskRow key={t.id} task={t} project={active.get(t.projectId!)} byId={tasks.byId} />)}</ListCard>
+  const nextCard = next.length > 0 && <ListCard title="Ready to start" count={ready.length} all={all}>{next.map(t => <TaskRow key={t.id} task={t} project={active.get(t.projectId!)} byId={tasks.byId} showStatus={false} />)}</ListCard>
   const clear = mine.length > 0 && !doing.length && !next.length && <EmptyState compact art="clear" title="Nothing is waiting for you">Nothing is ready to start.</EmptyState>
   const pullsCard = pulls.length > 0 && <ListCard title="Pull requests" count={pulls.length}>{pulls.map(({ project, p, why }) => (
     <ListItem key={`${project.id}${p.number}`} sign={<PullIcon pull={p} />} title={p.title} sub={`${project.name} #${p.number} · ${ago(p.updatedAt)}`} end={<Pill tone={why.tone}>{why.text}</Pill>}
@@ -144,18 +145,21 @@ export function Home() {
         <EmptyState compact art="tasks" title="No tasks yet" actions={<Button variant="primary" icon={<Plus size={14} />} onClick={() => newTask(projects)}>New task</Button>}>
           Add the first one.</EmptyState>
       )}
+      {/* What to do, beside what it belongs to. Then the two feeds side by side: they are as long as each other. */}
       <div className="home-grid">
         <div className="stack">
           <TodayCard today={today} due={due} />
           {!ghosted && <RoutineCard />}
           {doingCard}{nextCard}{clear}
-          <GitHubCard projects={projects} repos={repos} />
         </div>
         <div className="stack">
           {pullsCard}{lateCard}
           <ProjectsCard projects={projects} tasks={mine} repos={repos} />
-          <ActivityCard projects={projects} />
         </div>
+      </div>
+      <div className="home-grid">
+        <div className="stack"><GitHubCard projects={projects} repos={repos} /></div>
+        <div className="stack"><ActivityCard projects={projects} /></div>
       </div>
       {mine.length > 0 && <div className="home-grid home-charts"><FlowChart tasks={mine} /><StatusChart tasks={mine} />
         {!ghosted && <TimeCard tasks={mine} action={<Button size="s" icon={<CalendarCheck2 size={14} />} onClick={() => void openWeekReview(projects)}>Weekly review</Button>} />}</div>}

@@ -45,7 +45,7 @@
   --muted: oklch(0.245 calc(0.008 * var(--df-grey-c, 1)) var(--df-hue, 255));
   --raised: oklch(0.31 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
   --hover: oklch(0.27 calc(0.009 * var(--df-grey-c, 1)) var(--df-hue, 255));
-  --fg: oklch(0.94 calc(0.004 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --fg: var(--df-fg, oklch(0.94 calc(0.004 * var(--df-grey-c, 1)) var(--df-hue, 255)));
   --fg-muted: oklch(0.74 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
   --fg-faint: oklch(0.64 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
   --border: oklch(0.3 calc(0.009 * var(--df-grey-c, 1)) var(--df-hue, 255));

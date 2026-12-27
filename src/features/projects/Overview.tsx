@@ -43,43 +43,44 @@ export function Overview({ project }: { project: Project }) {
   const update = (patch: Partial<Project>) => act('project.update', { id: project.id, ...patch }, { quiet: true })
   const doing = data.tasks.filter(t => t.status === 'In Progress' || t.status === 'In Review').sort((a, b) => a.status.localeCompare(b.status) || a.order - b.order)
   const parents = new Set(data.tasks.filter(t => !isClosed(t)).map(t => t.parentId))
-  const next = rankReady(data.tasks.filter(t => isReady(t, all.byId) && !parents.has(t.id)), data.milestones, data.phases).slice(0, 5)
+  const ready = rankReady(data.tasks.filter(t => isReady(t, all.byId) && !parents.has(t.id)), data.milestones, data.phases), next = ready.slice(0, 8)
   const milestones = data.plan.flatMap(p => p.milestones.map(m => ({ ...m, phase: p.phase })))
   const ahead = milestones.filter(m => m.state !== 'done')
-  const aside = !!project.repo || !!pinned?.length
   const empty = !data.tasks.length && !data.plan.length
   const tasks = { label: 'All tasks', href: href(projectHref(project, 'tasks')) }
 
   return (
-    <Ghost on={false}><div className="overview" data-aside={aside || undefined}>
-      <div className="stack">
-        <EditableText className="goal" value={project.goal} label="Goal" placeholder="Add a goal" onSave={goal => update({ goal })} />
-        {empty ? (
-          <EmptyState compact art="roadmap" title="Start with a plan" actions={<><ButtonLink variant="primary" href={href(projectHref(project, 'roadmap'))}>Build the roadmap</ButtonLink>
-            {!project.repo && <Button icon={<Github size={14} />} onClick={() => connectRepo(project)}>Connect a repo</Button>}</>}>
-            Add phases and tasks, or ask your agent: “plan {project.name} in DevFlow”.</EmptyState>
-        ) : <Standing project={project} tasks={data.tasks} update={update} />}
+    <Ghost on={false}><div className="stack">
+      <EditableText className="goal" value={project.goal} label="Goal" placeholder="Add a goal" onSave={goal => update({ goal })} />
+      {empty ? (
+        <EmptyState compact art="roadmap" title="Start with a plan" actions={<><ButtonLink variant="primary" href={href(projectHref(project, 'roadmap'))}>Build the roadmap</ButtonLink>
+          {!project.repo && <Button icon={<Github size={14} />} onClick={() => connectRepo(project)}>Connect a repo</Button>}</>}>
+          Add phases and tasks, or ask your agent: “plan {project.name} in DevFlow”.</EmptyState>
+      ) : <Standing project={project} tasks={data.tasks} update={update} />}
 
-        {doing.length > 0 && <ListCard title="In progress" count={doing.length} all={next.length ? undefined : tasks}>{doing.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} />)}</ListCard>}
-        {next.length > 0 && <ListCard title="Up next" all={tasks}>{next.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} showStatus={false} />)}</ListCard>}
-        {ahead.length > 0 && (
-          <ListCard title="Milestones" all={{ label: 'Roadmap', href: href(projectHref(project, 'roadmap')) }}>
-            {ahead.slice(0, 3).map(({ milestone: m, phase, progress: p, state }) => {
-              const due = dueLabel(m.targetDate)
-              return <ListItem key={m.id} sign={<Flag size={16} />} tone={state === 'late' ? 'red' : state === 'active' ? 'accent' : undefined} title={m.title} label={`Open milestone ${m.title}`} onOpen={() => setParam('milestone', m.id)}
-                sub={[phase?.title, p.total ? `${p.done} of ${plural(p.total, 'task')} done` : 'No tasks yet'].filter(Boolean).join(' · ')}
-                end={due && (due.tone ? <Pill tone={due.tone}>{due.text}</Pill> : <span>{due.text}</span>)} />
-            })}
-          </ListCard>
-        )}
-        <ProjectGoogle project={project} />
-        {project.description && <MarkdownField value={project.description} label="About" placeholder="Background, links, how to run it…" onSave={description => update({ description })} />}
+      {/* As on Home: what to do, beside what it belongs to. */}
+      <div className="home-grid">
+        <div className="stack">
+          {doing.length > 0 && <ListCard title="In progress" count={doing.length} all={tasks}>{doing.slice(0, 8).map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} />)}</ListCard>}
+          {next.length > 0 && <ListCard title="Ready to start" count={ready.length} all={tasks}>{next.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} showStatus={false} />)}</ListCard>}
+          <ProjectGoogle project={project} />
+          {project.description && <Card><MarkdownField value={project.description} label="About" placeholder="Background, links, how to run it…" onSave={description => update({ description })} /></Card>}
+        </div>
+        <aside className="stack" aria-label="GitHub, milestones and pinned notes">
+          {project.repo && <RepoCard project={project} repo={project.repo} snap={snap} update={update} />}
+          {ahead.length > 0 && (
+            <ListCard title="Milestones" count={ahead.length} all={{ label: 'Roadmap', href: href(projectHref(project, 'roadmap')) }}>
+              {ahead.slice(0, 3).map(({ milestone: m, phase, progress: p, state }) => {
+                const due = dueLabel(m.targetDate)
+                return <ListItem key={m.id} sign={<Flag size={16} />} tone={state === 'late' ? 'red' : state === 'active' ? 'accent' : undefined} title={m.title} label={`Open milestone ${m.title}`} onOpen={() => setParam('milestone', m.id)}
+                  sub={[phase?.title, p.total ? `${p.done} of ${plural(p.total, 'task')} done` : 'No tasks yet'].filter(Boolean).join(' · ')}
+                  end={due && (due.tone ? <Pill tone={due.tone}>{due.text}</Pill> : <span>{due.text}</span>)} />
+              })}
+            </ListCard>
+          )}
+          {!!pinned?.length && <div className="note-list">{pinned.sort((a, b) => b.id.localeCompare(a.id)).map(n => <NoteItem key={n.id} note={n} project={project} task={n.taskId ? all.byId.get(n.taskId) : null} />)}</div>}
+        </aside>
       </div>
-
-      {aside && <aside className="stack" aria-label="GitHub and pinned notes">
-        {project.repo && <RepoCard project={project} repo={project.repo} snap={snap} update={update} />}
-        {!!pinned?.length && <div className="note-list">{pinned.sort((a, b) => b.id.localeCompare(a.id)).map(n => <NoteItem key={n.id} note={n} project={project} task={n.taskId ? all.byId.get(n.taskId) : null} />)}</div>}
-      </aside>}
     </div></Ghost>
   )
 }

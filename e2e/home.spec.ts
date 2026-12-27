@@ -87,3 +87,23 @@ test('Home is a dashboard: numbers, charts, and everything can be made from it',
   await chart.getByRole('button', { name: 'Today' }).click()
   await expect(chart.locator('.chart-legend time')).toBeHidden()
 })
+
+test('Home and a project share their columns, and the columns of a row end together', async ({ blank: page, github, extensionId }) => {
+  const { relay } = await seed(github)
+  await signIn(page, extensionId)
+  await page.setViewportSize({ width: 1600, height: 1000 })
+  const edges = () => page.locator('.home-grid:has(> .stack):visible').evaluateAll(grids => grids.map(g => [...g.children].filter(c => c.children.length).slice(0, 2).map(c => {
+    const last = c.lastElementChild!.getBoundingClientRect()
+    return { left: Math.round(last.left), bottom: Math.round(last.bottom) }
+  })))
+  await expect(page.locator('.home-list', { hasText: 'GitHub activity' })).toBeVisible()
+  await expect(async () => {
+    const rows = (await edges()).filter(r => r.length === 2)
+    expect(rows.length).toBeGreaterThan(1)
+    for (const [a, b] of rows) { expect(Math.abs(a.bottom - b.bottom)).toBeLessThan(2); expect(b.left).toBe(rows[0][1].left) }
+  }).toPass({ timeout: 10_000 })
+  const side = (await edges())[0][1].left
+  await page.evaluate(id => { location.hash = `#/projects/${id}` }, relay.id)
+  await expect(page.locator('.home-list', { hasText: 'Ready to start' })).toBeVisible()
+  await expect(async () => expect((await edges())[0][1].left).toBe(side)).toPass({ timeout: 10_000 })
+})

@@ -46,11 +46,15 @@
   --field-bg: oklch(0.13 0 0); --bg-hover: oklch(0.235 0 0); --bg-selected: oklch(0.275 0 0);
   --border: oklch(0.3 0 0); --border-muted: oklch(0.23 0 0); --border-strong: oklch(0.42 0 0);
   --window-frame: oklch(0.225 0 0); --window-card: oklch(0.15 0 0); --bg-modal: oklch(0.19 0 0);
-  --accent: oklch(0.9 0 0); --accent-hover: oklch(0.97 0 0); --accent-text: oklch(0.93 0 0); --accent-soft: oklch(1 0 0 / 0.1);
+  /* Soft greys instead of white: on black, white glares. */
+  --text: oklch(0.88 0 0); --text-muted: oklch(0.69 0 0); --text-faint: oklch(0.61 0 0);
+  --side-text: oklch(0.86 0 0); --side-muted: oklch(0.69 0 0); --tooltip-text: oklch(0.88 0 0); --dock-text: oklch(0.88 0 0); --dock-muted: oklch(0.7 0 0);
+  --primary: oklch(0.82 0 0); --primary-hover: oklch(0.74 0 0); --df-fg: oklch(0.86 0 0);
+  --accent: oklch(0.78 0 0); --accent-hover: oklch(0.86 0 0); --accent-text: oklch(0.82 0 0); --accent-soft: oklch(1 0 0 / 0.1);
   /* White words would be as loud as the title beside them. */
-  --inline-action: oklch(0.82 0 0);
+  --inline-action: oklch(0.76 0 0);
   --dock-bg: oklch(0.235 0 0);
-  --focus: oklch(0.8 0 0); --chart: oklch(0.82 0 0);
+  --focus: oklch(0.72 0 0); --chart: oklch(0.72 0 0);
 }
 
 /* ── Choosing one: a small DevFlow in each theme's own colours, light or dark like the app is now. */
@@ -78,7 +82,7 @@
 }
 .palette-view[data-palette='onyx'] { --p-frame: oklch(0.12 0 0); --p-accent: oklch(0.25 0 0); }
 :root[data-theme='dark'] .palette-view[data-palette='crimson'] { --p-accent: oklch(0.63 0.22 20); }
-:root[data-theme='dark'] .palette-view[data-palette='onyx'] { --p-frame: oklch(0.165 0 0); --p-page: oklch(0 0 0); --p-card: oklch(0.19 0 0); --p-accent: oklch(0.9 0 0); }
+:root[data-theme='dark'] .palette-view[data-palette='onyx'] { --p-frame: oklch(0.165 0 0); --p-page: oklch(0 0 0); --p-card: oklch(0.19 0 0); --p-accent: oklch(0.78 0 0); }
 .palette-side { display: grid; align-content: start; gap: 5px; padding: 8px 7px; }
 .palette-side i { height: 4px; border-radius: 2px; background: oklch(1 0 0 / 0.22); }
 .palette-side i:first-child { background: oklch(1 0 0 / 0.7); }

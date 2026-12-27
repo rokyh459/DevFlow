@@ -60,7 +60,7 @@ export function useFreshRepos(projects: Project[] | undefined, repos: RepoSnapsh
 /** What happened in the active projects' repos. */
 export function GitHubCard({ projects, repos }: { projects: Project[]; repos: RepoSnapshot[] }) {
   const byRepo = new Map(projects.filter(p => p.repo).map(p => [p.repo!.toLowerCase(), p]))
-  const events = githubEvents(repos.filter(r => byRepo.has(r.repo.toLowerCase())), 6)
+  const events = githubEvents(repos.filter(r => byRepo.has(r.repo.toLowerCase())), 5)
   if (!events.length) return null
   return (
     <ListCard title="GitHub activity">
