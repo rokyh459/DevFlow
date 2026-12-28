@@ -7,7 +7,7 @@ import { ago, plural } from '../../app/format'
 import { repoAct } from '../../app/hooks'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { setParams } from '../../app/router'
-import { Button, EmptyState, Ghost, IconButton, Menu, Pill, Segmented, useTicks } from '../../ui'
+import { Button, EmptyState, Ghost, IconButton, Menu, Pill, Segmented, useTicks, Paged } from '../../ui'
 import { LABELS, MILESTONES } from './samples'
 import { useRead } from './useRead'
 
@@ -71,7 +71,7 @@ export function Labels({ project, snap }: { project: Project; snap: RepoSnapshot
       </div>
       {tab === 'labels' ? (
         labels.error ? <p className="notice amber">{labels.error}</p> : <Ghost on={!labels.data}>{labels.data && !labels.data.length ? <EmptyState art="repo" title="No labels" actions={snap.canPush && add(true)}>Like bug, feature or question.</EmptyState> : (
-          <div className="stack"><div className="rows">{(labels.data ?? LABELS).map(l => (
+          <div className="stack"><Paged items={labels.data ?? LABELS} noun={['label', 'labels']}>{page => <div className="rows">{page.map(l => (
             <div key={l.name} className="row gh-row">
               <button type="button" className="row-open" aria-label={`Open issues labelled ${l.name}`} onClick={() => setParams({ show: 'issues' })} />
               {labelTicks.box(l)}
@@ -82,11 +82,11 @@ export function Labels({ project, snap }: { project: Project; snap: RepoSnapshot
                 : confirmAction(`Delete label ${l.name}?`, 'It is removed from every issue and pull request.', 'Delete label', async () => { if (await repoAct('label.delete', { ...base, name: l.name })) labels.reload() })}
                 items={[{ value: 'edit', label: 'Edit…', icon: <Pencil size={14} /> }, { value: 'delete', label: 'Delete…', icon: <Trash2 size={14} />, danger: true }]}
                 trigger={p => <IconButton small label={`More for ${l.name}`} {...p}><MoreHorizontal size={16} /></IconButton>} />}
-            </div>))}</div>{labelTicks.dock}</div>
+            </div>))}</div>}</Paged>{labelTicks.dock}</div>
         )}</Ghost>
       ) : (
         milestones.error ? <p className="notice amber">{milestones.error}</p> : <Ghost on={!milestones.data}>{milestones.data && !milestones.data.length ? <EmptyState art="repo" title="No milestones" actions={snap.canPush && add(true)}>Group issues toward a goal.</EmptyState> : (
-          <div className="stack"><div className="rows">{[...(milestones.data ?? MILESTONES)].sort((a, b) => Number(a.state === 'closed') - Number(b.state === 'closed')).map(m => {
+          <div className="stack"><Paged items={[...(milestones.data ?? MILESTONES)].sort((a, b) => Number(a.state === 'closed') - Number(b.state === 'closed'))} noun={['milestone', 'milestones']}>{page => <div className="rows">{page.map(m => {
             const total = m.open + m.closed, pct = total ? Math.round((m.closed / total) * 100) : 0
             const late = m.state === 'open' && m.due && Date.parse(m.due) < Date.now()
             return (
@@ -114,7 +114,7 @@ export function Labels({ project, snap }: { project: Project; snap: RepoSnapshot
                 ]} trigger={p => <IconButton small label={`More for ${m.title}`} {...p}><MoreHorizontal size={16} /></IconButton>} />
               </div>
             )
-          })}</div>{milestoneTicks.dock}</div>
+          })}</div>}</Paged>{milestoneTicks.dock}</div>
         )}</Ghost>
       )}
       <p className="toolbar-note">Checked {ago(snap.at)}.</p>

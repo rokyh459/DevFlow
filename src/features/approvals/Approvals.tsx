@@ -7,7 +7,7 @@ import { ago, useNow } from '../../app/format'
 import { useApprovals } from '../../app/hooks'
 import { useRoute } from '../../app/router'
 import { useUi } from '../../app/state'
-import { Button, EmptyState, Menu, Pill, type Tone } from '../../ui'
+import { Button, EmptyState, Menu, Pill, type Tone, Paged } from '../../ui'
 import { currentWorkspace } from '../../core/workspace/scope'
 
 /** Runs in the service worker, so closing this page can't cut a change off halfway. */
@@ -29,7 +29,7 @@ const STATUS: Record<Approval['status'], { text: string; tone: Tone }> = {
 export function Approvals() {
   const route = useRoute()
   const waiting = useApprovals()
-  const past = useLiveQuery(() => db.approvals.orderBy('at').reverse().filter(a => a.status !== 'waiting').limit(30).toArray(), []) ?? []
+  const past = useLiveQuery(() => db.approvals.orderBy('at').reverse().filter(a => a.status !== 'waiting').limit(200).toArray(), []) ?? []
   const wanted = route.params.get('id')
   const sorted = [...waiting].sort((a, b) => Number(b.id === wanted) - Number(a.id === wanted))
   return (
@@ -39,7 +39,7 @@ export function Approvals() {
       )}
       {past.length > 0 && (
         <Section title="Earlier">
-          <div className="rows">{past.map(a => <PastRow key={a.id} approval={a} />)}</div>
+          <Paged items={past} size={10} noun={['request', 'requests']}>{page => <div className="rows">{page.map(a => <PastRow key={a.id} approval={a} />)}</div>}</Paged>
         </Section>
       )}
     </Page>

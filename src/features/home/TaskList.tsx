@@ -3,14 +3,17 @@ import { ListTodo } from 'lucide-react'
 import type { Task } from '../../core/model/schemas'
 import { useProjects, useTasks } from '../../app/hooks'
 import { setParam } from '../../app/router'
-import { openWindow, WindowPanel } from '../../ui'
+import { openWindow, WindowPanel, Paged } from '../../ui'
 import { TaskRow } from '../tasks/TaskRow'
 
 function List({ ids }: { ids: string[] }) {
   const tasks = useTasks(), projects = useProjects()
   if (!tasks) return null
   const rows = ids.map(id => tasks.byId.get(id)).filter((t): t is Task => !!t && !t.deletedAt)
-  return <div className="rows">{rows.length ? rows.map(t => <TaskRow key={t.id} task={t} project={projects?.find(p => p.id === t.projectId)} byId={tasks.byId} />) : <p className="muted">Nothing here any more.</p>}</div>
+  if (!rows.length) return <p className="muted">Nothing here any more.</p>
+  return <Paged items={rows} size={10} noun={['task', 'tasks']}>{page => <div className="rows">
+    {page.map(t => <TaskRow key={t.id} task={t} project={projects?.find(p => p.id === t.projectId)} byId={tasks.byId} />)}
+  </div>}</Paged>
 }
 
 /** The tasks behind one of Home's numbers: a window with them, or the task itself when it is just one. */

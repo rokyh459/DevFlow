@@ -7,7 +7,7 @@ import type { Project } from '../../core/model/schemas'
 import { plural, useAuth } from '../../app/format'
 import { repoAct, useSnapshot, useTasks } from '../../app/hooks'
 import { setParam } from '../../app/router'
-import { Avatar, Button, Checkbox, Dropdown, Field, Ghost, Input, Segmented, TextArea, WindowForm, openWindow } from '../../ui'
+import { Avatar, Button, Checkbox, Dropdown, Field, Ghost, Input, Segmented, TextArea, WindowForm, openWindow, Paged } from '../../ui'
 import { useRefOptions } from './BranchPicker'
 import { Diff } from './Diff'
 import { CommitLine, DiffCount } from './rows'
@@ -123,7 +123,7 @@ function NewPull({ project, first, at, close }: { project: Project; first: RepoS
           { value: 'files', label: <>Files changed<span className="tab-count">{fileCount(changes)}</span></> },
         ]} />
         {tab === 'commits' ? <>
-          <div className="rows">{changes.commits.map(c => <CommitLine key={c.sha} commit={c} />)}</div>
+          <Paged items={changes.commits} size={10} noun={['commit', 'commits']}>{page => <div className="rows">{page.map(c => <CommitLine key={c.sha} commit={c} />)}</div>}</Paged>
           {changes.ahead > changes.commits.length && <p className="faint">{changes.commits.length} of {changes.ahead} commits are shown.</p>}
         </> : <>
           {changes.files.length >= MOST_FILES && <p className="faint">GitHub shows the first {MOST_FILES} files.</p>}

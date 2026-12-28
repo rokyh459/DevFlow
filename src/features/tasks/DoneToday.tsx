@@ -29,7 +29,7 @@ export function DoneToday({ tasks, byId, projectOf }: { tasks: readonly Task[]; 
   if (!done.length) return null
   const open = () => openWindow(() => <TitlesForm title="Done today" text={numbered(done)} />, { icon: <ListOrdered size={16} /> })
   return (
-    <ListCard title="Done today" count={done.length} actions={<Button size="s" variant="quiet" icon={<ListOrdered size={14} />} onClick={open}>As text</Button>}>
+    <ListCard title="Done today" count={done.length} noun={['task', 'tasks']} actions={<Button size="s" variant="quiet" icon={<ListOrdered size={14} />} onClick={open}>As text</Button>}>
       {done.map(t => <TaskRow key={t.id} task={t} project={projectOf(t)} byId={byId} showStatus={false} />)}
     </ListCard>
   )

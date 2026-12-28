@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { Archive, Copy, Database, Download, FolderKanban, FolderMinus, KeyRound, Lock, MoreHorizontal, Pencil, Play, Plug, Plus, RefreshCw, RotateCw, Square, Trash2, TriangleAlert, Unplug, Zap, type LucideIcon } from 'lucide-react'
-import { ENGINES, db, enginesOf, installCommand, isFound, redis, removeServer, s3, setScan, type DbEngine, type DbServer, type FoundServer, type ServiceKind } from '../../core/databases/client'
+import { Archive, Copy, Database, Download, FolderKanban, FolderMinus, KeyRound, ListChecks, Lock, MoreHorizontal, Pencil, Play, Plug, Plus, RefreshCw, RotateCw, Square, Trash2, TriangleAlert, Unplug, Zap, type LucideIcon } from 'lucide-react'
+import { ENGINES, db, enginesOf, holdsDatabases, installCommand, isFound, redis, removeServer, s3, setScan, type DbEngine, type DbServer, type FoundServer, type ServiceKind } from '../../core/databases/client'
 import { confirmAction } from '../../app/FormDialog'
 import { Page } from '../../app/Shell'
 import { href, useRoute } from '../../app/router'
@@ -10,7 +10,7 @@ import { plural } from '../../app/format'
 import { Button, ButtonLink, EmptyState, Fold, Ghost, readSeen, writeSeen, FoldToggle, IconButton, Menu, Pill, Segmented, cx, useFolded, useTicks } from '../../ui'
 import type { Project } from '../../core/model/schemas'
 import { openCredentials } from './Credentials'
-import { InProjects, openPickProjects, serverAddress as address, takeOut } from './links'
+import { InProjects, openPickProjects, openPickServers, serverAddress as address, shownName, shownPlace, takeOut } from './links'
 import { MongoPage } from './Mongo'
 import { RedisPage } from './Redis'
 import { forgetRefused, scanNow, startContainer, useContainer, useScan, useScanning } from './scan'
@@ -108,19 +108,22 @@ const SOURCE = { docker: 'Docker', wamp: 'WampServer', port: 'On this computer',
 /** Whose it is, when that says something: “Docker” under every card doesn't. */
 const owner = (s: DbServer, found?: FoundServer) => (s.source === 'docker' ? found?.project : s.source === 'wamp' ? SOURCE.wamp : null)
 
-/** What is in a server, in a few words. */
-async function contents(server: DbServer) {
+/** What is in a server, or in one of its databases, in a few words. */
+async function contents(server: DbServer, database: string | null) {
+  if (database !== null) return plural((await db.tables(server, database)).length, server.engine === 'mongodb' ? 'collection' : 'table')
   if (server.engine === 's3') return plural((await s3.buckets(server)).length, 'bucket')
   if (server.engine === 'redis') return plural(Object.values((await redis.info(server)).keys).reduce((a, b) => a + b, 0), 'key')
   return server.engine === 'sqlite' ? plural((await db.tables(server, 'main')).length, 'table') : plural((await db.databases(server)).filter(d => !d.system).length, 'database')
 }
 
-/** A saved connection: whether it answers now, and the way in. In a `project`, it can be taken out of it. */
-export function ServerCard({ server, found, project, box: tick }: { /** The box that ticks it. */ box?: React.ReactNode; server: DbServer; found?: FoundServer; project?: Project }) {
+/** A saved connection: whether it answers now, and the way in. In a `project`, it can be taken out of it, and stands for one `database` when the project uses only that. */
+export function ServerCard({ server, found, project, database = null, box: tick }: { /** The box that ticks it. */ box?: React.ReactNode; server: DbServer; found?: FoundServer; project?: Project; database?: string | null }) {
   const box = useContainer(server), stopped = box === 'stopped'
   const at = `${server.id}:${server.host}:${server.port}:${server.user}:${server.password}`
   const status = useLoad(stopped ? null : `test:${at}`, () => db.test(server))
-  const holds = useLoad(status.data ? `holds:${at}` : null, () => contents(server))
+  const holds = useLoad(status.data ? `holds:${at}:${database ?? ''}` : null, () => contents(server, database))
+  // A server that answers may still not have this database, or not open it.
+  const error = status.error ?? (database !== null ? holds.error : null), name = database ?? shownName(server)
   const [busy, setBusy] = useState(false)
   const container = async (what: 'start' | 'stop' | 'restart') => {
     setBusy(true)
@@ -129,43 +132,45 @@ export function ServerCard({ server, found, project, box: tick }: { /** The box 
     setBusy(false)
   }
   const pick = (what: string) => {
-    if (what === 'credentials') openCredentials(server)
+    if (what === 'credentials') openCredentials(server, database)
     if (what === 'edit') openServerForm({ server })
     if (what === 'projects') openPickProjects(server)
-    if (what === 'out') void takeOut(server, project!)
+    if (what === 'databases') openPickServers(project!, server.id)
+    if (what === 'out') void takeOut(server, project!, database)
     if (what === 'start' || what === 'stop' || what === 'restart') void container(what)
     if (what === 'remove') confirmAction(`Remove “${server.name}”?`, 'The server and its data stay.', 'Remove', async () => { await db.disconnect(server).catch(() => {}); await removeServer(server.id) })
   }
   // The last known one until it answers, so the line doesn't grow under the reader.
   const version = status.data ? status.data.version.split(/[\s-]/).find(w => /\d/.test(w))?.split('.')[0] : readSeen<string | undefined>(`db-version:${server.id}`, undefined)
   useEffect(() => { if (status.data) writeSeen(`db-version:${server.id}`, version ?? null) }, [status.data, version, server.id])
-  const waiting = !stopped && !status.error && (!status.data || (!holds.data && !holds.error))
+  const waiting = !stopped && !error && (!status.data || (!holds.data && !holds.error))
   const from = owner(server, found)
   return (
     <article className="item-card db-card">
-      <a className="stretched" href={href(serverPath(server))} aria-label={`Open ${server.name}`} />
+      <a className="stretched" href={href(serverPath(server), database !== null ? { db: database } : undefined)} aria-label={`Open ${name}`} />
       <header>
         {tick}
         <EngineMark engine={server.engine} />
         <div className="db-card-title">
-          <h3>{server.name}</h3>
-          <p className="muted" title={status.data?.version}>{ENGINES[server.engine].label}{version ? ` ${version}` : ''} · {server.engine === 'sqlite' ? server.host : address(server)}</p>
+          <h3 title={database ?? server.name}>{name}</h3>
+          <p className="muted" title={status.data?.version}>{ENGINES[server.engine].label}{version ? ` ${version}` : ''} · {database !== null ? shownName(server) : server.engine === 'sqlite' ? server.host : shownPlace(server)}</p>
         </div>
-        <Menu label={`Actions for ${server.name}`} placement="bottom-end" onPick={pick}
+        <Menu label={`Actions for ${name}`} placement="bottom-end" onPick={pick}
           items={[
             { value: 'credentials', label: 'View credentials', icon: <KeyRound size={14} /> },
             { value: 'edit', label: 'Edit connection', icon: <Pencil size={14} /> },
+            ...(project && holdsDatabases(server.engine) ? [{ value: 'databases', label: 'Choose databases…', icon: <ListChecks size={14} /> }] : []),
             { value: 'projects', label: 'Projects…', icon: <FolderKanban size={14} /> },
             ...(server.container ? ['divider' as const, ...(stopped ? [{ value: 'start', label: 'Start container', icon: <Play size={14} /> }] : [{ value: 'restart', label: 'Restart container', icon: <RotateCw size={14} /> }, { value: 'stop', label: 'Stop container', icon: <Square size={14} /> }])] : []),
             'divider' as const,
             ...(project ? [{ value: 'out', label: 'Take out of project', icon: <FolderMinus size={14} /> }] : []),
             { value: 'remove', label: project ? 'Remove connection' : 'Remove', icon: <Trash2 size={14} />, danger: true },
           ]}
-          trigger={p => <IconButton small label={`Actions for ${server.name}`} className="db-card-menu" {...p}><MoreHorizontal size={15} /></IconButton>} />
+          trigger={p => <IconButton small label={`Actions for ${name}`} className="db-card-menu" {...p}><MoreHorizontal size={15} /></IconButton>} />
       </header>
       <footer className="db-card-foot">
         {stopped ? <span className="db-state amber">Container stopped</span>
-          : <Ghost quiet on={waiting}>{status.error ? <span className="db-state red" title={status.error.message}>{box === 'off' ? 'Docker isn’t running' : box === 'gone' ? 'Container not found' : trouble(status.error.message)}</span>
+          : <Ghost quiet on={waiting}>{error ? <span className="db-state red" title={error.message}>{box === 'off' ? 'Docker isn’t running' : box === 'gone' ? 'Container not found' : trouble(error.message)}</span>
             : <span className={cx('db-state', !waiting && 'green')}>{holds.data ?? (waiting ? '2 databases' : 'Connected')}</span>}</Ghost>}
         {server.readOnly && <span className="faint db-lock" title="Nothing can be changed through this connection"><Lock size={12} />Read-only</span>}
         {!project && <InProjects server={server} />}

@@ -7,10 +7,11 @@ import { act } from '../../app/hooks'
 import { dueLabel } from '../../app/format'
 import { setParam, useRoute } from '../../app/router'
 import { NEW_STATUS, statusForm, statusPatch, statusValue, useStatusChoices, useStatuses, StatusLabel, type StatusChoice } from '../statuses/status'
-import { LinkMark, priorityTone, QuickAdd, RepeatMark } from './TaskRow'
+import { DoneAt, LinkMark, priorityTone, QuickAdd, RepeatMark } from './TaskRow'
 import { placeTask } from './useReorder'
 
-const DONE_SHOWN = 20
+/** What a column shows at first, and how much more at a time. */
+const COLUMN_SHOWN = 20
 
 /** A task as a card: on the board, and in the cards view, where it also says its status. */
 export function TaskCard({ task: t, project, byId, draggable, showStatus, tick, drop }: { /** The box that ticks it. */ tick?: React.ReactNode; /** On which side of it what is dragged would go. */ drop?: 'before' | 'after'; task: Task; project?: Project; byId: Map<string, Task>; draggable?: boolean; showStatus?: boolean }) {
@@ -39,11 +40,12 @@ export function TaskCard({ task: t, project, byId, draggable, showStatus, tick, 
           trigger={props => <IconButton small label={`Change status of ${t.title}`} className="board-card-menu" {...props}><MoreHorizontal size={14} /></IconButton>} />
       </div>
       <p className={closed ? 'done' : ''}>{t.title}</p>
-      {(claim || waits.length || t.links.length || tone || t.size || due || t.repeat) ? <div className="board-card-meta">
+      {(claim || waits.length || t.links.length || tone || t.size || due || t.repeat || t.completedAt) ? <div className="board-card-meta">
         {claim && <span className="claim"><Bot size={13} />{claim.agent}</span>}
         {waits.length > 0 && <span className="waits" title={waits.map(w => w.title).join(', ')}><Ban size={12} />{waits.length === 1 ? taskKey(waits[0], project) : `${waits.length} tasks`}</span>}
         {tone && <Pill tone={tone}>{t.priority}</Pill>}
-        {due && (due.tone ? <Pill tone={due.tone}>{due.text}</Pill> : <span>{due.text}</span>)}
+        <DoneAt task={t} />
+        {due && !(t.status === 'Done' && t.completedAt) && (due.tone ? <Pill tone={due.tone}>{due.text}</Pill> : <span>{due.text}</span>)}
         <LinkMark task={t} />
         <RepeatMark task={t} />
         {t.size && <span className="size">{t.size}</span>}
@@ -75,6 +77,7 @@ export function Board({ tasks, projectOf, byId, tick, whole, add }: {
   }
   const mine = useStatuses()
   const choices = useStatusChoices('task')
+  const [more, setMore] = useState<Record<string, number>>({})
   const move = (id: string, to: StatusChoice) => act('task.update', { id, ...statusPatch(to) })
   const drop = (to: StatusChoice) => (e: React.DragEvent<HTMLElement>) => {
     e.preventDefault()
@@ -93,7 +96,7 @@ export function Board({ tasks, projectOf, byId, tick, whole, add }: {
       {choices.filter(c => c.base !== 'Cancelled').map(choice => {
         const { value, label, base: col } = choice
         const all = tasks.filter(t => statusValue(t, mine) === value)
-        const items = col === 'Done' ? all.slice(0, DONE_SHOWN) : all
+        const items = all.slice(0, COLUMN_SHOWN + (more[value] ?? 0)), left = all.length - items.length
         return (
           <section key={value} className="board-col" data-over={over === value} role="listitem" aria-label={`${label}, ${all.length} tasks`}
             onDragOver={e => {
@@ -105,11 +108,12 @@ export function Board({ tasks, projectOf, byId, tick, whole, add }: {
             <header className="board-col-head"><span className="status-label">{choice.icon}{label}</span><span className="key">{all.length}</span></header>
             <div className="board-cards">
               {items.map(t => <TaskCard key={t.id} task={t} project={projectOf(t)} byId={byId} draggable tick={tick?.(t)} drop={over === value && at?.id === t.id ? (at.after ? 'after' : 'before') : undefined} />)}
-              {all.length > items.length && <p className="faint board-more">and {all.length - items.length} earlier</p>}
+              {left > 0 && <button type="button" className="board-new" onClick={() => setMore(m => ({ ...m, [value]: (m[value] ?? 0) + COLUMN_SHOWN }))}
+                aria-label={`Show more of ${label}`}>Show {Math.min(left, COLUMN_SHOWN)} more<span className="key">{left} left</span></button>}
             </div>
             {add && col !== 'Done' && (adding === value
               ? <QuickAdd autoFocus placeholder="New task…" defaults={{ ...add, ...statusPatch(choice), status: col }} onLeave={() => setAdding(null)} />
-              : <button type="button" className="board-new" onClick={() => setAdding(value)} aria-label={`Add to ${label}`}><Plus size={14} />Add</button>)}
+              : <button type="button" className="board-new" onClick={() => { setAdding(value); setMore(m => ({ ...m, [value]: Infinity })) }} aria-label={`Add to ${label}`}><Plus size={14} />Add</button>)}
           </section>
         )
       })}

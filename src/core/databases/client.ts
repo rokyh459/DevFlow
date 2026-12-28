@@ -50,8 +50,15 @@ export interface DbServer {
   container?: string | null
   /** The projects it is in, by id. Kept here and not in the project, so it stays on this computer. */
   projects?: string[]
+  /** By project id: the databases it uses of this server. Without an entry it uses the whole server. */
+  only?: Record<string, string[]>
   createdAt: string
 }
+
+/** A server of several databases, of which a project can use some. A SQLite file is one by itself. */
+export const holdsDatabases = (engine: DbEngine) => ENGINES[engine]?.kind === 'databases' && engine !== 'sqlite'
+/** What a project has of a connection, each a card of its own: databases by name, `null` for the whole server, or nothing. */
+export const usedBy = (s: Pick<DbServer, 'projects' | 'only'>, project: string): (string | null)[] => (!s.projects?.includes(project) ? [] : s.only?.[project]?.length ? s.only[project] : [null])
 
 export type DockerState = 'on' | 'off' | 'none'
 /** A server the helper found on this computer, saved or not. */
@@ -263,7 +270,7 @@ export const saveServer = (server: Omit<DbServer, 'id' | 'createdAt'> & { id?: s
   const old = server.id ? all.find(s => s.id === server.id) : undefined
   const { sealed: _, ...given } = server as Stored
   // Its projects are chosen elsewhere (linkServers), maybe while this form was open.
-  const saved: DbServer = { ...given, projects: old ? old.projects : given.projects, id: old?.id ?? ulid(), createdAt: old?.createdAt ?? new Date().toISOString() }
+  const saved: DbServer = { ...given, projects: old ? old.projects : given.projects, only: old ? old.only : given.only, id: old?.id ?? ulid(), createdAt: old?.createdAt ?? new Date().toISOString() }
   // Left empty because it couldn't be opened, not because it was cleared.
   const kept: Stored = old?.sealed && !saved.password ? { ...saved, sealed: old.sealed } : saved
   await store(old ? all.map(s => (s.id === saved.id ? kept : s)) : [...all, kept])
@@ -274,12 +281,12 @@ export const saveServers = (added: Omit<DbServer, 'id' | 'createdAt'>[], changed
   const all = await open(), createdAt = new Date().toISOString()
   // Another tab may have scanned too and added the same ones first.
   const fresh = added.filter(a => !all.some(s => isFound(s, a)))
-  const next = (s: Stored): Stored => { const c = changed.find(x => x.id === s.id); if (!c) return s; const { sealed, ...rest } = c as Stored; const kept = sealed && !rest.password ? c : rest; return { ...kept, projects: s.projects } }
+  const next = (s: Stored): Stored => { const c = changed.find(x => x.id === s.id); if (!c) return s; const { sealed, ...rest } = c as Stored; const kept = sealed && !rest.password ? c : rest; return { ...kept, projects: s.projects, only: s.only } }
   await store([...all.map(next), ...fresh.map(a => ({ ...a, id: ulid(), createdAt }))])
   return fresh.length
 })
 
-export interface Link { server: string; project: string }
+export interface Link { server: string; project: string; /** Only these of its databases; `[]` is the whole server. Left out, what was chosen before stays. */ databases?: string[] }
 /** Puts connections in projects and takes them out. As stored, so this needs no key. */
 export const linkServers = (link: Link[], unlink: Link[]) => alone(async () => {
   const all = ((await chrome.storage.local.get(SERVERS_KEY))[SERVERS_KEY] ?? []) as Stored[]
@@ -288,7 +295,12 @@ export const linkServers = (link: Link[], unlink: Link[]) => alone(async () => {
   if (out.length || into.length) { const { apart = [] } = await loadScan(), next = [...new Set([...apart, ...out])].filter(k => !into.includes(k)); if (next.join() !== apart.join()) await setScan({ apart: next }) }
   await chrome.storage.local.set({ [SERVERS_KEY]: all.map(s => {
     const own = (list: typeof link) => list.filter(l => l.server === s.id).map(l => l.project), out = own(unlink), into = own(link)
-    return out.length || into.length ? { ...s, projects: [...new Set([...(s.projects ?? []), ...into])].filter(p => !out.includes(p)) } : s
+    if (!out.length && !into.length) return s
+    const only = { ...s.only }
+    for (const l of link) if (l.server === s.id && l.databases) only[l.project] = l.databases
+    for (const p of Object.keys(only)) if (out.includes(p) || !only[p].length) delete only[p]
+    const { only: _, ...rest } = s
+    return { ...rest, projects: [...new Set([...(s.projects ?? []), ...into])].filter(p => !out.includes(p)), ...(Object.keys(only).length ? { only } : {}) }
   }) })
 })
 
