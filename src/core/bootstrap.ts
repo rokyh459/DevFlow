@@ -1,4 +1,5 @@
 import './actions/entities'
+import './actions/sources'
 import './actions/work'
 import './actions/importData'
 import './github/automation'

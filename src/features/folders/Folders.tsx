@@ -4,7 +4,7 @@ import type { Doc, Folder, Note, Project } from '../../core/model/schemas'
 import { act, useRecords } from '../../app/hooks'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { href, setParam, useRoute } from '../../app/router'
-import { IconButton, Menu } from '../../ui'
+import { IconButton, Menu, type MenuEntry } from '../../ui'
 import { downloadFolder } from '../../app/downloads'
 import { downloadItem, pickedFormat, zipFormats } from '../../app/formats'
 import { plural } from '../../app/format'
@@ -128,22 +128,27 @@ function PathLink({ folderId, href: to, children }: { folderId: string | null; h
   return <a href={to} {...useFolderDrop(folderId)}>{children}</a>
 }
 
-function FolderTile({ folder: f, meta, project, all }: { folder: Folder; meta: string; project: Project; all: Folder[] }) {
+/** What a module adds to a folder: under its name, and in its menu. `run` says whether the choice was its own. */
+export interface FolderMore { note?: React.ReactNode; items: MenuEntry[]; run(value: string): boolean }
+
+function FolderTile({ folder: f, meta, project, all, more }: { folder: Folder; meta: string; project: Project; all: Folder[]; more?: FolderMore }) {
   return (
     <li className="item-card folder-tile" {...useFolderDrop(f.id)}>
       <button type="button" className="row-open" aria-label={`Open ${f.name}`} onClick={() => setParam('folder', f.id)} />
       <span className="dt-card-tile amber" aria-hidden><FolderIcon size={16} /></span>
       <span className="folder-tile-text">
         <span className="folder-tile-name" title={f.name}>{f.name}</span>
-        <span className="folder-tile-meta">{meta}</span>
+        <span className="folder-tile-meta">{meta}{more?.note && <> · {more.note}</>}</span>
       </span>
-      <FolderMenu folder={f} project={project} all={all} />
+      <FolderMenu folder={f} project={project} all={all} more={more} />
     </li>
   )
 }
 
 /** The folders inside the open one, before its notes or docs. Each says how much of this tab is in it, all the way down. */
-export function FolderGrid({ view, project, items, noun }: { view: FolderView; project: Project; items: (Note | Doc)[]; noun: readonly [string, string] }) {
+export function FolderGrid({ view, project, items, noun, moreOf }: {
+  view: FolderView; project: Project; items: (Note | Doc)[]; noun: readonly [string, string]; moreOf?: (folder: Folder) => FolderMore | undefined
+}) {
   const counts = useMemo(() => {
     const parent = new Map(view.all.map(f => [f.id, f.parentId]))
     const out = new Map<string, number>()
@@ -160,22 +165,24 @@ export function FolderGrid({ view, project, items, noun }: { view: FolderView; p
         const n = counts.get(f.id) ?? 0
         const sub = view.all.filter(x => x.parentId === f.id).length
         const meta = [n ? plural(n, noun[0], noun[1]) : `No ${noun[1]}`, sub && plural(sub, 'folder')].filter(Boolean).join(' · ')
-        return <FolderTile key={f.id} folder={f} meta={meta} project={project} all={view.all} />
+        return <FolderTile key={f.id} folder={f} meta={meta} project={project} all={view.all} more={moreOf?.(f)} />
       })}
     </ul>
   )
 }
 
-function FolderMenu({ folder, project, all }: { folder: Folder; project: Project; all: Folder[] }) {
+function FolderMenu({ folder, project, all, more }: { folder: Folder; project: Project; all: Folder[]; more?: FolderMore }) {
   return (
     <Menu label={`More for ${folder.name}`} placement="bottom-end" items={[
       { value: 'rename', label: 'Rename…', icon: <Pencil size={14} /> },
       { value: 'move', label: 'Move to…', icon: <FolderInput size={14} /> },
       { value: 'sub', label: 'New folder inside…', icon: <FolderPlus size={14} /> },
+      ...(more?.items ?? []),
       downloadItem(zipFormats()),
       'divider',
       { value: 'trash', label: 'Move to Trash…', icon: <Trash2 size={14} />, danger: true },
-    ]} onPick={v => pickedFormat(v) !== null ? void downloadFolder(folder, pickedFormat(v)!) : v === 'rename' ? renameFolder(folder) : v === 'sub' ? newFolder(project, folder)
+    ]} onPick={v => more?.run(v) ? undefined
+      : pickedFormat(v) !== null ? void downloadFolder(folder, pickedFormat(v)!) : v === 'rename' ? renameFolder(folder) : v === 'sub' ? newFolder(project, folder)
       : v === 'move' ? moveToFolder({ type: 'folder', id: folder.id, title: folder.name, folderId: folder.parentId }, project, all)
         : confirmAction(`Move “${folder.name}” to Trash?`, 'Everything in it goes to Trash.', 'Move to Trash', () => act('folder.delete', { id: folder.id }))}
       trigger={p => <IconButton small label={`More for ${folder.name}`} {...p}><MoreHorizontal size={15} /></IconButton>} />

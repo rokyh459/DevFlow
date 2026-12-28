@@ -8,6 +8,7 @@ import { githubInboxSource } from '../core/notify/sources/github'
 import { googleSource } from '../core/notify/sources/google'
 import { remindLater, routineSource } from '../core/notify/sources/routine'
 import { runsSource } from '../core/notify/sources/runs'
+import { sourcesSource } from '../features/docs/sources/notices'
 import { getGoogle } from '../core/google/auth'
 import { getAuth, setLocal } from '../core/session'
 import { shared } from '../database/shared'
@@ -47,6 +48,7 @@ export async function checkNotifications({ planned = false } = {}) {
             await step('due dates', () => dueSource(prefs))
             await step('routine', routineSource)
           }
+          await step('files docs listen to', sourcesSource)
           await step('backup', backupSource)
         }
       }).catch(e => console.warn(`[DevFlow] ${w.name} notifications:`, (e as Error).message))

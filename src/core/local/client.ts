@@ -38,7 +38,7 @@ export interface MapScan { scanning: boolean; error: string | null; read?: numbe
 export interface LocalMap extends MapScan { stale: boolean; map: GraphDocument | null }
 
 /** A helper from before this answers that it doesn't know the request. */
-const ask = <T>(op: string, more: Record<string, unknown> = {}) => send<T>({ op: `local.${op}`, ...more }).catch(e => {
+export const ask = <T>(op: string, more: Record<string, unknown> = {}) => send<T>({ op: `local.${op}`, ...more }).catch(e => {
   if (e instanceof DbError && /Unknown database request/.test(e.message)) throw new DbError('The helper on this computer is older than DevFlow. Restart the browser, or run its installer again.', 'old-helper')
   throw e
 }) as Promise<T>

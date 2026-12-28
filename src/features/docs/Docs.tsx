@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { BookText, Copy, ChevronDown, HardDrive, Github, Image, FileText, Globe, FolderKanban, MapPin, MoreHorizontal, Paperclip, Pencil, Trash2, Upload } from 'lucide-react'
+import { BookText, Copy, ChevronDown, FolderSync, HardDrive, Github, Image, FileText, Globe, FolderKanban, MapPin, MoreHorizontal, Paperclip, Pencil, Trash2, Upload } from 'lucide-react'
 import { bytesToBase64 } from '../../core/github/client'
 import { erdFence } from '../../core/erd/block'
 import { pageStarter, starter, TEMPLATES, type Template } from '../../core/docs/templates'
@@ -16,6 +16,10 @@ import { openForm } from '../../app/FormDialog'
 import { addsPhotos, getGoogle, type GoogleAccount, type GoogleError } from '../../core/google/auth'
 import { type Doc, type Project } from '../../core/model/schemas'
 import { act, copyLocation, inScope, placeHref, type Scope, useBusy, useProjects, useRecords } from '../../app/hooks'
+import { SourceBar } from './sources/ui/SourceBar'
+import { sourceItems, SourceMark } from './sources/ui/items'
+import { openAdd, openDetails } from './sources/ui/open'
+import { listeningAbove, useLooked, useSources } from './sources/ui/store'
 import { downloadPlaced, downloadRecords } from '../../app/downloads'
 import { pickedFormat, recordDownload } from '../../app/formats'
 import { ago, fileSize, personOf, useAuth } from '../../app/format'
@@ -117,6 +121,7 @@ export function ProjectDocs({ project, scope = 'all' }: { project: Project | nul
   const notes = useRecords('note', n => (projectId ? n.projectId === projectId : inScope(scope, n.projectId)), [projectId, scope])
   const docs = useMemo(() => all && listedDocs(all, [...all, ...(notes ?? [])]).filter(d => !project || !folders || folders.placeOf(d) === (here?.id ?? null)), [all, notes, folders, project, here])
   const place: Place = { projectId, folderId: here?.id ?? null }
+  const looked = useSources(projectId), listening = folders ? listeningAbove(folders.path, looked) : null
   const projects = useProjects()
   const me = useAuth()
   const columns = useMemo<TableColumn<Doc>[]>(() => {
@@ -139,12 +144,13 @@ export function ProjectDocs({ project, scope = 'all' }: { project: Project | nul
   ], [rows, photos, me?.login])
   const [over, setOver] = useState(false)
   const add = <div className="rows"><AddDoc project={project} folders={project ? folders : undefined} autoFocus={!docs?.length} /></div>
-  const grid = project && folders && <FolderGrid view={folders} project={project} items={all ?? []} noun={['doc', 'docs']} />
+  const grid = project && folders && <FolderGrid view={folders} project={project} items={all ?? []} noun={['doc', 'docs']} moreOf={f => (listening && !looked?.has(f.id) ? undefined : sourceItems(f, looked))} />
   return (
     <div className="stack drop-zone" data-over={over || undefined}
       onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={() => setOver(false)}
       onDrop={e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setOver(false); attachFiles(place, [...e.dataTransfer.files]) }}>
-      {!docs || (project && !folders) ? <Ghost><ProjectDocs project={project} scope={scope} /></Ghost> : <Ghost on={false}>{folders && <FolderPath view={folders} root="Docs" />}{!docs.length ? <>
+      {!docs || (project && !folders) ? <Ghost><ProjectDocs project={project} scope={scope} /></Ghost> : <Ghost on={false}>{folders && <FolderPath view={folders} root="Docs" />}
+        <SourceBar at={listening} onDetails={() => { const f = folders?.path.find(x => x.id === listening?.link.link); if (f) openDetails(f, f.id) }} />{!docs.length ? <>
         {add}{grid}
         {!folders?.inside.length && <EmptyState art="docs" title={here ? `Nothing in ${here.name} yet` : 'No docs yet'}>{here ? 'Name a doc above or drop a file here.' : project ? 'Name a doc above or drop a file here.' : scope === 'project' ? 'Docs from your projects show up here.' : 'Name a doc above or drop a file here.'}</EmptyState>}
       </> : (
@@ -168,7 +174,9 @@ const iconOf = (d: Doc) => {
 const openHref = (d: Doc, all: boolean) => (all ? `inbox/docs/${d.id}` : placeHref(d.projectId, 'docs', d.id))
 const docColumns = (all: boolean, me?: string): TableColumn<Doc>[] => [
   { id: 'title', header: 'Doc', hideable: false, card: 'title', sortValue: d => d.title, searchValue: d => `${d.title} ${d.file?.name ?? ''}`,
-    cell: d => <a className="cell-open" href={href(openHref(d, all))} aria-label={`Open ${d.title}`}><Thumb picture={docPicture(d)} icon={React.createElement(FORMAT_ICON[d.format], { size: 15, className: 'faint' })} /><span className="cell-name" title={d.title}>{d.title}</span><StoreMark doc={d} className="faint" /></a> },
+    cell: d => <a className="cell-open" href={href(openHref(d, all))} aria-label={`Open ${d.title}`}>
+      <Thumb picture={docPicture(d)} icon={React.createElement(FORMAT_ICON[d.format], { size: 15, className: 'faint' })} />
+      <span className="cell-name" title={d.title}>{d.title}</span><StoreMark doc={d} className="faint" /><SourceMark id={d.id} /></a> },
   { id: 'type', header: 'Type', width: '8rem', card: 'subtitle', sortValue: typeOf, cell: typeOf },
   { id: 'size', header: 'Size', width: '6rem', align: 'end', card: 'meta', cardCell: d => d.file && d.file.size > 0 && fileSize(d.file.size), sortValue: d => d.file?.size, cell: d => (d.file ? fileSize(d.file.size) : <span className="faint">—</span>) },
   { id: 'by', header: 'Changed by', width: '9rem', card: 'meta', sortValue: d => personOf(d.updatedBy, me),
@@ -214,8 +222,9 @@ async function move(doc: Doc, to: FileStore) {
 export const canDownload = (doc: Doc) => !doc.file?.linked || canSave({ mimeType: doc.file.mime })
 
 function DocActions({ doc, project, folders }: { doc: Doc; project?: Project | null; folders?: FolderView }) {
-  const google = useGoogle()
+  const google = useGoogle(), listens = sourceItems(doc, useLooked(s => s.looked))
   const more = (v: string) => {
+    if (listens?.run(v)) return
     if (v === 'folder' && project && folders) { moveToFolder({ type: 'doc', id: doc.id, title: doc.title, folderId: folders.placeOf(doc) }, project, folders.all); return }
     if (v === 'to-photos') { void moveToPhotos(doc); return }
     if (v === 'to-drive' || v === 'to-github') { moveDocFile(doc, v === 'to-drive' ? 'drive' : 'github'); return }
@@ -232,6 +241,7 @@ function DocActions({ doc, project, folders }: { doc: Doc; project?: Project | n
       { value: 'locate', label: 'Copy location for AI', icon: <MapPin size={14} /> },
       ...(canDownload(doc) ? [recordDownload({ type: 'doc', items: [doc] })] : []),
       ...(project && folders?.all.length ? [folderItem] : []),
+      ...(listens?.items ?? []),
       ...placeItems(doc, google),
       'divider',
       { value: 'trash', label: doc.file?.linked ? 'Take out of the project' : 'Move to Trash', icon: <Trash2 size={14} />, danger: true },
@@ -250,11 +260,16 @@ function AttachFiles({ place }: { place: Place }) {
   const addPhotos = useAddPhotos(place)
   const drive = !!google?.services.includes('drive'), photos = !!google?.services.includes('photos')
   const picker = <input ref={input} type="file" multiple className="visually-hidden" onChange={e => { attachFiles(place, [...(e.target.files ?? [])], target.current); e.target.value = '' }} />
-  if (!drive && !photos) return <label className="option-toggle"><Upload size={13} />Attach files{picker}</label>
+  const add = () => openAdd(typeof place === 'object' && place ? place : { projectId: place, folderId: null })
+  if (!drive && !photos) return <>
+    <label className="option-toggle"><Upload size={13} />Attach files{picker}</label>
+    <button type="button" className="option-toggle" onClick={add}><FolderSync size={13} />Listen to files</button>
+  </>
   const pick = (v: string) => {
     if (v === 'photos') { void fromPhotos(place); return }
     if (v === 'into-photos') { void addPhotos.choose(); return }
     if (v === 'from-drive') { fromDrive(place); return }
+    if (v === 'listen') { add(); return }
     target.current = v as FileStore
     input.current?.click()
   }
@@ -265,6 +280,7 @@ function AttachFiles({ place }: { place: Place }) {
       { value: 'github', label: 'Into the GitHub backup', icon: <Github size={14} /> },
       ...(drive ? [{ value: 'drive', label: 'Into Google Drive', icon: <HardDrive size={14} /> }] : []),
       ...(photos ? [{ value: 'into-photos', label: 'Into Google Photos', icon: <Image size={14} /> }] : []),
+      { value: 'listen', label: 'A file or folder to listen to…', icon: <FolderSync size={14} /> },
       'divider', { heading: 'Pick one from' },
       ...(drive ? [{ value: 'from-drive', label: 'Google Drive…', icon: <HardDrive size={14} /> }] : []),
       ...(photos ? [{ value: 'photos', label: 'Google Photos…', icon: <Image size={14} /> }] : []),

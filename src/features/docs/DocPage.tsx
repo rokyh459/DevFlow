@@ -27,6 +27,10 @@ import { googleAct, useGoogle } from '../../app/google'
 import { driveFindMarked } from '../../core/google/api'
 import { canDownload, moveToPhotos, moveDocFile, placeItems } from './Docs'
 import { DocEditor, type SaveState } from './editor/DocEditor'
+import { sourceItems } from './sources/ui/items'
+import { SourceBar } from './sources/ui/SourceBar'
+import { listeningOf, onlyOf, useSources } from './sources/ui/store'
+import { openDetails } from './sources/ui/open'
 
 /** Where the doc is shown: in its project, or with `scope` on the page of all docs, beside every doc that page lists. */
 export function DocPage({ project, id, scope }: { project: Project | null; id: string; scope?: Scope }) {
@@ -44,7 +48,7 @@ export function DocPage({ project, id, scope }: { project: Project | null; id: s
   const docsHref = (docId = '') => (scope ? ['inbox/docs', docId].filter(Boolean).join('/') : placeHref(project?.id ?? null, 'docs', docId))
   const page = useRef<PageFrameHandle>(null)
   const editing = useRoute().params.get('edit') === '1'
-  const google = useGoogle()
+  const google = useGoogle(), looked = useSources(project?.id ?? null)
   const [saving, setSaving] = useState<SaveState>({ state: 'saved' })
   const crumbs = [...(project && !scope ? [{ label: project.name, href: href(projectHref(project)) }] : []), { label: 'Docs', href: href(docsHref()) }]
   if (doc === undefined) return <Page title={<Ghost quiet>A document</Ghost>} crumbs={crumbs}><Ghost><FileShape name="doc.md" mime="" /></Ghost></Page>
@@ -60,7 +64,7 @@ export function DocPage({ project, id, scope }: { project: Project | null; id: s
   const meta = `${personOf(doc.updatedBy, me?.login)} · ${ago(doc.updatedAt)}`
   // A web page prints as it looks here, out of its own frame.
   const save = (as = '') => (as === 'pdf' && doc.format === 'page' ? page.current?.print() : void downloadRecords({ type: 'doc', items: [doc] }, as))
-  const linked = !!doc.file?.linked
+  const linked = !!doc.file?.linked, listens = sourceItems(doc, looked), listening = listeningOf(doc, looked)
   const toGoogleDocs = async () => {
     // A second copy replaces the text of the first: say so before.
     const there = (await driveFindMarked('docs', 'devflowDoc', doc.id).catch(() => []))[0]
@@ -72,6 +76,7 @@ export function DocPage({ project, id, scope }: { project: Project | null; id: s
     else await go()
   }
   const pick = (v: string) => {
+    if (listens?.run(v)) return
     if (v === 'to-photos') { void moveToPhotos(doc); return }
     if (v === 'to-drive' || v === 'to-github') { moveDocFile(doc, v === 'to-drive' ? 'drive' : 'github'); return }
     if (v === 'gdocs') void toGoogleDocs()
@@ -110,6 +115,7 @@ export function DocPage({ project, id, scope }: { project: Project | null; id: s
         ...(doc.format === 'md' && google?.services.includes('docs') ? [{ value: 'gdocs', label: 'Copy to Google Docs', icon: <FileText size={14} /> }] : []),
         ...(doc.format !== 'file' ? [{ value: 'print', label: 'Print', hint: keysNow('doc.print'), icon: <Printer size={14} /> }, { value: 'history', label: 'Earlier versions', hint: keysNow('doc.history'), icon: <History size={14} /> }] : []),
         ...(project?.repo && !linked ? [{ value: 'publish', label: 'Publish to the repo…', icon: <GitPullRequest size={14} /> }] : []),
+        ...(listens?.items ?? []),
         ...placeItems(doc, google),
         { value: 'locate', label: 'Copy location for AI', hint: keysNow('doc.locate'), icon: <MapPin size={14} /> },
         'divider', { value: 'trash', label: linked ? 'Take out of the project' : 'Move to Trash', hint: keysNow('doc.trash'), icon: <Trash2 size={14} />, danger: true },
@@ -118,6 +124,7 @@ export function DocPage({ project, id, scope }: { project: Project | null; id: s
         'doc.next': !!pager?.next && (() => { location.hash = pager.next!.href }), 'doc.prev': !!pager?.prev && (() => { location.hash = pager.prev!.href }), 'doc.edit': doc.format === 'page' && (() => setParam('edit', '1')),
         ...Object.fromEntries(['rename', 'locate', 'trash', ...(doc.format !== 'file' ? ['print', 'history'] : [])].map(v => [`doc.${v}`, () => pick(v)])),
       }} />
+      <SourceBar at={listening && onlyOf(listening.at, listening.file)} onDetails={() => listening && openDetails(doc, listening.at.link.link, listening.file)} />
       {/* Every format sits in the same place: the project's docs on the left, the doc beside them. Each scrolls by itself. */}
       {/* With one doc or many, in the same place: the list coming or going must not open the doc again while it is written. */}
       <div className="doc-split">{nav && nav.items.length > 1 && <DocNav nav={nav} />}<ScrollArea key={id} className="doc-scroll">{shown}</ScrollArea></div>

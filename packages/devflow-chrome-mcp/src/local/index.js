@@ -5,6 +5,7 @@ import { env } from './env.js'
 import { sendHttp } from './http.js'
 import { forgetMaps, map, mapAt, mapScan } from './map.js'
 import * as runs from './runs.js'
+import { sourceLink, sourceLinks, sourceRead, sourceSettle, sourceSkip, sourceState, sourceUnlink, sourceWrite } from './sources.js'
 
 /**
  * What DevFlow asks about project folders on this computer: { op: 'local.…', folder, … }. Each one is a fixed piece of
@@ -22,7 +23,7 @@ async function place(folder, at) {
 }
 
 const ops = {
-  browse: m => browse(m.path),
+  browse: m => browse(m.path, m.files),
   async link(m) {
     const folder = link(m.path), seen = await status(folder).catch(() => ({ git: null }))
     return { folder, git: !!seen.git, github: seen.git ? githubOf(seen.git.remote) : null }
@@ -49,6 +50,15 @@ const ops = {
   env: m => env(allowed(m.folder)),
   http: m => sendHttp(m),
   containerLog: m => runs.containerLog(allowed(m.folder), m.service),
+  // `link` is the id of the doc or folder that listens.
+  sourceLink: m => sourceLink(m.link, m.path),
+  sourceUnlink: m => sourceUnlink(m.link),
+  sourceLinks: () => sourceLinks(),
+  sourceSkip: m => sourceSkip(m.link, m.file, m.off),
+  sourceState: m => sourceState(m.link),
+  sourceRead: m => sourceRead(m.link, m.file, m.which),
+  sourceWrite: m => sourceWrite(m.link, m.file, m.data, m.expect),
+  sourceSettle: m => sourceSettle(m.link, m.files),
 }
 
 export const isLocal = message => typeof message?.op === 'string' && message.op.startsWith('local.')
