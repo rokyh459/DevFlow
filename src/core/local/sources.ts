@@ -1,4 +1,4 @@
-import { ask, type Browsed } from './client'
+import { ask, oldHelper, type Browsed } from './client'
 
 /**
  * Docs and folders that listen to a file or folder on this computer, as git does with a working copy: DevFlow has the
@@ -26,7 +26,12 @@ export const everyOf = (link: SourceLink) => link.every ?? LISTEN_EVERY[0]
 export const isDue = (link: SourceLink, at: number | undefined, early = 0) => everyOf(link) > 0 && (at === undefined || Date.now() - at >= (everyOf(link) - early) * 1000)
 
 export const sources = {
-  browse: (path?: string) => ask<Browsed & { files?: { name: string; path: string }[] }>('browse', { path, files: true }),
+  browse: async (path?: string) => {
+    const r = await ask<Browsed & { files?: { name: string; path: string }[] }>('browse', { path, files: true })
+    // One from before files could be chosen leaves them out without a word, and a folder full of them would look empty.
+    if (!r.files) throw oldHelper()
+    return r
+  },
   link: (link: string, path: string) => ask<Omit<SourceLink, 'link'>>('sourceLink', { link, path }),
   unlink: (link: string) => ask('sourceUnlink', { link }),
   links: () => ask<{ links: SourceLink[] }>('sourceLinks').then(r => r.links),

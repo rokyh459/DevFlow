@@ -235,6 +235,14 @@ it('looks in the background as often as was chosen, and never when only asked to
   } finally { clock.mockRestore() }
 })
 
+it('says the helper is too old to list files, instead of showing a folder without any', async () => {
+  write('spec/a.md', 'a')
+  expect((await sources.browse(at('spec'))).files).toEqual([{ name: 'a.md', path: at('spec/a.md') }])
+  const runtime = (globalThis as unknown as { chrome: { runtime: { sendMessage: unknown } } }).chrome.runtime
+  runtime.sendMessage = async () => ({ ok: true, result: { path: at('spec'), parent: at(''), git: false, folders: [] } })
+  await expect(sources.browse(at('spec'))).rejects.toThrow(/older than DevFlow. Reload/)
+})
+
 it('on two computers: what one applies is offered to the other’s file, and both changed is put together', async () => {
   const device = async () => { const d = await newDevice(); await setUpBackup(client()); await syncBackup(client()); return d }
   const a = { db: await device(), pc }

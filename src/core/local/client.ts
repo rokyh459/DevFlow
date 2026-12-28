@@ -37,9 +37,11 @@ export interface MapScan { scanning: boolean; error: string | null; read?: numbe
 /** `map` is null while there is none, and when it is the one the page has. `stale`: files changed since. */
 export interface LocalMap extends MapScan { stale: boolean; map: GraphDocument | null }
 
+/** The browser goes on with the helper it started, also when DevFlow's files are newer by now. */
+export const oldHelper = () => new DbError('The helper on this computer is older than DevFlow. Reload DevFlow on the browser’s extensions page, or restart the browser. If this stays, run the helper’s installer again.', 'old-helper')
 /** A helper from before this answers that it doesn't know the request. */
 export const ask = <T>(op: string, more: Record<string, unknown> = {}) => send<T>({ op: `local.${op}`, ...more }).catch(e => {
-  if (e instanceof DbError && /Unknown database request/.test(e.message)) throw new DbError('The helper on this computer is older than DevFlow. Restart the browser, or run its installer again.', 'old-helper')
+  if (e instanceof DbError && /Unknown database request/.test(e.message)) throw oldHelper()
   throw e
 }) as Promise<T>
 
