@@ -17,10 +17,15 @@ import type { Today } from '../google/Today'
 import { activityLines, whatOf } from './activity'
 
 /** A list on Home, in the same card as the charts: the title inside, the rows lined up with it. */
-export function ListCard({ title, count, all, children }: { title: string; count?: number; all?: { label: string; href: string }; children: ReactNode }) {
+export function ListCard({ title, count, all, actions, children }: {
+  title: string; count?: number; all?: { label: string; href: string }
+  /** Buttons at the end of its title. */
+  actions?: ReactNode; children: ReactNode
+}) {
   return (
     <Card className="home-list">
-      <CardHeader title={<>{title}{count !== undefined && <span className="home-count">{count}</span>}</>} actions={all && <ButtonLink size="s" variant="quiet" href={all.href}>{all.label}</ButtonLink>} />
+      <CardHeader title={<>{title}{count !== undefined && <span className="home-count">{count}</span>}</>}
+        actions={actions ?? (all && <ButtonLink size="s" variant="quiet" href={all.href}>{all.label}</ButtonLink>)} />
       <div className="rows">{children}</div>
     </Card>
   )

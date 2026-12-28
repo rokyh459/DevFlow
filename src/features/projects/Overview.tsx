@@ -5,7 +5,7 @@ import { refreshRepo } from '../../core/github/automation'
 import { StatusLabel, StatusSelect } from '../statuses/status'
 import type { Project, Task } from '../../core/model/schemas'
 import { EditableText } from '../../app/EditableText'
-import { doneToday, ago, dueLabel, plural } from '../../app/format'
+import { ago, dueLabel, plural } from '../../app/format'
 import { act, projectHref, usePlan, useRecords, useSnapshot, useTasks } from '../../app/hooks'
 import { confirmAction } from '../../app/FormDialog'
 import { href, setParam } from '../../app/router'
@@ -13,6 +13,7 @@ import { Avatar, Button, ButtonLink, Card, CardHeader, Ghost, IconButton, Menu, 
 import { ListCard, ListItem } from '../home/cards'
 import { MarkdownField } from '../tasks/TaskDetail'
 import { TaskRow } from '../tasks/TaskRow'
+import { DoneToday } from '../tasks/DoneToday'
 import { NoteItem } from '../notes/NoteItem'
 import { ProjectGoogle } from '../google/ProjectGoogle'
 import { SNAP } from '../../app/samples'
@@ -42,7 +43,6 @@ export function Overview({ project }: { project: Project }) {
   if (!data || !all) return <Ghost><Overview project={project} /></Ghost>
   const update = (patch: Partial<Project>) => act('project.update', { id: project.id, ...patch }, { quiet: true })
   const doing = data.tasks.filter(t => t.status === 'In Progress' || t.status === 'In Review').sort((a, b) => a.status.localeCompare(b.status) || a.order - b.order)
-  const done = doneToday(data.tasks)
   const parents = new Set(data.tasks.filter(t => !isClosed(t)).map(t => t.parentId))
   const next = rankReady(data.tasks.filter(t => isReady(t, all.byId) && !parents.has(t.id)), data.milestones, data.phases).slice(0, 5)
   const milestones = data.plan.flatMap(p => p.milestones.map(m => ({ ...m, phase: p.phase })))
@@ -62,8 +62,7 @@ export function Overview({ project }: { project: Project }) {
         ) : <Standing project={project} tasks={data.tasks} update={update} />}
 
         {doing.length > 0 && <ListCard title="In progress" count={doing.length} all={next.length ? undefined : tasks}>{doing.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} />)}</ListCard>}
-        {done.length > 0 && <ListCard title="Done today" count={done.length}>
-          {done.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} showStatus={false} />)}</ListCard>}
+        <DoneToday tasks={data.tasks} byId={all.byId} projectOf={() => project} />
         {next.length > 0 && <ListCard title="Up next" all={tasks}>{next.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} showStatus={false} />)}</ListCard>}
         {ahead.length > 0 && (
           <ListCard title="Milestones" all={{ label: 'Roadmap', href: href(projectHref(project, 'roadmap')) }}>
