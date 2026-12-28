@@ -16,7 +16,7 @@ import { useProjects } from '../../app/hooks'
 import { href, setParams, useRoute } from '../../app/router'
 import { KeyHint, useCommands } from '../../app/shortcuts'
 import { useUi } from '../../app/state'
-import { ButtonLink, Button, Dropdown, EmptyState, Fold, FoldToggle, IconButton, Segmented, Tooltip, useTicks } from '../../ui'
+import { ButtonLink, Button, Dropdown, EmptyState, Fold, FoldToggle, IconButton, Segmented, Tooltip, useTicks, Paged } from '../../ui'
 import './notifications.css'
 
 /*
@@ -61,6 +61,14 @@ export function alike(items: NotificationRow[]): NotificationRow[][] {
   return [...groups.values()]
 }
 
+/** Those on one page, under their days. `of`: how many the day has in all. */
+type Line = { day: string; of: number; same: NotificationRow[] }
+function byDay(lines: Line[]) {
+  const out: { day: string; of: number; groups: NotificationRow[][] }[] = []
+  for (const { day, of, same } of lines) { if (out.at(-1)?.day === day) out.at(-1)!.groups.push(same); else out.push({ day, of, groups: [same] }) }
+  return out
+}
+
 export function NotificationsPage() {
   const route = useRoute()
   const show = (route.params.get('show') as Show) ?? 'all'
@@ -80,8 +88,8 @@ export function NotificationsPage() {
   }, [list])
 
   // Several alike are one line with one box, for all of them.
-  const lines = useMemo(() => days.map(([day, items]) => ({ day, items, groups: alike(items) })), [days])
-  const ticks = useTicks<NotificationRow[]>({ items: useMemo(() => lines.flatMap(l => l.groups), [lines]), idOf: same => same.at(-1)!.id, noun: ['notification', 'notifications'], name: 'Notifications', actions: rows => [
+  const lines = useMemo<Line[]>(() => days.flatMap(([day, items]) => alike(items).map(same => ({ day, of: items.length, same }))), [days])
+  const ticks = useTicks<NotificationRow[]>({ items: useMemo(() => lines.map(l => l.same), [lines]), idOf: same => same.at(-1)!.id, noun: ['notification', 'notifications'], name: 'Notifications', actions: rows => [
     rows.some(same => same.some(n => !n.read)) ? { id: 'read', label: 'Mark as read', icon: <Check size={15} />, run: (some, clear) => { markRead(some.flat().map(n => n.id)); clear() } }
       : { id: 'unread', label: 'Mark as unread', icon: <Undo2 size={15} />, run: (some, clear) => { markRead(some.flat().map(n => n.id), false); clear() } },
     { id: 'remove', label: 'Remove', icon: <X size={15} />, danger: true, run: (some, clear) => { dismiss(some.flat().map(n => n.id)); clear() } },
@@ -122,16 +130,15 @@ export function NotificationsPage() {
         </EmptyState>
       )}
       {days.length > 0 && (
-        <div className="notif-list">
-          {lines.map(({ day, items, groups }) => (
+        <div className="stack"><Paged items={lines} size={25} noun={['line', 'lines']}>{page => <div className="notif-list">
+          {byDay(page).map(({ day, of, groups }) => (
             <section key={day} className="notif-day" aria-label={day}>
-              <h2 className="notif-day-head"><span>{day}</span><span className="notif-day-count">{plural(items.length, 'notification')}</span></h2>
+              <h2 className="notif-day-head"><span>{day}</span><span className="notif-day-count">{plural(of, 'notification')}</span></h2>
               <div className="notif-rows">{groups.map(same => { const n = same[0]; return <NotificationItem key={same.at(-1)!.id} box={onPhone() ? null : ticks.box(same)} same={same} project={n.projectId && n.workspaceIds[0] === currentWorkspace() ? names.get(n.projectId) : undefined}
                 workspaces={many && !inWs ? workspaces.filter(w => n.workspaceIds.includes(w.id)) : []} /> })}</div>
             </section>
           ))}
-          {ticks.dock}
-        </div>
+        </div>}</Paged>{ticks.dock}</div>
       )}
     </Page>
   )

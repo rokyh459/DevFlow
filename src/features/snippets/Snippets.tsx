@@ -8,7 +8,7 @@ import { plural } from '../../app/format'
 import { downloadRecords } from '../../app/downloads'
 import { pickedFormat, recordDownload, recordFormats } from '../../app/formats'
 import { useUi } from '../../app/state'
-import { Button, EmptyState, Field, Ghost, IconButton, Input, Menu, SearchField, Select, TagInput, TextArea, WindowForm, windowKind, useTicks } from '../../ui'
+import { Button, EmptyState, Field, Ghost, IconButton, Input, Menu, SearchField, Select, TagInput, TextArea, WindowForm, windowKind, useTicks, Paged } from '../../ui'
 import { projectOptions } from '../../app/options'
 import { STAND_IN } from '../../app/samples'
 
@@ -60,8 +60,8 @@ export function Snippets() {
         trigger={p => <Button size="s" variant="ghost" icon={<Download size={14} />} {...p}>{narrowed ? `Download ${shown.length}` : 'Download all'}</Button>} />}
       </div>}
       <Ghost on={!shown}>{!shown || shown.length ? (
-        <div className="stack"><div className="snippet-grid">
-          {(shown ?? STAND_IN.snippet).map(s => (
+        <div className="stack"><Paged items={shown ?? STAND_IN.snippet} size={12} noun={['snippet', 'snippets']}>{page => <div className="snippet-grid">
+          {page.map(s => (
             <article key={s.id} className="item-card snippet-card">
               <header>
                 {ticks.box(s)}
@@ -75,7 +75,7 @@ export function Snippets() {
               <p className="faint">{[s.language, ...s.tags, projects.find(p => p.id === s.projectId)?.name].filter(Boolean).join(' · ')}</p>
             </article>
           ))}
-        </div>{ticks.dock}</div>
+        </div>}</Paged>{ticks.dock}</div>
       ) : narrowed ? <EmptyState art="search" title="No snippet matches">Try other words.</EmptyState>
         : <EmptyState art="snippets" title="No snippets yet">Save code you use often.</EmptyState>}</Ghost>
     </Page>
