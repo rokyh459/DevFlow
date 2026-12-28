@@ -4,7 +4,7 @@ import { activeClaim, isClosed, openBlockers, taskKey } from '../../core/model/p
 import type { Milestone, Project, Task, TaskLink } from '../../core/model/schemas'
 import { Button, Fold, FoldToggle, Pill, TaskCheck, useFolded, type Tone } from '../../ui'
 import { act } from '../../app/hooks'
-import { dueLabel } from '../../app/format'
+import { doneLabel, dueLabel } from '../../app/format'
 import { setParam, useRoute } from '../../app/router'
 import { customStatusOf } from '../../core/model/status'
 import { StatusLabel, useStatuses } from '../statuses/status'
@@ -31,6 +31,10 @@ export function LinkMark({ task }: { task: Task }) {
   const Icon = l.kind === 'pr' ? GitPullRequest : l.kind === 'issue' ? CircleDot : GitBranch
   return <span className="link-mark" title={l.kind === 'branch' ? `Branch ${l.ref}` : `${l.kind === 'pr' ? 'Pull request' : 'Issue'} #${l.ref}`}><Icon size={13} />{l.kind === 'branch' ? null : l.ref}</span>
 }
+
+/** When a finished task was marked done. It says "Done", so it isn't taken for the due date. */
+export const DoneAt = ({ task }: { task: Pick<Task, 'status' | 'completedAt'> }) => (task.status === 'Done' && task.completedAt
+  ? <time dateTime={task.completedAt} data-testid="done-at">Done {doneLabel(task.completedAt).replace(/^(Today|Yesterday)/, d => d.toLowerCase())}</time> : null)
 
 export function TaskRow({ task, project, byId, showProject, showStatus = true, facts = true, trailing, milestone, subtasks, tick, drag }: {
   task: Task; project?: Project | null; byId: Map<string, Task>; showProject?: boolean; showStatus?: boolean
@@ -71,7 +75,8 @@ export function TaskRow({ task, project, byId, showProject, showStatus = true, f
         {showStatus && (custom || (task.status !== 'Todo' && task.status !== 'Done')) && <StatusLabel record={task} className="hide-narrow" />}
         {facts && tone && <Pill tone={tone}>{task.priority}</Pill>}
         {facts && task.size && !closed && <span className="size" title={`Size ${task.size}`}>{task.size}</span>}
-        {facts && due && (due.tone ? <Pill tone={due.tone}>{due.text}</Pill> : <span>{due.text}</span>)}
+        <DoneAt task={task} />
+        {facts && due && !(task.status === 'Done' && task.completedAt) && (due.tone ? <Pill tone={due.tone}>{due.text}</Pill> : <span>{due.text}</span>)}
         {showProject && project && <span className="row-project hide-narrow" title={project.name}>{project.name}</span>}
         {kids.length > 0 && <FoldToggle className="row-subtasks" open={unfolded} onToggle={toggle} controls={body} label={`${unfolded ? 'Hide' : 'Show'} the subtasks of ${task.title}`}>
           <span>{kids.filter(isClosed).length}/{kids.length}</span></FoldToggle>}

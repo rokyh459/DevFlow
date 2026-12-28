@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { TaskGoogle } from '../google/TaskGoogle'
 import {
-  ArrowUpRight, Ban, Bot, CalendarClock, CircleDot, Copy, FolderGit2, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Link2, Milestone as MilestoneIcon, MoreHorizontal, Plus, ClipboardPaste, RotateCcw, Tag, Timer, Trash2, X, MapPin, Repeat as RepeatIcon } from 'lucide-react'
+  ArrowUpRight, Ban, CheckCircle2, Bot, CalendarClock, CircleDot, Copy, FolderGit2, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Link2, Milestone as MilestoneIcon, MoreHorizontal, Plus, ClipboardPaste, RotateCcw, Tag, Timer, Trash2, X, MapPin, Repeat as RepeatIcon } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../database/db'
 import { lengthText, MEANT, timeTaken } from '../../core/model/cycle'
@@ -20,7 +20,7 @@ import { Markdown } from '../../ui/Markdown'
 import { act, copyLocation, projectHref, repoAct, useBusy, useProjects, useRecord, useRecords, useSnapshot, useTasks } from '../../app/hooks'
 import { downloadRecords } from '../../app/downloads'
 import { pickedFormat, recordDownload } from '../../app/formats'
-import { ago } from '../../app/format'
+import { ago, doneLabel } from '../../app/format'
 import { href, navigate, setParam, useRoute } from '../../app/router'
 import { EditableText } from '../../app/EditableText'
 import { useCommands } from '../../app/shortcuts'
@@ -163,6 +163,7 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
             options={waitChoices(all.list.filter(t => t.projectId === project.id && t.id !== task.id && t.parentId !== task.id && (!isClosed(t) || task.blockedBy.includes(t.id))), project, statuses)}
             onChange={blockedBy => update({ blockedBy })} /></dd>
         </>}
+        {task.status === 'Done' && task.completedAt && <><dt><CheckCircle2 size={14} />Done</dt><dd><time dateTime={task.completedAt}>{doneLabel(task.completedAt)}</time></dd></>}
         {(began || took !== null) && <>
           <dt><Timer size={14} />{took === null ? 'Started' : 'Took'}</dt>
           <dd title={took === null ? undefined : 'Includes nights and weekends'}>{took === null ? ago(began!) : `${lengthText(took)}${task.size ? `, meant to be ${MEANT[task.size].text}` : ''}`}</dd>

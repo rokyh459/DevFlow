@@ -94,6 +94,13 @@ export function dueLabel(due: string | null, done = false, time?: string | null)
   return { text: day(due) + at, tone: undefined }
 }
 
+/** When something was finished: "Today, 2:32 PM", "Yesterday, 9:10 AM", "Dec 14, 4:05 PM". By the clock here, not in UTC. */
+export function doneLabel(at: string): string {
+  const date = local(Date.parse(at)), time = new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  const days = Math.round((Date.parse(todayIso()) - Date.parse(date)) / DAY)
+  return `${days === 0 ? 'Today' : days === 1 ? 'Yesterday' : day(date)}, ${time}`
+}
+
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`
 export const fileSize = (n: number) => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math.round(n / 1024)} KB` : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(1)} MB`
   : n < 1024 ** 4 ? `${(n / 1024 ** 3).toFixed(1)} GB` : `${(n / 1024 ** 4).toFixed(1)} TB`)
