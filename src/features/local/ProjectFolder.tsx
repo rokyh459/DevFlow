@@ -10,7 +10,7 @@ import { setParams, useRoute } from '../../app/router'
 import { Section } from '../../app/Shell'
 import { KeyHint, keysNow, useCommands } from '../../app/shortcuts'
 import { useUi } from '../../app/state'
-import { Button, Card, EmptyState, Ghost, IconButton, Menu, SearchField, Segmented, type MenuEntry } from '../../ui'
+import { Button, Card, EmptyState, Ghost, IconButton, Menu, SearchField, Segmented, type MenuEntry, Paged } from '../../ui'
 import { HelperSetup } from '../databases/Databases'
 import { scanNow, useScanning } from '../databases/scan'
 import { useHelper, useLoad } from '../databases/shared'
@@ -178,10 +178,10 @@ function Git({ git, folder }: { git: LocalGit; folder: string }) {
     <>
       {git.files.length > 0 && <Changes folder={folder} stamp={git} alone={!git.unpushed.length && !others.length} />}
       {git.unpushed.length > 0 && <Section title="Not pushed" count={git.moreUnpushed ? '100+' : git.unpushed.length}>
-        <Card className="home-list"><div className="rows">{git.unpushed.map(c => <ListItem key={c.sha} sign={<GitCommitHorizontal size={16} />} title={c.subject || 'No message'} sub={`${c.author} · ${ago(c.at)}`} end={<span className="mono faint">{c.sha.slice(0, 7)}</span>} />)}</div></Card>
+        <Card className="home-list"><Paged items={git.unpushed} size={10} noun={['commit', 'commits']}>{page => <div className="rows">{page.map(c => <ListItem key={c.sha} sign={<GitCommitHorizontal size={16} />} title={c.subject || 'No message'} sub={`${c.author} · ${ago(c.at)}`} end={<span className="mono faint">{c.sha.slice(0, 7)}</span>} />)}</div>}</Paged></Card>
       </Section>}
       {others.length > 0 && <Section title="Worktrees" count={others.length}>
-        <Card className="home-list"><div className="rows">{others.map(w => <Tree key={w.path} tree={w} folder={folder} />)}</div></Card>
+        <Card className="home-list"><Paged items={others} size={10} noun={['worktree', 'worktrees']}>{page => <div className="rows">{page.map(w => <Tree key={w.path} tree={w} folder={folder} />)}</div>}</Paged></Card>
       </Section>}
     </>
   )

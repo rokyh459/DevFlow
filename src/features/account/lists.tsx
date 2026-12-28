@@ -7,7 +7,7 @@ import { projectHref } from '../../app/hooks'
 import { confirmAction } from '../../app/FormDialog'
 import { navigate, setParam, useRoute } from '../../app/router'
 import { useUi } from '../../app/state'
-import { Avatar, Button, EmptyState, Ghost, IconButton, Menu, Pill, Segmented, type MenuItem, type TableColumn, type TableFilter, TickRow, useTicks } from '../../ui'
+import { Avatar, Button, EmptyState, Ghost, IconButton, Menu, Pill, Segmented, type MenuItem, type TableColumn, type TableFilter, TickRow, useTicks, Paged } from '../../ui'
 import { newProjectFrom } from '../projects/NewProject'
 import { GhList } from '../github/lists'
 import { ScopeNotice } from '../github/ScopeNotice'
@@ -148,7 +148,7 @@ function Short<T>({ id, sample, read, rows, none, idOf, noun, table }: { idOf: (
   const seen = useSeen(id, read.data, sample), items = read.data ?? seen
   const ticks = useTicks<T>({ items: read.data ?? [], loading: !read.data, idOf, noun, table })
   if (read.error && !read.data) return <Problem error={read.error} retry={read.reload} />
-  return <Ghost on={!read.data}>{items.length ? <div className="stack"><div className="rows">{items.map(x => <TickRow key={idOf(x)} box={ticks.box(x)}>{rows([x])}</TickRow>)}</div>{ticks.dock}</div> : read.data && none}</Ghost>
+  return <Ghost on={!read.data}>{items.length ? <div className="stack"><Paged items={items} size={20} noun={noun}>{page => <div className="rows">{page.map(x => <TickRow key={idOf(x)} box={ticks.box(x)}>{rows([x])}</TickRow>)}</div>}</Paged>{ticks.dock}</div> : read.data && none}</Ghost>
 }
 
 export function Boards() {

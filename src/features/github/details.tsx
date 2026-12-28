@@ -7,7 +7,7 @@ import { ago, plural } from '../../app/format'
 import { repoAct, useRecord, useSnapshot } from '../../app/hooks'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { setParam, setParams } from '../../app/router'
-import { Button, ButtonLink, EmptyState, Ghost, IconButton, Pill, WindowPanel } from '../../ui'
+import { Button, ButtonLink, EmptyState, Ghost, IconButton, Pill, WindowPanel, Paged } from '../../ui'
 import { Markdown } from '../../ui/Markdown'
 import { BranchPicker } from './BranchPicker'
 import { Diff } from './Diff'
@@ -92,7 +92,7 @@ function Compared({ data, base, head, fileUrl }: { data: Compare; base: string; 
         : `${head} is ${[data.ahead && `${plural(data.ahead, 'commit')} ahead of`, data.behind && `${plural(data.behind, 'commit')} behind`].filter(Boolean).join(' and ')} ${base}.`}</p>
       {data.commits.length > 0 && <section className="section">
         <div className="section-head"><h2>Commits <span className="count">{data.commits.length}</span></h2></div>
-        <div className="rows">{data.commits.map(x => <CommitLine key={x.sha} commit={x} />)}</div>
+        <Paged items={data.commits} size={10} noun={['commit', 'commits']}>{page => <div className="rows">{page.map(x => <CommitLine key={x.sha} commit={x} />)}</div>}</Paged>
       </section>}
       <Diff files={data.files} fileUrl={fileUrl} />
     </>

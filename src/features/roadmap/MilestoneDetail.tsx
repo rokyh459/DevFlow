@@ -2,7 +2,7 @@ import React from 'react'
 import { ArrowDown, ArrowUp, CalendarCheck, CalendarDays, CalendarPlus, Check, Flag, Layers, MapPin, MoreHorizontal, RotateCcw, Trash2 } from 'lucide-react'
 import { isClosed, milestoneState, progressOf } from '../../core/model/plan'
 import type { Milestone, Project, Task } from '../../core/model/schemas'
-import { Button, ButtonLink, IconButton, Menu, Pill, Select, WindowPanel, useWindow } from '../../ui'
+import { Button, ButtonLink, IconButton, Menu, Pill, Select, WindowPanel, useWindow, Paged } from '../../ui'
 import { act, copyLocation, usePlan, useRecord } from '../../app/hooks'
 import { plural, todayIso } from '../../app/format'
 import { href, setParam } from '../../app/router'
@@ -73,7 +73,9 @@ function Body({ milestone: m }: { milestone: Milestone }) {
       <div className="detail-main">
       <section className="section">
         <div className="section-head"><h2>Tasks {top.length > 0 && <span className="count">{top.length}</span>}</h2></div>
-        <div className="rows"><OrderedTasks tasks={top} all={data.tasks} project={project} byId={byId} /><QuickAdd defaults={{ projectId: m.projectId, milestoneId: m.id }} /></div>
+        <Paged items={top} noun={['task', 'tasks']} label="Pages of Tasks" idOf={idOf}>{page => <div className="rows">
+          <OrderedTasks tasks={top} shown={page} all={data.tasks} project={project} byId={byId} /><QuickAdd defaults={{ projectId: m.projectId, milestoneId: m.id }} />
+        </div>}</Paged>
       </section>
       <HistoryList targetId={m.id} />
       </div>
@@ -82,10 +84,11 @@ function Body({ milestone: m }: { milestone: Milestone }) {
   )
 }
 
+const idOf = (t: Task) => t.id
 /** Its tasks, put in order by dragging a row, or from the menu on its six dots (touch, keyboard). */
-function OrderedTasks({ tasks, all, project, byId }: { tasks: Task[]; all: readonly Task[]; project: Project; byId: Map<string, Task> }) {
+function OrderedTasks({ tasks, shown, all, project, byId }: { tasks: Task[]; /** Those on this page. */ shown: Task[]; all: readonly Task[]; project: Project; byId: Map<string, Task> }) {
   const { drag, step } = useReorder(tasks.length > 1, all, () => tasks, placeTask)
-  return <>{tasks.map(t => {
+  return <>{shown.map(t => {
     const by = step(t)
     return <TaskRow key={t.id} task={t} project={project} byId={byId} drag={drag(t)}
       tick={by && <Menu label={`Move “${t.title}”`} placement="bottom-end" onPick={(v: 'up' | 'down') => void by[v]?.()}

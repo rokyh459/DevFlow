@@ -9,7 +9,7 @@ import { act, actMany, undo, useProjects } from '../../app/hooks'
 import { confirmAction } from '../../app/FormDialog'
 import { getTrashDays } from '../../core/storage/trash'
 import { href } from '../../app/router'
-import { Avatar, Button, DataTable, EmptyState, Ghost, IconButton, pageViewKey, SearchField, type TableColumn, type TableFilter, useGhosted, useTicks } from '../../ui'
+import { Avatar, Button, DataTable, EmptyState, Ghost, IconButton, pageViewKey, SearchField, type TableColumn, type TableFilter, useGhosted, useTicks, Paged } from '../../ui'
 import { projectOptions } from '../../app/options'
 import { STAND_IN } from '../../app/samples'
 import { StoreMark } from '../docs/StoreMark'
@@ -128,8 +128,8 @@ export function Trash() {
       {!!items?.length && <div className="toolbar">{ticks.all}<SearchField wrapperClassName="toolbar-search" value={search} onChange={setSearch} placeholder="Find in Trash…" aria-label="Find in Trash" />
         <p className="muted trash-note">{days ? `Deleted for good after ${days} days. ` : 'Kept until you delete them. '}<a href={href('settings/data')}>Change</a></p></div>}
       <Ghost on={!items}>{items && items.length > 0 && !shown!.length ? <EmptyState art="search" title="Nothing in Trash matches">Try another word.</EmptyState> : !items || items.length ? (
-        <div className="stack"><div className="rows">
-          {(shown ?? TRASHED).map(({ type, record }) => (
+        <div className="stack"><Paged items={shown ?? TRASHED} noun={['item', 'items']}>{page => <div className="rows">
+          {page.map(({ type, record }) => (
             <div key={record.id} className="row">
               {ticks.box({ type, record })}
               <div className="row-main"><span className="row-title">{titleOf(type, record)}</span><span className="key">{ENTITY_META[type].label}</span>{type === 'doc' && <StoreMark doc={record as Doc} className="faint" />}</div>
@@ -141,7 +141,7 @@ export function Trash() {
               </div>
             </div>
           ))}
-        </div>{ticks.dock}</div>
+        </div>}</Paged>{ticks.dock}</div>
       ) : <EmptyState art="trash" title="Trash is empty">Deleted things show up here.</EmptyState>}</Ghost>
     </Page>
   )

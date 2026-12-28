@@ -4,7 +4,7 @@ import { local, type LocalCompose, type LocalScript, type LocalService, type Scr
 import { allUp, SERVES } from '../../core/local/work'
 import { ago, plural } from '../../app/format'
 import { href } from '../../app/router'
-import { Button, ButtonLink, Card, EmptyState, Fold, FoldToggle, Ghost, IconButton, Pill, useFolded } from '../../ui'
+import { Button, ButtonLink, Card, EmptyState, Fold, FoldToggle, Ghost, IconButton, Pill, useFolded, Paged } from '../../ui'
 import { serverPath, useKnownServers, type useLoad } from '../databases/shared'
 import { failed } from './actions'
 import { openLog } from './Log'
@@ -25,7 +25,7 @@ export function Services({ folder, scripts, compose, find, clear }: { folder: st
   // Nothing by those names: all of them are the main ones.
   const first = main.length ? main : rest.length <= 8 ? rest : []
   if (!all.length && !file) return <EmptyState art="search" title="Nothing to run here">No scripts in package.json and no Compose file.</EmptyState>
-  const rows = (list: LocalScript[]) => <Card className="home-list"><div className="rows">{list.map(s => <Script key={`${s.dir}:${s.name}`} folder={folder} script={s} again={again} />)}</div></Card>
+  const rows = (list: LocalScript[]) => <Card className="home-list"><Paged items={list} size={10} noun={['script', 'scripts']}>{page => <div className="rows">{page.map(s => <Script key={`${s.dir}:${s.name}`} folder={folder} script={s} again={again} />)}</div>}</Paged></Card>
   if (query) {
     const has = (...words: (string | null)[]) => words.join(' ').toLowerCase().includes(query), found = [...main, ...rest].filter(s => has(s.name, s.dir, s.package))
     return found.length ? <Part title="Scripts" alone>{rows(found)}</Part> : <EmptyState compact art="search" title={`No script matches “${find.trim()}”`} actions={<Button size="s" onClick={clear}>Clear the search</Button>} />
@@ -41,7 +41,7 @@ export function Services({ folder, scripts, compose, find, clear }: { folder: st
       </Part>}
       {file && <Part title="Containers" count={error ? undefined : services.length} alone={!all.length} actions={!error && <Every folder={folder} compose={compose.data!} again={again} />}>
         {error ? <EmptyState compact art="missing" title="The containers can’t be shown" actions={<Button size="s" onClick={compose.reload}>Try again</Button>}>{error}</EmptyState>
-          : <Card className="home-list"><div className="rows">{services.map(s => <Container key={s.container ?? s.service} folder={folder} service={s} again={again} />)}</div></Card>}
+          : <Card className="home-list"><Paged items={services} size={10} noun={['container', 'containers']}>{page => <div className="rows">{page.map(s => <Container key={s.container ?? s.service} folder={folder} service={s} again={again} />)}</div>}</Paged></Card>}
       </Part>}
     </>
   )
