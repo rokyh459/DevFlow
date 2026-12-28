@@ -13,6 +13,7 @@ import { Avatar, Button, ButtonLink, Card, CardHeader, Ghost, IconButton, Menu, 
 import { ListCard, ListItem } from '../home/cards'
 import { MarkdownField } from '../tasks/TaskDetail'
 import { TaskRow } from '../tasks/TaskRow'
+import { DoneToday } from '../tasks/DoneToday'
 import { NoteItem } from '../notes/NoteItem'
 import { ProjectGoogle } from '../google/ProjectGoogle'
 import { SNAP } from '../../app/samples'
@@ -61,6 +62,7 @@ export function Overview({ project }: { project: Project }) {
         ) : <Standing project={project} tasks={data.tasks} update={update} />}
 
         {doing.length > 0 && <ListCard title="In progress" count={doing.length} all={next.length ? undefined : tasks}>{doing.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} />)}</ListCard>}
+        <DoneToday tasks={data.tasks} byId={all.byId} projectOf={() => project} />
         {next.length > 0 && <ListCard title="Up next" all={tasks}>{next.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} showStatus={false} />)}</ListCard>}
         {ahead.length > 0 && (
           <ListCard title="Milestones" all={{ label: 'Roadmap', href: href(projectHref(project, 'roadmap')) }}>

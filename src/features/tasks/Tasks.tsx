@@ -14,7 +14,7 @@ import { TaskOptions } from './TaskOptions'
 import { taskBulkActions } from './bulk'
 import { placeTask, useReorder } from './useReorder'
 import { AddTask, TaskRow, toggleDone } from './TaskRow'
-import { addDays, doneLabel, todayIso } from '../../app/format'
+import { addDays, doneLabel, isDoneToday, todayIso } from '../../app/format'
 import { priorityOptions } from '../../app/options'
 import { TASKS } from '../../app/samples'
 
@@ -63,9 +63,9 @@ export function TaskTable({ project, scope = 'all', tasks, milestones = [], empt
     const labels = [...new Set(tasks.flatMap(t => t.labels))].sort()
     const today = todayIso(), week = addDays(6)
     return [
-      { id: 'show', label: 'Show', options: [{ value: 'open', label: 'Open' }, { value: 'ready', label: 'Ready to start' }, { value: 'blocked', label: 'Waiting for others' }, { value: 'finished', label: 'Finished' }],
+      { id: 'show', label: 'Show', options: [{ value: 'open', label: 'Open' }, { value: 'ready', label: 'Ready to start' }, { value: 'blocked', label: 'Waiting for others' }, { value: 'finished', label: 'Finished' }, { value: 'today', label: 'Done today' }],
         value: t => {
-          if (isClosed(t)) return ['finished']
+          if (isClosed(t)) return isDoneToday(t) ? ['finished', 'today'] : ['finished']
           const ready = !!all && isReady(t, all.byId)
           return ['open', ...(ready ? ['ready'] : t.status === 'Todo' || t.status === 'Backlog' ? ['blocked'] : [])]
         } },

@@ -18,11 +18,16 @@ import { activityLines, whatOf } from './activity'
 
 const ROWS = 10
 /** A list on Home, in the same card as the charts: the title inside, the rows lined up with it. A long one has pages. */
-export function ListCard({ title, count, noun = ['item', 'items'], all, children }: { title: string; count?: number; noun?: readonly [string, string]; all?: { label: string; href: string }; children: ReactNode }) {
+export function ListCard({ title, count, noun = ['item', 'items'], all, actions, children }: {
+  title: string; count?: number; noun?: readonly [string, string]; all?: { label: string; href: string }
+  /** Buttons at the end of its title. */
+  actions?: ReactNode; children: ReactNode
+}) {
   const rows = Children.toArray(children)
   return (
     <Card className="home-list">
-      <CardHeader title={<>{title}{count !== undefined && <span className="home-count">{count}</span>}</>} actions={all && <ButtonLink size="s" variant="quiet" href={all.href}>{all.label}</ButtonLink>} />
+      <CardHeader title={<>{title}{count !== undefined && <span className="home-count">{count}</span>}</>}
+        actions={actions ?? (all && <ButtonLink size="s" variant="quiet" href={all.href}>{all.label}</ButtonLink>)} />
       {rows.length > ROWS ? <Paged items={rows} size={ROWS} noun={noun} label={`Pages of ${title}`}>{page => <div className="rows">{page}</div>}</Paged> : <div className="rows">{children}</div>}
     </Card>
   )
