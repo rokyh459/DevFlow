@@ -93,8 +93,8 @@
   --bg-hover: oklch(0.935 calc(0.007 * var(--grey-c)) var(--hue));
   --bg-selected: oklch(0.93 calc(0.035 * var(--accent-c)) var(--accent-hue));
   --text: oklch(0.2 calc(0.012 * var(--grey-c)) var(--hue));
-  --text-muted: oklch(0.46 calc(0.012 * var(--grey-c)) var(--hue));
-  --text-faint: oklch(0.6 calc(0.01 * var(--grey-c)) var(--hue));
+  --text-muted: oklch(0.44 calc(0.012 * var(--grey-c)) var(--hue));
+  --text-faint: oklch(0.535 calc(0.01 * var(--grey-c)) var(--hue));
   --border: oklch(0.885 calc(0.006 * var(--grey-c)) var(--hue));
   --border-muted: oklch(0.925 calc(0.005 * var(--grey-c)) var(--hue));
   --border-strong: oklch(0.78 calc(0.008 * var(--grey-c)) var(--hue));
@@ -113,6 +113,18 @@
   --primary-hover: oklch(0.3 calc(0.014 * var(--grey-c)) var(--hue));
   --on-primary: oklch(0.99 0 0);
 
+  /* The bar that comes up once rows are selected: dark in both themes, on dark a step above the cards. */
+  --dock-bg: oklch(0.22 calc(0.012 * var(--grey-c)) var(--hue));
+  --dock-text: oklch(0.97 calc(0.003 * var(--grey-c)) var(--hue));
+  --dock-muted: oklch(0.76 calc(0.01 * var(--grey-c)) var(--hue));
+  --dock-line: oklch(1 0 0 / 0.14);
+  --dock-hover: oklch(1 0 0 / 0.1);
+  --dock-count: var(--accent);
+  --on-dock-count: var(--on-accent);
+
+  /* A small action among other words on a line ("Add to project"). */
+  --inline-action: var(--accent-text);
+
   /* Feature card: the one card on a screen that should be seen first. */
   --feature-bg: oklch(0.2 calc(0.012 * var(--grey-c)) var(--hue));
   --feature-text: oklch(0.97 calc(0.003 * var(--grey-c)) var(--hue));
@@ -121,7 +133,7 @@
   /* The frame (sidebar) is dark in both themes. */
   --side-text: oklch(0.96 calc(0.003 * var(--grey-c)) var(--hue));
   --side-muted: oklch(0.74 calc(0.01 * var(--grey-c)) var(--hue));
-  --side-faint: oklch(0.56 calc(0.01 * var(--grey-c)) var(--hue));
+  --side-faint: oklch(0.6 calc(0.01 * var(--grey-c)) var(--hue));
   --side-hover: oklch(1 0 0 / 0.07);
   --side-border: oklch(1 0 0 / 0.08);
   /* Tooltips: a dark chip in both themes (an inverted white chip glares on the dark frame). */
@@ -130,8 +142,10 @@
   --tooltip-text: oklch(0.97 calc(0.003 * var(--grey-c)) var(--hue));
 
   --red: oklch(0.55 0.18 25);
-  --amber: oklch(0.62 0.14 65);
-  --green: oklch(0.55 0.13 155);
+  --red-fill: oklch(0.55 0.18 25);   /* behind white words, in both themes: --red is too light for them on dark */
+  --on-red: oklch(0.99 0 0);
+  --amber: oklch(0.56 0.125 62);
+  --green: oklch(0.54 0.13 155);
   --blue: oklch(0.54 0.14 250);
   --violet: oklch(0.55 0.17 300);
   --tint: 13%;
@@ -181,7 +195,7 @@
   --bg-selected: oklch(0.3 calc(0.05 * var(--accent-c)) var(--accent-hue));
   --text: oklch(0.96 calc(0.004 * var(--grey-c)) var(--hue));
   --text-muted: oklch(0.75 calc(0.01 * var(--grey-c)) var(--hue));
-  --text-faint: oklch(0.59 calc(0.01 * var(--grey-c)) var(--hue));
+  --text-faint: oklch(0.64 calc(0.01 * var(--grey-c)) var(--hue));
   --border: oklch(0.32 calc(0.009 * var(--grey-c)) var(--hue));
   --border-muted: oklch(0.26 calc(0.008 * var(--grey-c)) var(--hue));
   --border-strong: oklch(0.42 calc(0.01 * var(--grey-c)) var(--hue));
@@ -199,13 +213,16 @@
   --primary-hover: oklch(0.9 calc(0.006 * var(--grey-c)) var(--hue));
   --on-primary: oklch(0.18 calc(0.012 * var(--grey-c)) var(--hue));
 
+  --dock-bg: oklch(0.265 calc(0.012 * var(--grey-c)) var(--hue));
+  --dock-line: oklch(1 0 0 / 0.16);
+
   --feature-bg: oklch(0.27 calc(0.02 * var(--grey-c)) var(--hue));
   --feature-text: oklch(0.97 calc(0.003 * var(--grey-c)) var(--hue));
   --feature-muted: oklch(0.8 calc(0.015 * var(--grey-c)) var(--hue));
 
   --side-text: oklch(0.96 calc(0.003 * var(--grey-c)) var(--hue));
   --side-muted: oklch(0.76 calc(0.01 * var(--grey-c)) var(--hue));
-  --side-faint: oklch(0.6 calc(0.01 * var(--grey-c)) var(--hue));
+  --side-faint: oklch(0.64 calc(0.01 * var(--grey-c)) var(--hue));
   --side-hover: oklch(1 0 0 / 0.06);
   --side-border: oklch(1 0 0 / 0.07);
   --tooltip-bg: oklch(0.33 calc(0.012 * var(--grey-c)) var(--hue));

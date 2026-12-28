@@ -15,15 +15,15 @@
   --raised: oklch(1 0 0);
   --hover: oklch(0.945 calc(0.006 * var(--df-grey-c, 1)) var(--df-hue, 255));
   --fg: oklch(0.2 calc(0.012 * var(--df-grey-c, 1)) var(--df-hue, 255));
-  --fg-muted: oklch(0.46 calc(0.012 * var(--df-grey-c, 1)) var(--df-hue, 255));
-  --fg-faint: oklch(0.6 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --fg-muted: oklch(0.44 calc(0.012 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --fg-faint: oklch(0.535 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
   --border: oklch(0.9 calc(0.006 * var(--df-grey-c, 1)) var(--df-hue, 255));
   --border-strong: oklch(0.8 calc(0.008 * var(--df-grey-c, 1)) var(--df-hue, 255));
   --primary: oklch(0.49 calc(0.16 * var(--df-accent-c, 1)) var(--df-accent-hue, 257));
   --primary-soft: oklch(0.53 calc(0.17 * var(--df-accent-c, 1)) var(--df-accent-hue, 257) / 0.1);
   --on-primary: oklch(0.99 0 0);
-  --success: oklch(0.55 0.13 155);
-  --warning: oklch(0.62 0.14 65);
+  --success: oklch(0.54 0.13 155);
+  --warning: oklch(0.56 0.125 62);
   --important: oklch(0.52 0.17 300);
   --danger: oklch(0.55 0.18 25);
   --r-sm: 6px;
@@ -47,7 +47,7 @@
   --hover: oklch(0.27 calc(0.009 * var(--df-grey-c, 1)) var(--df-hue, 255));
   --fg: oklch(0.94 calc(0.004 * var(--df-grey-c, 1)) var(--df-hue, 255));
   --fg-muted: oklch(0.74 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
-  --fg-faint: oklch(0.59 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --fg-faint: oklch(0.64 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
   --border: oklch(0.3 calc(0.009 * var(--df-grey-c, 1)) var(--df-hue, 255));
   --border-strong: oklch(0.4 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
   --primary: oklch(0.79 calc(0.13 * var(--df-accent-c, 1)) var(--df-accent-hue, 257));
@@ -68,7 +68,7 @@
     --hover: oklch(0.27 calc(0.009 * var(--df-grey-c, 1)) var(--df-hue, 255));
     --fg: oklch(0.94 calc(0.004 * var(--df-grey-c, 1)) var(--df-hue, 255));
     --fg-muted: oklch(0.74 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
-    --fg-faint: oklch(0.59 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --fg-faint: oklch(0.64 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
     --border: oklch(0.3 calc(0.009 * var(--df-grey-c, 1)) var(--df-hue, 255));
     --border-strong: oklch(0.4 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
     --primary: oklch(0.79 calc(0.13 * var(--df-accent-c, 1)) var(--df-accent-hue, 257));

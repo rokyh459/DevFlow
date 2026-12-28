@@ -290,27 +290,27 @@
 .dt-dock-wrap { position: fixed; z-index: 60; bottom: var(--s-5); left: 0; right: 0; display: flex; justify-content: center; padding: 0 var(--s-3); pointer-events: none; }
 .dt-dock {
   display: flex; align-items: center; gap: 2px; max-width: 100%; padding: 5px; overflow-x: auto; border-radius: var(--r-pill);
-  background: var(--primary); color: var(--on-primary); box-shadow: var(--shadow-l); pointer-events: auto;
+  border: 1px solid var(--dock-line); background: var(--dock-bg); color: var(--dock-text); box-shadow: var(--shadow-float); pointer-events: auto;
   transform-origin: bottom center; will-change: opacity, scale, translate;
 }
 .dt-dock[data-state='open'] { animation: dock-in 0.34s var(--ease-float); }
 .dt-dock[data-state='closed'] { opacity: 0; scale: 0.96; translate: 0 12px; pointer-events: none; transition: opacity 0.16s cubic-bezier(0.4, 0, 1, 1), scale 0.16s cubic-bezier(0.4, 0, 1, 1), translate 0.16s cubic-bezier(0.4, 0, 1, 1); }
 @keyframes dock-in { from { opacity: 0.2; scale: 0.94; translate: 0 14px; } 55% { opacity: 1; } }
-.dt-dock-count { display: inline-flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-3) 0 2px; font: var(--t-meta); white-space: nowrap; color: color-mix(in oklch, var(--on-primary) 70%, transparent); }
+.dt-dock-count { display: inline-flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-3) 0 2px; font: var(--t-meta); white-space: nowrap; color: var(--dock-muted); }
 .dt-dock-num {
   display: grid; place-items: center; min-width: 1.75rem; height: 1.75rem; padding: 0 6px; border-radius: var(--r-pill);
-  background: var(--accent); color: var(--on-accent); font: var(--t-meta); font-weight: 600; font-variant-numeric: tabular-nums;
+  background: var(--dock-count); color: var(--on-dock-count); font: var(--t-meta); font-weight: 600; font-variant-numeric: tabular-nums;
   animation: pop-in var(--dur-2) var(--ease-float);
 }
-.dt-dock-rule { width: 1px; height: 1.25rem; margin: 0 var(--s-1); background: color-mix(in oklch, var(--on-primary) 18%, transparent); flex: none; }
+.dt-dock-rule { width: 1px; height: 1.25rem; margin: 0 var(--s-1); background: var(--dock-line); flex: none; }
 .dt-dock-btn {
   display: inline-flex; align-items: center; gap: 6px; height: 2.125rem; padding: 0 var(--s-3); border: 0; border-radius: var(--r-pill);
   background: none; color: inherit; font: var(--t-meta); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color var(--dur-1);
 }
-.dt-dock-btn:hover:not(:disabled) { background: color-mix(in oklch, var(--on-primary) 12%, transparent); }
-.dt-dock-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.dt-dock-btn.subtle { color: color-mix(in oklch, var(--on-primary) 75%, transparent); text-decoration: underline; text-underline-offset: 3px; }
-.dt-dock-btn.danger:hover { background: var(--red); color: white; }
+.dt-dock-btn:hover:not(:disabled) { background: var(--dock-hover); }
+.dt-dock-btn:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.dt-dock-btn.subtle { color: var(--dock-muted); text-decoration: underline; text-underline-offset: 3px; }
+.dt-dock-btn.danger:hover:not(:disabled) { background: var(--red-fill); color: var(--on-red); }
 .dt-dock-btn.icon { width: 2.125rem; padding: 0; justify-content: center; }
 .dt-dock-btn:disabled { opacity: 0.4; cursor: default; }
 

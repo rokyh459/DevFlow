@@ -12,21 +12,30 @@
 [data-palette='onyx'] { --hue: 255; --accent-hue: 257; --grey-c: 0; --accent-c: 0; }
 
 /* Crimson: what is wrong or deletes things leans to orange, so it isn't taken for the accent. */
-:root[data-palette='crimson'][data-theme='light'] { --red: oklch(0.56 0.18 35); }
+:root[data-palette='crimson'][data-theme='light'] { --inline-action: oklch(0.42 0.07 16); --red: oklch(0.55 0.17 35); --red-fill: oklch(0.55 0.17 35); }
 :root[data-palette='crimson'][data-theme='dark'] {
-  --red: oklch(0.76 0.15 45);
+  --red: oklch(0.76 0.15 45); --red-fill: oklch(0.55 0.16 38);
+  /* Red words on every card read as a warning. */
+  --inline-action: oklch(0.84 0.05 16);
   /* Deeper than the other accents: as light as they are, crimson is pink. */
   --accent: oklch(0.63 0.22 20); --accent-hover: oklch(0.69 0.2 20); --accent-text: oklch(0.71 0.18 20); --accent-soft: oklch(0.63 0.22 20 / 0.18);
   --focus: oklch(0.65 0.21 20); --chart: oklch(0.63 0.22 20);
 }
 
-/* Emerald: beside what is done (green), what is being done is blue. */
-:root[data-palette='emerald'] :is(.project-bar, .project-legend) [data-part='doing'] { --part: var(--blue); }
+/* A plain doc's tile is grey: in crimson it would pass for a PDF's, in onyx the white one is louder than the coloured. */
+:root:is([data-palette='crimson'], [data-palette='onyx']) .dt-card-tile.accent { --tile: var(--text-muted); --tint: 13%; }
+
+/* What is being done, beside what is done (green), is blue where the accent would say something else: green too in
+   emerald, a failure in crimson, nothing in onyx. */
+:root:is([data-palette='emerald'], [data-palette='crimson'], [data-palette='onyx']) :is(.project-bar, .project-legend) [data-part='doing'] { --part: var(--blue); }
 
 /* Onyx: black, white and no colour but the ones that mean something. The accent stands out by contrast alone. */
 :root[data-palette='onyx'][data-theme='light'] {
   --frame: oklch(0.12 0 0);
-  --bg-selected: oklch(0.885 0 0);
+  --bg-selected: oklch(0.915 0 0);
+  --inline-action: oklch(0.38 0 0);
+  /* The accent is black here, and so is the bar. */
+  --dock-count: oklch(0.92 0 0); --on-dock-count: oklch(0.18 0 0);
   --accent: oklch(0.25 0 0); --accent-hover: oklch(0.36 0 0); --accent-text: oklch(0.22 0 0); --accent-soft: oklch(0.2 0 0 / 0.09);
   --focus: oklch(0.4 0 0); --chart: oklch(0.38 0 0);
   --accent-gradient: linear-gradient(160deg, oklch(0.36 0 0), oklch(0.18 0 0));
@@ -34,10 +43,13 @@
 :root[data-palette='onyx'][data-theme='dark'] {
   --frame: oklch(0.165 0 0);
   --bg-page: oklch(0 0 0); --bg: oklch(0.15 0 0); --bg-raised: oklch(0.19 0 0); --bg-float: oklch(0.23 0 0); --bg-sunk: oklch(0.11 0 0);
-  --field-bg: oklch(0.13 0 0); --bg-hover: oklch(0.235 0 0); --bg-selected: oklch(0.3 0 0);
+  --field-bg: oklch(0.13 0 0); --bg-hover: oklch(0.235 0 0); --bg-selected: oklch(0.275 0 0);
   --border: oklch(0.3 0 0); --border-muted: oklch(0.23 0 0); --border-strong: oklch(0.42 0 0);
   --window-frame: oklch(0.225 0 0); --window-card: oklch(0.15 0 0); --bg-modal: oklch(0.19 0 0);
-  --accent: oklch(0.9 0 0); --accent-hover: oklch(0.97 0 0); --accent-text: oklch(0.93 0 0); --accent-soft: oklch(1 0 0 / 0.13);
+  --accent: oklch(0.9 0 0); --accent-hover: oklch(0.97 0 0); --accent-text: oklch(0.93 0 0); --accent-soft: oklch(1 0 0 / 0.1);
+  /* White words would be as loud as the title beside them. */
+  --inline-action: oklch(0.82 0 0);
+  --dock-bg: oklch(0.235 0 0);
   --focus: oklch(0.8 0 0); --chart: oklch(0.82 0 0);
 }
 
