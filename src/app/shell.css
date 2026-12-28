@@ -356,16 +356,19 @@ html.nav-dragging .nav-edit-btn { visibility: hidden; }
   position: sticky; top: calc(var(--s-3) - var(--page-top)); z-index: 9;
   margin: calc(-1 * var(--page-top)) calc(-1 * var(--page-x)) 0; padding: var(--page-top) var(--page-x) 0; background: var(--bg-page);
 }
-/* The page's content fades out as it slides under the header, the way the sidebar's list fades at its edge: the
-   fade starts where the header ends (--head, set by Shell.tsx), and the header itself is never faded. */
-.main.scroll-shadows #main {
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--fade-bottom)), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--fade-bottom)), transparent);
+/* The page's content fades out as it slides under the header, the way the sidebar's list fades at its edge: the fade starts
+   where the header ends (--head, set by Shell.tsx). Two strips of the page's own colour over it, not a mask like in smaller
+   lists: with a mask the browser puts the whole page together again for every frame of a scroll. */
+@property --head { syntax: '<length>'; inherits: false; initial-value: 0px; } /* inherited, each change would style the whole page again */
+.main.scroll-shadows #main { mask-image: none; -webkit-mask-image: none; isolation: isolate; }
+.main > .scroll-area-glass::before, .main > .scroll-area-glass::after {
+  content: ''; position: absolute; z-index: 20; left: 0; right: 0; height: 24px; pointer-events: none;
+  opacity: 0; transition: opacity var(--dur-3) var(--ease-out);
 }
-.main.scroll-shadows[data-scroll-top='true'] #main {
-  -webkit-mask-image: linear-gradient(to bottom, #000 var(--head, 0px), transparent var(--head, 0px), #000 calc(var(--head, 0px) + var(--fade-top)), #000 calc(100% - var(--fade-bottom)), transparent);
-  mask-image: linear-gradient(to bottom, #000 var(--head, 0px), transparent var(--head, 0px), #000 calc(var(--head, 0px) + var(--fade-top)), #000 calc(100% - var(--fade-bottom)), transparent);
-}
+.main > .scroll-area-glass::before { --head: inherit; top: var(--head); background: linear-gradient(to bottom, var(--bg-page), transparent); }
+.main > .scroll-area-glass::after { bottom: 0; background: linear-gradient(to top, var(--bg-page), transparent); }
+.main[data-scroll-top='true'] > .scroll-area-glass::before, .main[data-scroll-bottom='true'] > .scroll-area-glass::after { opacity: 1; }
+html.settling .main > .scroll-area-glass::before, html.settling .main > .scroll-area-glass::after { transition: none; }
 /* What is scrolled to (a focused row, a link to a heading) lands under the header, not behind it. */
 #main { scroll-padding-top: 7.5rem; }
 /* What's under a page's tabs: a quick fade in place when the tab changes. */

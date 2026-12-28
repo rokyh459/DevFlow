@@ -5,7 +5,7 @@ import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from 
 import { useLiveQuery } from 'dexie-react-hooks'
 import { RotateCcw, File as FileIcon, Github, HardDrive, Images, Loader2, MoreHorizontal, Paperclip } from 'lucide-react'
 import type { Doc } from '../../../core/model/schemas'
-import type { FileStore } from '../../../core/google/files'
+import type { FileStore } from '../../../core/google/fileStore'
 import type { DriveFile } from '../../../core/google/api'
 import { pickFromPhotos } from '../../../core/google/photos'
 import { webPicture } from '../../../core/media/picture'

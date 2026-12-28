@@ -1,6 +1,6 @@
 import JSZip from 'jszip'
 import { expect, test, vi } from 'vitest'
-import { pack } from '../src/app/downloads'
+import { pack } from '../src/app/downloadWork'
 import { execute } from '../src/core/actions/registry'
 import { Bundle, safeName } from '../src/core/export/bundle'
 import { folderFiles, LOOSE, projectFiles, recordFiles, snippetName } from '../src/core/export/records'

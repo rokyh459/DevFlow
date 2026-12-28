@@ -36,8 +36,13 @@ function stylesFirst(): Plugin {
   return { name: 'styles-first', apply: 'serve', transformIndexHtml: { order: 'pre', handler: (html, { server }) => withStyles(html, server?.config.root === __dirname ? '' : `/@fs${__dirname}`) } }
 }
 
+/** The parts of src/ui come through one index file, and importing one does nothing by itself: a page then loads only those it uses. */
+function uiParts(): Plugin {
+  return { name: 'ui-parts', apply: 'build', transform: (_, id) => (/\/src\/ui\/[^?]*\.tsx?$/.test(id) ? { moduleSideEffects: false } : null) }
+}
+
 export default defineConfig({
-  plugins: [react(), pdfjsData(), snapshotLast(), stylesFirst()],
+  plugins: [react(), pdfjsData(), snapshotLast(), stylesFirst(), uiParts()],
   base: './',
   // The diagram's painter loads its layout engine only when it is needed, which a classic worker can't.
   worker: { format: 'es' },

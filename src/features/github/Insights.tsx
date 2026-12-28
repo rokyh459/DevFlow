@@ -149,11 +149,11 @@ function ChangeBars({ weeks }: { weeks: Week[] }) {
 }
 
 const Table = ({ caption, head, rows }: { caption: string; head: string[]; rows: string[][] }) => (
-  <table className="visually-hidden">
+  <div className="visually-hidden"><table>
     <caption>{caption}</caption>
     <thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead>
     <tbody>{rows.map(r => <tr key={r[0]}>{r.map((c, i) => (i ? <td key={i}>{c}</td> : <th key={i}>{c}</th>))}</tr>)}</tbody>
-  </table>
+  </table></div>
 )
 
 /** Who wrote it: everyone's share of the lines added or of the commits, with their weeks as a small trend. */

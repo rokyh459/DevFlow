@@ -83,8 +83,9 @@
 .dbx { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: var(--s-5); align-items: start; }
 /* No box of its own: like the list beside a doc, it lies on the page, and what is open is the card. */
 .dbx-tree {
-  position: sticky; top: calc(var(--head, 4.5rem) + var(--s-2)); display: flex; flex-direction: column; min-width: 0;
-  max-height: calc(100dvh - var(--head, 4.5rem) - 5rem);
+  --head: 4.5rem;  /* until Shell.tsx sets it */
+  position: sticky; top: calc(var(--head) + var(--s-2)); display: flex; flex-direction: column; min-width: 0;
+  max-height: calc(100dvh - var(--head) - 5rem);
 }
 .dbx-tree-head { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); margin-bottom: var(--s-2); }
 .dbx-tree-list { flex: 0 1 auto; min-height: 0; }

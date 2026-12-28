@@ -1,6 +1,7 @@
 import { fromErdDoc } from '../erd/block'
 import YAML from 'yaml'
 import { isValid as isUlid } from 'ulid'
+import { gitBlobSha } from './paths'
 import { base64ToBytes } from '../github/client'
 import { ENTITY_META, ENTITY_SCHEMAS, ENTITY_TYPES, type Doc, type EntityRecord, type EntityType } from '../model/schemas'
 
@@ -14,18 +15,6 @@ import { ENTITY_META, ENTITY_SCHEMAS, ENTITY_TYPES, type Doc, type EntityRecord,
 
 export const FORMAT_VERSION = 3
 
-const encoder = new TextEncoder()
-
-/** The id git gives a file, so local content can be compared with the repo without downloading it. */
-export async function gitBlobSha(content: string | Uint8Array): Promise<string> {
-  const body = typeof content === 'string' ? encoder.encode(content) : content
-  const header = encoder.encode(`blob ${body.byteLength}\0`)
-  const bytes = new Uint8Array(header.byteLength + body.byteLength)
-  bytes.set(header)
-  bytes.set(body, header.byteLength)
-  const digest = await crypto.subtle.digest('SHA-1', bytes)
-  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('')
-}
 export const base64Sha = (data: string) => gitBlobSha(base64ToBytes(data))
 
 const extOf = (type: EntityType, record: EntityRecord) => {
@@ -34,10 +23,7 @@ const extOf = (type: EntityType, record: EntityRecord) => {
 }
 export const pathFor = (type: EntityType, record: EntityRecord) => `${ENTITY_META[type].table}/${record.id}.${extOf(type, record)}`
 
-export const filePath = (doc: Doc) => {
-  const ext = /\.([a-z0-9]{1,8})$/i.exec(doc.file?.name ?? '')?.[1]?.toLowerCase() ?? 'bin'
-  return `files/${doc.id}.${ext}`
-}
+export { filePath, gitBlobSha } from './paths'
 
 export interface ParsedPath { type: EntityType; stem: string; ext: string; canonical: boolean }
 

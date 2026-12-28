@@ -9,7 +9,7 @@ html[data-surface='phone'] *::-webkit-scrollbar { display: none; }
 
 /* ── The frame: a dark top with the header, and the page on a sheet over it. The same on every page. */
 html[data-surface='phone'] .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); background: var(--bg-page); }
-html[data-surface='phone'] .main.scroll-shadows { --fade-top: 0px; }
+html[data-surface='phone'] .main > .scroll-area-glass::before { content: none; }
 html[data-surface='phone'] .page-icon { display: none; }
 html[data-surface='phone'] .page { --page-x: var(--s-4); --sheet-r: 1.75rem; max-width: none; padding: 0; gap: 0; }
 /* What stands on the dark top takes the light colours, whatever the theme. */

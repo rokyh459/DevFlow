@@ -3,6 +3,9 @@ import { File } from 'lucide-react'
 import { Ghost, ScrollArea, TableBar, cx } from '../../ui'
 import { useHoldSnapshot } from '../../app/snapshot'
 
+/** What Shell.tsx measured before this was there. */
+const underHead = (el: HTMLElement | null) => { const at = document.getElementById('main')?.parentElement?.style.getPropertyValue('--head'); if (el && at) el.style.setProperty('--head', at) }
+
 /** While a part of the page that is loaded on its own arrives. */
 export const Later = ({ children }: { children: React.ReactNode }) => <React.Suspense fallback={<BlockGhost />}>{children}</React.Suspense>
 /** Where something large is about to be: the diagram, the SQL editor. */
@@ -51,7 +54,7 @@ export function PaneHead({ icon, title, sub, views, actions }: { icon: React.Rea
 /** What a server holds, beside what is open: the search stays, the list scrolls under it. */
 export function Tree({ label, head, foot, children }: { label: string; head: React.ReactNode; foot?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <nav className="dbx-tree" aria-label={label}>
+    <nav className="dbx-tree" aria-label={label} data-under-head ref={underHead}>
       <div className="dbx-tree-head">{head}</div>
       <ScrollArea className="dbx-tree-list" focusable={false}>{children}</ScrollArea>
       {foot && <div className="dbx-tree-foot">{foot}</div>}

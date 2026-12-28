@@ -1,6 +1,6 @@
 import { db, getKV } from '../../database/db'
 import { emitChange } from '../events'
-import { gitBlobSha } from '../sync/files'
+import { gitBlobSha } from '../sync/paths'
 import { getGoogle } from './auth'
 
 /*

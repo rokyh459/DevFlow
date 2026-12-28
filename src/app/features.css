@@ -541,9 +541,16 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 .split > .split-more.btn { padding: 0 var(--s-2); border-top-left-radius: 4px; border-bottom-left-radius: 4px; }
 
 /* ── Home, projects, overview ── */
-/* Home: numbers, charts, then the lists. Charts and lists share their columns, so the edges line up. */
-.home-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(18rem, 1fr); gap: var(--s-6); align-items: start; }
-.home-charts { align-items: stretch; }
+/* Home and a project's Overview: a summary over the whole width, then two columns, the same two on both.
+   On Home each column ends with a feed: it takes the room that is left, so the columns end together. */
+.home-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(18rem, 1fr); gap: var(--s-6); align-items: stretch; }
+.home-grid > .stack { display: flex; flex-direction: column; }
+/* Up to a line more than it has to show: the lines spread over what is left. 3.75rem: a line and the gap under it. */
+.home-feed { display: flex; flex-direction: column; flex: 1 0 auto; max-height: calc((var(--most) + 1) * 3.75rem + var(--control-h-s) + 2 * var(--s-5)); }
+.home-feed > .rows { flex: 1 1 0; min-height: calc(var(--least) * 3.75rem - var(--s-1)); grid-auto-rows: minmax(3.5rem, 1fr); }
+/* A side with nothing to show leaves its room to the other. */
+.home-grid:has(> .stack:empty) { grid-template-columns: minmax(0, 1fr); }
+.home-grid > .stack:empty { display: none; }
 .home-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-4); }
 .home-stats .stat-value { font-variant-numeric: normal; }
 .home-late { color: var(--red); font-weight: 500; }
@@ -557,6 +564,8 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 .time-card tbody th { font-weight: 600; }
 .time-card :is(th, td):last-child { padding-right: 0; text-align: right; }
 .time-usual { display: inline-flex; align-items: center; gap: var(--s-2); }
+/* In a list the status is a column of its own at the end; what only some tasks have comes before it. */
+.home-list .row-meta > .status-label { order: 1; }
 /* Home's lists: cards like the charts, with the rows' text lined up with the title and their highlight a little wider. */
 .home-count { margin-left: var(--s-2); color: var(--text-faint); font-weight: 400; }
 .home-list > .card-head { align-items: center; min-height: var(--control-h-s); }
@@ -684,9 +693,8 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 .project-next.late, .project-due.late { color: var(--red); }
 .project-due { margin-left: auto; }
 
-.overview { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); align-items: start; }
-.overview[data-aside] { grid-template-columns: minmax(0, 1fr) 20rem; }
-.overview .note-list { gap: var(--s-4); }
+.home-grid .note-list { grid-template-columns: minmax(0, 1fr); gap: var(--s-6); }
+.home-grid .card > .section .section-head h2 { font: var(--t-title); text-transform: none; letter-spacing: 0; color: var(--text); }
 .editable.goal { max-width: 46rem; font: 500 var(--fs-l)/1.4 var(--ff) !important; letter-spacing: -0.01em; text-wrap: pretty; }
 .standing { display: grid; gap: var(--s-3); }
 .standing > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-4); }
@@ -761,7 +769,7 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 .dt-card-title .cell-name { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
 /* A choice that reads as one more word on its line. */
 .dropdown-trigger.inline-pick { display: inline-flex; width: auto; height: auto; padding: 0; border: 0; border-radius: 4px; vertical-align: top; font: inherit; }
-.dropdown-trigger.inline-pick .dropdown-value { color: var(--accent-text); }
+.dropdown-trigger.inline-pick .dropdown-value { color: var(--inline-action); }
 .dropdown-trigger.inline-pick .dropdown-chevron { display: none; }
 .dropdown-trigger.inline-pick:is(:focus-visible, [aria-expanded='true']) { box-shadow: none; text-decoration: underline; text-underline-offset: 3px; }
 @media (hover: hover) { .dropdown-trigger.inline-pick:not(:disabled):hover { background: none; text-decoration: underline; text-underline-offset: 3px; } }
@@ -921,7 +929,11 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 .add-form { display: grid; gap: var(--s-4); max-width: 36rem; padding: var(--s-5); }
 .add-form footer { display: flex; justify-content: flex-end; }
 
-@media (max-width: 70rem) { .overview[data-aside], .home-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 70rem) {
+  .home-grid { grid-template-columns: minmax(0, 1fr); }
+  .home-grid > .stack:not(:empty) { display: contents; }
+  .home-feed { order: 1; }
+}
 /* Four in a row only where each has room for its words; else two and two, never three and one. */
 .home-stats-box { container: home-stats / inline-size; }
 @container home-stats (max-width: 46rem) { .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); } }
@@ -1155,7 +1167,7 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 }
 /* A web page, PDF or picture fits its room or scrolls inside itself: it takes exactly what's left under the header, with the same gap below it as above. */
 .page:has(.doc-enter > :is(.page-doc, .pdf)) { --fill-gap: var(--s-6); height: calc(100dvh - 2 * var(--frame-gap)); min-height: 34rem; gap: var(--fill-gap); padding-bottom: var(--fill-gap); grid-template-rows: auto minmax(0, 1fr); align-content: stretch; }
-.page:has(.doc-enter > :is(.page-doc, .pdf)) :is(.doc-split, .doc-scroll, .doc-scroll > .scroll-area-glass, .doc-scroll > .scroll-area-glass > .scroll-area-inner, .doc-enter, .doc-enter > *) { height: 100%; min-height: 0; }
+.page:has(.doc-enter > :is(.page-doc, .pdf)) :is(.doc-split, .doc-scroll, .doc-scroll > .scroll-area-glass, .doc-scroll > .scroll-area-glass > .scroll-area-inner, .doc-enter, .doc-enter > :is(.page-doc, .pdf)) { height: 100%; min-height: 0; }
 .page:has(.doc-enter > :is(.page-doc, .pdf)) .doc-scroll > .scroll-area-glass > .scroll-area-inner { padding-block: 0; margin-inline: 0; padding-inline: 0; }
 @media (max-width: 64rem) { .page:has(.doc-enter > :is(.page-doc, .pdf)) .doc-split { grid-template-rows: auto minmax(0, 1fr); } }
 @media (max-width: 56rem) { .page:has(.doc-enter > :is(.page-doc, .pdf)) { --fill-gap: var(--s-5); height: 100dvh; } }

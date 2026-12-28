@@ -5,9 +5,7 @@ import { create } from 'zustand'
 import { connectGoogle, getGoogle, GOOGLE_KEY, GoogleError, type GoogleAccount } from '../core/google/auth'
 import { wsKey } from '../core/workspace/scope'
 import { SERVICES, type GoogleService } from '../core/google/config'
-import { getFileStore, type FileStore } from '../core/google/files'
-import { runRepoAction } from '../core/actions/repoActions'
-import '../core/google/actions'
+import { getFileStore, type FileStore } from '../core/google/fileStore'
 import { currentLogin } from '../core/session'
 import { useUi } from './state'
 import { useGhosted } from '../ui/Ghost'
@@ -141,6 +139,7 @@ export function useGoogleData<T>(area: GoogleArea, key: string | null, load: () 
  */
 export async function googleAct<R = any>(name: string, input: unknown, opts: { quiet?: boolean; still?: boolean } = {}): Promise<R | null> {
   try {
+    const [{ runRepoAction }] = await Promise.all([import('../core/actions/repoActions'), import('../core/google/actions')])
     const { result, summary } = await runRepoAction(name, input, await currentLogin())
     if (!opts.quiet) useUi.getState().toast({ text: summary })
     if (!opts.still) touch(areaOf(name))

@@ -1,16 +1,3 @@
-import './actions/entities'
-import './actions/sources'
-import './actions/work'
-import './actions/importData'
-import './github/automation'
-import './notify/actions'
-import './actions/routine'
-import './actions/timer'
-import './actions/planDay'
-import './actions/journal'
-import './actions/autoHabits'
-import './actions/skills'
-import './actions/shortcuts'
 import { db } from '../database/db'
 import { activeWorkspaceId } from './workspace/registry'
 import { startIn } from './workspace/scope'
@@ -21,7 +8,7 @@ let entered: Promise<string> | null = null
 /** Pages: work in the active workspace. Before anything reads the database or a per-workspace key. */
 export const enterActiveWorkspace = () => (entered ??= activeWorkspaceId().then(id => { startIn(id); return id }))
 
-/** Open the active workspace's database and register every action. The old version's token is dropped: nothing uses it any more. */
+/** Open the active workspace's database. The actions come with actions/all.ts. The old version's token is dropped: nothing uses it any more. */
 export function bootstrap() {
   ready ??= (async () => {
     await enterActiveWorkspace()
