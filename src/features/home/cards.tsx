@@ -1,4 +1,4 @@
-import React, { type ReactNode } from 'react'
+import React, { Children, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { CalendarDays, CheckSquare, CircleDot, Code2, FileText, Flag, FolderKanban, Github, GitPullRequest, History, Mail, StickyNote, Video, Repeat, type LucideIcon } from 'lucide-react'
 import { db } from '../../database/db'
@@ -11,17 +11,19 @@ import { onPhone } from '../../app/surface'
 import { ago, plural } from '../../app/format'
 import { projectHref } from '../../app/hooks'
 import { href, setParams } from '../../app/router'
-import { ButtonLink, Card, CardHeader, Pill } from '../../ui'
+import { ButtonLink, Card, CardHeader, Pill, Paged } from '../../ui'
 import { time } from '../google/calendar-time'
 import type { Today } from '../google/Today'
 import { activityLines, whatOf } from './activity'
 
-/** A list on Home, in the same card as the charts: the title inside, the rows lined up with it. */
-export function ListCard({ title, count, all, children }: { title: string; count?: number; all?: { label: string; href: string }; children: ReactNode }) {
+const ROWS = 10
+/** A list on Home, in the same card as the charts: the title inside, the rows lined up with it. A long one has pages. */
+export function ListCard({ title, count, noun = ['item', 'items'], all, children }: { title: string; count?: number; noun?: readonly [string, string]; all?: { label: string; href: string }; children: ReactNode }) {
+  const rows = Children.toArray(children)
   return (
     <Card className="home-list">
       <CardHeader title={<>{title}{count !== undefined && <span className="home-count">{count}</span>}</>} actions={all && <ButtonLink size="s" variant="quiet" href={all.href}>{all.label}</ButtonLink>} />
-      <div className="rows">{children}</div>
+      {rows.length > ROWS ? <Paged items={rows} size={ROWS} noun={noun} label={`Pages of ${title}`}>{page => <div className="rows">{page}</div>}</Paged> : <div className="rows">{children}</div>}
     </Card>
   )
 }

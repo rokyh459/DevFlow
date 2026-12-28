@@ -15,7 +15,7 @@ import { branchInFolder, worktreeInFolder } from '../local/actions'
 import { customStatusOf } from '../../core/model/status'
 import { StatusSelect, useStatuses } from '../statuses/status'
 import { SIZE, type Project, type Task, type TaskLink } from '../../core/model/schemas'
-import { Button, Checkbox, Dropdown, IconButton, Menu, Select, TagInput, TaskCheck, WindowForm, WindowPanel, openWindow, useWindow, useWindows } from '../../ui'
+import { Button, Checkbox, Dropdown, IconButton, Menu, Select, TagInput, TaskCheck, WindowForm, WindowPanel, openWindow, useWindow, useWindows, Paged } from '../../ui'
 import { Markdown } from '../../ui/Markdown'
 import { act, copyLocation, projectHref, repoAct, useBusy, useProjects, useRecord, useRecords, useSnapshot, useTasks } from '../../app/hooks'
 import { downloadRecords } from '../../app/downloads'
@@ -41,6 +41,7 @@ import { onPhone } from '../../app/surface'
 import { priorityOptions, projectOptions } from '../../app/options'
 import { hasDraft } from '../../app/popupDrafts'
 
+const idOf = (t: Task) => t.id
 export function TaskDetail({ id }: { id: string }) {
   const task = useRecord('task', id)
   const project = useRecord('project', task?.projectId)
@@ -191,16 +192,16 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
       {(
         <section className="section">
           <div className="section-head"><h2>Subtasks {subtasks.length > 0 && <span className="count">{subtasks.filter(s => s.status === 'Done').length}/{subtasks.length}</span>}</h2></div>
-          <div className="rows">
-            {subtasks.map(s => <TaskRow key={s.id} task={s} project={project} byId={all.byId} />)}
+          <Paged items={subtasks} size={10} noun={['subtask', 'subtasks']} label="Pages of Subtasks" idOf={idOf}>{page => <div className="rows">
+            {page.map(s => <TaskRow key={s.id} task={s} project={project} byId={all.byId} />)}
             <QuickAdd placeholder="Add a subtask…" defaults={{ parentId: task.id, projectId: task.projectId }} />
-          </div>
+          </div>}</Paged>
         </section>
       )}
       {blocks.length > 0 && (
         <section className="section">
           <div className="section-head"><h2>Holds up <span className="count">{blocks.length}</span></h2></div>
-          <div className="rows">{blocks.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} />)}</div>
+          <Paged items={blocks} size={10} noun={['task', 'tasks']} label="Pages of Holds up">{page => <div className="rows">{page.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} />)}</div>}</Paged>
         </section>
       )}
       {handoffs.length > 0 && (
@@ -212,7 +213,9 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
       <section className="section">
         <div className="section-head"><h2>Notes {written.length > 0 && <span className="count">{written.length}</span>}</h2></div>
         <NoteComposer projectId={task.projectId} taskId={task.id} />
-        {written.length > 0 && <div className="note-feed">{written.map(n => <NoteItem key={n.id} note={n} />)}</div>}
+        {written.length > 0 && <Paged items={written} size={10} noun={['note', 'notes']} label="Pages of Notes">
+          {page => <div className="note-feed">{page.map(n => <NoteItem key={n.id} note={n} />)}</div>}
+        </Paged>}
       </section>
       <HistoryList targetId={task.id} />
       </div>

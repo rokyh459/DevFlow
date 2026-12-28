@@ -107,7 +107,8 @@ export function TaskTable({ project, scope = 'all', tasks, milestones = [], empt
   )
 }
 
-/** Under their status, a page at a time. What is finished folds away, unless it was looked for. */
+const idOf = (t: Task) => t.id
+/** Under their status, each with pages of its own. What is finished folds away, unless it was looked for. */
 function TaskList({ tasks, narrowed, row }: { tasks: Task[]; narrowed: boolean; row: (t: Task) => React.ReactNode }) {
   const mine = useStatuses()
   const choices = useStatusChoices('task')
@@ -118,13 +119,15 @@ function TaskList({ tasks, narrowed, row }: { tasks: Task[]; narrowed: boolean; 
   const open = groups.flatMap(g => of(g.value)).filter(t => !isClosed(t))
   const showDone = unfold || (narrowed && !open.length)
   return <>
-    {open.length > 0 && <Paged items={open} size={25} noun={NOUN}>{page => <div className="stack">{groups.map(g => {
-      const here = page.filter(t => statusValue(t, mine) === g.value)
-      return here.length ? <Section key={g.value} title={<span className="status-label">{g.icon}{g.label}</span>} count={of(g.value).length}><div className="rows">{here.map(row)}</div></Section> : null
-    })}</div>}</Paged>}
+    {open.length > 0 && <div className="stack">{groups.map(g => {
+      const here = of(g.value).filter(t => !isClosed(t))
+      return here.length ? <Section key={g.value} title={<span className="status-label">{g.icon}{g.label}</span>} count={here.length}>
+        <Paged items={here} size={10} noun={NOUN} label={`Pages of ${g.label}`} idOf={idOf}>{page => <div className="rows">{page.map(row)}</div>}</Paged>
+      </Section> : null
+    })}</div>}
     {done.length > 0 && (
       <Section title="Finished" count={done.length} actions={!(narrowed && !open.length) && <Button small variant="ghost" aria-expanded={showDone} onClick={() => setUnfold(s => !s)}>{showDone ? 'Hide' : 'Show'}</Button>}>
-        {showDone && <Paged items={done} size={25} noun={NOUN}>{page => <div className="rows">{page.map(row)}</div>}</Paged>}
+        {showDone && <Paged items={done} size={10} noun={NOUN} label="Pages of Finished">{page => <div className="rows">{page.map(row)}</div>}</Paged>}
       </Section>
     )}
   </>

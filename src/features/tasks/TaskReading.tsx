@@ -11,7 +11,7 @@ import { linkLabel } from '../../core/actions/entities'
 import { ago, dueLabel } from '../../app/format'
 import { act, projectHref, useRecord, useTasks } from '../../app/hooks'
 import { href, setParam } from '../../app/router'
-import { Checkbox, Pill, TaskCheck, WindowPanel } from '../../ui'
+import { Checkbox, Pill, TaskCheck, WindowPanel, Paged } from '../../ui'
 import { Markdown } from '../../ui/Markdown'
 import { HistoryList } from '../activity/HistoryList'
 import { StatusLabel, useStatuses } from '../statuses/status'
@@ -29,7 +29,7 @@ export function TaskReading({ task, project }: { task: Task; project: Project | 
   const list = (title: string, tasks: Task[]) => tasks.length > 0 && (
     <section className="section">
       <div className="section-head"><h2>{title} <span className="count">{title === 'Subtasks' ? `${tasks.filter(isClosed).length}/${tasks.length}` : tasks.length}</span></h2></div>
-      <div className="rows">{tasks.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} />)}</div>
+      <Paged items={tasks} size={10} noun={['task', 'tasks']}>{page => <div className="rows">{page.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} />)}</div>}</Paged>
     </section>
   )
   const written = (title: string, of: typeof notes) => of.length > 0 && (
