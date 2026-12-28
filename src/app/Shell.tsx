@@ -82,7 +82,7 @@ export function Shell({ children }: { children: ReactNode }) {
       frame = 0
       const head = el.querySelector('.page-top')
       const at = head ? Math.max(0, Math.round(head.getBoundingClientRect().bottom - el.getBoundingClientRect().top)) : 0
-      if (at !== last) { last = at; el.style.setProperty('--head', `${at}px`) }
+      if (at !== last) { last = at; for (const x of [el.parentElement!, ...el.querySelectorAll<HTMLElement>('[data-under-head]')]) x.style.setProperty('--head', `${at}px`) }
     }
     const soon = () => { if (!frame) frame = requestAnimationFrame(measure) }
     measure()

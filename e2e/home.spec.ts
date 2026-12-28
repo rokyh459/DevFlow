@@ -87,3 +87,37 @@ test('Home is a dashboard: numbers, charts, and everything can be made from it',
   await chart.getByRole('button', { name: 'Today' }).click()
   await expect(chart.locator('.chart-legend time')).toBeHidden()
 })
+
+test('the columns of Home end together, a project has the same ones, and the page ends with its last card', async ({ blank: page, github, extensionId }) => {
+  const { relay } = await seed(github)
+  await signIn(page, extensionId)
+  await page.setViewportSize({ width: 1600, height: 1000 })
+  const columns = () => page.locator('.home-grid:has(> .stack)').evaluate(g => [...g.children].map(c => {
+    const last = c.lastElementChild!, box = last.getBoundingClientRect(), rows = [...last.querySelectorAll('.row')]
+    return { left: Math.round(box.left), bottom: Math.round(box.bottom), under: Math.round(box.bottom - (rows.at(-1)?.getBoundingClientRect().bottom ?? 0)) }
+  }))
+  const feed = page.locator('.home-feed', { hasText: 'Recent activity' })
+  await expect(page.locator('.home-feed', { hasText: 'GitHub activity' })).toBeVisible()
+  const together = () => expect(async () => {
+    const [a, b] = await columns()
+    expect(Math.abs(a.bottom - b.bottom)).toBeLessThan(2)
+    // Filled with lines, not with room under them.
+    for (const c of [a, b]) expect(c.under).toBeLessThan(30)
+  }).toPass({ timeout: 10_000 })
+  await together()
+  const before = await feed.locator('.row').count()
+  // A longer list on the left: more lines on the right.
+  await page.evaluate(() => { document.querySelector<HTMLElement>('.home-grid > .stack > .card')!.style.minHeight = '700px' })
+  await expect.poll(() => feed.locator('.row').count()).toBeGreaterThan(before + 3)
+  await together()
+  const side = (await columns())[1].left
+  // Nothing hidden makes it scroll on past the last card.
+  await expect(page.locator('.home-heat .heat')).toBeVisible()
+  await expect.poll(() => page.locator('#main').evaluate(m => {
+    const box = [m, ...m.querySelectorAll('*'), m.parentElement!].find(e => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY))!
+    return Math.round(box.scrollHeight - (Math.max(...[...m.querySelectorAll('.card')].map(c => c.getBoundingClientRect().bottom)) - box.getBoundingClientRect().top + box.scrollTop))
+  })).toBeLessThan(80)
+  await page.evaluate(id => { location.hash = `#/projects/${id}` }, relay.id)
+  await expect(page.locator('.home-list', { hasText: 'Milestones' })).toBeVisible()
+  await expect(async () => expect((await columns())[1].left).toBe(side)).toPass({ timeout: 10_000 })
+})

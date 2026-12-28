@@ -36,7 +36,7 @@ html[data-surface='popup'] .corner { right: var(--s-5); bottom: var(--s-5); }
 /* Windows open over the stage, never over the header: its menu, bell and buttons stay in reach. */
 html[data-surface='popup'] .win { max-height: calc(100dvh - 3rem - var(--frame-gap)) !important; }
 html[data-surface='popup'] :is(.win[data-place='side'], .win:has(.note-window)) { top: 3rem !important; max-height: none !important; }
-html[data-surface='popup']:has(.dock:not([data-empty])) .win:not([data-place='side']) { max-height: calc(100dvh - 3rem - 72px) !important; }
+html[data-surface='popup'][data-docked] .win:not([data-place='side']) { max-height: calc(100dvh - 3rem - 72px) !important; }
 
 /* ── Header: on the frame, in the sidebar's colours */
 .p-head { display: flex; align-items: center; gap: 2px; height: 3rem; padding: 0 var(--s-2) 0 calc(var(--frame-gap) + 2px); flex: none; }

@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { db } from '../database/db'
 import type { Doc } from '../core/model/schemas'
 import { requestBackup } from '../core/sync/backup'
-import { filePath } from '../core/sync/files'
+import { filePath } from '../core/sync/paths'
 import { useUi } from './state'
 
 /*

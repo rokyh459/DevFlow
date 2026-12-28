@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, u
 import { createPortal, flushSync } from 'react-dom'
 import { create } from 'zustand'
 import { AppWindow, GripVertical, Minus, PanelRight, PictureInPicture2, TriangleAlert, X } from 'lucide-react'
-import { Portal, cx, reducedMotion, returnFocus, ringOn } from './core'
+import { Portal, cx, useMark, reducedMotion, returnFocus, ringOn } from './core'
 import { Button, IconButton } from './Button'
 import { ScrollArea } from './ScrollArea'
 import './windows.css'
@@ -221,8 +221,8 @@ export function useWindow() {
 function useMeta(id: string, title: string, name: string, width?: number, height?: number) {
   useLayoutEffect(() => { set(id, { title, name }) }, [id, title, name])
   useLayoutEffect(() => {
-    if (!width) return
-    const w = findWindow(id)!
+    const w = findWindow(id)
+    if (!width || !w) return  // closed before what is in it was here
     const wide = Math.min(width, innerWidth - 2 * EDGE)
     set(id, { width: wide, ...(height ? { height: Math.min(height, innerHeight - 2 * EDGE), y: Math.max(EDGE, Math.round((innerHeight - height) / 2)) } : {}), x: keepIn(w.x - (wide - w.width) / 2, w.y, wide).x })
   }, [id])
@@ -518,6 +518,8 @@ function Dock({ list }: { list: Win[] }) {
     setSpot(s)
     try { if (s) localStorage.setItem(DOCK_KEY, JSON.stringify(s)); else localStorage.removeItem(DOCK_KEY) } catch { /* not kept */ }
   }
+
+  useMark('docked', list.length > 0)
 
   // Kept on screen when the window gets smaller or the dock gets longer: it slides back in.
   useLayoutEffect(() => {

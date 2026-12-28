@@ -8,6 +8,7 @@
 import { backgroundUp, beforeNotification } from './chrome'
 import { call, hear } from './native'
 import { listReminders, planReminders } from './reminders'
+import '../../src/core/actions/all'
 import { bootstrap } from '../../src/core/bootstrap'
 import { execute } from '../../src/core/actions/registry'
 import { fillHabits } from '../../src/core/actions/autoHabits'

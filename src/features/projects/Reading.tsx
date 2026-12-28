@@ -35,7 +35,7 @@ function Body({ project }: { project: Project }) {
       {project.goal && <p className="goal">{project.goal}</p>}
       {data.tasks.length > 0 ? <Standing project={project} tasks={data.tasks} /> : <EmptyState compact art="tasks" title="No tasks yet">Tasks sync from your computer.</EmptyState>}
       {card('In progress', doing)}
-      {card('Up next', next)}
+      {card('Ready to start', next)}
       {milestones.length > 0 && <ListCard title="Milestones" count={milestones.length} noun={['milestone', 'milestones']}>{milestones.map(({ milestone: m, phase, progress: p, state }) => {
         const due = dueLabel(m.targetDate)
         return <ListItem key={m.id} sign={<Flag size={16} />} tone={state === 'late' ? 'red' : state === 'active' ? 'accent' : undefined} title={m.title}

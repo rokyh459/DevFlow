@@ -8,6 +8,7 @@ import { saveSnapshotOnLeave } from './snapshot'
 import { keepPopupDrafts } from './popupDrafts'
 import { syncOnLeave } from './syncNow'
 import { SURFACE, inTab, type Surface } from './surface'
+import { loadActions, loadActionsWith } from '../core/actions/registry'
 import { enterActiveWorkspace } from '../core/bootstrap'
 import { setPageDraw } from '../core/drawing/offscreen'
 import { followWorkspaceSwitch } from './workspace'
@@ -23,6 +24,8 @@ const ROUTE_KEY = 'devflow-popup-route'
 export function mountApp(surface: Surface) {
   // Pages draw diagrams themselves; the service worker asks the offscreen document.
   setPageDraw((text, svg) => import('../core/drawing/draw').then(m => m.draw(text, svg)))
+  // Making a change needs every action; reading a page needs none. They come at the first change, or once the page is idle.
+  loadActionsWith(() => import('../core/actions/all'))
   document.documentElement.dataset.surface = surface
   SURFACE.current = surface
   applyTheme(useUi.getState().theme)
@@ -52,8 +55,11 @@ export function mountApp(surface: Surface) {
     windows = restoreWindows(WINDOW_CODE)
   }
   // Everything below reads the active workspace's database and sign-ins; a switch to another one reloads every page.
-  void Promise.all([enterActiveWorkspace(), windows]).then(() => { followWorkspaceSwitch(); render() })
+  void Promise.all([enterActiveWorkspace(), windows]).then(() => { followWorkspaceSwitch(); render(); whenIdle(() => void loadActions()?.catch(() => {})) })
 }
+
+/** After the page is up. Not every web view of the desktop app has requestIdleCallback. */
+const whenIdle = (run: () => void) => setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(run, { timeout: 5000 }) : run()), 1500)
 
 function render() {
   ReactDOM.createRoot(document.getElementById('root')!).render(

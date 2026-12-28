@@ -51,12 +51,12 @@ export function Menu<T>({ trigger, items: all, onPick, label, placement = 'botto
   const start = (at: 'first' | 'last', pointer: boolean) => { setInside(null); left.current = null; setByPointer(pointer); setOpen(at) }
   const close = (focus = true) => { setOpen(false); if (focus) triggerEl.current?.focus({ preventScroll: true }) }
   useOutsidePress(!!open, [triggerEl, menuRef], () => close(false))
-  // Focus can leave without a press (its button is hidden when the window gets narrow): Escape still closes it, and so does another page.
+  // Focus isn't in the menu yet as it opens, and can leave without a press (its button is hidden when the window gets narrow): Escape
+  // still closes it, and so does another page.
   useEffect(() => {
     if (!open) return
     const key = (e: KeyboardEvent) => {
-      const at = document.activeElement
-      if (e.key !== 'Escape' || menuRef.current?.contains(at) || triggerEl.current?.contains(at)) return
+      if (e.key !== 'Escape' || menuRef.current?.contains(document.activeElement)) return
       e.preventDefault(); e.stopPropagation(); setOpen(false)
     }
     const away = () => setOpen(false)

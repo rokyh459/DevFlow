@@ -1,3 +1,4 @@
+import '../core/actions/all' // a service worker can't load code later
 import { bootstrap } from '../core/bootstrap'
 import { execute } from '../core/actions/registry'
 import { decideApproval, tidyApprovals } from '../core/actions/repoActions'

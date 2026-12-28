@@ -114,8 +114,8 @@
   .win, .win[data-place='side'] { inset: auto 8px 8px !important; width: auto !important; height: auto !important; max-width: none; max-height: calc(100dvh - 3rem) !important; animation-name: win-rise; }
   /* A whole page in a window (a note, its text beside its details) takes the full height like a side one, not its content's. */
   .win[data-place='side'], .win:has(.note-window) { top: 8px !important; max-height: none !important; }
-  html:has(.dock:not([data-empty])) .win { bottom: 72px !important; }
-  html:has(.dock:not([data-empty])) .win:not([data-place='side']) { max-height: calc(100dvh - 6rem) !important; }
+  html[data-docked] .win { bottom: 72px !important; }
+  html[data-docked] .win:not([data-place='side']) { max-height: calc(100dvh - 6rem) !important; }
   @keyframes win-rise { from { translate: 0 calc(100% + 1rem); } }
   .win-edge, .win-place { display: none; }
   .win-bar { cursor: default; touch-action: auto; }
@@ -127,6 +127,8 @@
 @media (prefers-reduced-motion: reduce) { .win, .win[data-place] { animation: fade-in 0.2s; } .dock { transition: none; } }
 @media (forced-colors: active) { .win, .dock, .win-card { border: 1px solid CanvasText; } }
 
+/* html[data-docked] and html[data-rows-ticked] (ui.css) are set by the bars themselves. An html:has() or body:has() makes the
+   browser style the whole page again for every tooltip and menu that opens (tests/unit/css.test.ts). */
 /* Room for the dock under the end of a page, and the bar for selected rows goes above it. */
-html:has(.dock:not([data-empty])) .main-inner { padding-bottom: 6rem; }
-html:has(.dock:not([data-empty])) .dt-dock-wrap { bottom: 80px; }
+html[data-docked] .main-inner { padding-bottom: 6rem; }
+html[data-docked] .dt-dock-wrap { bottom: 80px; }

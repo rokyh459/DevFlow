@@ -17,6 +17,17 @@ export function useMergedRefs<T>(...refs: (React.Ref<T> | undefined)[]) {
 
 export const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
+const marks: Record<string, number> = {}
+/** A mark on <html> (data-<name>) while something is there, for styles elsewhere that make room for it. */
+export function useMark(name: string, on: boolean) {
+  useLayoutEffect(() => {
+    if (!on) return
+    marks[name] = (marks[name] ?? 0) + 1
+    document.documentElement.dataset[name] = ''
+    return () => { if (!--marks[name]) delete document.documentElement.dataset[name] }
+  }, [name, on])
+}
+
 /**
  * Keeps something mounted while it animates out. `state` is 'open' once it has been painted closed for one
  * frame (so the enter transition runs), and 'closed' while leaving; `mounted` goes false after `exitMs`.

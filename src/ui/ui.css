@@ -43,6 +43,7 @@ code, kbd, pre { font-family: var(--ff-mono); }
 .muted { color: var(--text-muted); }
 .faint { color: var(--text-faint); }
 .label { font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
+/* Not on a <table>: it stays as tall as its rows, and the page can be scrolled past its end. Put it in a box that has this. */
 .sr-only, .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 button.stretched { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: left; cursor: pointer; }
 .stretched::after { content: ''; position: absolute; inset: 0; border-radius: inherit; z-index: 1; }
@@ -93,11 +94,13 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
  * "shadow" is always the surface's own colour (page, sidebar, popover…), never a grey or black band.
  * It's a mask on the scroller, so the scrollbar (outside the scroller) and the surface's own border stay sharp.
  */
-@property --fade-top { syntax: '<length>'; inherits: true; initial-value: 0px; }
-@property --fade-bottom { syntax: '<length>'; inherits: true; initial-value: 0px; }
-@property --fade-left { syntax: '<length>'; inherits: true; initial-value: 0px; }
-@property --fade-right { syntax: '<length>'; inherits: true; initial-value: 0px; }
-.scroll-area { --fade-top: 0px; --fade-bottom: 0px; --fade-left: 0px; --fade-right: 0px; } /* nested areas don't inherit */
+@property --fade-top { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fade-bottom { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fade-left { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fade-right { syntax: '<length>'; inherits: false; initial-value: 0px; }
+/* They change while a page scrolls, so only the scroller gets them: inherited, every element of the page was styled again
+   with each step of the fade. What else reads them asks for them the same way. */
+.scroll-shadows > .scroll-area-glass, .scroll-shadows > .scroll-area-glass > .scroll-area-inner { --fade-top: inherit; --fade-bottom: inherit; --fade-left: inherit; --fade-right: inherit; }
 .scroll-shadows {
   --fade: 24px;
   transition: --fade-top var(--dur-3) var(--ease-out), --fade-bottom var(--dur-3) var(--ease-out),
@@ -899,6 +902,8 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
   border: 1px solid var(--border-muted);
 }
 .rows:empty { display: none; }
+/* A long list: the browser leaves out what is off the screen, from the 40th row on. The margin is for the divider above a row. */
+.rows > :is(.row, .row-family, .tick-row):nth-child(n + 40) { content-visibility: auto; contain-intrinsic-height: auto 2.5rem; overflow-clip-margin: 8px; }
 .row {
   position: relative; display: flex; align-items: center; gap: var(--s-3);
   min-height: 2.5rem; padding: var(--s-1) var(--s-3); border-radius: 12px;
@@ -955,7 +960,7 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 /* The bottom right corner (Corner.tsx): toasts, and under them the files being added. */
 .corner { position: fixed; z-index: 95; right: var(--s-5); bottom: var(--s-5); display: grid; gap: var(--s-2); justify-items: end; max-width: calc(100vw - 2 * var(--s-5)); pointer-events: none; transition: translate var(--dur-3) var(--ease-out); }
 /* Above the bar with what to do with the ticked rows, never over its buttons. */
-body:has(.dt-dock[data-state='open']) .corner { translate: 0 calc(-1 * (3rem + var(--s-3))); }
+html[data-rows-ticked] .corner { translate: 0 calc(-1 * (3rem + var(--s-3))); }
 .toasts { display: grid; gap: var(--s-2); justify-items: end; min-width: 0; pointer-events: none; }
 .toast {
   pointer-events: auto; display: flex; align-items: center; gap: var(--s-3); max-width: min(26rem, 100%);

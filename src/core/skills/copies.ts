@@ -1,7 +1,7 @@
 import { db } from '../../database/db'
 import { ActionError } from '../actions/registry'
 import { parseRepo, splitRepo, type FileWrite, type GitHub } from '../github/client'
-import { gitBlobSha } from '../sync/files'
+import { gitBlobSha } from '../sync/paths'
 import { AGENTS, DOCS, HOMES, INDEX, pointer, pointerPaths, put, readHead, readUpstream, take, UPSTREAM, type Change, type ProjectState, type Source } from './layout'
 import { blobText, filesAt, findSkill, type Found, type Library } from './library'
 
