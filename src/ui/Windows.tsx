@@ -229,7 +229,7 @@ function useMeta(id: string, title: string, name: string, width?: number, height
 }
 
 /** A form in a window: a card that scrolls, with the buttons on the frame under it. ⌘↵ submits. Takes what Modal takes. */
-export function WindowForm({ title, name, description, children, footer, size = 'm', question, onSubmit, onClose }: {
+export function WindowForm({ title, name, description, children, footer, size = 'm', fill, question, onSubmit, onClose }: {
   title: string
   /** What tells it apart in the dock, like the title being typed. Default: `title`. */
   name?: string
@@ -238,6 +238,8 @@ export function WindowForm({ title, name, description, children, footer, size = 
   /** Buttons at the bottom, secondary first, primary last. */
   footer?: ReactNode
   size?: 'm' | 'l' | 'xl'
+  /** One of its parts takes the height that is left, and scrolls by itself (`flex: 1 1 …; min-height`). */
+  fill?: boolean
   /** Only a yes or no: a small window that shows its whole title. Mark the safe button data-autofocus. */
   question?: boolean
   onSubmit?: (e: React.FormEvent<HTMLFormElement>) => void
@@ -261,7 +263,7 @@ export function WindowForm({ title, name, description, children, footer, size = 
       onKeyDown={(e: React.KeyboardEvent<HTMLElement>) => {
         if (onSubmit && !e.defaultPrevented && e.key === 'Enter' && (e.metaKey || e.ctrlKey) && e.currentTarget.contains(e.target as Node)) { e.preventDefault(); (e.currentTarget as HTMLFormElement).requestSubmit() }
       }}>
-      <ScrollArea className="win-card" innerClassName="win-body" focusable={false}>
+      <ScrollArea className="win-card" innerClassName={cx('win-body', fill && 'fill')} focusable={false}>
         {description && <p className="win-about">{description}</p>}
         {children}
       </ScrollArea>

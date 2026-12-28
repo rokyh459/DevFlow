@@ -7,7 +7,7 @@ import { openWindow } from '../../ui'
 
 /** Chooses a project's folder. */
 export const openFolderPicker = (project: Pick<Project, 'id' | 'name'>, from?: string | null) => openWindow(close => (
-  <PathPicker title={`Folder of ${project.name}`} what="folder" verb="Link" from={from} close={close} browse={local.browse} onChoose={async path => {
+  <PathPicker title={`Folder of ${project.name}`} what="folder" verb="Link" from={from} close={close} browse={local.browse} onChoose={async ([path]) => {
     const { folder } = await linkFolder(project.id, path)
     useUi.getState().toast({ text: `${project.name} is linked to ${folderName(folder)}` })
   }} />

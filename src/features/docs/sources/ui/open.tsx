@@ -27,7 +27,7 @@ export const openDetails = (record: Doc | Folder, link: string, file = '') =>
 /** Has a doc or folder that is here already listen to one on this computer. */
 export const openListen = (record: Doc | Folder, from?: string) => {
   const folder = isFolder(record), name = folder ? record.name : record.title
-  openWindow(close => <Suspense><Picker title={`“${name}” listens to`} what={folder ? 'folder' : 'file'} verb="Listen to" from={from} close={close} onChoose={async path => {
+  openWindow(close => <Suspense><Picker title={`“${name}” listens to`} what={folder ? 'folder' : 'file'} verb="Listen to" from={from} close={close} onChoose={async ([path]) => {
     const { listenTo } = await import('../connect')
     await listenTo(record, path)
     await lookNow(record.id)
@@ -35,14 +35,15 @@ export const openListen = (record: Doc | Folder, from?: string) => {
   }} /></Suspense>, { id: `source-pick:${record.id}`, icon: <FileSymlink size={16} /> })
 }
 
-/** Brings a file or a folder in, and listens to it. Only a project has folders. */
+/** Brings files and folders in, and listens to them. Only a project has folders. */
 export const openAdd = (place: { projectId: string | null; folderId: string | null }) =>
-  openWindow(close => <Suspense><Picker title="From this computer" what={place.projectId ? 'any' : 'file'} verb="Add" close={close} onChoose={async path => {
+  openWindow(close => <Suspense><Picker title="From this computer" what={place.projectId ? 'any' : 'file'} verb="Add" many close={close} onChoose={async paths => {
     const { addFrom } = await import('../connect')
-    const { id, kind, big } = await addFrom(path, place)
-    void lookNow(id)
+    const { ids, folders, big, deaf } = await addFrom(paths, place)
+    for (const id of ids) void lookNow(id)
     if (big) useUi.getState().toast({ text: `${plural(big, 'file')} over 5 MB left out`, tone: 'error' })
-    if (kind === 'folder') navigate(placeHref(place.projectId, 'docs'), { folder: id })
+    if (deaf.length) useUi.getState().toast({ text: `Added, but not listening to ${deaf[0]}${deaf.length > 1 ? ` (and ${deaf.length - 1} more)` : ''}`, tone: 'error' })
+    if (ids.length === 1 && folders.length) navigate(placeHref(place.projectId, 'docs'), { folder: folders[0] })
   }} /></Suspense>, { id: 'source-add', icon: <FolderSync size={16} /> })
 
 export const stopListening = async (link: string) => { await sources.unlink(link); await lookNow() }

@@ -25,15 +25,37 @@
 .folder-tree { position: relative; z-index: 1; display: flex; gap: var(--s-1); }
 
 /* Choosing one. */
-/* Always as tall, so the window stays still while the list gets shorter. */
-.folder-found { height: 20rem; display: grid; align-items: start; }
-.folder-found > .empty { align-self: center; }
-.folder-list { list-style: none; margin: 0; padding: var(--s-1); max-height: 20rem; overflow: auto; border: 1px solid var(--border-muted); border-radius: var(--r-control); }
-.folder-list button { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: 2.25rem; padding: 0 var(--s-2); border: 0; border-radius: var(--r-xs); background: none; color: var(--text); font: var(--t-body); text-align: left; cursor: pointer; }
+/* Always as tall, so the window stays still while the list gets shorter. A window that was made taller gives it all it has. */
+.folder-found { flex: 1 1 20rem; min-height: 12rem; display: flex; flex-direction: column; gap: var(--s-2); }
+.folder-found[data-many] { flex-basis: 30rem; min-height: 20rem; }
+.folder-found > .empty { margin-block: auto; }
+.folder-list { flex: 0 1 auto; min-height: 0; list-style: none; margin: 0; padding: var(--s-1); overflow: auto; border: 1px solid var(--border-muted); border-radius: var(--r-control); }
+.folder-found[data-many] > .folder-list { flex: 1 1 0; }
+.folder-list li { display: flex; align-items: center; border-radius: var(--r-xs); }
+.folder-list .check-row { flex: none; align-items: center; justify-content: center; width: 2.25rem; min-height: 2.25rem; }
+.folder-found .checkbox { margin-top: 0; }
+.folder-list .checkbox input { inset: -0.5625rem; width: 2.25rem; height: 2.25rem; }
+.folder-list li[data-on] { background: color-mix(in oklab, var(--accent) 10%, transparent); }
+.folder-all { flex: none; align-items: center; padding-left: calc(var(--s-1) + 0.625rem); }
+.folder-chosen { flex: none; display: flex; flex-direction: column; gap: var(--s-1); height: 7.5rem; padding-top: var(--s-1); }
+.folder-chosen > header { display: flex; align-items: center; justify-content: space-between; min-height: 1.75rem; font: var(--t-meta); font-weight: 600; }
+.folder-chosen > p { font: var(--t-meta); color: var(--text-muted); }
+.folder-chosen > ul { display: flex; flex-wrap: wrap; align-content: start; gap: var(--s-1); min-height: 0; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.folder-chosen li { display: flex; align-items: center; gap: var(--s-1); max-width: 100%; padding-left: var(--s-2); border-radius: var(--r-xs); background: var(--bg-hover); font: var(--t-meta); }
+.folder-chosen li > svg { flex: none; color: var(--text-muted); }
+.folder-chosen li > span { min-width: 0; overflow-wrap: anywhere; }
+.folder-chosen li > button { display: grid; place-items: center; flex: none; width: 1.75rem; height: 1.75rem; }
+.folder-chosen li > button { border: 0; border-radius: var(--r-xs); background: none; color: var(--text-muted); cursor: pointer; }
+.folder-chosen li > button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (hover: hover) { .folder-chosen li > button:hover { color: var(--text); } }
+@media (pointer: coarse) { .folder-chosen li > button { width: 2.75rem; height: 2.75rem; } .folder-list .check-row { width: 2.75rem; min-height: 2.75rem; } }
+.folder-list button { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-2); min-height: 2.25rem; padding: 0 var(--s-2); }
+.folder-list button { border: 0; border-radius: var(--r-xs); background: none; color: var(--text); font: var(--t-body); text-align: left; cursor: pointer; }
 .folder-list button > svg { flex: none; color: var(--text-muted); }
 .folder-list button > span:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 /* What Enter opens. */
 .folder-list button[data-first] { background: var(--bg-hover); }
+.folder-list button:disabled { cursor: default; color: var(--text-muted); }
 .folder-list button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 @media (hover: hover) { .folder-list button:hover { background: var(--bg-hover); } }
 @media (pointer: coarse) { .folder-list button { min-height: 2.75rem; } }

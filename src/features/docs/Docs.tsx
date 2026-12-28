@@ -263,7 +263,7 @@ function AttachFiles({ place }: { place: Place }) {
   const add = () => openAdd(typeof place === 'object' && place ? place : { projectId: place, folderId: null })
   if (!drive && !photos) return <>
     <label className="option-toggle"><Upload size={13} />Attach files{picker}</label>
-    <button type="button" className="option-toggle" onClick={add}><FolderSync size={13} />Listen to a file or folder</button>
+    <button type="button" className="option-toggle" onClick={add}><FolderSync size={13} />Listen to files and folders</button>
   </>
   const pick = (v: string) => {
     if (v === 'photos') { void fromPhotos(place); return }
@@ -280,7 +280,7 @@ function AttachFiles({ place }: { place: Place }) {
       { value: 'github', label: 'Into the GitHub backup', icon: <Github size={14} /> },
       ...(drive ? [{ value: 'drive', label: 'Into Google Drive', icon: <HardDrive size={14} /> }] : []),
       ...(photos ? [{ value: 'into-photos', label: 'Into Google Photos', icon: <Image size={14} /> }] : []),
-      { value: 'listen', label: 'A file or folder to listen to…', icon: <FolderSync size={14} /> },
+      { value: 'listen', label: 'Files and folders to listen to…', icon: <FolderSync size={14} /> },
       'divider', { heading: 'Pick one from' },
       ...(drive ? [{ value: 'from-drive', label: 'Google Drive…', icon: <HardDrive size={14} /> }] : []),
       ...(photos ? [{ value: 'photos', label: 'Google Photos…', icon: <Image size={14} /> }] : []),

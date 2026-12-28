@@ -59,6 +59,26 @@ async function put(ctx: ActionContext, doc: Doc | null, i: z.infer<typeof item>,
   return made
 }
 
+/** `folder`: the one that listens. Without it, new docs go in `folderId`. */
+type Into = { projectId: string | null; folderId: string | null; folder: string | null }
+async function putAll(ctx: ActionContext, items: z.infer<typeof item>[], { projectId, folderId, folder }: Into) {
+  const docs: Doc[] = []
+  for (const i of items) {
+    try {
+      const doc = i.docId ? await ctx.need('doc', i.docId) : null
+      if (i.remove) { if (doc) await ctx.trash('doc', doc.id, ctx.now); continue }
+      if (i.data === undefined) throw new ActionError('Its contents are missing.')
+      const into = doc ? null : folder ? await folderFor(ctx, projectId!, folder, i.path) : folderId
+      docs.push(await put(ctx, doc, i, { projectId, folderId: into }, { folder, path: i.path }))
+    } catch (e) {
+      // One transaction for all of them: which one stopped it has to be said.
+      if (e instanceof ActionError) throw new ActionError(`${i.path}: ${e.message}`, e.code)
+      throw e
+    }
+  }
+  return docs
+}
+
 defineAction({
   name: 'source.apply',
   title: 'Take in changes from this computer',
@@ -67,30 +87,42 @@ defineAction({
   input: z.object({
     projectId: z.string().nullable(), folderId: z.string().nullable().default(null).describe('Where new docs go'),
     folder: z.string().nullable().default(null).describe('The folder that listens; null for a doc by itself'),
-    newFolder: z.string().trim().min(1).optional().describe('Make that folder first, with this name, in folderId'),
     items: z.array(item).max(500),
   }).strict(),
-  async run(ctx, { projectId, folderId, folder, newFolder, items }) {
+  async run(ctx, { projectId, folderId, folder, items }) {
     if (projectId) await ctx.need('project', projectId)
-    if (newFolder) folder = (await ctx.create('folder', await beforeCreate('folder', ctx, { projectId, parentId: folderId, name: newFolder }))).id
     if (folder && !projectId) throw new ActionError('Only a folder in a project can listen.')
-    const docs: Doc[] = []
-    for (const i of items) {
-      try {
-        const doc = i.docId ? await ctx.need('doc', i.docId) : null
-        if (i.remove) { if (doc) await ctx.trash('doc', doc.id, ctx.now); continue }
-        if (i.data === undefined) throw new ActionError('Its contents are missing.')
-        const into = doc ? null : folder ? await folderFor(ctx, projectId!, folder, i.path) : folderId
-        docs.push(await put(ctx, doc, i, { projectId, folderId: into }, { folder, path: i.path }))
-      } catch (e) {
-        // One transaction for all of them: which one stopped it has to be said.
-        if (e instanceof ActionError) throw new ActionError(`${i.path}: ${e.message}`, e.code)
-        throw e
-      }
+    const docs = await putAll(ctx, items, { projectId, folderId, folder })
+    return { result: { docs }, summary: `Applied${items.length === 1 ? quoted(nameOf(items[0].path)) : ` ${items.length} files`} from this computer` }
+  },
+})
+
+defineAction({
+  name: 'source.add',
+  title: 'Add from this computer',
+  description: 'Bring files and whole folders of this computer into the docs.',
+  internal: true,
+  input: z.object({
+    projectId: z.string().nullable(), folderId: z.string().nullable().default(null).describe('Where they go'),
+    files: z.array(item).max(500).default([]),
+    folders: z.array(z.object({ name: z.string().trim().min(1), items: z.array(item).max(500) }).strict()).max(100).default([]),
+  }).strict(),
+  async run(ctx, { projectId, folderId, files, folders }) {
+    if (projectId) await ctx.need('project', projectId)
+    else if (folders.length) throw new ActionError('A folder needs a project to go in.')
+    const docs = await putAll(ctx, files, { projectId, folderId, folder: null }), made: { folder: string; docs: Doc[] }[] = [], names = new Set<string>()
+    for (const f of folders) {
+      // Two of the same name, from two places.
+      let name = f.name
+      for (let n = 2; names.has(name.toLowerCase()); n++) name = `${f.name} ${n}`
+      names.add(name.toLowerCase())
+      const { id } = await ctx.create('folder', await beforeCreate('folder', ctx, { projectId, parentId: folderId, name }))
+      made.push({ folder: id, docs: await putAll(ctx, f.items, { projectId, folderId: null, folder: id }) })
     }
-    const one = items.length === 1 ? quoted(nameOf(items[0].path)) : ` ${items.length} files`
-    const added = !!newFolder || (!folder && items.every(i => !i.docId))
-    return { result: { docs, folder }, summary: `${added ? 'Added' : 'Applied'}${newFolder ? quoted(newFolder) : one} from this computer` }
+    const count = (n: number, one: string) => (n ? [`${n} ${one}${n === 1 ? '' : 's'}`] : [])
+    const one = files.length ? nameOf(files[0].path) : folders[0]?.name ?? ''
+    const what = files.length + folders.length === 1 ? quoted(one) : ` ${[...count(files.length, 'file'), ...count(folders.length, 'folder')].join(' and ')}`
+    return { result: { docs, folders: made }, summary: `Added${what} from this computer` }
   },
 })
 

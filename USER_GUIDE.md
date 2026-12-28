@@ -323,7 +323,8 @@ picture or video. Point at the icon to read it in words; on a picture or video, 
 
 ## Docs that follow a file on your computer
 
-**Listen to a file or folder** in Docs adds a file or a whole folder from your computer and remembers where it came from. This needs the helper
+**Listen to files and folders** in Docs adds files and whole folders from your computer and remembers where they came from. Tick
+as many as you like, also in different folders. This needs the helper
 that also opens a project's folder. A doc or folder that is already there can listen too: **Listen to a file…** or **Listen to a folder…**
 in its menu.
 

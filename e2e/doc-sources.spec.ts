@@ -10,7 +10,7 @@ test.beforeEach(({ page }) => page.getByRole('navigation', { name: 'Project' }).
 const bar = (page: Page) => page.locator('.source-bar')
 /** Opens the picker and takes something by its whole path. */
 const add = async (page: Page, path: string, name: string) => {
-  await page.getByRole('button', { name: 'Listen to a file or folder' }).first().click()
+  await page.getByRole('button', { name: 'Listen to files and folders' }).first().click()
   const picker = page.getByRole('dialog', { name: 'From this computer' })
   await picker.getByLabel('File or folder', { exact: true }).fill(path)
   await picker.getByRole('button', { name: `Add ${name}` }).click()
@@ -95,6 +95,57 @@ test('a folder: every file in it is covered, each decided by itself or all at on
   await expect(bar(page).getByRole('button', { name: 'Choose where it is' })).toBeVisible({ timeout: 20_000 })
   await shot(page, 'folder-gone')
   await expect(page.locator('.dt')).toContainText('new')
+})
+
+test('several files and folders are chosen from folder after folder, and the list grows with the window', async ({ page, home }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  const at = join(home, 'code/shop')
+  for (const dir of ['docs/deep', 'notes']) mkdirSync(join(at, dir), { recursive: true })
+  for (const name of ['a.md', 'b.md', 'c.md', 'd.md', 'docs/one.md', 'docs/two.md', 'notes/n.md', ...Array.from({ length: 30 }, (_, i) => `more-${i}.md`)]) writeFileSync(join(at, name), `${name}\n`)
+  await page.getByRole('button', { name: 'Listen to files and folders' }).first().click()
+  const picker = page.getByRole('dialog', { name: 'From this computer' }), box = picker.getByLabel('File or folder', { exact: true })
+  const tray = picker.getByRole('region', { name: 'Chosen' }), tick = (name: string) => picker.getByRole('checkbox', { name: `Choose ${name}`, exact: true })
+  // Enter counts at once, also while nothing is listed yet.
+  await box.fill(at); await page.keyboard.press('Enter')
+  await picker.getByRole('button', { name: 'a.md', exact: true }).click()
+  await picker.getByRole('button', { name: 'c.md', exact: true }).click({ modifiers: ['Shift'] })
+  await expect(tray).toContainText('3 chosen')
+  await tick('b.md').click()
+  await expect(tick('b.md')).not.toBeChecked()
+  await tick('notes').click()
+  await picker.getByRole('button', { name: 'docs', exact: true }).click()
+  await tick('one.md').click()
+  await expect(tray).toContainText('4 chosen')
+  await expect(picker.getByRole('button', { name: 'Add 3 files and 1 folder' })).toBeEnabled()
+  await shot(page, 'picker-many')
+
+  // Its folder takes the place of what was chosen in it.
+  await picker.getByRole('button', { name: 'Up one folder' }).click()
+  await tick('docs').click()
+  await expect(tray.getByRole('listitem')).toHaveText(['a.md', 'c.md', 'notes', 'docs'])
+  await picker.getByRole('button', { name: 'docs', exact: true }).click()
+  await expect(tick('two.md')).toBeChecked(); await expect(tick('two.md')).toBeDisabled()
+  await picker.getByRole('button', { name: 'Up one folder' }).click()
+  await tray.getByRole('button', { name: 'Leave out c.md' }).click()
+
+  // A taller window shows more of the list, a lower one still has its buttons.
+  const list = picker.locator('.folder-list'), high = async () => (await list.boundingBox())!.height, before = await high()
+  const edge = async (dy: number) => {
+    const b = (await picker.boundingBox())!
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2, b.y + b.height + dy, { steps: 4 }); await page.mouse.up()
+  }
+  await edge(-120)
+  await expect.poll(high).toBeLessThan(before - 80)
+  await edge(180)
+  await expect.poll(high).toBeGreaterThan(before + 20)
+  await shot(page, 'picker-tall')
+  await picker.getByRole('button', { name: 'Add 1 file and 2 folders' }).click()
+  await expect(picker).toHaveCount(0)
+  await expect(page.locator('.folder-tile')).toHaveCount(2)
+  await expect(page.locator('.dt')).toContainText('a')
+  await expect(page.getByText('Added 1 file and 2 folders from this computer')).toBeVisible()
+  writeFileSync(join(at, 'docs/two.md'), 'changed\n')
+  await expect(page.locator('.folder-tile', { hasText: 'docs' })).toContainText('1 change', { timeout: 20_000 })
 })
 
 test('how often it looks is chosen: only when asked, it waits for Check now', async ({ page, home }) => {

@@ -23,7 +23,7 @@ const look = async (id: string): Promise<Checked> => { const all = await sources
 const sides = async (id: string) => (await look(id)).changes.map(c => [c.path, c.side])
 const bodyOf = async (id: string) => (await db.docs.get(id))!.body
 const use = async (id: string, take: 'disk' | 'app' | 'both') => { const c = await look(id); await apply(c, c.changes.map(change => ({ change, take }))) }
-const lastRun = async () => (await db.runs.orderBy('at').filter(r => !r.quiet && r.action === 'source.apply').last())!.id
+const lastRun = async () => (await db.runs.orderBy('at').filter(r => !r.quiet && r.action.startsWith('source.')).last())!.id
 
 beforeEach(() => { pc = newComputer(); helperHere() })
 afterEach(() => { for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true }) })
@@ -52,7 +52,7 @@ describe('what there is to decide', () => {
 })
 
 describe('a doc that listens to a file', () => {
-  const start = async (text = 'one\n\ntwo\n\nthree') => { write('plan.md', text); return (await addFrom(at('plan.md'), { projectId: (await project()).id, folderId: null })).id }
+  const start = async (text = 'one\n\ntwo\n\nthree') => { write('plan.md', text); return (await addFrom([at('plan.md')], { projectId: (await project()).id, folderId: null })).ids[0] }
 
   it('shows a change, takes it when applied, and asks again at the next one', async () => {
     const id = await start()
@@ -118,7 +118,7 @@ describe('a doc that listens to a file', () => {
 
   it('keeps two versions of a picture as two files', async () => {
     write('logo.png', new Uint8Array([1, 0, 2]))
-    const { id } = await addFrom(at('logo.png'), { projectId: (await project()).id, folderId: null })
+    const { ids: [id] } = await addFrom([at('logo.png')], { projectId: (await project()).id, folderId: null })
     write('logo.png', new Uint8Array([1, 0, 3]))
     await execute('doc.replaceFile', { id, data: 'AQAE' })
     await use(id, 'both')
@@ -138,7 +138,7 @@ describe('a doc that listens to a file', () => {
 describe('a folder that listens', () => {
   const start = async () => {
     write('spec/a.md', 'a'); write('spec/deep/b.md', 'b'); write('spec/deep/er/c.csv', '1,2')
-    return (await addFrom(at('spec'), { projectId: (await project()).id, folderId: null })).id
+    return (await addFrom([at('spec')], { projectId: (await project()).id, folderId: null })).ids[0]
   }
   const tree = async () => {
     const folders = new Map((await db.folders.toArray()).map(f => [f.id, f.name]))
@@ -205,7 +205,7 @@ describe('a folder that listens', () => {
 
 it('tells once about each change, and again about the next', async () => {
   write('plan.md', 'one')
-  const { id } = await addFrom(at('plan.md'), { projectId: (await project()).id, folderId: null }), now = sourcesSource
+  const { ids: [id] } = await addFrom([at('plan.md')], { projectId: (await project()).id, folderId: null }), now = sourcesSource
   expect(await now()).toEqual([])
   write('plan.md', 'two')
   const [first] = await now()
@@ -217,7 +217,7 @@ it('tells once about each change, and again about the next', async () => {
 
 it('looks in the background as often as was chosen, and never when only asked to', async () => {
   write('plan.md', 'one')
-  const { id } = await addFrom(at('plan.md'), { projectId: (await project()).id, folderId: null }), now = async () => (await sourcesSource()).length
+  const { ids: [id] } = await addFrom([at('plan.md')], { projectId: (await project()).id, folderId: null }), now = async () => (await sourcesSource()).length
   const start = Date.now(), clock = vi.spyOn(Date, 'now').mockReturnValue(start), after = (s: number) => clock.mockReturnValue(start + s * 1000)
   try {
     await sources.every(id, 300)
@@ -243,11 +243,34 @@ it('says the helper is too old to list files, instead of showing a folder withou
   await expect(sources.browse(at('spec'))).rejects.toThrow(/older than DevFlow. Reload/)
 })
 
+it('several files and folders come in together, listen each by itself, and are undone as one', async () => {
+  write('plan.md', 'plan'); write('x/notes/a.md', 'a'); write('y/notes/b.md', 'b'); write('y/plan.md', 'other plan')
+  const place = { projectId: (await project()).id, folderId: null }, all = ['plan.md', 'x/notes', 'y/notes', 'y/plan.md', 'plan.md']
+  const { ids, folders, deaf } = await addFrom(all.map(at), place)
+  expect([ids.length, folders.length, deaf]).toEqual([4, 2, []])
+  expect((await db.folders.toArray()).map(f => f.name).sort()).toEqual(['notes', 'notes 2'])
+  expect((await db.docs.toArray()).map(d => d.body).sort()).toEqual(['a', 'b', 'other plan', 'plan'])
+  write('y/plan.md', 'changed'); write('y/notes/b.md', 'B')
+  expect(await Promise.all(ids.map(async id => (await sides(id)).length))).toEqual([0, 1, 0, 1])
+  const run = (await db.runs.orderBy('at').filter(r => r.action === 'source.add').last())!
+  expect(run.summary).toBe('Added 2 files and 2 folders from this computer')
+  await undoRun(run.id)
+  expect((await db.docs.toArray()).every(d => d.deletedAt)).toBe(true)
+})
+
+it('brings in nothing when one of them can’t be read', async () => {
+  write('plan.md', 'plan')
+  const place = { projectId: (await project()).id, folderId: null }
+  await expect(addFrom([at('plan.md'), at('gone.md')], place)).rejects.toThrow('There is nothing at')
+  expect([await db.docs.count(), await sources.links()]).toEqual([0, []])
+  await expect(addFrom(Array.from({ length: 101 }, () => at('plan.md')), place)).rejects.toThrow('Choose up to 100')
+})
+
 it('on two computers: what one applies is offered to the other’s file, and both changed is put together', async () => {
   const device = async () => { const d = await newDevice(); await setUpBackup(client()); await syncBackup(client()); return d }
   const a = { db: await device(), pc }
   write('plan.md', 'one\n\ntwo\n\nthree')
-  const { id } = await addFrom(at('plan.md'), { projectId: (await project()).id, folderId: null })
+  const { ids: [id] } = await addFrom([at('plan.md')], { projectId: (await project()).id, folderId: null })
   await syncBackup(client())
   const b = { db: await device(), pc: newComputer() }
   const on = async <T>(d: { db: DevFlowDB; pc: typeof pc }, work: () => Promise<T>) => { useDatabase(d.db); pc = d.pc; pc.use(); return work() }
