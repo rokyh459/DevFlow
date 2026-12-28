@@ -19,6 +19,7 @@ import { ServerPage } from './Server'
 import { StoragePage } from './Storage'
 import { EngineMark, change, refreshDb, serverPath, useHelper, useLoad, useKnownServers, Opening, type HelperState } from './shared'
 import './databases.css'
+import { projectServerPath } from './Place'
 
 /**
  * #/databases, #/caches and #/storage: what this computer can reach of each kind, wherever it runs, and
@@ -47,8 +48,13 @@ function Services({ kind }: { kind: ServiceKind }) {
   if (!servers) return <Page title={title} icon={icon}><Ghost><CardGhosts kind={kind} /></Ghost></Page>
   const server = servers.find(s => s.id === id)
   if (!server) return <Page title={title} icon={icon}><EmptyState art="missing" title="This connection isn’t here" actions={<ButtonLink href={href(kind)}>All {title.toLowerCase()}</ButtonLink>}>It was removed, or is on another computer.</EmptyState></Page>
+  return <Opening.Provider value={!ready}><OpenServer key={server.id} server={server} /></Opening.Provider>
+}
+
+/** One connection, open. */
+export function OpenServer({ server }: { server: DbServer }) {
   const View = server.engine === 'mongodb' ? MongoPage : server.engine === 'redis' ? RedisPage : server.engine === 's3' ? StoragePage : ServerPage
-  return <Opening.Provider value={!ready}><View key={server.id} server={server} /></Opening.Provider>
+  return <View server={server} />
 }
 
 /** Connections still being looked up. */
@@ -147,7 +153,7 @@ export function ServerCard({ server, found, project, database = null, box: tick 
   const from = owner(server, found)
   return (
     <article className="item-card db-card">
-      <a className="stretched" href={href(serverPath(server), database !== null ? { db: database } : undefined)} aria-label={`Open ${name}`} />
+      <a className="stretched" href={href(project ? projectServerPath(project, server) : serverPath(server), database !== null ? { db: database } : undefined)} aria-label={`Open ${name}`} />
       <header>
         {tick}
         <EngineMark engine={server.engine} />

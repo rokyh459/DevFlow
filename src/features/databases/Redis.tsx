@@ -2,7 +2,6 @@ import React, { useCallback, useContext, useEffect, useRef, useState } from 'rea
 import { Clock, Copy, Eraser, KeyRound, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2, TriangleAlert, Unplug, X } from 'lucide-react'
 import { db, redis, type DbServer, type RedisKey, type RedisReply, type RedisValue } from '../../core/databases/client'
 import { confirmAction, openForm } from '../../app/FormDialog'
-import { Page } from '../../app/Shell'
 import { href, setParams, useRoute } from '../../app/router'
 import { useCommands } from '../../app/shortcuts'
 import { useUi } from '../../app/state'
@@ -16,6 +15,7 @@ import { Unreachable } from './Unreachable'
 import { Facts, lasted } from './ServerTabs'
 import { change, refreshDb, useDbTick, useLoad, Opening } from './shared'
 import { addCommand, patternOf, words } from './text'
+import { ServerFrame, usePlace } from './Place'
 
 /**
  * A Redis server (or Valkey, KeyDB, Dragonfly): its keys on the left, the open one's value on the right, a console, and
@@ -47,8 +47,8 @@ export function RedisPage({ server }: { server: DbServer }) {
     onSubmit: async ({ name }) => { if (name !== server.name) return 'That isn’t the server’s name.'; if (!(await run([['FLUSHDB']], `Emptied database ${index}`))) return 'It wasn’t emptied.'; setParams({ key: null }) },
   })
   return (
-    <Page title={server.name} crumbs={[{ label: 'Caches', href: href('caches') }]}
-      meta={<span className="db-meta">Redis · {server.host}:{server.port}{server.readOnly && ' · read-only'}</span>}
+    <ServerFrame server={server}
+      meta={<>Redis · {server.host}:{server.port}{server.readOnly && ' · read-only'}</>}
       views={<Segmented size="s" label="View" value={view} onChange={v => setParams({ tab: v === 'keys' ? null : v })} options={[{ value: 'keys', label: 'Keys' }, { value: 'console', label: 'Console' }, { value: 'server', label: 'Server' }]} />}
       actions={<>
         {view !== 'server' && <Select label="Database" searchable={false} value={String(index)} onChange={v => setParams({ db: v, key: null })}
@@ -63,7 +63,7 @@ export function RedisPage({ server }: { server: DbServer }) {
         : view === 'console' ? <Console key={index} server={server} index={index} />
           : view === 'server' ? <ServerView server={server} />
             : <Keys key={sure ? index : 'unknown'} server={server} index={index} sure={sure} elsewhere={full.filter(i => i !== index).map(i => [i, info.data!.keys[i]])} run={run} open={params.get('key')} />}
-    </Page>
+    </ServerFrame>
   )
 }
 
@@ -71,7 +71,7 @@ export function RedisPage({ server }: { server: DbServer }) {
 
 /** `sure`: which database it is is known. `elsewhere`: the others with keys, and how many. */
 function Keys({ server, index, sure, elsewhere, run, open }: { server: DbServer; index: number; sure: boolean; elsewhere: [number, number][]; run: Run; open: string | null }) {
-  const idle = useContext(Opening) || !sure
+  const idle = useContext(Opening) || !sure, { path } = usePlace(server)
   const [find, setFind] = useState('')
   const [asked, setAsked] = useState('')
   const [type, setType] = useState('')
@@ -124,7 +124,7 @@ function Keys({ server, index, sure, elsewhere, run, open }: { server: DbServer;
         <Ghost quiet on={waiting}>{waiting ? <TreeGhost rows={10} /> : <><ul className="dbx-list">
           {!state.busy && !state.error && !keys.length && <li className="dbx-none">{asked || type ? 'No key matches' : 'No keys yet'}</li>}
           {keys.map(k => (
-            <li key={k.key} className="db-key-row"><a className={cx('dbx-item', k.key === open && 'current')} aria-current={k.key === open ? 'page' : undefined} href={href(`caches/${server.id}`, { db: String(index), key: k.key })} title={k.key}>
+            <li key={k.key} className="db-key-row"><a className={cx('dbx-item', k.key === open && 'current')} aria-current={k.key === open ? 'page' : undefined} href={href(path, { db: String(index), key: k.key })} title={k.key}>
               <span className={cx('db-key-type', TONES[k.type])} aria-label={NAMES[k.type] ?? k.type}>{(NAMES[k.type] ?? k.type).slice(0, 1)}</span><span className="dbx-name">{k.key}</span>{k.ttl >= 0 && <Clock size={11} className="faint" aria-label={expires(k.ttl)} />}
             </a></li>
           ))}

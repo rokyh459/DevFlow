@@ -9,9 +9,10 @@ import { download, plural } from '../../app/format'
 import { Button, EmptyState, Ghost, IconButton, Input, Menu, Select, cx } from '../../ui'
 import { Grid, type Sort } from './Grid'
 import { openRowForm } from './RowForm'
-import { change, refreshDb, serverPath, useLoad } from './shared'
+import { change, refreshDb, useLoad } from './shared'
 import { quote, quoteName } from './sql'
 import { csvOf, insertsOf, jsonOf, parseCsv } from './text'
+import { usePlace } from './Place'
 
 const PAGES = [50, 100, 250, 500]
 const OPS: { value: FilterOp; label: string }[] = [
@@ -28,7 +29,7 @@ const STAND_IN = {
 
 /** A table's rows: filtered, sorted and paged by the server, changed in place or in a window, taken in and out as files. */
 export function RowsView({ server, database, t, estimate, editable }: { server: DbServer; database: string; t: TableRef; estimate: number | null; editable: boolean }) {
-  const { params } = useRoute()
+  const { params } = useRoute(), { path } = usePlace(server)
   // A link from a foreign key opens the row it points to.
   const [filters, setFilters] = useState<RowFilter[]>(() => (params.get('col') ? [{ column: params.get('col')!, op: 'eq', value: params.get('val') ?? '' }] : []))
   const [draft, setDraft] = useState(filters)
@@ -62,7 +63,7 @@ export function RowsView({ server, database, t, estimate, editable }: { server: 
   const reset = () => setSelected(new Set())
   const apply = (next: RowFilter[]) => { setFilters(next.filter(f => f.column && (bare(f.op) || f.value !== ''))); setPage(1); reset() }
   const links = Object.fromEntries((schema.data?.find(x => x.name === t.table && x.schema === t.schema)?.foreignKeys ?? []).filter(f => f.columns.length === 1)
-    .map(f => [f.columns[0], (v: string) => href(serverPath(server), { db: server.engine === 'sqlite' ? null : database, schema: f.schema, table: f.table, col: f.targets[0], val: v })]))
+    .map(f => [f.columns[0], (v: string) => href(path, { db: server.engine === 'sqlite' ? null : database, schema: f.schema, table: f.table, col: f.targets[0], val: v })]))
 
   const open = (i: number, copy = false) => {
     if (!data || !structure.data) return
