@@ -5,7 +5,6 @@ import {
 } from 'lucide-react'
 import { ENGINES, db, type DbDatabase, type DbServer, type DbTable, type TableRef } from '../../core/databases/client'
 import { confirmAction, openForm } from '../../app/FormDialog'
-import { Page } from '../../app/Shell'
 import { href, navigate, setParams, useRoute } from '../../app/router'
 import { useCommands } from '../../app/shortcuts'
 import { useUi } from '../../app/state'
@@ -18,9 +17,10 @@ import { RowsView } from './Rows'
 import { openServerForm } from './ServerForm'
 import { Unreachable } from './Unreachable'
 import { ActivityView, ObjectsView, UsersView } from './ServerTabs'
-import { alter, change, count, refreshDb, serverPath, useLoad } from './shared'
+import { alter, change, count, refreshDb, useLoad } from './shared'
 import { isPg, quote, tableName } from './sql'
 import { newView, openNewTable, StructureView, tableChange } from './Structure'
+import { ServerFrame, usePlace } from './Place'
 
 /** Loaded when first opened: the editor and the diagram are the big parts of this page. */
 const SqlConsole = React.lazy(() => import('./SqlConsole').then(m => ({ default: m.SqlConsole })))
@@ -30,7 +30,8 @@ const Diagram = React.lazy(() => import('./diagram/Diagram').then(m => ({ defaul
 export function ServerPage({ server }: { server: DbServer }) {
   const { params } = useRoute()
   const sqlite = server.engine === 'sqlite'
-  const database = sqlite ? 'main' : params.get('db')
+  const { path, only, away } = usePlace(server), asked = params.get('db')
+  const database = sqlite ? 'main' : only && !only.includes(asked ?? '') ? only[0] : asked
   const table = params.get('table')
   const schema = params.get('schema')
   const tab = params.get('tab')
@@ -39,10 +40,10 @@ export function ServerPage({ server }: { server: DbServer }) {
   const current = tables.data?.find(t => t.name === table && (t.schema ?? null) === (schema ?? (isPg(server) ? 'public' : null)))
   // System databases (mysql, information_schema, template1…) stay out of the way until asked for, in the tree and the list alike.
   const [system, setSystem] = useState(false)
-  const go = (to: { db?: string | null; schema?: string | null; table?: string | null; tab?: string | null }) => navigate(serverPath(server), to)
+  const go = (to: { db?: string | null; schema?: string | null; table?: string | null; tab?: string | null }) => navigate(path, to)
 
   const makeTable = () => openNewTable(server, database!, [...new Set((tables.data ?? []).map(t => t.schema).filter(Boolean))] as string[], t => go({ db: database, schema: t.schema, table: t.table, tab: 'structure' }))
-  useCommands({ 'data.refresh': refreshDb, 'data.table': !!database && !server.readOnly && makeTable, 'data.database': !sqlite && !server.readOnly && (() => pickServer('new-db')) })
+  useCommands({ 'data.refresh': refreshDb, 'data.table': !!database && !server.readOnly && makeTable, 'data.database': !sqlite && !server.readOnly && !only && (() => pickServer('new-db')) })
 
   const pickServer = (what: string) => {
     if (what === 'edit') openServerForm({ server })
@@ -78,7 +79,7 @@ export function ServerPage({ server }: { server: DbServer }) {
             if (v === 'new-schema') openForm({ title: 'New schema', icon: <FolderPlus size={16} />, submitLabel: 'Create schema', fields: [{ key: 'name', label: 'Name', required: true }], onSubmit: ({ name }) => alter(server, database, { action: 'createSchema', name }, `Created ${name}`) })
             if (v === 'backup') backUp(server, database)
             if (v === 'restore') restore(server, database)
-            if (v === 'drop') dropDatabase(server, database, () => go({}))
+            if (v === 'drop') dropDatabase(server, database, () => navigate(away))
           }}
             items={[
               ...(server.readOnly ? [] : [{ value: 'new-table', label: 'New table…', icon: <Plus size={14} /> }, { value: 'new-view', label: 'New view…', icon: <Eye size={14} /> }, ...(isPg(server) ? [{ value: 'new-schema', label: 'New schema…', icon: <FolderPlus size={14} /> }] : []), 'divider' as const]),
@@ -113,20 +114,20 @@ export function ServerPage({ server }: { server: DbServer }) {
   }
 
   return (
-    <Page title={server.name} crumbs={[{ label: 'Databases', href: href('databases') }]}
-      meta={<span className="db-meta">{ENGINES[server.engine].label} · {server.host}{!sqlite && ':' + server.port}{server.readOnly && ' · read-only'}</span>}
+    <ServerFrame server={server}
+      meta={<>{ENGINES[server.engine].label} · {server.host}{!sqlite && ':' + server.port}{server.readOnly && ' · read-only'}</>}
       actions={<>
         <IconButton small label="Read again" onClick={refreshDb}><RefreshCw size={15} className={dbs.loading || tables.loading ? 'spin' : undefined} /></IconButton>
         <Button size="s" variant="ghost" icon={<KeyRound size={14} />} onClick={() => openCredentials(server, sqlite ? null : database)}>Credentials</Button>
         <Menu label="Server actions" placement="bottom-end" onPick={pickServer}
-          items={[...(sqlite || server.readOnly ? [] : [{ value: 'new-db', label: 'New database…', icon: <Plus size={14} /> }]), ...(sqlite ? [] : [{ value: 'activity', label: 'Activity', icon: <Activity size={14} /> }]), { value: 'edit', label: 'Edit connection', icon: <Pencil size={14} /> }, 'divider', { value: 'disconnect', label: 'Disconnect', icon: <Unplug size={14} /> }]}
+          items={[...(sqlite || server.readOnly || only ? [] : [{ value: 'new-db', label: 'New database…', icon: <Plus size={14} /> }]), ...(sqlite || only ? [] : [{ value: 'activity', label: 'Activity', icon: <Activity size={14} /> }]), { value: 'edit', label: 'Edit connection', icon: <Pencil size={14} /> }, 'divider', { value: 'disconnect', label: 'Disconnect', icon: <Unplug size={14} /> }]}
           trigger={p => <IconButton small label="Server actions" {...p}><MoreHorizontal size={15} /></IconButton>} />
       </>}>
       <div className="dbx-frame"><div className="dbx">
         <Explorer server={server} databases={dbs.data} tables={tables.data} failed={!!dbs.error} create={sqlite || server.readOnly ? undefined : () => newDatabase(server, name => go({ db: name }))} unread={!!tables.error} database={database} table={table} schema={schema} system={system} setSystem={setSystem} />
         <section className="dbx-main" aria-label="Open database">{main}</section>
       </div></div>
-    </Page>
+    </ServerFrame>
   )
 }
 
@@ -151,22 +152,23 @@ export function Explorer({ server, databases, tables, failed, unread, create, da
   useEffect(() => setShut(false), [database, table])
   const thing = server.engine === 'mongodb' ? 'collection' : 'table'
   const words = find.trim().toLowerCase()
-  const shownDbs = (databases ?? []).filter(d => (system || !d.system || d.name === database) && (!words || d.name.toLowerCase().includes(words) || d.name === database))
+  const { path, only } = usePlace(server)
+  const shownDbs = (databases ?? []).filter(d => (only ? only.includes(d.name) : system || !d.system || d.name === database) && (!words || d.name.toLowerCase().includes(words) || d.name === database))
   const shownTables = (tables ?? []).filter(t => !words || tableName(t).toLowerCase().includes(words))
-  const hidden = (databases ?? []).filter(d => d.system).length
-  const link = (to: Record<string, string | null>) => href(serverPath(server), to)
+  const hidden = only ? 0 : (databases ?? []).filter(d => d.system).length
+  const link = (to: Record<string, string | null>) => href(path, to)
   return (
     <Tree label="Databases"
       head={!failed && <><SearchField value={find} onChange={v => { setFind(v); setShut(false) }} placeholder={database ? `Find a ${thing}…` : 'Find a database…'} aria-label={`Find a database or ${thing}`} size="s" />
-        {server.engine !== 'sqlite' && <div className="dbx-row">
-          <a className={cx('dbx-item', !database && 'current')} aria-current={!database ? 'page' : undefined} href={href(serverPath(server))}><Layers size={14} aria-hidden="true" /><span className="dbx-name">All databases</span></a>
+        {server.engine !== 'sqlite' && !only && <div className="dbx-row">
+          <a className={cx('dbx-item', !database && 'current')} aria-current={!database ? 'page' : undefined} href={href(path)}><Layers size={14} aria-hidden="true" /><span className="dbx-name">All databases</span></a>
           {create && <IconButton small label="New database" className="dbx-new" onClick={create}><Plus size={14} /></IconButton>}
         </div>}</>}
       foot={hidden > 0 && <button type="button" className="dbx-system" onClick={() => setSystem(!system)}>{system ? 'Hide' : 'Show'} {plural(hidden, 'system database')}</button>}>
       {failed ? <p className="dbx-none">Not connected</p> : <Ghost quiet on={!databases}>{!databases ? <TreeGhost rows={4} /> : <><ul className="dbx-list">
         {shownDbs.map(d => {
           const chosen = d.name === database, open = chosen && !shut, id = `${ids}-${d.name}`
-          const toggle = () => (chosen ? setShut(!shut) : navigate(serverPath(server), { db: d.name }))
+          const toggle = () => (chosen ? setShut(!shut) : navigate(path, { db: d.name }))
           return (
             <li key={d.name}>
               <div className="dbx-row">
@@ -203,12 +205,13 @@ export function Explorer({ server, databases, tables, failed, unread, create, da
 /* ── A server's databases ── */
 
 function DatabaseList({ server, databases, loading, open }: { server: DbServer; databases?: DbDatabase[]; loading: boolean; open: (name: string) => void }) {
+  const { path } = usePlace(server)
   const columns = useMemo<TableColumn<DbDatabase>[]>(() => [
-    { id: 'name', header: 'Database', hideable: false, card: 'title', sortValue: d => d.name, cell: d => <a className="cell-open" href={href(serverPath(server), { db: d.name })}><Database size={15} className="faint" /><span>{d.name}</span>{d.system && <Pill outline>System</Pill>}</a> },
+    { id: 'name', header: 'Database', hideable: false, card: 'title', sortValue: d => d.name, cell: d => <a className="cell-open" href={href(path, { db: d.name })}><Database size={15} className="faint" /><span>{d.name}</span>{d.system && <Pill outline>System</Pill>}</a> },
     ...(isPg(server) ? [] : [{ id: 'tables', header: 'Tables', width: '7rem', align: 'end' as const, card: 'meta' as const, sortValue: (d: DbDatabase) => d.tables, cardCell: (d: DbDatabase) => d.tables !== null && plural(d.tables, 'table'), cell: (d: DbDatabase) => count(d.tables) }]),
     { id: 'size', header: 'Size', width: '7rem', align: 'end', card: 'meta', sortValue: d => d.size, cardCell: d => d.size !== null && fileSize(d.size), cell: d => (d.size === null ? <span className="faint">—</span> : fileSize(d.size)) },
     { id: 'encoding', header: 'Encoding', width: '8rem', card: 'meta', sortValue: d => d.encoding, cell: d => <span className="muted">{d.encoding ?? '—'}</span> },
-  ], [server])
+  ], [server, path])
   return (
     <DataTable label="Databases" noun={['database', 'databases']} data={databases ?? []} loading={loading && !databases} columns={columns} getRowId={d => d.name}
         onRowOpen={d => open(d.name)} searchable={false} persistKey="db-databases" cards={false}
@@ -275,19 +278,20 @@ function TableList({ server, database, tables, loading, error, open, newTable: o
   server: DbServer; database: string; tables?: DbTable[]; loading: boolean; error?: string
   open: (t: DbTable, tab?: string) => void; newTable: () => void
 }) {
+  const { path } = usePlace(server)
   const schemas = [...new Set((tables ?? []).map(t => t.schema).filter(Boolean))] as string[]
   const views = !!tables?.some(t => t.kind === 'view')
   const columns = useMemo<TableColumn<DbTable>[]>(() => [
     { id: 'name', header: 'Name', hideable: false, card: 'title', sortValue: t => t.name, cell: t => {
       const Icon = t.kind === 'view' ? Eye : Table2
-      return <a className="cell-open" href={href(serverPath(server), { db: database, schema: t.schema, table: t.name })}><Icon size={15} className="faint" /><span>{t.name}</span></a>
+      return <a className="cell-open" href={href(path, { db: database, schema: t.schema, table: t.name })}><Icon size={15} className="faint" /><span>{t.name}</span></a>
     } },
     ...(schemas.length > 1 ? [{ id: 'schema', header: 'Schema', width: '8rem', card: 'subtitle' as const, sortValue: (t: DbTable) => t.schema, cell: (t: DbTable) => <span className="muted">{t.schema}</span> }] : []),
     ...(views ? [{ id: 'kind', header: 'Kind', width: '6rem', card: 'meta' as const, sortValue: (t: DbTable) => t.kind, cell: (t: DbTable) => <span className="muted">{t.kind === 'view' ? 'View' : 'Table'}</span> }] : []),
     { id: 'rows', header: 'Rows', width: '7rem', align: 'end', card: 'meta', sortValue: t => t.rows, cardCell: t => t.rows !== null && `${t.rows.toLocaleString()} rows`, cell: t => (t.rows === null ? <span className="faint">—</span> : <span title="The server’s estimate">{t.rows.toLocaleString()}</span>) },
     { id: 'size', header: 'Size', width: '7rem', align: 'end', card: 'meta', sortValue: t => t.size, cardCell: t => !!t.size && fileSize(t.size), cell: t => (t.size ? fileSize(t.size) : <span className="faint">—</span>) },
     { id: 'comment', header: 'Comment', card: 'plain', hiddenByDefault: true, sortValue: t => t.comment, cell: t => <span className="muted">{t.comment}</span> },
-  ], [server, database, schemas.length, views])
+  ], [server, path, database, schemas.length, views])
   return (
     <DataTable label={`Tables in ${database}`} noun={['table', 'tables']} data={tables ?? []} loading={loading && !tables} error={error} columns={columns} getRowId={t => `${t.schema}.${t.name}`}
       onRowOpen={t => open(t)} searchable={false} persistKey="db-tables" cards={false}

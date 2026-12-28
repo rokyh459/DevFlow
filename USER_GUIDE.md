@@ -545,7 +545,8 @@ Don't delete that file: without it, passwords you typed in have to be entered ag
 and what you copy or paste into a note yourself is backed up like the rest of the note.
 
 **In a project.** The **Data** tab of a project holds the connections it uses. **Pick from connected** ticks them from what you
-already have; **Connect new** adds a database, cache or object storage and puts it in the project. From the other side,
+already have. Under a ticked server, choose the databases this project uses, or leave it on **All databases**; each one you choose
+gets its own card, which opens it straight away. **⋯ → Choose databases…** on a card changes them later. The same window connects a new database, Redis cache or S3 storage. **Connect new** adds a database, cache or object storage and puts it in the project. From the other side,
 **⋯ → Projects…** on a connection picks its projects; one can be in several. **Take out of project** leaves the connection as
 it is. Containers from the project's own Compose file are put here by themselves; one you take out isn't put back. This is kept with the connection, so on this computer only.
 

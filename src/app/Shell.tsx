@@ -57,7 +57,7 @@ export function Shell({ children }: { children: ReactNode }) {
   // The page the app opened on doesn't animate in (a reload shows it in place); later pages do.
   // A project's tabs are one page: its header stays and only what's under it changes (ProjectPage).
   // Docs are one page too: switching docs keeps the docs list still and only the doc fades in (DocPage).
-  const page = route.path[0] === 'projects' && !route.path[3] ? route.path.slice(0, 2).join('/')
+  const page = route.path[0] === 'projects' && (!route.path[3] || route.path[2] === 'data') ? route.path.slice(0, 2).join('/')
     : route.path[0] === 'settings' ? 'settings'
     : route.path[0] === 'google' ? route.path.slice(0, 2).join('/') // a service is one page: a folder or a mail opens inside it
     : route.path[0] === 'projects' && route.path[2] === 'docs' && route.path[3] && !route.path[4] ? `${route.path.slice(0, 3).join('/')}/doc`

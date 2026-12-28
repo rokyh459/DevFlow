@@ -5,7 +5,6 @@ import { endpoint } from '../../core/databases/url'
 import { Bundle, safeName } from '../../core/export/bundle'
 import { base64ToBytes } from '../../core/github/client'
 import { confirmAction, openForm } from '../../app/FormDialog'
-import { Page } from '../../app/Shell'
 import { href, navigate, setParams, useRoute } from '../../app/router'
 import { useCommands } from '../../app/shortcuts'
 import { useUi } from '../../app/state'
@@ -23,6 +22,7 @@ import { Pane, PaneHead, Tree, TreeGhost } from './Pane'
 import { openServerForm } from './ServerForm'
 import { Unreachable } from './Unreachable'
 import { change, refreshDb, useLoad } from './shared'
+import { ServerFrame, usePlace } from './Place'
 
 /** S3 storage: buckets on the left, a bucket's folders and files on the right. Files go up in parts of 8 MB through the helper. */
 
@@ -33,12 +33,12 @@ const copyText = (text: string, what: string) => navigator.clipboard.writeText(t
 
 export function StoragePage({ server }: { server: DbServer }) {
   const { params } = useRoute()
-  const bucket = params.get('bucket'), prefix = params.get('prefix') ?? ''
+  const { path } = usePlace(server), bucket = params.get('bucket'), prefix = params.get('prefix') ?? ''
   const buckets = useLoad(`buckets:${server.id}:${server.host}:${server.port}:${server.user}:${server.password}`, () => s3.buckets(server))
   const [find, setFind] = useState('')
   const writable = !server.readOnly
-  const link = (b: string) => href(`storage/${server.id}`, { bucket: b })
-  const go = (b: string | null) => navigate(`storage/${server.id}`, { bucket: b })
+  const link = (b: string) => href(path, { bucket: b })
+  const go = (b: string | null) => navigate(path, { bucket: b })
   const create = () => openForm({
     title: 'New bucket', icon: <Archive size={16} />, submitLabel: 'Create bucket', fields: [{ key: 'name', label: 'Name', required: true, placeholder: 'my-app-uploads', hint: '3 to 63 small letters, numbers and dashes.' }],
     onSubmit: async ({ name }) => { if (!/^[a-z\d][a-z\d.-]{1,61}[a-z\d]$/.test(name)) return '3 to 63 small letters, numbers or dashes. No dash at either end.'; if (!(await change(() => s3.createBucket(server, name), `Created ${name}`))) return 'It wasn’t created.'; go(name) },
@@ -52,10 +52,10 @@ export function StoragePage({ server }: { server: DbServer }) {
   const columns = useMemo<TableColumn<{ name: string; createdAt: string | null }>[]>(() => [
     { id: 'name', header: 'Bucket', hideable: false, card: 'title', sortValue: b => b.name, cell: b => <a className="cell-open" href={link(b.name)}><Archive size={15} className="faint" /><span>{b.name}</span></a> },
     { id: 'created', header: 'Created', width: '9rem', card: 'meta', sortValue: b => b.createdAt, cell: b => <span className="muted">{b.createdAt ? ago(b.createdAt) : '—'}</span> },
-  ], [server.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  ], [path]) // eslint-disable-line react-hooks/exhaustive-deps
   const button = writable && !server.bucket && <Button size="s" icon={<Plus size={13} />} onClick={create}>New bucket</Button>
   return (
-    <Page title={server.name} crumbs={[{ label: 'Object storage', href: href('storage') }]} meta={<span className="db-meta">{endpoint(server)}{server.readOnly && ' · read-only'}</span>}
+    <ServerFrame server={server} meta={<>{endpoint(server)}{server.readOnly && ' · read-only'}</>}
       actions={<>
         <IconButton small label="Read again" onClick={refreshDb}><RefreshCw size={15} className={buckets.loading ? 'spin' : undefined} /></IconButton>
         <Button size="s" variant="ghost" icon={<KeyRound size={14} />} onClick={() => openCredentials(server, bucket)}>Credentials</Button>
@@ -78,7 +78,7 @@ export function StoragePage({ server }: { server: DbServer }) {
                   empty={{ art: 'repo', title: 'No buckets yet', body: 'Create the first one.', action: writable && !server.bucket && <Button variant="primary" icon={<Plus size={14} />} onClick={create}>New bucket</Button> }} /></>}
         </Pane></section>
       </div></div>
-    </Page>
+    </ServerFrame>
   )
 }
 

@@ -231,10 +231,15 @@ button.habit-check:focus-visible { outline: 2px solid var(--focus); outline-offs
 .day-ahead-row { display: flex; align-items: center; gap: var(--s-3); min-height: 3rem; }
 .day-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); align-items: start; }
 .day-main { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+/* Each row of routines is as wide as the column, so one alone or a last one leaves no hole beside the plan. */
+.day .routine-grid { display: flex; flex-wrap: wrap; }
+.day .routine-grid > * { flex: 1 1 min(24rem, 100%); min-width: 0; }
+/* On a narrow card the name and its time come first: the top of the page counts what is left. */
+@container (max-width: 28rem) { .day .routine-card .day-left:not([data-done]) { display: none; } }
 .day-cols[data-view='list'] > .plan, .day-cols[data-view='plan'] > .day-main { display: none; }
 @container (min-width: 60rem) {
   .day-view { display: none; }
-  .day-cols:not([data-only]) { grid-template-columns: minmax(0, 1fr) minmax(24rem, 30rem); }
+  .day-cols:not([data-only]) { grid-template-columns: minmax(0, 3fr) minmax(24rem, 2fr); }
   .day-cols:not([data-only]) > :is(.plan, .day-main) { display: grid; }
 }
 .day-unfinished ul { display: grid; gap: var(--s-3); margin-bottom: 0; padding: 0; list-style: none; }

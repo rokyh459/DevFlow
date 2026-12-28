@@ -798,11 +798,13 @@ function Empty({ icon, art, title, body, action, tone }: { icon?: ReactNode; art
 
 /* ════════════════════════════ Pager ════════════════════════════ */
 
-export function Pager({ page, pageCount, pageSize, pageSizes, total, noun, onPage, onPageSize, detached, open }: {
+export function Pager({ page, pageCount, pageSize, pageSizes, total, noun, onPage, onPageSize, detached, open, label = 'Pages' }: {
   page: number; pageCount: number; pageSize: number; pageSizes: number[]; total: number; noun: readonly [string, string]
   onPage: (p: number) => void; onPageSize?: (s: number) => void; detached?: boolean
   /** There are more than `total`, and nobody knows how many: "of 50+", and no way to the last page. */
   open?: boolean
+  /** Its name for screen readers, where a page has more than one. */
+  label?: string
 }) {
   const from = (page - 1) * pageSize + 1
   const to = Math.min(total, page * pageSize)
@@ -825,7 +827,7 @@ export function Pager({ page, pageCount, pageSize, pageSizes, total, noun, onPag
   useEffect(() => { if (thumb && !glide) { const r = requestAnimationFrame(() => setGlide(true)); return () => cancelAnimationFrame(r) } }, [thumb, glide])
 
   return (
-    <nav className={cx('dt-pager', detached && 'detached')} aria-label="Pages">
+    <nav className={cx('dt-pager', detached && 'detached')} aria-label={label}>
       <span className="dt-range-text" aria-live="polite">
         {from > to ? `Loading page ${page}…` : <><strong>{from.toLocaleString()}–{to.toLocaleString()}</strong> of {open ? `${total.toLocaleString()}+ ${noun[1]}` : plural(total, noun)}</>}
       </span>
@@ -943,17 +945,30 @@ export function SelectionDock<T>({ anchor, count, total, noun, onSelectAll, acti
 }
 
 /** A long list a page at a time, with the table's pager under it. A list that fits on one page shows no pager. */
-export function Paged<T>({ items, size = 20, noun, children }: { items: T[]; size?: number; noun: readonly [string, string]; children: (page: T[]) => ReactNode }) {
+export function Paged<T>({ items, size = 20, noun, label, idOf, children }: {
+  items: T[]; size?: number; noun: readonly [string, string]; label?: string; children: (page: T[]) => ReactNode
+  /** For a list with a line to add to it: what was just added is shown, also when it lands on another page. */
+  idOf?: (item: T) => string
+}) {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(size)
   const top = useRef<HTMLDivElement>(null)
   const count = Math.max(1, Math.ceil(items.length / pageSize))
   const at = Math.min(page, count)
+  const known = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    if (!idOf) return
+    const ids = items.map(idOf), before = known.current
+    known.current = new Set(ids)
+    const added = before ? ids.filter(id => !before.has(id)) : []
+    // Only what the person typed here: what an agent or a sync adds must not turn the page they read.
+    if (added.length === 1 && document.activeElement?.closest('form')) setPage(Math.floor(ids.indexOf(added[0]) / pageSize) + 1)
+  }, [items, idOf, pageSize])
   const go = (p: number) => { setPage(p); top.current?.scrollIntoView({ block: 'nearest' }) }
   return (
     <div ref={top} className="paged">
       {children(items.slice((at - 1) * pageSize, at * pageSize))}
-      {items.length > size && <Pager page={at} pageCount={count} pageSize={pageSize} pageSizes={[size, size * 2, size * 5]} total={items.length} noun={noun}
+      {items.length > size && <Pager page={at} pageCount={count} pageSize={pageSize} pageSizes={[size, size * 2, size * 5]} total={items.length} noun={noun} label={label}
         onPage={go} onPageSize={s => { setPageSize(s); setPage(1) }} detached />}
     </div>
   )

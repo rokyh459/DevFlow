@@ -5,8 +5,9 @@ import { confirmAction, openForm } from '../../app/FormDialog'
 import { href } from '../../app/router'
 import { useUi } from '../../app/state'
 import { Button, Checkbox, Field, Ghost, IconButton, Input, Pill, Select, WindowForm, openWindow } from '../../ui'
-import { alter, serverPath, useLoad } from './shared'
+import { alter, useLoad } from './shared'
 import { isPg, tableName } from './sql'
+import { usePlace } from './Place'
 
 type Column = DbStructure['columns'][number]
 type NewColumn = Pick<Column, 'name' | 'type' | 'nullable' | 'primary' | 'auto'> & { default: string }
@@ -27,6 +28,7 @@ const TABLE: Pick<DbStructure, 'columns' | 'indexes'> = {
 /* ── A table's columns, indexes, keys and definition ── */
 
 export function StructureView({ server, database, t, view }: { server: DbServer; database: string; t: TableRef; view: boolean }) {
+  const { path } = usePlace(server)
   const s = useLoad(`structure:${server.id}:${database}:${t.schema}:${t.table}`, () => db.structure(server, database, t))
   const schema = useLoad(`schema:${server.id}:${database}`, () => db.schema(server, database))
   const definition = useLoad(`definition:${server.id}:${database}:${t.schema}:${t.table}`, () => db.definition(server, database, { ...t, view }))
@@ -37,7 +39,7 @@ export function StructureView({ server, database, t, view }: { server: DbServer;
   const pointing = (schema.data ?? []).flatMap(x => x.foreignKeys.filter(f => f.table === t.table && (f.schema ?? null) === (t.schema ?? null)).map(f => ({ ...f, from: x })))
   const make = (what: Change, said: string) => alter(server, database, { ...t, ...what }, said)
   const ask = (title: string, text: string, label: string, what: Change, said: string) => confirmAction(title, text, label, async () => { const problem = await make(what, said); if (problem) useUi.getState().toast({ text: problem, tone: 'error' }) })
-  const link = (to: { schema: string | null; name: string }) => href(serverPath(server), { db: server.engine === 'sqlite' ? null : database, schema: to.schema, table: to.name, tab: 'structure' })
+  const link = (to: { schema: string | null; name: string }) => href(path, { db: server.engine === 'sqlite' ? null : database, schema: to.schema, table: to.name, tab: 'structure' })
   return (
     <div className="db-structure">
       <section aria-labelledby="db-cols">

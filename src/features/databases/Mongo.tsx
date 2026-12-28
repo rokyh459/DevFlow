@@ -2,7 +2,6 @@ import React, { useMemo, useRef, useState } from 'react'
 import { Braces, ChevronLeft, ChevronRight, Copy, Database, DatabaseBackup, Download, FileUp, KeyRound, MoreHorizontal, Pencil, Play, Plus, RefreshCw, Table2, Trash2, TriangleAlert, Unplug } from 'lucide-react'
 import { db, type DbDatabase, type DbServer, type DbStructure, type DbTable } from '../../core/databases/client'
 import { confirmAction, openForm } from '../../app/FormDialog'
-import { Page } from '../../app/Shell'
 import { href, navigate, setParams, useRoute } from '../../app/router'
 import { useCommands } from '../../app/shortcuts'
 import { useUi } from '../../app/state'
@@ -14,8 +13,9 @@ import { Pane, PaneHead } from './Pane'
 import { Explorer, dropDatabase } from './Server'
 import { openServerForm } from './ServerForm'
 import { Unreachable } from './Unreachable'
-import { change, refreshDb, serverPath, useLoad } from './shared'
+import { change, refreshDb, useLoad } from './shared'
 import { plainJson, short } from './text'
+import { ServerFrame, usePlace } from './Place'
 
 /** A MongoDB server: the same page as an SQL one, with documents in place of rows. */
 
@@ -23,12 +23,13 @@ const show = (json: string, how: (v: unknown) => unknown) => JSON.stringify(how(
 
 export function MongoPage({ server }: { server: DbServer }) {
   const { params } = useRoute()
-  const database = params.get('db'), table = params.get('table'), tab = params.get('tab')
+  const { path, only, away } = usePlace(server), asked = params.get('db')
+  const database = only && !only.includes(asked ?? '') ? only[0] : asked, table = params.get('table'), tab = params.get('tab')
   const dbs = useLoad(`dbs:${server.id}:${server.host}:${server.port}:${server.user}:${server.password}`, () => db.databases(server))
   const tables = useLoad(database ? `tables:${server.id}:${database}` : null, () => db.tables(server, database!))
   const [system, setSystem] = useState(false)
   const current = tables.data?.find(t => t.name === table)
-  const go = (to: { db?: string | null; table?: string | null; tab?: string | null }) => navigate(serverPath(server), to)
+  const go = (to: { db?: string | null; table?: string | null; tab?: string | null }) => navigate(path, to)
   const writable = !server.readOnly
 
   const newCollection = (into: string | null) => openForm({
@@ -36,7 +37,7 @@ export function MongoPage({ server }: { server: DbServer }) {
     fields: [...(into ? [] : [{ key: 'db', label: 'Database', required: true, placeholder: 'my_app' }]), { key: 'name', label: into ? 'Name' : 'First collection', required: true, placeholder: 'users' }],
     onSubmit: async v => { const name = into ?? v.db; if (!(await change(() => db.manage(server, name, 'createCollection', { name: v.name }), `Created ${v.name}`))) return 'It wasn’t created.'; go({ db: name, table: v.name }) },
   })
-  useCommands({ 'data.refresh': refreshDb, 'data.table': writable && !!database && (() => newCollection(database)), 'data.database': writable && (() => newCollection(null)) })
+  useCommands({ 'data.refresh': refreshDb, 'data.table': writable && !!database && (() => newCollection(database)), 'data.database': writable && !only && (() => newCollection(null)) })
   const act = (what: string, t: DbTable) => {
     if (what === 'open') go({ db: database, table: t.name })
     if (what === 'backup') backUp(server, database!, { schema: null, table: t.name })
@@ -55,7 +56,7 @@ export function MongoPage({ server }: { server: DbServer }) {
   </>
   else if (!table) main = <>
     <PaneHead icon={<Database size={16} />} title={database} sub={tables.data && plural(tables.data.length, 'collection')}
-      actions={<Menu label={`Actions for ${database}`} placement="bottom-end" onPick={(v: string) => { if (v === 'backup') backUp(server, database); if (v === 'restore') restore(server, database); if (v === 'drop') dropDatabase(server, database, () => go({})) }}
+      actions={<Menu label={`Actions for ${database}`} placement="bottom-end" onPick={(v: string) => { if (v === 'backup') backUp(server, database); if (v === 'restore') restore(server, database); if (v === 'drop') dropDatabase(server, database, () => navigate(away)) }}
         items={[saving, ...(writable ? [{ value: 'restore', label: 'Restore from a file…', icon: <FileUp size={14} /> }, 'divider' as const, { value: 'drop', label: 'Drop database…', icon: <Trash2 size={14} />, danger: true }] : [])]}
         trigger={p => <IconButton small label={`Actions for ${database}`} {...p}><MoreHorizontal size={15} /></IconButton>} />} />
     <Collections server={server} database={database} tables={tables.data} loading={tables.loading} error={tables.error?.message} open={t => go({ db: database, table: t.name })} make={() => newCollection(database)}
@@ -73,27 +74,28 @@ export function MongoPage({ server }: { server: DbServer }) {
     </>
   }
   return (
-    <Page title={server.name} crumbs={[{ label: 'Databases', href: href('databases') }]} meta={<span className="db-meta">MongoDB · {server.host}:{server.port}{server.readOnly && ' · read-only'}</span>}
+    <ServerFrame server={server} meta={<>MongoDB · {server.host}:{server.port}{server.readOnly && ' · read-only'}</>}
       actions={<>
         <IconButton small label="Read again" onClick={refreshDb}><RefreshCw size={15} className={dbs.loading || tables.loading ? 'spin' : undefined} /></IconButton>
         <Button size="s" variant="ghost" icon={<KeyRound size={14} />} onClick={() => openCredentials(server, database)}>Credentials</Button>
         <Menu label="Server actions" placement="bottom-end" onPick={(v: string) => { if (v === 'edit') openServerForm({ server }); if (v === 'new') newCollection(null); if (v === 'disconnect') void change(() => db.disconnect(server), 'Disconnected') }}
-          items={[...(writable ? [{ value: 'new', label: 'New database…', icon: <Plus size={14} /> }] : []), { value: 'edit', label: 'Edit connection', icon: <Pencil size={14} /> }, 'divider', { value: 'disconnect', label: 'Disconnect', icon: <Unplug size={14} /> }]}
+          items={[...(writable && !only ? [{ value: 'new', label: 'New database…', icon: <Plus size={14} /> }] : []), { value: 'edit', label: 'Edit connection', icon: <Pencil size={14} /> }, 'divider', { value: 'disconnect', label: 'Disconnect', icon: <Unplug size={14} /> }]}
           trigger={p => <IconButton small label="Server actions" {...p}><MoreHorizontal size={15} /></IconButton>} />
       </>}>
       <div className="dbx-frame"><div className="dbx">
         <Explorer server={server} databases={dbs.data} tables={tables.data} failed={!!dbs.error} create={writable ? () => newCollection(null) : undefined} unread={!!tables.error} database={database} table={table} schema={null} system={system} setSystem={setSystem} />
         <section className="dbx-main" aria-label="Open database"><Pane>{main}</Pane></section>
       </div></div>
-    </Page>
+    </ServerFrame>
   )
 }
 
 function MongoDatabases({ server, databases, loading, open, make }: { server: DbServer; databases?: DbDatabase[]; loading: boolean; open: (name: string) => void; make: () => void }) {
+  const { path } = usePlace(server)
   const columns = useMemo<TableColumn<DbDatabase>[]>(() => [
-    { id: 'name', header: 'Database', hideable: false, card: 'title', sortValue: d => d.name, cell: d => <a className="cell-open" href={href(serverPath(server), { db: d.name })}><Database size={15} className="faint" /><span>{d.name}</span>{d.system && <Pill outline>System</Pill>}</a> },
+    { id: 'name', header: 'Database', hideable: false, card: 'title', sortValue: d => d.name, cell: d => <a className="cell-open" href={href(path, { db: d.name })}><Database size={15} className="faint" /><span>{d.name}</span>{d.system && <Pill outline>System</Pill>}</a> },
     { id: 'size', header: 'Size', width: '7rem', align: 'end', card: 'meta', sortValue: d => d.size, cell: d => (d.size === null ? '—' : fileSize(d.size)) },
-  ], [server])
+  ], [server, path])
   const button = !server.readOnly && <Button size="s" icon={<Plus size={13} />} onClick={make}>New database</Button>
   return <DataTable label="Databases" noun={['database', 'databases']} data={databases ?? []} loading={loading && !databases} columns={columns} getRowId={d => d.name} onRowOpen={d => open(d.name)} searchPlaceholder="Find a database…" persistKey="db-mongo-databases" cards={false} defaultState={{ pageSize: 50 }} actions={button}
     rowActions={d => <Menu label={`Actions for ${d.name}`} placement="bottom-end" onPick={(v: string) => (v === 'open' ? open(d.name) : v === 'backup' ? backUp(server, d.name) : dropDatabase(server, d.name))}
@@ -102,11 +104,12 @@ function MongoDatabases({ server, databases, loading, open, make }: { server: Db
 }
 
 function Collections({ server, database, tables, loading, error, open, make, actions }: { server: DbServer; database: string; tables?: DbTable[]; loading: boolean; error?: string; open: (t: DbTable) => void; make: () => void; actions?: (t: DbTable) => React.ReactNode }) {
+  const { path } = usePlace(server)
   const columns = useMemo<TableColumn<DbTable>[]>(() => [
-    { id: 'name', header: 'Collection', hideable: false, card: 'title', sortValue: t => t.name, cell: t => <a className="cell-open" href={href(serverPath(server), { db: database, table: t.name })}><Table2 size={15} className="faint" /><span>{t.name}</span>{t.kind === 'view' && <Pill outline>View</Pill>}</a> },
+    { id: 'name', header: 'Collection', hideable: false, card: 'title', sortValue: t => t.name, cell: t => <a className="cell-open" href={href(path, { db: database, table: t.name })}><Table2 size={15} className="faint" /><span>{t.name}</span>{t.kind === 'view' && <Pill outline>View</Pill>}</a> },
     { id: 'rows', header: 'Documents', width: '8rem', align: 'end', card: 'meta', sortValue: t => t.rows, cell: t => t.rows?.toLocaleString() ?? '—' },
     { id: 'size', header: 'Size', width: '7rem', align: 'end', card: 'meta', sortValue: t => t.size, cell: t => (t.size ? fileSize(t.size) : '—') },
-  ], [server, database])
+  ], [server, path, database])
   const button = !server.readOnly && <Button size="s" icon={<Plus size={13} />} onClick={make}>New collection</Button>
   return <DataTable label={`Collections in ${database}`} noun={['collection', 'collections']} data={tables ?? []} loading={loading && !tables} error={error} columns={columns} getRowId={t => t.name} onRowOpen={open} searchPlaceholder="Find a collection…" persistKey="db-collections" cards={false} defaultState={{ pageSize: 50 }} actions={button} rowActions={actions}
     empty={{ art: 'repo', title: 'No collections yet', body: 'Add the first one.', action: !server.readOnly && <Button variant="primary" icon={<Plus size={14} />} onClick={make}>New collection</Button> }} />

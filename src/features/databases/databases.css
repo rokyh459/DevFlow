@@ -39,14 +39,21 @@
 
 /* Ticking connections for a project, or projects for a connection: the whole row takes the click. */
 .db-pick { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
-.db-pick ul { list-style: none; margin: 0; padding: 0; max-height: 22rem; overflow: auto; border: 1px solid var(--border); border-radius: var(--r-control); }
-.db-pick li { position: relative; display: flex; align-items: center; gap: var(--s-3); min-height: 3rem; padding: var(--s-2) var(--s-3); }
+.db-pick ul { list-style: none; margin: 0; padding: 0; max-height: min(26rem, 50vh); overflow: auto; border: 1px solid var(--border-muted); border-radius: var(--r-control); }
+.db-pick-row { position: relative; display: flex; align-items: center; gap: var(--s-3); min-height: 3rem; padding: var(--s-2) var(--s-3); }
 .db-pick li + li { border-top: 1px solid var(--border-muted); }
 .db-pick .check-row { flex: 1; min-width: 0; flex-direction: row-reverse; align-items: center; justify-content: space-between; }
 .db-pick .checkbox { margin-top: 0; }
 .db-pick :is(.check-text label, .check-desc) { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
 .db-pick .check-text label::after { content: ''; position: absolute; inset: 0; }
-@media (hover: hover) { .db-pick li:hover { background: var(--bg-hover); } }
+/* Under the name: past the mark and its gap. */
+.db-pick-more { display: grid; gap: var(--s-1); padding: 2px var(--s-3) var(--s-3) calc(var(--s-3) * 2 + 1.75rem); }
+.db-pick-more .dropdown-trigger { width: 100%; }
+.db-pick li[data-picked] { background: var(--bg-hover); }
+.db-pick-wait { margin: 0; color: var(--text-muted); font: var(--t-meta); line-height: var(--control-h-s); }
+.db-pick-new { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); font: var(--t-meta); }
+.db-pick-new > div { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+@media (hover: hover) { .db-pick-row:hover { background: var(--bg-hover); } }
 
 /* What a server is doing: a dot in its colour, then the words. */
 .db-state { --dot: var(--text-faint); display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-muted); white-space: nowrap; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
@@ -68,6 +75,10 @@
 
 /* ── A server ── */
 .db-meta { font: var(--t-meta); color: var(--text-muted); }
+/* A connection open in a project: one line under the project's tabs. */
+.db-inside { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-height: var(--control-h); }
+.db-inside h2 { min-width: 0; margin-right: var(--s-1); font: var(--t-strong); font-size: 1.0625rem; overflow-wrap: anywhere; }
+.db-inside-actions { display: flex; align-items: center; gap: var(--s-2); margin-left: auto; }
 .dbx-frame { container: dbx / inline-size; min-width: 0; }
 .dbx { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: var(--s-5); align-items: start; }
 /* No box of its own: like the list beside a doc, it lies on the page, and what is open is the card. */
@@ -212,9 +223,16 @@ button.db-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 
 /* ── Credentials ── */
 /* A connection: what to paste, then the server, the sign-in and what DevFlow calls it, each a group. */
-.db-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); }
-.db-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; align-items: start; }
-.db-form legend { padding: 0; margin-bottom: var(--s-4); font: var(--t-meta); font-weight: 600; color: var(--text-muted); }
+.db-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
+.db-form .form-grid { align-items: start; }
+.db-form-or { display: flex; align-items: center; gap: var(--s-3); margin: 0; color: var(--text-muted); font: var(--t-meta); }
+.db-form-or::before, .db-form-or::after { content: ''; flex: 1; height: 1px; background: var(--border-muted); }
+/* The rest of the settings: one line that says what is set, until it is opened. */
+.db-form-more { border-top: 1px solid var(--border-muted); padding-top: var(--s-2); }
+.db-form-more > .fold-toggle { width: 100%; height: auto; min-height: var(--control-h); justify-content: flex-start; gap: var(--s-3); padding: 0 var(--s-2); color: var(--text-muted); }
+.db-form-more > .fold-toggle strong { flex: none; font: var(--t-strong); color: var(--text); }
+.db-form-more > .fold-toggle span { flex: 1; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
+.db-form-more .form-grid { padding: var(--s-3) 0 2px; }
 .db-form-address { display: grid; grid-template-columns: minmax(0, 1fr) 7rem; gap: var(--s-4); align-items: start; }
 .db-cred { display: grid; gap: var(--s-5); }
 .db-cred section { display: grid; gap: var(--s-1); }
@@ -276,9 +294,13 @@ button.db-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 .db-will { grid-column: 1 / -1; display: grid; gap: var(--s-1); }
 .db-pick-columns { grid-column: 1 / -1; margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .db-pick-columns legend { margin-bottom: var(--s-2); }
-.db-pick-columns button { display: inline-flex; align-items: center; gap: 6px; height: var(--control-h-s); padding: 0 var(--s-3); border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--bg-raised); color: var(--text); font: var(--t-meta); cursor: pointer; }
-.db-pick-columns button:hover { background: var(--bg-hover); }
-.db-pick-columns button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+:is(.db-pick-columns, .db-chips) button { display: inline-flex; align-items: center; gap: 6px; height: var(--control-h-s); padding: 0 var(--s-3); border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--bg-raised); color: var(--text); font: var(--t-meta); cursor: pointer; }
+:is(.db-pick-columns, .db-chips) button:hover { background: var(--bg-hover); }
+:is(.db-pick-columns, .db-chips) button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+.db-chips { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.db-chips button { max-width: 100%; }
+.db-chips svg { flex: none; }
+.db-chips span { min-width: 0; overflow: hidden; white-space: nowrap; animation: fade-end linear both; animation-timeline: scroll(self inline); }
 .db-pick-columns b { font: var(--t-label); }
 .db-design { grid-column: 1 / -1; display: grid; gap: var(--s-2); overflow-x: auto; }
 .db-design [role='row'] { display: grid; grid-template-columns: minmax(8rem, 1.2fr) minmax(8rem, 1fr) minmax(7rem, 1fr) 2.25rem 2.25rem 2.25rem 2rem; align-items: center; justify-items: center; gap: var(--s-2); min-width: 36rem; }

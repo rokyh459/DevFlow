@@ -6,7 +6,7 @@ import type { Issue, Pull } from '../../core/github/repo'
 import type { Project } from '../../core/model/schemas'
 import { act, repoAct, useBusy, useRecord, useSnapshot, useTasks } from '../../app/hooks'
 import { ago, plural } from '../../app/format'
-import { Avatar, Button, ButtonLink, Ghost, IconButton, Menu, Pill, RadioGroup, Segmented, WindowForm, WindowPanel, openWindow } from '../../ui'
+import { Avatar, Button, ButtonLink, Ghost, IconButton, Menu, Pill, RadioGroup, Segmented, WindowForm, WindowPanel, openWindow, Paged } from '../../ui'
 import { issueComments, issueExtra, pullCommits, readKey, type IssueComment } from '../../core/github/reads'
 import type { RepoSnapshot } from '../../core/github/repo'
 import { confirmAction, openForm } from '../../app/FormDialog'
@@ -203,7 +203,7 @@ function PullCommits({ repo, pull }: { repo: string; pull: Pull }) {
   if (c.error) return <p className="notice amber">{c.error}</p>
   if (!c.data) return <Ghost><PullCommits repo={repo} pull={pull} /></Ghost>
   return (
-    <Ghost on={false}><div className="rows">{c.data.map(x => <CommitLine key={x.sha} commit={x} />)}</div></Ghost>
+    <Ghost on={false}><Paged items={c.data} size={20} noun={['commit', 'commits']}>{page => <div className="rows">{page.map(x => <CommitLine key={x.sha} commit={x} />)}</div>}</Paged></Ghost>
   )
 }
 

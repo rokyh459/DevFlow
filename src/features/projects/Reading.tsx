@@ -29,14 +29,14 @@ function Body({ project }: { project: Project }) {
   next.forEach(t => shown.add(t.id))
   const rest = open.filter(t => !shown.has(t.id) && !(t.parentId && ids.has(t.parentId))).sort((a, b) => a.order - b.order)
   const milestones = data.plan.flatMap(p => p.milestones.map(m => ({ ...m, phase: p.phase }))).filter(m => m.state !== 'done')
-  const card = (title: string, list: typeof open) => list.length > 0 && <ListCard title={title} count={list.length}>{list.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} />)}</ListCard>
+  const card = (title: string, list: typeof open) => list.length > 0 && <ListCard title={title} count={list.length} noun={['task', 'tasks']}>{list.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} />)}</ListCard>
   return (
     <div className="stack">
       {project.goal && <p className="goal">{project.goal}</p>}
       {data.tasks.length > 0 ? <Standing project={project} tasks={data.tasks} /> : <EmptyState compact art="tasks" title="No tasks yet">Tasks sync from your computer.</EmptyState>}
       {card('In progress', doing)}
       {card('Ready to start', next)}
-      {milestones.length > 0 && <ListCard title="Milestones" count={milestones.length}>{milestones.map(({ milestone: m, phase, progress: p, state }) => {
+      {milestones.length > 0 && <ListCard title="Milestones" count={milestones.length} noun={['milestone', 'milestones']}>{milestones.map(({ milestone: m, phase, progress: p, state }) => {
         const due = dueLabel(m.targetDate)
         return <ListItem key={m.id} sign={<Flag size={16} />} tone={state === 'late' ? 'red' : state === 'active' ? 'accent' : undefined} title={m.title}
           sub={[phase?.title, p.total ? `${p.done} of ${plural(p.total, 'task')} done` : 'No tasks yet'].filter(Boolean).join(' · ')} end={due && (due.tone ? <Pill tone={due.tone}>{due.text}</Pill> : <span>{due.text}</span>)} />
@@ -52,7 +52,7 @@ export function ProjectsReading() {
   const arriving = useArriving(), ghosted = useGhosted()
   if (!projects || !tasks || (arriving && !ghosted)) return <Page title="Projects" icon={FolderKanban}><Ghost><ProjectsReading /></Ghost></Page>
   const active = projects.filter(p => p.status === 'Active'), others = projects.filter(p => p.status !== 'Active')
-  const card = (title: string, list: Project[]) => list.length > 0 && <ListCard title={title} count={list.length}>{list.map(p => <ProjectItem key={p.id} project={p} tasks={tasks.list} />)}</ListCard>
+  const card = (title: string, list: Project[]) => list.length > 0 && <ListCard title={title} count={list.length} noun={['project', 'projects']}>{list.map(p => <ProjectItem key={p.id} project={p} tasks={tasks.list} />)}</ListCard>
   const list = <div className="stack">
     {projects.length ? <>{card('Active', active)}{card('Not active', others)}</> : <EmptyState art="projects" title="No projects yet">Projects sync from your computer.</EmptyState>}
   </div>
@@ -63,6 +63,6 @@ export function ProjectsReading() {
 export function UnsortedReading() {
   const tasks = useTasks(), open = tasks?.list.filter(t => !t.projectId && !t.parentId && !isClosed(t))
   return <Page title="Tasks" icon={CheckSquare}>{tasks && open && (open.length
-    ? <ListCard title="Not in a project" count={open.length}>{open.map(t => <TaskRow key={t.id} task={t} project={null} byId={tasks.byId} />)}</ListCard>
+    ? <ListCard title="Not in a project" count={open.length} noun={['task', 'tasks']}>{open.map(t => <TaskRow key={t.id} task={t} project={null} byId={tasks.byId} />)}</ListCard>
     : <EmptyState art="clear" title="Nothing here">Nothing unsorted.</EmptyState>)}</Page>
 }

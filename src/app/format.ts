@@ -72,6 +72,12 @@ const local = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 6
 export const todayIso = () => local(Date.now())
 export const addDays = (n: number) => local(Date.now() + n * DAY)
 
+type Finished = { status: string; completedAt: string | null }
+/** Marked done since midnight, by the clock here. One that was cancelled isn't done. */
+export const isDoneToday = (t: Finished) => t.status === 'Done' && !!t.completedAt && local(Date.parse(t.completedAt)) === todayIso()
+/** What was done today, the latest first. */
+export const doneToday = <T extends Finished>(tasks: readonly T[]) => tasks.filter(isDoneToday).sort((a, b) => b.completedAt!.localeCompare(a.completedAt!))
+
 /** "Dec 20", with the year when it isn't this one. */
 export const day = (date: string) => {
   const d = new Date(`${date}T12:00:00`)
@@ -92,6 +98,13 @@ export function dueLabel(due: string | null, done = false, time?: string | null)
   if (days === 1) return { text: `Tomorrow${at}`, tone: undefined }
   if (days < 7) return { text: new Date(`${due}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' }) + at, tone: undefined }
   return { text: day(due) + at, tone: undefined }
+}
+
+/** When something was finished: "Today, 2:32 PM", "Yesterday, 9:10 AM", "Dec 14, 4:05 PM". By the clock here, not in UTC. */
+export function doneLabel(at: string): string {
+  const date = local(Date.parse(at)), time = new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  const days = Math.round((Date.parse(todayIso()) - Date.parse(date)) / DAY)
+  return `${days === 0 ? 'Today' : days === 1 ? 'Yesterday' : day(date)}, ${time}`
 }
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`

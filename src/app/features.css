@@ -571,6 +571,7 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 .home-list > .card-head { align-items: center; min-height: var(--control-h-s); }
 .home-list > .card-head .card-actions { margin-block: 0; margin-right: calc(-1 * var(--s-2)); }
 :is(.home-list, .home-list > .load) > .rows { margin: var(--s-2) calc(-1 * var(--s-3)) calc(-1 * var(--s-2)); }
+.home-list > .paged > .rows { margin: var(--s-2) calc(-1 * var(--s-3)) 0; }
 .home-item, .home-project { min-height: 3.5rem; flex-wrap: nowrap; }
 .home-sign { --sign: var(--text-muted); flex: none; display: grid; place-items: center; width: 2.25rem; aspect-ratio: 1; border-radius: var(--r-control); background: color-mix(in oklab, var(--sign) 14%, transparent); color: var(--sign); }
 .home-sign[data-tone='red'] { --sign: var(--red); }
@@ -976,7 +977,7 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 .gh-markdown .markdown-alert { padding: var(--s-2) var(--s-4); border-left: 3px solid var(--accent); color: var(--text-muted); margin-block: var(--s-4); }
 .gh-markdown .markdown-alert-title { display: flex; gap: var(--s-2); align-items: center; font-weight: 600; color: var(--text); }
 .gh-markdown .markdown-alert svg { fill: currentColor; }
-.paged { display: grid; gap: var(--s-3); }
+.paged { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
 /* A web-page doc fills the page under the header; in the editor it fills the preview. */
 /* A page or file doc with the project's docs beside it (Markdown docs have the same list inside the reader). */
 .doc-split { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 2rem; align-items: start; }

@@ -8,7 +8,7 @@ import { ago } from '../../app/format'
 import { repoAct } from '../../app/hooks'
 import { openForm } from '../../app/FormDialog'
 import { setParam, useRoute } from '../../app/router'
-import { Button, EmptyState, Ghost, IconButton, Menu, Pill, Segmented, type Tone, useTicks } from '../../ui'
+import { Button, EmptyState, Ghost, IconButton, Menu, Pill, Segmented, type Tone, useTicks, Paged } from '../../ui'
 import { ALERTS } from './samples'
 import { ScopeNotice } from './ScopeNotice'
 import { useRead } from './useRead'
@@ -48,7 +48,7 @@ export function Security({ project, snap }: { project: Project; snap: RepoSnapsh
       </div>
       <Ghost on={!r.data}>{!list.length ? r.data && <EmptyState art="approvals" title={off.length === 3 ? 'Security alerts are off' : closed ? 'Nothing was closed' : 'No open alerts'}>
         {off.length === 3 ? 'Turn alerts on to watch this repo.' : closed ? 'Closed alerts show up here.' : `GitHub looked at ${(Object.keys(KIND) as AlertKind[]).filter(k => !off.includes(k)).map(k => KIND[k].name.toLowerCase()).join(', ')}.`}</EmptyState> : (
-        <div className="stack"><div className="rows">{list.map(a => {
+        <div className="stack"><Paged items={list} noun={['alert', 'alerts']}>{page => <div className="rows">{page.map(a => {
           const Icon = KIND[a.kind].icon
           return (
             <div key={`${a.kind}${a.number}`} className="row gh-row">
@@ -71,7 +71,7 @@ export function Security({ project, snap }: { project: Project; snap: RepoSnapsh
               ]} trigger={p => <IconButton small label={`More for alert ${a.number}`} {...p}><MoreHorizontal size={16} /></IconButton>} />
               </div>
             </div>)
-        })}</div>{ticks.dock}</div>)}
+        })}</div>}</Paged>{ticks.dock}</div>)}
         {r.data && off.length > 0 && off.length < 3 && <p className="faint">Not on for this repo: {off.map(k => KIND[k].name.toLowerCase()).join(', ')}.</p>}
       </Ghost>
     </div>
