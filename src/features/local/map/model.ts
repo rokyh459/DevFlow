@@ -29,7 +29,12 @@ const cut = (doc: GraphDocument, open?: ReadonlySet<string>) => {
   const folders = foldersOf(doc.files.map(f => f.path), undefined, open)
   return { folders, folderOf: new Map(folders.flatMap(f => f.files.map(p => [p, f.dir] as const))), names: shortNames(folders.map(f => f.dir)) }
 }
-export const codeMap = (doc: GraphDocument): CodeMap => ({ doc, files: new Map(doc.files.map(f => [f.path, f])), index: GraphIndex.from(doc), unused: new Set(doc.insights.unusedFiles), ...cut(doc) })
+export function codeMap(read: GraphDocument): CodeMap {
+  const files = new Map(read.files.map(f => [f.path, f]))
+  // Code can import what isn't code, like a JSON file: that has no place on the map, so no line can go to it.
+  const doc = { ...read, edges: read.edges.filter(e => files.has(e.from) && files.has(e.to)) }
+  return { doc, files, index: GraphIndex.from(doc), unused: new Set(doc.insights.unusedFiles), ...cut(doc) }
+}
 /** The map with its big folders that are open taken apart. The same one when none is. */
 export function opened(map: CodeMap, open: ReadonlySet<string>): CodeMap {
   const next = cut(map.doc, open)

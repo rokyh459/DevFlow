@@ -37,6 +37,11 @@ describe('the code map as a diagram', () => {
   it('names a folder by what tells it from the others', () => {
     expect([...shortNames(['src/a/ui', 'lib/a/ui', 'src/core/db', 'app']).values()]).toEqual(['src/a/ui', 'lib/a/ui', 'core/db', 'app'])
   })
+  it('leaves out an import of a file that isn’t on the map, like a JSON file', () => {
+    const map = codeMap(doc(FILES, [...TIES, ['src/core/api.ts', 'contracts/openapi.json']])), without = codeMap(doc(FILES, TIES))
+    for (const kind of [null, 'screen'] as const) expect(modelOf(map, allOpen(map), kind, 'shop')).toEqual(modelOf(without, allOpen(without), kind, 'shop'))
+    expect(glowOf(map, modelOf(map, new Set(), null, 'shop'), new Set(), 'src/core/api.ts', false)).not.toBeNull()
+  })
   it('counts the imports between two folders in one line, and splits it by file once a folder is open', () => {
     const map = codeMap(doc([...FILES, 'src/ui/a.tsx', 'src/ui/b.tsx'], TIES)), closed = modelOf(map, new Set(), null, 'shop')
     const line = (m: typeof closed) => m.ties.map(t => `${m.cards[t.to].id}/${t.column} > ${m.cards[t.from].id}/${t.target} ${t.arrow}`).sort()
