@@ -65,6 +65,7 @@
     "mammoth": "^1.13.1",
     "marked": "^15.0.12",
     "mediabunny": "^1.66.8",
+    "node-diff3": "^4.0.0",
     "pdfjs-dist": "^6.5.438",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
