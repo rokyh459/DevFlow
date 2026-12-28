@@ -187,6 +187,10 @@ export const docSchema = record({
     .describe('For format "file": the attachment. Managed by DevFlow'),
   from: z.enum(['photos', 'docs']).optional().describe('Where a copy came from: "photos" (Google Photos) or "docs" (copied from Google Docs). Left out: written or uploaded in DevFlow'),
   body: z.string().default('').describe('Markdown with DevFlow\'s blocks (md, see guide "docs"), or a whole web page with its own CSS and JavaScript (page, built with the DevFlow kit, see guide "pages")'),
+  source: z.object({
+    folder: ref.nullable().describe('The DevFlow folder that listens, and this doc with it; null: the doc listens by itself'),
+    path: z.string().min(1).describe('Its path in that folder on the computer, or the name of its own file'),
+  }).nullable().optional().describe('The file on the person’s computers it is kept in step with. Where that is, each computer knows for itself. Managed by DevFlow'),
 })
 
 export const snippetSchema = record({
@@ -443,7 +447,7 @@ export const MANAGED: Partial<Record<EntityType, string[]>> = {
   task: ['number', 'aliases', 'claim', 'applied', 'completedAt', 'doneFrom', 'startedAt'],
   milestone: ['completedAt'],
   note: ['doneAt'],
-  doc: ['file'],
+  doc: ['file', 'source'],
   routine: ['pauses', 'archivedOn', 'past'],
   habit: ['pauses', 'archivedOn', 'past', 'checkedFrom'],
 }

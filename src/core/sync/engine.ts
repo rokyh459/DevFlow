@@ -15,6 +15,7 @@ import { ROUTINE_PREFS_PATH, routinePrefsFile, takeRoutinePrefs } from '../routi
 import { SHORTCUTS_PATH, shortcutsFile, takeShortcuts } from '../shortcuts/prefs'
 import { SKILLS_PATH, skillsFile, takeSkills } from '../skills/prefs'
 import { dropSound, SOUND_FILE, SOUND_META, soundFiles, takeSoundData, takeSoundMeta } from '../notify/sounds'
+import { keepBoth } from './keepBoth'
 import { mergeRecord } from './merge'
 import { commitMessage } from './message'
 
@@ -175,8 +176,15 @@ async function syncOnce(config: BackupConfig, client: GitHub, head: Head | null)
     for (const { path, kind, sha, text } of incoming) {
       let base = bases.get(path)
       if (kind === 'file') {
-        if (sha) { await db.files.put({ id: path.slice(6, 32), data: text }); result.pulled++; touched.add('files') }
-        continue // a deleted file goes with its doc
+        if (!sha) continue // a deleted file goes with its doc
+        const id = path.slice(6, 32), here = (await db.files.get(id))?.data
+        // Compared with what was here too, not only by its id: it may have changed while files were downloading.
+        const changedHere = here !== undefined && here !== text && (localSha.get(path) !== base?.sha || here !== local.get(path)?.content)
+        if (changedHere && await keepBoth(id, here)) touched.add('docs')
+        await db.files.put({ id, data: text })
+        result.pulled++
+        touched.add('files')
+        continue
       }
       if (kind === 'activity') {
         // Entries never change, so both sides are simply combined.

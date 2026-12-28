@@ -42,6 +42,7 @@ export const KINDS: KindDef[] = [
   k('app.timer', 'app', 'Routine', 'The focus timer is over', '', { priority: 'high' }),
   k('app.automation_moved', 'app', 'DevFlow', 'GitHub moved a task', '', { popup: false, priority: 'low' }),
   k('app.backup_failed', 'app', 'DevFlow', 'The backup failed', '', { priority: 'high' }),
+  k('app.source_changed', 'app', 'DevFlow', 'A file a doc listens to changed', '', { popup: false }),
   k('app.conflict', 'app', 'DevFlow', 'Something changed in two places', '', { popup: false }),
 
   k('github.review_requested', 'github', 'Your GitHub inbox', 'Your review is asked for', '', { priority: 'high' }),

@@ -1,4 +1,5 @@
 import { KEYED } from '../model/schemas'
+import { mergeText } from './lines'
 
 type Obj = Record<string, unknown>
 
@@ -45,11 +46,21 @@ function mergeKeyed(base: unknown, local: unknown, remote: unknown) {
   return out
 }
 
+/** What says how an attached file is. Its contents travel by themselves, and there the other side's are used (keepBoth.ts). */
+const CONTENTS = new Set(['size', 'mime'])
+/** Both changed it: a text as long as they changed other lines, a file when only its contents are others. Undefined when a person has to choose. */
+function mergeBoth(field: string, base: unknown, local: unknown, remote: unknown) {
+  if (field === 'body' && [base, local, remote].every(v => typeof v === 'string')) return mergeText(base as string, local as string, remote as string) ?? undefined
+  if (field !== 'file' || !local || !remote) return undefined
+  const rest = (v: unknown) => Object.fromEntries(Object.entries(v as Obj).filter(([k]) => !CONTENTS.has(k)))
+  return same(rest(local), rest(remote)) ? remote : undefined
+}
+
 /**
  * Three-way merge of one record, field by field.
  * - Changed on one side only: that side's value.
- * - Changed on both sides: lists are combined, bookkeeping fields take the newer value, and for the rest the
- *   local value stays while the other is returned as a conflict for the person to choose.
+ * - Changed on both sides: lists are combined, a text line by line, bookkeeping fields take the newer value, and for
+ *   the rest the local value stays while the other is returned as a conflict for the person to choose.
  * - Without a common base the newer record wins per field.
  */
 export function mergeRecord(base: Obj | null, local: Obj, remote: Obj): { merged: Obj; conflicts: FieldConflict[] } {
@@ -67,8 +78,9 @@ export function mergeRecord(base: Obj | null, local: Obj, remote: Obj): { merged
     else if (same(l, base[field])) merged[field] = r
     else if (same(r, base[field])) merged[field] = l
     else {
-      merged[field] = l
-      conflicts.push({ field, local: l, remote: r })
+      const both = mergeBoth(field, base[field], l, r)
+      merged[field] = both ?? l
+      if (both === undefined) conflicts.push({ field, local: l, remote: r })
     }
     if (merged[field] === undefined) delete merged[field]
   }

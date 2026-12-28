@@ -1,5 +1,6 @@
 /** Every action, for execute(). The background imports this file; pages load it at the first change (or once they are idle). */
 import './entities'
+import './sources'
 import './work'
 import './importData'
 import '../github/automation'

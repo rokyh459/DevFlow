@@ -49,7 +49,7 @@ export async function nextNumber(project: Pick<Project, 'id' | 'key'>) {
   return max + 1
 }
 
-const nextOrder = async (type: EntityType, where: (r: any) => boolean) => {
+export const nextOrder = async (type: EntityType, where: (r: any) => boolean) => {
   let max = 0
   await db.entityTable(type).each((r: any) => { if (where(r)) max = Math.max(max, r.order ?? 0) })
   return max + 1
@@ -169,7 +169,7 @@ async function nextOf(ctx: ActionContext, before: Task, after: Task) {
   return next?.dueDate ? `. The next one is due ${dayText(next.dueDate)}` : ''
 }
 
-async function beforeCreate(type: EntityType, ctx: ActionContext, input: Record<string, any>): Promise<Record<string, any>> {
+export async function beforeCreate(type: EntityType, ctx: ActionContext, input: Record<string, any>): Promise<Record<string, any>> {
   if (type === 'project') {
     const taken = (await db.projects.toArray()).map(p => p.key)
     if (input.key && taken.includes(input.key)) throw new ActionError(`The key ${input.key} is already used by another project (or one in Trash).`)
@@ -211,7 +211,7 @@ async function beforeCreate(type: EntityType, ctx: ActionContext, input: Record<
   return input
 }
 
-async function beforeUpdate(type: EntityType, ctx: ActionContext, before: any, patch: Record<string, any>): Promise<Record<string, any>> {
+export async function beforeUpdate(type: EntityType, ctx: ActionContext, before: any, patch: Record<string, any>): Promise<Record<string, any>> {
   if (type === 'task') return placeTask(ctx, patch, before)
   if (type === 'status') { await checkStatus(patch, before); return patch }
   if (type === 'project') patch = await placeStatus(ctx, 'project', patch)
@@ -289,7 +289,7 @@ async function checkFolderName(name: string, projectId: string, parentId: string
   if (taken) throw new ActionError(`There is already a folder called “${taken.name}” here.`, 'conflict')
 }
 /** A folder and every folder below it, by id. */
-async function folderTree(id: string): Promise<string[]> {
+export async function folderTree(id: string): Promise<string[]> {
   const out = [id]
   for (let i = 0; i < out.length; i++) for (const f of await db.folders.where('parentId').equals(out[i]).toArray()) if (!out.includes(f.id)) out.push(f.id)
   return out

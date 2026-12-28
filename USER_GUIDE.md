@@ -321,6 +321,25 @@ Every attached file carries a tiny icon for where it is kept: the GitHub backup,
 the docs list, beside an open doc, in search and Trash, on a file in the text of a doc or note, and in the corner of a
 picture or video. Point at the icon to read it in words; on a picture or video, click it to move the file somewhere else.
 
+## Docs that follow a file on your computer
+
+**Listen to files and folders** in Docs adds files and whole folders from your computer and remembers where they came from. Tick
+as many as you like, also in different folders. This needs the helper
+that also opens a project's folder. A doc or folder that is already there can listen too: **Listen to a file…** or **Listen to a folder…**
+in its menu.
+
+When something changes, a bar over the doc or folder says so, and nothing happens until you decide:
+
+- **Apply** takes the change. If the doc was changed in DevFlow, the button is **Update file** and writes it to your computer.
+- **Decline** leaves both as they are. DevFlow asks again at the next change.
+- **Review** shows what is different. In a folder you can decide file by file.
+- Changed on both sides: other lines are put together by themselves. For the same line you choose one, the other or both.
+
+Each of your computers has its own link, so the file can be in another place on each. A file deleted on your computer only moves its doc to
+the Trash, and DevFlow never deletes a file on your computer. **Source…** in the menu shows where it listens and has **Stop listening**.
+There you also choose how often it is checked, from every 5 seconds to every hour, or only when you press **Check now**.
+Files over 5 MB, hidden files and `node_modules` are left out, and a folder can have 500 files.
+
 ## Your GitHub account
 
 **GitHub** in the sidebar, below your projects, is your own account, a page for each part: your

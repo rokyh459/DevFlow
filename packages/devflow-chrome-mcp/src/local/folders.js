@@ -10,6 +10,7 @@ import { expand } from '../localFiles.js'
  */
 
 const file = () => path.join(home(), 'folders.json')
+const isFile = at => { try { return statSync(at).isFile() } catch { return false } }
 const isFolder = at => { try { return statSync(at).isDirectory() } catch { return false } }
 
 export function linked() {
@@ -50,15 +51,17 @@ export function allowed(from) {
   return from
 }
 
-/** The folders in a folder, to choose one: names only, hidden ones left out. Starts at home. */
-export function browse(from) {
+/** The folders in a folder, to choose one, and its files when `withFiles`: names only, hidden ones left out. Starts at home. */
+export function browse(from, withFiles) {
   const at = realFolder(from || homedir())
   let entries
   try { entries = readdirSync(at, { withFileTypes: true }) } catch { throw new Error(`${at} can’t be read.`) }
   const folders = entries.filter(e => !e.name.startsWith('.') && e.name !== 'node_modules' && (e.isDirectory() || (e.isSymbolicLink() && isFolder(path.join(at, e.name)))))
     .map(e => ({ name: e.name, path: path.join(at, e.name), git: exists(path.join(at, e.name, '.git')) }))
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
+    .sort(byName)
+  const files = withFiles ? entries.filter(e => !e.name.startsWith('.') && isFile(path.join(at, e.name))).map(e => ({ name: e.name, path: path.join(at, e.name) })).sort(byName) : undefined
   const parent = path.dirname(at)
-  return { path: at, parent: parent === at ? null : parent, git: exists(path.join(at, '.git')), folders }
+  return { path: at, parent: parent === at ? null : parent, git: exists(path.join(at, '.git')), folders, ...(files ? { files } : {}) }
 }
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
 const exists = at => { try { statSync(at); return true } catch { return false } }

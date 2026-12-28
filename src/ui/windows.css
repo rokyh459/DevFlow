@@ -37,6 +37,7 @@
 .win-form { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0 var(--win-gap) var(--win-gap); }
 .win-card { flex: 1 1 auto; min-height: 0; border-radius: var(--win-in); background: var(--window-card); box-shadow: 0 0 0 1px var(--window-line), 0 1px 3px oklch(0 0 0 / 0.08); overflow: hidden; }
 .win-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--field-gap); padding: var(--s-5) var(--s-4); }
+.win-body.fill { display: flex; flex-direction: column; height: 100%; }
 .win-about { color: var(--text-muted); text-wrap: pretty; }
 /* Details: what's in the title bar replaces the title, and the contents scroll inside the card. */
 .win-slot { display: none; flex: 1; align-items: center; gap: var(--s-1); min-width: 0; }
