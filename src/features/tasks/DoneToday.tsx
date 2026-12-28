@@ -16,7 +16,7 @@ function TitlesForm({ title, text }: { title: string; text: string }) {
   return (
     <WindowForm size="l" title={title} onSubmit={e => { e.preventDefault(); void copyText(value, 'List copied') }}
       footer={<Button type="submit" variant="primary" icon={<Copy size={14} />} disabled={!value.trim()}>Copy</Button>}>
-      <Field label="Tasks" hint="Changes here stay in this text. The tasks keep their titles.">
+      <Field label="Tasks">
         <TextArea autoFocus autosize rows={6} maxRows={20} value={value} onChange={e => setValue(e.target.value)} />
       </Field>
     </WindowForm>
