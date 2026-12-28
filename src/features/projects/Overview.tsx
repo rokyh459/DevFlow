@@ -5,7 +5,7 @@ import { refreshRepo } from '../../core/github/automation'
 import { StatusLabel, StatusSelect } from '../statuses/status'
 import type { Project, Task } from '../../core/model/schemas'
 import { EditableText } from '../../app/EditableText'
-import { ago, dueLabel, plural } from '../../app/format'
+import { doneToday, ago, dueLabel, plural } from '../../app/format'
 import { act, projectHref, usePlan, useRecords, useSnapshot, useTasks } from '../../app/hooks'
 import { confirmAction } from '../../app/FormDialog'
 import { href, setParam } from '../../app/router'
@@ -42,6 +42,7 @@ export function Overview({ project }: { project: Project }) {
   if (!data || !all) return <Ghost><Overview project={project} /></Ghost>
   const update = (patch: Partial<Project>) => act('project.update', { id: project.id, ...patch }, { quiet: true })
   const doing = data.tasks.filter(t => t.status === 'In Progress' || t.status === 'In Review').sort((a, b) => a.status.localeCompare(b.status) || a.order - b.order)
+  const done = doneToday(data.tasks)
   const parents = new Set(data.tasks.filter(t => !isClosed(t)).map(t => t.parentId))
   const next = rankReady(data.tasks.filter(t => isReady(t, all.byId) && !parents.has(t.id)), data.milestones, data.phases).slice(0, 5)
   const milestones = data.plan.flatMap(p => p.milestones.map(m => ({ ...m, phase: p.phase })))
@@ -61,6 +62,8 @@ export function Overview({ project }: { project: Project }) {
         ) : <Standing project={project} tasks={data.tasks} update={update} />}
 
         {doing.length > 0 && <ListCard title="In progress" count={doing.length} all={next.length ? undefined : tasks}>{doing.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} />)}</ListCard>}
+        {done.length > 0 && <ListCard title="Done today" count={done.length}>
+          {done.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} showStatus={false} />)}</ListCard>}
         {next.length > 0 && <ListCard title="Up next" all={tasks}>{next.map(t => <TaskRow key={t.id} task={t} project={project} byId={all.byId} showStatus={false} />)}</ListCard>}
         {ahead.length > 0 && (
           <ListCard title="Milestones" all={{ label: 'Roadmap', href: href(projectHref(project, 'roadmap')) }}>

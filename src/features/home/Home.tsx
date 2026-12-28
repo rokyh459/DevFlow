@@ -9,7 +9,7 @@ import { onPhone } from '../../app/surface'
 import { BackgroundAsk } from '../../app/Phone'
 import { useArriving } from '../../app/thisPhone'
 import { PhoneHero, SyncPill } from '../../app/PhoneHero'
-import { ago, dueLabel, plural, useAuth } from '../../app/format'
+import { ago, doneToday, dueLabel, plural, useAuth } from '../../app/format'
 import { projectHref, useProjects, useRecords, useTasks } from '../../app/hooks'
 import { href, setParam, setParams, useRoute } from '../../app/router'
 import { Button, ButtonLink, Card, EmptyState, Ghost, Pill, Segmented, StatCard, useGhosted } from '../../ui'
@@ -40,7 +40,7 @@ const SOMEONE = { login: 'someone' } as NonNullable<ReturnType<typeof useAuth>>,
 export function Home() {
   const signedIn = useAuth(), auth = useGhosted() ? signedIn ?? SOMEONE : signedIn
   const ghosted = useGhosted(), asked = useRoute().params.get('view'), view = PHONE_VIEWS.find(v => v.value === asked)?.value ?? 'todo'
-  const projects = useProjects()?.filter(p => p.status === 'Active')
+  const everyProject = useProjects(), projects = everyProject?.filter(p => p.status === 'Active')
   const tasks = useTasks()
   const milestones = useRecords('milestone')
   const phases = useRecords('phase')
@@ -95,6 +95,10 @@ export function Home() {
   const heat = <HeatmapCard login={auth.login} />
   const doingCard = doing.length > 0 && <ListCard title="In progress" count={doing.length}>{doing.slice(0, 10).map(t => <TaskRow key={t.id} task={t} project={active.get(t.projectId!)} byId={tasks.byId} />)}</ListCard>
   const nextCard = next.length > 0 && <ListCard title="Ready to start" count={ready.length}>{next.map(t => <TaskRow key={t.id} task={t} project={active.get(t.projectId!)} byId={tasks.byId} showStatus={false} />)}</ListCard>
+  // All of it: also what belongs to no project, or to one that was finished with it.
+  const done = doneToday(tasks.list)
+  const doneCard = done.length > 0 && <ListCard title="Done today" count={done.length}>
+    {done.map(t => <TaskRow key={t.id} task={t} project={everyProject?.find(p => p.id === t.projectId)} byId={tasks.byId} showStatus={false} />)}</ListCard>
   const clear = mine.length > 0 && !doing.length && !next.length && <EmptyState compact art="clear" title="Nothing is waiting for you">Nothing is ready to start.</EmptyState>
   const pullsCard = pulls.length > 0 && <ListCard title="Pull requests" count={pulls.length}>{pulls.map(({ project, p, why }) => (
     <ListItem key={`${project.id}${p.number}`} sign={<PullIcon pull={p} />} title={p.title} sub={`${project.name} #${p.number} · ${ago(p.updatedAt)}`} end={<Pill tone={why.tone}>{why.text}</Pill>}
@@ -115,7 +119,7 @@ export function Home() {
           </Card>}
           <TodayCard today={today} due={due} />
           {!ghosted && <RoutineCard />}
-          {doingCard}{nextCard}{lateCard}{clear}
+          {doingCard}{doneCard}{nextCard}{lateCard}{clear}
         </> : view === 'github' ? <>{pullsCard}{heat}<GitHubCard projects={projects} repos={repos} /></>
           : <><ProjectsCard projects={projects} tasks={mine} repos={repos} />{noTasks || <><StatusChart tasks={mine} /><FlowChart tasks={mine} />{!ghosted && <TimeCard tasks={mine} />}</>}<ActivityCard projects={projects} /></>}
       </div>
@@ -148,7 +152,7 @@ export function Home() {
         <div className="stack">
           <TodayCard today={today} due={due} />
           {!ghosted && <RoutineCard />}
-          {doingCard}{nextCard}{clear}
+          {doingCard}{doneCard}{nextCard}{clear}
           <GitHubCard projects={projects} repos={repos} />
         </div>
         <div className="stack">

@@ -72,6 +72,12 @@ const local = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 6
 export const todayIso = () => local(Date.now())
 export const addDays = (n: number) => local(Date.now() + n * DAY)
 
+type Finished = { status: string; completedAt: string | null }
+/** Marked done since midnight, by the clock here. One that was cancelled isn't done. */
+export const isDoneToday = (t: Finished) => t.status === 'Done' && !!t.completedAt && local(Date.parse(t.completedAt)) === todayIso()
+/** What was done today, the latest first. */
+export const doneToday = <T extends Finished>(tasks: readonly T[]) => tasks.filter(isDoneToday).sort((a, b) => b.completedAt!.localeCompare(a.completedAt!))
+
 /** "Dec 20", with the year when it isn't this one. */
 export const day = (date: string) => {
   const d = new Date(`${date}T12:00:00`)
