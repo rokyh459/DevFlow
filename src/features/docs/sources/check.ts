@@ -89,7 +89,7 @@ export async function check(link: SourceLink, links: SourceLink[]): Promise<Chec
   }
   if (agreed.length) await sources.settle(link.link, agreed)
   if (pairs.length) await execute('source.mark', { items: pairs })
-  return { link: { link: link.link, path: state.path, kind: state.kind, off: state.off }, record, changes: changes.sort((a, b) => a.path.localeCompare(b.path)), big }
+  return { link: { link: link.link, path: state.path, kind: state.kind, off: state.off, every: state.every }, record, changes: changes.sort((a, b) => a.path.localeCompare(b.path)), big }
 }
 
 /** What the changes are called together, until one of them is another: so each is told once. */

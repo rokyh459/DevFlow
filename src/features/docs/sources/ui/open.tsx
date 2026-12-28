@@ -30,7 +30,7 @@ export const openListen = (record: Doc | Folder, from?: string) => {
   openWindow(close => <Suspense><Picker title={`“${name}” listens to`} what={folder ? 'folder' : 'file'} verb="Listen to" from={from} close={close} onChoose={async path => {
     const { listenTo } = await import('../connect')
     await listenTo(record, path)
-    await lookNow()
+    await lookNow(record.id)
     useUi.getState().toast({ text: `“${name}” listens. You decide about each change.` })
   }} /></Suspense>, { id: `source-pick:${record.id}`, icon: <FileSymlink size={16} /> })
 }
@@ -40,7 +40,7 @@ export const openAdd = (place: { projectId: string | null; folderId: string | nu
   openWindow(close => <Suspense><Picker title="From this computer" what={place.projectId ? 'any' : 'file'} verb="Add" close={close} onChoose={async path => {
     const { addFrom } = await import('../connect')
     const { id, kind, big } = await addFrom(path, place)
-    void lookNow()
+    void lookNow(id)
     if (big) useUi.getState().toast({ text: `${plural(big, 'file')} over 5 MB left out`, tone: 'error' })
     if (kind === 'folder') navigate(placeHref(place.projectId, 'docs'), { folder: id })
   }} /></Suspense>, { id: 'source-add', icon: <FolderSync size={16} /> })

@@ -9,7 +9,7 @@ import { ask, type Browsed } from './client'
 
 /** The version of a file on each side. They can differ and still say the same: DevFlow reads a text without its Windows line ends. */
 export interface Versions { disk: string | null; app: string | null }
-export interface SourceLink { link: string; path: string; kind: 'file' | 'folder'; /** Files in it that are left alone. */ off: string[] }
+export interface SourceLink { link: string; path: string; kind: 'file' | 'folder'; /** Files in it that are left alone. */ off: string[]; /** Seconds between two looks. */ every?: number }
 /** `sha` is null when it isn't there. `big`: over the limit, so it isn't read. */
 export interface SourceFile {
   path: string; sha: string | null; size?: number; at?: string; big?: boolean; base: Versions | null; declined: Versions | null
@@ -19,12 +19,19 @@ export interface SourceFile {
 export interface SourceState extends Omit<SourceLink, 'link'> { files: SourceFile[] }
 export interface Settle { path: string; /** null: neither side has it any more. */ base?: Versions | null; was?: string | null; declined?: Versions }
 
+/** How often a file or folder can be looked at, in seconds. 0: only when the person asks. */
+export const LISTEN_EVERY = [5, 30, 60, 300, 900, 3600, 0] as const
+export const everyOf = (link: SourceLink) => link.every ?? LISTEN_EVERY[0]
+/** Whether it is time for the next look. `at`: the last one, in milliseconds. `early`: by how many seconds it may come sooner. */
+export const isDue = (link: SourceLink, at: number | undefined, early = 0) => everyOf(link) > 0 && (at === undefined || Date.now() - at >= (everyOf(link) - early) * 1000)
+
 export const sources = {
   browse: (path?: string) => ask<Browsed & { files?: { name: string; path: string }[] }>('browse', { path, files: true }),
   link: (link: string, path: string) => ask<Omit<SourceLink, 'link'>>('sourceLink', { link, path }),
   unlink: (link: string) => ask('sourceUnlink', { link }),
   links: () => ask<{ links: SourceLink[] }>('sourceLinks').then(r => r.links),
   skip: (link: string, file: string, off: boolean) => ask('sourceSkip', { link, file, off }),
+  every: (link: string, every: number) => ask('sourceEvery', { link, every }),
   state: (link: string) => ask<SourceState>('sourceState', { link }),
   read: (link: string, file: string, which: 'disk' | 'base') => ask<{ data: string | null; sha: string | null; mime?: string }>('sourceRead', { link, file, which }),
   /** `expect`: the version that was looked at. Another one there by now is left as it is, and this fails. */

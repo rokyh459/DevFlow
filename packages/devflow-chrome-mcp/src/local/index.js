@@ -5,7 +5,7 @@ import { env } from './env.js'
 import { sendHttp } from './http.js'
 import { forgetMaps, map, mapAt, mapScan } from './map.js'
 import * as runs from './runs.js'
-import { sourceLink, sourceLinks, sourceRead, sourceSettle, sourceSkip, sourceState, sourceUnlink, sourceWrite } from './sources.js'
+import { sourceEvery, sourceLink, sourceLinks, sourceRead, sourceSettle, sourceSkip, sourceState, sourceUnlink, sourceWrite } from './sources.js'
 
 /**
  * What DevFlow asks about project folders on this computer: { op: 'local.…', folder, … }. Each one is a fixed piece of
@@ -55,6 +55,7 @@ const ops = {
   sourceUnlink: m => sourceUnlink(m.link),
   sourceLinks: () => sourceLinks(),
   sourceSkip: m => sourceSkip(m.link, m.file, m.off),
+  sourceEvery: m => sourceEvery(m.link, m.every),
   sourceState: m => sourceState(m.link),
   sourceRead: m => sourceRead(m.link, m.file, m.which),
   sourceWrite: m => sourceWrite(m.link, m.file, m.data, m.expect),

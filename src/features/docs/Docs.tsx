@@ -263,7 +263,7 @@ function AttachFiles({ place }: { place: Place }) {
   const add = () => openAdd(typeof place === 'object' && place ? place : { projectId: place, folderId: null })
   if (!drive && !photos) return <>
     <label className="option-toggle"><Upload size={13} />Attach files{picker}</label>
-    <button type="button" className="option-toggle" onClick={add}><FolderSync size={13} />Listen to files</button>
+    <button type="button" className="option-toggle" onClick={add}><FolderSync size={13} />Listen to a file or folder</button>
   </>
   const pick = (v: string) => {
     if (v === 'photos') { void fromPhotos(place); return }

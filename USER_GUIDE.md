@@ -323,7 +323,7 @@ picture or video. Point at the icon to read it in words; on a picture or video, 
 
 ## Docs that follow a file on your computer
 
-**Listen to files** in Docs adds a file or a whole folder from your computer and remembers where it came from. This needs the helper
+**Listen to a file or folder** in Docs adds a file or a whole folder from your computer and remembers where it came from. This needs the helper
 that also opens a project's folder. A doc or folder that is already there can listen too: **Listen to a file…** or **Listen to a folder…**
 in its menu.
 
@@ -336,6 +336,7 @@ When something changes, a bar over the doc or folder says so, and nothing happen
 
 Each of your computers has its own link, so the file can be in another place on each. A file deleted on your computer only moves its doc to
 the Trash, and DevFlow never deletes a file on your computer. **Source…** in the menu shows where it listens and has **Stop listening**.
+There you also choose how often it is checked, from every 5 seconds to every hour, or only when you press **Check now**.
 Files over 5 MB, hidden files and `node_modules` are left out, and a folder can have 500 files.
 
 ## Your GitHub account

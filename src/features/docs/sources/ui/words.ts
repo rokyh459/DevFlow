@@ -8,3 +8,5 @@ export function whatChanged(c: SourceChange): string {
 }
 /** The button that says yes to it. */
 export const applyWord = (c: SourceChange) => (c.side === 'out' ? (c.disk === null ? 'Create file' : 'Update file') : c.disk === null ? 'Move to Trash' : 'Apply')
+/** How often it is looked at, in seconds. */
+export const everyWords = (s: number) => (!s ? 'Only when I ask' : s < 60 ? `Every ${s} seconds` : s === 60 ? 'Every minute' : s < 3600 ? `Every ${s / 60} minutes` : 'Every hour')

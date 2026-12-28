@@ -43,6 +43,21 @@ test('a file is linked, seen to change, and remembered as agreed on or declined'
   assert.equal(readFileSync(file, 'utf8'), 'second!')
 })
 
+test('how often to look is remembered, also at another place, until it stops listening', async () => {
+  const at = make('often', { 'a.md': 'a', 'b.md': 'b' }), id = newId(), every = async () => (await handleLocal({ op: 'local.sourceLinks' })).links.find(l => l.link === id)?.every
+  await ask('Link', id, { path: path.join(at, 'a.md') })
+  assert.equal(await every(), undefined)
+  await ask('Every', id, { every: 300 })
+  assert.equal((await ask('State', id)).every, 300)
+  await ask('Link', id, { path: path.join(at, 'b.md') })
+  assert.equal(await every(), 300)
+  for (const bad of [-1, 1.5, '60', 1e9, null]) await assert.rejects(ask('Every', id, { every: bad }), /how often/)
+  await ask('Unlink', id)
+  await ask('Link', id, { path: path.join(at, 'a.md') })
+  assert.equal(await every(), undefined)
+  await ask('Unlink', id)
+})
+
 test('a folder lists every file below it, and leaves out what isn’t its own', async () => {
   const at = make('many', { 'a.md': 'a', 'deep/er/b.txt': 'b', '.git/config': 'x', 'node_modules/x/i.js': 'x', '.env': 'x' }), id = newId()
   make('elsewhere', { 'secret.txt': 's' })

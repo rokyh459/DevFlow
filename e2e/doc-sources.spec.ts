@@ -10,7 +10,7 @@ test.beforeEach(({ page }) => page.getByRole('navigation', { name: 'Project' }).
 const bar = (page: Page) => page.locator('.source-bar')
 /** Opens the picker and takes something by its whole path. */
 const add = async (page: Page, path: string, name: string) => {
-  await page.getByRole('button', { name: 'Listen to files' }).first().click()
+  await page.getByRole('button', { name: 'Listen to a file or folder' }).first().click()
   const picker = page.getByRole('dialog', { name: 'From this computer' })
   await picker.getByLabel('File or folder', { exact: true }).fill(path)
   await picker.getByRole('button', { name: `Add ${name}` }).click()
@@ -95,6 +95,37 @@ test('a folder: every file in it is covered, each decided by itself or all at on
   await expect(bar(page).getByRole('button', { name: 'Choose where it is' })).toBeVisible({ timeout: 20_000 })
   await shot(page, 'folder-gone')
   await expect(page.locator('.dt')).toContainText('new')
+})
+
+test('how often it looks is chosen: only when asked, it waits for Check now', async ({ page, home }) => {
+  const at = join(home, 'code/shop/notes'), file = join(at, 'a.md')
+  mkdirSync(at); writeFileSync(file, 'one\n')
+  await add(page, at, 'notes')
+  await page.getByRole('cell', { name: 'Open a', exact: true }).click()
+  await fromMenu(page, 'Doc actions', 'Source…')
+  const own = page.getByRole('dialog', { name: 'Source of “a”' })
+  await expect(own).toContainText('Every 5 seconds. Set on the folder.')
+  await own.getByRole('button', { name: 'Done' }).click()
+  const tile = page.locator('.folder-tile', { hasText: 'notes' })
+  await page.evaluate(() => { location.hash = location.hash.replace(/\/docs\b.*/, '/docs') })
+  await fromMenu(page, 'More for notes', 'Source…')
+  const details = page.getByRole('dialog', { name: 'Source of “notes”' })
+  await details.getByRole('combobox', { name: 'How often to check' }).click()
+  await page.getByRole('option', { name: 'Only when I ask' }).click()
+  await expect(details.getByRole('combobox', { name: 'How often to check' })).toContainText('Only when I ask')
+  await shot(page, 'details-every')
+  writeFileSync(file, 'two\n')
+  await page.waitForTimeout(7_000)
+  await expect(details).toContainText('In step')
+  await details.getByRole('button', { name: 'Check now' }).click()
+  await expect(details).toContainText('1 change to decide about')
+  await expect(tile).toContainText('1 change')
+
+  // Kept after a reload, which doesn't look by itself either.
+  await page.reload()
+  await fromMenu(page, 'More for notes', 'Source…')
+  await expect(details).toContainText('Not checked yet')
+  await expect(details.getByRole('combobox', { name: 'How often to check' })).toContainText('Only when I ask')
 })
 
 test('both sides changed the same line: the person chooses, and both end up the same', async ({ page, home }) => {

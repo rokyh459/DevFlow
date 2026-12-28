@@ -29,7 +29,7 @@ export function sourceLink(id, from) {
   try { old = linkOf(id) } catch { /* its first */ }
   // The same place again keeps what was agreed on. Another place starts over.
   if (old && old.path !== real) forgetLink(id)
-  const link = { path: real, kind, off: old?.path === real ? old.off : [] }
+  const link = { path: real, kind, off: old?.path === real ? old.off : [], ...(old?.every === undefined ? {} : { every: old.every }) }
   keepLink(id, link)
   return link
 }
@@ -40,6 +40,12 @@ export function sourceSkip(id, file, off) {
   const link = linkOf(id)
   if (typeof file !== 'string') throw new Error('Which file?')
   keepLink(id, { ...link, off: off ? [...new Set([...link.off, file])] : link.off.filter(f => f !== file) })
+  return {}
+}
+/** How many seconds between two looks. 0: only when the person asks. DevFlow keeps to it, here it is remembered. */
+export function sourceEvery(id, every) {
+  if (!Number.isInteger(every) || every < 0 || every > 86_400) throw new Error('Choose how often to check.')
+  keepLink(id, { ...linkOf(id), every })
   return {}
 }
 

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { undoRun } from '../src/core/actions/registry'
 import { useDatabase, type DevFlowDB } from '../src/database/db'
 import { decide, sources } from '../src/core/local/sources'
@@ -213,6 +213,26 @@ it('tells once about each change, and again about the next', async () => {
   expect((await now())[0].dedupeKey).toBe(first.dedupeKey)
   write('plan.md', 'three')
   expect((await now())[0].dedupeKey).not.toBe(first.dedupeKey)
+})
+
+it('looks in the background as often as was chosen, and never when only asked to', async () => {
+  write('plan.md', 'one')
+  const { id } = await addFrom(at('plan.md'), { projectId: (await project()).id, folderId: null }), now = async () => (await sourcesSource()).length
+  const start = Date.now(), clock = vi.spyOn(Date, 'now').mockReturnValue(start), after = (s: number) => clock.mockReturnValue(start + s * 1000)
+  try {
+    await sources.every(id, 300)
+    expect(await now()).toBe(0)
+    write('plan.md', 'two')
+    after(240)
+    expect(await now()).toBe(0)
+    // The worker's minutes aren't exact.
+    after(299)
+    expect(await now()).toBe(1)
+    await sources.every(id, 0)
+    after(90_000)
+    expect(await now()).toBe(0)
+    expect((await look(id)).link.every).toBe(0)
+  } finally { clock.mockRestore() }
 })
 
 it('on two computers: what one applies is offered to the other’s file, and both changed is put together', async () => {

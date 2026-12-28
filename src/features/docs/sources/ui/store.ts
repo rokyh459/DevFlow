@@ -1,40 +1,64 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
-import { sources, type SourceLink } from '../../../../core/local/sources'
+import { everyOf, isDue, sources, type SourceLink } from '../../../../core/local/sources'
 import type { Doc, Folder } from '../../../../core/model/schemas'
 import { check, recordOf, type Checked } from '../check'
 
-/** How the last look went. `error`: the file or folder can't be read, and why. */
-export interface Looked { link: SourceLink; found: Checked | null; error: string | null; at: string }
-interface State { /** Undefined until the helper answered, and while it isn't there. */ looked?: ReadonlyMap<string, Looked> }
-export const useLooked = create<State>(() => ({}))
+/** How the last look went. `error`: the file or folder can't be read, and why. Both null: it wasn't looked at yet. */
+export interface Looked { link: SourceLink; found: Checked | null; error: string | null }
+interface State { /** Undefined until the helper answered, and while it isn't there. */ looked?: ReadonlyMap<string, Looked>; /** When each was last looked at. Apart, so a look that finds nothing new draws nothing again. */ times: ReadonlyMap<string, number> }
+export const useLooked = create<State>(() => ({ times: new Map() }))
 
-const EVERY = 5_000
+/** Without the helper it is asked for this often. With it, a file linked on another page is seen this late at most. */
+const NO_HELPER = 5_000, LONGEST = 30_000
 /** The projects whose docs are on a page now; '' is every one. */
 const watching = new Map<symbol, string>()
 let timer: ReturnType<typeof setTimeout> | undefined
 let now: Promise<void> | null = null, again = false
+/** Looked at next, however short ago the last time was. */
+const asked = new Set<string>()
 
-async function look() {
+/** What a page shows of it, to tell whether that is another now. */
+const shown = ({ link, found, error }: Looked) => JSON.stringify([link, error, found && [found.record.updatedAt, found.big, found.changes.map(c => [c.path, c.side, c.disk, c.app, c.doc?.updatedAt])]])
+
+/** Looks at what is due, and answers in how many milliseconds the next one is. */
+async function look(): Promise<number> {
   const links = await sources.links().catch(() => null)
-  if (!links) return useLooked.setState({ looked: undefined })
-  const before = useLooked.getState().looked, wanted = new Set(watching.values()), out = new Map<string, Looked>()
+  if (!links) { useLooked.setState({ looked: undefined }); return NO_HELPER }
+  const { looked: before, times } = useLooked.getState(), wanted = new Set(watching.values())
+  const out = new Map<string, Looked>(), at = new Map<string, number>()
+  let next = LONGEST
   for (const link of links) {
     const record = await recordOf(link.link)
     if (!record) continue
-    const at = new Date().toISOString(), old = before?.get(link.link)
-    if (!wanted.has('') && !wanted.has(record.projectId ?? '')) { out.set(link.link, old ?? { link, found: null, error: null, at }); continue }
-    try { out.set(link.link, { link, found: await check(link, links), error: null, at }) } catch (e) { out.set(link.link, { link, found: null, error: (e as Error).message, at }) }
+    const old = before?.get(link.link), last = old && times.get(link.link), mine = wanted.has('') || wanted.has(record.projectId ?? '')
+    if (asked.delete(link.link) || (mine && isDue(link, last))) {
+      const found = await check(link, links).then(found => ({ found, error: null }), (e: Error) => ({ found: null, error: e.message }))
+      out.set(link.link, { link, ...found })
+      at.set(link.link, Date.now())
+    } else {
+      out.set(link.link, old ? { ...old, link } : { link, found: null, error: null })
+      if (last !== undefined) at.set(link.link, last)
+    }
+    const done = at.get(link.link)
+    if (mine && everyOf(link) && done !== undefined) next = Math.min(next, done + everyOf(link) * 1000 - Date.now())
   }
-  useLooked.setState({ looked: out })
+  const same = before?.size === out.size && [...out].every(([id, o]) => { const old = before.get(id); return old && shown(old) === shown(o) })
+  useLooked.setState(same ? { times: at } : { looked: out, times: at })
+  return Math.max(next, 250)
 }
-/** Looks now. While one look goes on, the next waits for it, so what is shown is never older than what was asked for. */
-export function lookNow(): Promise<void> {
+/**
+ * Looks at what is due now, and at `link` in any case. While one look goes on, the next waits for it, so what is shown is
+ * never older than what was asked for.
+ */
+export function lookNow(link?: string): Promise<void> {
+  if (link) asked.add(link)
   clearTimeout(timer)
   if (now) { again = true; return now }
-  now = (async () => { do { again = false; await look() } while (again) })().catch(e => console.warn('[DevFlow] sources:', (e as Error).message)).finally(() => {
+  let next = NO_HELPER
+  now = (async () => { do { again = false; next = await look() } while (again) })().catch(e => console.warn('[DevFlow] sources:', (e as Error).message)).finally(() => {
     now = null
-    if (watching.size) timer = setTimeout(() => void (document.visibilityState === 'visible' ? lookNow() : undefined), EVERY)
+    if (watching.size) timer = setTimeout(() => void (document.visibilityState === 'visible' ? lookNow() : undefined), next)
   })
   return now
 }
