@@ -75,6 +75,10 @@
 
 /* ── A server ── */
 .db-meta { font: var(--t-meta); color: var(--text-muted); }
+/* A connection open in a project: one line under the project's tabs. */
+.db-inside { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-height: var(--control-h); }
+.db-inside h2 { min-width: 0; margin-right: var(--s-1); font: var(--t-strong); font-size: 1.0625rem; overflow-wrap: anywhere; }
+.db-inside-actions { display: flex; align-items: center; gap: var(--s-2); margin-left: auto; }
 .dbx-frame { container: dbx / inline-size; min-width: 0; }
 .dbx { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: var(--s-5); align-items: start; }
 /* No box of its own: like the list beside a doc, it lies on the page, and what is open is the card. */

@@ -2,15 +2,17 @@ import React, { useState } from 'react'
 import { ChevronDown, ListChecks, Plus } from 'lucide-react'
 import { ENGINES, isFound, usedBy, type ServiceKind } from '../../core/databases/client'
 import type { Project } from '../../core/model/schemas'
-import { setParam, useRoute } from '../../app/router'
+import { projectHref } from '../../app/hooks'
+import { href, setParam, useRoute } from '../../app/router'
 import { Section } from '../../app/Shell'
-import { Button, EmptyState, Ghost, InRow, Menu, Segmented } from '../../ui'
+import { Button, ButtonLink, EmptyState, Ghost, InRow, Menu, Segmented } from '../../ui'
 import { ApiTools, ProjectApi } from '../api/ApiClient'
-import { CardGhosts, HelperSetup, ServerCard } from './Databases'
+import { CardGhosts, HelperSetup, OpenServer, ServerCard } from './Databases'
 import { NEW, openPickServers } from './links'
 import { useScan, useScanning } from './scan'
 import { openServerForm } from './ServerForm'
 import { Opening, useHelper, useKnownServers } from './shared'
+import { InProject } from './Place'
 
 const KINDS: { kind: ServiceKind; title: string }[] = [
   { kind: 'databases', title: 'Databases' },
@@ -21,8 +23,9 @@ const KINDS: { kind: ServiceKind; title: string }[] = [
 type View = 'connections' | 'api'
 /** A project's Data tab: what it is connected to, and its API requests. */
 export function ProjectData({ project }: { project: Project }) {
-  const view: View = useRoute().params.get('view') === 'api' ? 'api' : 'connections', { helper, check } = useHelper(), [row, setRow] = useState<HTMLElement | null>(null)
+  const { path, params } = useRoute(), view: View = params.get('view') === 'api' ? 'api' : 'connections', { helper, check } = useHelper(), [row, setRow] = useState<HTMLElement | null>(null)
   if (helper.state !== 'ready' && helper.state !== 'checking') return <HelperSetup helper={helper} check={check} />
+  if (path[3]) return <ProjectServer project={project} id={path[3]} ready={helper.state === 'ready'} />
   return (
     <div className="stack">
       <div className="api-tools"><Segmented<View> label="View" value={view} onChange={v => setParam('view', v === 'api' ? v : null)} options={[{ value: 'connections', label: 'Connections' }, { value: 'api', label: 'API' }]} />{view === 'api' && helper.state === 'ready' && <ApiTools projectId={project.id} />}{view === 'connections' && <div ref={setRow} className="db-project-bar" />}</div>
@@ -53,4 +56,14 @@ function Connections({ project, ready: helper, row }: { project: Project; ready:
       </div>
     </Opening.Provider>
   )
+}
+
+/** One of them, open in the project: its tabs stay, and only what the project uses is there. */
+export function ProjectServer({ project, id, ready: helper }: { project: Project; id: string; ready: boolean }) {
+  const { servers: ready, known } = useKnownServers()
+  useScanning(helper)
+  if (!known) return <Ghost><CardGhosts kind="databases" /></Ghost>
+  const server = known.find(s => s.id === id && usedBy(s, project.id).length > 0)
+  if (!server) return <EmptyState art="missing" title="This connection isn’t in this project" actions={<ButtonLink href={href(projectHref(project, 'data'))}>All connections</ButtonLink>}>It was taken out, or is on another computer.</EmptyState>
+  return <Opening.Provider value={!ready}><InProject.Provider value={project}><OpenServer key={server.id} server={server} /></InProject.Provider></Opening.Provider>
 }
