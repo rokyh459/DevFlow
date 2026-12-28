@@ -1,10 +1,10 @@
-import React, { useState } from 'react'
+import React, { useId, useState } from 'react'
 import { CheckCircle2, Database, FolderOpen, PlugZap, TriangleAlert } from 'lucide-react'
-import { ENGINES, db, enginesOf, fromFound, saveServer, type DbEngine, type DbServer, type FoundServer, type ServiceKind } from '../../core/databases/client'
+import { ENGINES, db, enginesOf, fromFound, holdsDatabases, saveServer, type DbEngine, type DbServer, type FoundServer, type ServiceKind } from '../../core/databases/client'
 import { parseUrl } from '../../core/databases/url'
 import { navigate } from '../../app/router'
 import { useUi } from '../../app/state'
-import { Button, Checkbox, Field, Input, PasswordField, Select, WindowForm, windowKind } from '../../ui'
+import { Button, Checkbox, Field, Fold, FoldToggle, Input, PasswordField, Select, WindowForm, windowKind } from '../../ui'
 import { refreshDb, serverPath } from './shared'
 
 type Draft = Omit<DbServer, 'id' | 'createdAt'> & { id?: string }
@@ -28,11 +28,16 @@ function ServerForm({ start, onClose }: { start: Start; onClose: () => void }) {
   const [test, setTest] = useState<{ ok: boolean; text: string } | 'testing' | null>(null)
   const [busy, setBusy] = useState(false)
   const [choosing, setChoosing] = useState(false)
+  /** Added from a project: it uses the one database named here, not the whole server. */
+  const [one, setOne] = useState(true)
+  /** The rest, folded away for a new one: its summary says what is set. */
+  const [more, setMore] = useState(!!start.server), moreId = useId()
   const set = (p: Partial<Draft>) => { setV(x => ({ ...x, ...p })); setTest(null) }
   const pick = (engine: DbEngine) => {
     if (v.engine !== engine) set({ ...blank(engine), name: v.name })
   }
   const sqlite = v.engine === 'sqlite', storage = v.engine === 's3', cache = v.engine === 'redis'
+  const named = start.project && holdsDatabases(v.engine) && v.engine !== 'mongodb' ? v.database.trim() : '' // MongoDB's is where the user is kept
   const choices = enginesOf(ENGINES[v.engine].kind)
   const paste = (text: string) => {
     setPasted(text)
@@ -58,7 +63,12 @@ function ServerForm({ start, onClose }: { start: Start; onClose: () => void }) {
 
   const run = async () => {
     setTest('testing')
-    try { setTest({ ok: true, text: `Connected to ${ENGINES[v.engine].label} ${(await db.test({ ...v, host: v.host.trim() || '127.0.0.1', user: v.user.trim(), database: v.database.trim() })).version}` }) } catch (e) { setTest({ ok: false, text: (e as Error).message }) }
+    try { setTest({ ok: true, text: `Connected to ${ENGINES[v.engine].label} ${(await db.test({ ...v, host: v.host.trim() || '127.0.0.1', user: v.user.trim(), database: v.database.trim() })).version}` }) } catch (e) {
+      const text = (e as Error).message
+      setTest({ ok: false, text })
+      // The way out is in there.
+      if (/ssl|tls|encrypt|insecure|secure connection/i.test(text)) setMore(true)
+    }
   }
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -67,7 +77,7 @@ function ServerForm({ start, onClose }: { start: Start; onClose: () => void }) {
     // Pointed somewhere else, it is no longer the container it was found as.
     const was = start.server ?? start.found, moved = was && (was.host !== v.host.trim() || was.port !== v.port)
     let saved: DbServer
-    try { saved = await saveServer({ ...v, ...(moved ? { source: 'manual', container: null } : {}), auto: false, ...(start.project ? { projects: [start.project] } : {}), name, host: v.host.trim() || '127.0.0.1', user: v.user.trim(), database: v.database.trim() }) } catch (e) { setTest({ ok: false, text: (e as Error).message }); setBusy(false); return }
+    try { saved = await saveServer({ ...v, ...(moved ? { source: 'manual', container: null } : {}), auto: false, ...(start.project ? { projects: [start.project], ...(named && one ? { only: { [start.project]: [named] } } : {}) } : {}), name, host: v.host.trim() || '127.0.0.1', user: v.user.trim(), database: v.database.trim() }) } catch (e) { setTest({ ok: false, text: (e as Error).message }); setBusy(false); return }
     setBusy(false)
     refreshDb()
     useUi.getState().toast({ text: start.server ? `Saved “${saved.name}”` : `Added “${saved.name}”` })
@@ -84,47 +94,52 @@ function ServerForm({ start, onClose }: { start: Start; onClose: () => void }) {
         <Button type="submit" variant="primary" loading={busy} disabled={!valid}>{start.server ? 'Save' : sqlite ? 'Open file' : 'Connect'}</Button>
       </>}>
       <div className="db-form">
-        {!sqlite && !start.server && !start.found && <Field label={storage ? 'Paste an endpoint' : 'Paste a connection URL'} optional error={wrong ? `That isn’t ${storage ? 'an endpoint URL' : cache ? 'a Redis URL' : 'a database URL'} DevFlow knows.` : undefined}>
-          <Input autoFocus data-secret value={pasted} spellCheck={false} placeholder={storage ? 'https://s3.example.com' : cache ? 'redis://:password@host:6379' : 'postgresql://user:password@host:5432/app'} onChange={e => paste(e.target.value)} onBlur={() => setLeft(true)} />
-        </Field>}
-        <fieldset className="form-grid">
-          <legend>{sqlite ? 'File' : 'Server'}</legend>
+        {!sqlite && !start.server && !start.found && <>
+          <Field label={storage ? 'Paste an endpoint' : 'Paste a connection URL'} error={wrong ? `That isn’t ${storage ? 'an endpoint URL' : cache ? 'a Redis URL' : 'a database URL'} DevFlow knows.` : undefined}>
+            <Input autoFocus data-secret value={pasted} spellCheck={false} placeholder={storage ? 'https://s3.example.com' : cache ? 'redis://:password@host:6379' : 'postgresql://user:password@host:5432/app'} onChange={e => paste(e.target.value)} onBlur={() => setLeft(true)} />
+          </Field>
+          <p className="db-form-or" aria-hidden="true">{known ? 'Filled in from the URL' : 'or fill it in'}</p>
+        </>}
+        {/* What it is, where it is, who signs in: a row each. */}
+        <div className="form-grid">
           {choices.length > 1 && <Field label="Database engine" className={sqlite ? undefined : 'half'}>
             <Select label="Database engine" value={v.engine} disabled={choosing} searchable={false} onChange={e => e && pick(e as DbEngine)}
               options={choices.map(e => ({ value: e, label: ENGINES[e].label }))} />
           </Field>}
+          {holdsDatabases(v.engine) && <Field label={v.engine === 'mongodb' ? 'Sign-in database' : 'Database'} className="half" optional>
+            <Input value={v.database} spellCheck={false} placeholder={v.engine === 'postgres' ? v.user || 'postgres' : v.engine === 'mongodb' ? 'admin' : ''} onChange={e => set({ database: e.target.value })} />
+          </Field>}
+          {named && <Checkbox checked={one} onChange={setOne} label={`Only “${named}” in this project`} description="Untick to add every database on the server." />}
           {sqlite ? <div className="db-file-picker">
             <Button type="button" icon={<FolderOpen size={15} />} loading={choosing} disabled={busy || test === 'testing'} onClick={chooseFile}>
               {v.host ? 'Change file' : 'Select file'}
             </Button>
             <span className="muted" aria-live="polite" title={v.host}>{filename || 'No file selected'}</span>
           </div> : <>
-            <Field label="Encryption" className={choices.length > 1 ? 'half' : undefined} hint={v.tls === 'require' ? 'Doesn’t verify the server.' : undefined}>
-              <Select label="Encryption" searchable={false} value={v.tls || 'off'} onChange={t => set({ tls: t === 'off' ? '' : (t as 'require' | 'verify') })}
-                options={[{ value: 'off', label: 'None' }, ...(storage ? [] : [{ value: 'require', label: 'TLS' }]), { value: 'verify', label: storage ? 'HTTPS' : 'TLS, certificate checked' }]} />
-            </Field>
             <div className="db-form-address">
               <Field label={storage ? 'Endpoint host' : 'Host'}><Input value={v.host} spellCheck={false} onChange={e => set({ host: e.target.value })} /></Field>
               <Field label="Port" error={v.port ? undefined : 'Required.'}><Input value={v.port || ''} inputMode="numeric" autoComplete="off" onChange={e => set({ port: Math.min(65535, Number(e.target.value.replace(/\D/g, ''))) })} /></Field>
             </div>
-            {v.engine === 'mongodb' && <Checkbox checked={!!v.srv} onChange={srv => set({ srv, tls: srv ? 'verify' : v.tls })} label="SRV address" description="For mongodb+srv:// addresses." />}
+            <Field label={storage ? 'Access key' : 'User'} className="half" optional={cache || v.engine === 'mongodb'}><Input value={v.user} spellCheck={false} autoComplete="off" onChange={e => set({ user: e.target.value })} /></Field>
+            <Field label={storage ? 'Secret key' : 'Password'} className="half" optional={!storage}><PasswordField value={v.password} autoComplete="new-password" onChange={e => set({ password: e.target.value })} /></Field>
+            {storage && <Field label="Region" className="half"><Input value={v.database} spellCheck={false} onChange={e => set({ database: e.target.value })} /></Field>}
+            {storage && <Field label="Only this bucket" optional className="half" hint="If your key can’t list buckets."><Input value={v.bucket ?? ''} spellCheck={false} onChange={e => set({ bucket: e.target.value.trim() })} /></Field>}
           </>}
-        </fieldset>
-        {!sqlite && <fieldset className="form-grid">
-          <legend>Sign-in</legend>
-          <Field label={storage ? 'Access key' : 'User'} className="half" optional={cache || v.engine === 'mongodb'}><Input value={v.user} spellCheck={false} autoComplete="off" onChange={e => set({ user: e.target.value })} /></Field>
-          <Field label={storage ? 'Secret key' : 'Password'} className="half" optional={!storage}><PasswordField value={v.password} autoComplete="new-password" onChange={e => set({ password: e.target.value })} /></Field>
-          {!cache && <Field label={storage ? 'Region' : v.engine === 'mongodb' ? 'Authentication database' : v.engine === 'postgres' ? 'Database' : 'Default database'} optional={!storage} className={storage ? 'half' : undefined}
-            hint={storage ? undefined : v.engine === 'mongodb' ? 'Usually admin.' : 'You can open the others too.'}>
-            <Input value={v.database} spellCheck={false} placeholder={v.engine === 'postgres' ? v.user || 'postgres' : ''} onChange={e => set({ database: e.target.value })} />
-          </Field>}
-          {storage && <Field label="Only this bucket" optional className="half" hint="If your key can’t list buckets."><Input value={v.bucket ?? ''} spellCheck={false} onChange={e => set({ bucket: e.target.value.trim() })} /></Field>}
-        </fieldset>}
-        <fieldset className="form-grid">
-          <legend>In DevFlow</legend>
-          <Field label="Name" optional><Input value={v.name} placeholder={name} onChange={e => set({ name: e.target.value })} /></Field>
-          <Checkbox checked={!!v.readOnly} onChange={readOnly => set({ readOnly })} label="Read-only" description="Good for production." />
-        </fieldset>
+        </div>
+        <div className="db-form-more">
+          <FoldToggle open={more} onToggle={() => setMore(!more)} label="Options" controls={moreId}>
+            <strong>Options</strong><span>{[v.name.trim(), !sqlite && (v.tls ? 'Encrypted' : 'Not encrypted'), v.readOnly ? 'Read-only' : 'Can make changes'].filter(Boolean).join(' · ')}</span>
+          </FoldToggle>
+          <Fold open={more} id={moreId}><div className="form-grid">
+            <Field label="Name" optional className={sqlite ? undefined : 'half'}><Input value={v.name} placeholder={name} onChange={e => set({ name: e.target.value })} /></Field>
+            {!sqlite && <Field label="Encryption" className="half" hint={v.tls === 'require' ? 'Doesn’t verify the server.' : undefined}>
+              <Select label="Encryption" searchable={false} value={v.tls || 'off'} onChange={t => set({ tls: t === 'off' ? '' : (t as 'require' | 'verify') })}
+                options={[{ value: 'off', label: 'None' }, ...(storage ? [] : [{ value: 'require', label: 'TLS' }]), { value: 'verify', label: storage ? 'HTTPS' : 'TLS, certificate checked' }]} />
+            </Field>}
+            {v.engine === 'mongodb' && <Checkbox checked={!!v.srv} onChange={srv => set({ srv, tls: srv ? 'verify' : v.tls })} label="SRV address" description="For mongodb+srv:// addresses." />}
+            <Checkbox checked={!!v.readOnly} onChange={readOnly => set({ readOnly })} label="Read-only" description="Refuses every change. Good for production." />
+          </div></Fold>
+        </div>
         {test && test !== 'testing' && (
           <p className={`notice ${test.ok ? 'green' : 'red'}`} role="status">{test.ok ? <CheckCircle2 size={15} /> : <TriangleAlert size={15} />}<span>{test.text}</span></p>
         )}
