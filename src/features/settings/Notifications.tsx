@@ -184,7 +184,7 @@ function SourceCard({ source, prefs, connected }: { source: NotifySource; prefs:
   return (
     <section className="nt-card" aria-labelledby={`nt-${source}`} data-off={!prefs.enabled || !on || undefined}>
       <header className="nt-card-head">
-        <span className="nt-card-icon" aria-hidden="true"><Icon size={18} /></span>
+        <span className="key-icon nt-card-icon" aria-hidden="true"><Icon size={18} /></span>
         <div className="set-text">
           <h3 className="set-title" id={`nt-${source}`}>{SOURCE_LABEL[source]}</h3>
           <p className="set-hint">{ABOUT[source]}</p>

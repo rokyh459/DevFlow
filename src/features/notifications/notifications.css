@@ -13,11 +13,10 @@
 .notif-row { min-height: 3.5rem; margin-block: 2px; padding: var(--s-2) var(--s-3) var(--s-2) var(--s-2); gap: var(--s-3); }
 .notif-dot { flex: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; }
 .notif-row[data-unread] .notif-dot { background: var(--accent); }
-.notif-icon { flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: var(--r-control); background: var(--bg-sunk); color: var(--text-faint); }
-.notif-row[data-unread] .notif-icon { background: var(--accent-soft); color: var(--accent-text); }
-.notif-row[data-unread] .notif-icon[data-source='github'] { background: color-mix(in oklch, var(--text) 10%, transparent); color: var(--text); }
-.notif-row[data-unread] .notif-icon[data-source='google'] { background: color-mix(in oklch, var(--green) 14%, transparent); color: var(--green); }
-.notif-row[data-unread][data-high] .notif-icon { background: color-mix(in oklch, var(--amber) 16%, transparent); color: var(--amber); }
+.notif-icon { width: 2.25rem; height: 2.25rem; }
+.notif-row:not([data-unread]) .notif-icon { background: none; box-shadow: none; color: var(--text-faint); }
+.notif-row[data-unread] .notif-icon[data-source='google'] { color: var(--green); }
+.notif-row[data-unread][data-high] .notif-icon { color: var(--amber); }
 .notif-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
 /* How many alike, beside the title: it opens them. */
 .notif-head { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }

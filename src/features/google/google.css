@@ -14,7 +14,7 @@
 .g-in-project { display: inline-flex; align-items: center; gap: 4px; color: var(--text); }
 .g-star { flex: none; color: var(--amber); }
 .g-scope { align-items: center; background: var(--bg-raised); border: 1px solid var(--border); }
-.g-scope-icon { flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 10px; background: color-mix(in oklch, var(--blue) var(--tint), transparent); }
+.g-scope-icon { width: 2.25rem; height: 2.25rem; }
 .g-scope-icon svg { margin: 0; }
 .g-scope-text { flex: 1; min-width: 0; }
 .g-scope strong { font-weight: 600; }

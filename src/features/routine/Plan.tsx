@@ -111,7 +111,7 @@ export function DayPlan({ data, date, shown: open }: { data: RoutineData; date: 
         </li>))}</ul></div>}
       {!past && !look && worth.length > 0 && <div className="plan-tray" role="group" aria-label="Worth doing"><h3>Worth doing<span>Drag to an hour, or add</span></h3><ul>{worth.slice(0, all ? MANY : FEW).map(({ task: t, project }) => (
         <li key={t.id} {...drag({ taskId: t.id }, lengthOf(t), t.title)}>
-          <span className="home-sign" data-tone={t.dueDate && t.dueDate < today ? 'red' : undefined} aria-hidden="true">{t.dueDate && t.dueDate <= date ? <CalendarClock size={16} /> : <ListTodo size={16} />}</span>
+          <span className="key-icon home-sign" data-tone={t.dueDate && t.dueDate < today ? 'red' : undefined} aria-hidden="true">{t.dueDate && t.dueDate <= date ? <CalendarClock size={16} /> : <ListTodo size={16} />}</span>
           <button type="button" className="plan-task" onClick={() => setParams({ task: t.id })}><span>{t.title}</span><span>{[project && t.number ? taskKey(t, project) : '', project?.name, lengthText(lengthOf(t))].filter(Boolean).join(' · ')}</span></button>
           {t.dueDate && t.dueDate <= date && <Pill tone={dueLabel(t.dueDate)?.tone}>{dueLabel(t.dueDate)?.text}</Pill>}
           <IconButton small label={`Plan ${t.title} at the next free time`} onClick={() => void fit({ taskId: t.id }, lengthOf(t))}><CalendarPlus size={15} /></IconButton>

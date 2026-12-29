@@ -81,7 +81,7 @@ const Ports = ({ ports, plain }: { ports: number[]; plain?: boolean }) => <>{por
 function Row({ icon, name, more, about, title, state, since, ports, running, busy, onLog, onTurn }: { icon: React.ReactNode; name: string; /** Another way in. */ more?: React.ReactNode; about: string; title?: string; state: State | null; since: string | null; ports: number[]; running: boolean; busy: boolean; onLog?: () => void; onTurn: () => void }) {
   return (
     <div className="row home-item service">
-      <span className="home-sign" aria-hidden="true">{icon}</span>
+      <span className="key-icon home-sign" aria-hidden="true">{icon}</span>
       <div className="home-what"><span>{name}</span><span className="mono" title={title}>{about}</span></div>
       <div className="service-now">
         {more}

@@ -39,7 +39,7 @@ export function CardHeader({ title, description, icon, actions, href, level = 2 
   const H = `h${level}` as 'h2' | 'h3'
   return (
     <header className="card-head">
-      {icon && <span className="card-icon" aria-hidden="true">{icon}</span>}
+      {icon && <span className="key-icon card-icon" aria-hidden="true">{icon}</span>}
       <div className="card-titles">
         <H className="card-title">{href ? <a className="stretched" href={href}>{title}</a> : title}</H>
         {description && <p className="card-desc">{description}</p>}
