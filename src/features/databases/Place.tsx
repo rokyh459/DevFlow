@@ -37,6 +37,7 @@ export function ServerFrame({ server, meta, views, actions, children }: { server
         <nav className="page-path" aria-label="Breadcrumbs"><a href={href(projectHref(project, 'data'))}>Connections</a><ChevronRight size={14} aria-hidden="true" /></nav>
         <h2>{server.name}</h2>
         <span className="db-meta">{meta}</span>
+        <span className="page-spacer" />
         {views}
         <div className="db-inside-actions">{actions}</div>
       </header>
