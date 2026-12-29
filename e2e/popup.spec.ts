@@ -34,6 +34,14 @@ test('the popup does the work itself: the dashboard, a task opened in place, and
   await sidebar.getByRole('link', { name: 'Snippets' }).click()
   await expect(popup).toHaveURL(/#\/snippets/)
 
+  // Projects has a button of its own, right after Home. It closes the menu too.
+  await menu.click()
+  await popup.locator('.p-home + .p-projects').click()
+  await expect(popup).toHaveURL(/#\/projects$/)
+  await expect(sidebar).toBeHidden()
+  await expect(popup.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible()
+  if (process.env.SHOTS_DIR) await popup.screenshot({ path: `${process.env.SHOTS_DIR}/popup-projects.png` })
+
   // Opened again, it is where it was left: the page, and as far down it.
   await popup.goto(`chrome-extension://${extensionId}/popup-app.html#/home`)
   await popup.locator('.home-stats').waitFor()

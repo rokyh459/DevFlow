@@ -81,11 +81,12 @@ one away again. A finished task that is reopened goes back to the status it had.
 
 In a project, drag tasks to put them in order (or **Move up** and **Move down** in a task's menu), in the list and on the
 board. In an open milestone, drag its tasks the same way, or click the six dots of one to move it. Every board column has its own **Add**. Tick the boxes of several tasks to change, move, download or
-delete them together; Shift-click takes all in between. Every list has these boxes, in every view. The bookmark beside it keeps the
+delete them together; Shift-click takes all in between. **Copy list** copies their titles as a numbered list. Every list has these boxes, in every view. The bookmark beside it keeps the
 search and filters that are on under a name.
 
 A task can wait for others (*Waits for*), have subtasks, a list of what must be true when it is done, notes, and links to
-issues, pull requests and branches. **Ready to start** on Home lists the tasks that wait for nothing.
+issues, pull requests and branches. **Ready to start** on Home lists the tasks that wait for nothing. **Before lunch** and **After lunch** beside
+**Done today** each open a window: tick tasks of any project, and copy them as a numbered list. The round arrow in the list starts it over.
 
 Progress is never typed in. It is the finished work, weighted by size.
 
@@ -412,7 +413,8 @@ its own settings. When two workspaces use the same GitHub or Google account, you
 The popup is the whole app in a small window: open tasks, change them, work in a project, write notes and docs,
 copy snippets, read your GitHub and Google pages, all without leaving the page you are on.
 
-- It opens on the page you left it on; **Home** is the same dashboard as in the app.
+- It opens on the page you left it on; **Home** is the same dashboard as in the app. The buttons at the top right go to Home
+  and to your projects.
 - ☰ at the top left opens the menu with every page. ⤢ at the top right opens the page you are on in a tab.
 - Picking a file and signing in to GitHub or Google move to a tab: the popup closes when another window takes the
   focus. Pasting or dropping a file works in the popup.
@@ -564,8 +566,8 @@ Don't delete that file: without it, passwords you typed in have to be entered ag
 and what you copy or paste into a note yourself is backed up like the rest of the note.
 
 **In a project.** The **Data** tab of a project holds the connections it uses. **Pick from connected** ticks them from what you
-already have. Under a ticked server, choose the databases this project uses, or leave it on **All databases**; each one you choose
-gets its own card, which opens it straight away. **⋯ → Choose databases…** on a card changes them later. The same window connects a new database, Redis cache or S3 storage. **Connect new** adds a database, cache or object storage and puts it in the project. From the other side,
+already have. Under a ticked server, choose the database this project uses, or a few; only those are in the project, never the whole server. Each
+gets its own card, which opens it straight away. A card that says **Choose a database** still needs that. **⋯ → Choose databases…** on a card changes them later. The same window connects a new database, Redis cache or S3 storage. **Connect new** adds a database, cache or object storage and puts it in the project. From the other side,
 **⋯ → Projects…** on a connection picks its projects; one can be in several. **Take out of project** leaves the connection as
 it is. Containers from the project's own Compose file are put here by themselves; one you take out isn't put back. This is kept with the connection, so on this computer only.
 

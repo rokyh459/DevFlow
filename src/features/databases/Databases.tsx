@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Archive, Copy, Database, Download, FolderKanban, FolderMinus, KeyRound, ListChecks, Lock, MoreHorizontal, Pencil, Play, Plug, Plus, RefreshCw, RotateCw, Square, Trash2, TriangleAlert, Unplug, Zap, type LucideIcon } from 'lucide-react'
-import { ENGINES, db, enginesOf, holdsDatabases, installCommand, isFound, redis, removeServer, s3, setScan, type DbEngine, type DbServer, type FoundServer, type ServiceKind } from '../../core/databases/client'
+import { ENGINES, db, enginesOf, holdsDatabases, installCommand, isFound, redis, removeServer, s3, setScan, unchosen, type DbEngine, type DbServer, type FoundServer, type ServiceKind } from '../../core/databases/client'
 import { confirmAction } from '../../app/FormDialog'
 import { Page } from '../../app/Shell'
 import { href, useRoute } from '../../app/router'
@@ -124,10 +124,10 @@ async function contents(server: DbServer, database: string | null) {
 
 /** A saved connection: whether it answers now, and the way in. In a `project`, it can be taken out of it, and stands for one `database` when the project uses only that. */
 export function ServerCard({ server, found, project, database = null, box: tick }: { /** The box that ticks it. */ box?: React.ReactNode; server: DbServer; found?: FoundServer; project?: Project; database?: string | null }) {
-  const box = useContainer(server), stopped = box === 'stopped'
+  const box = useContainer(server), stopped = box === 'stopped', choose = !!project && database === null && unchosen(server, project.id)
   const at = `${server.id}:${server.host}:${server.port}:${server.user}:${server.password}`
   const status = useLoad(stopped ? null : `test:${at}`, () => db.test(server))
-  const holds = useLoad(status.data ? `holds:${at}:${database ?? ''}` : null, () => contents(server, database))
+  const holds = useLoad(status.data && !choose ? `holds:${at}:${database ?? ''}` : null, () => contents(server, database))
   // A server that answers may still not have this database, or not open it.
   const error = status.error ?? (database !== null ? holds.error : null), name = database ?? shownName(server)
   const [busy, setBusy] = useState(false)
@@ -149,11 +149,12 @@ export function ServerCard({ server, found, project, database = null, box: tick 
   // The last known one until it answers, so the line doesn't grow under the reader.
   const version = status.data ? status.data.version.split(/[\s-]/).find(w => /\d/.test(w))?.split('.')[0] : readSeen<string | undefined>(`db-version:${server.id}`, undefined)
   useEffect(() => { if (status.data) writeSeen(`db-version:${server.id}`, version ?? null) }, [status.data, version, server.id])
-  const waiting = !stopped && !error && (!status.data || (!holds.data && !holds.error))
+  const waiting = !stopped && !error && (!status.data || (!choose && !holds.data && !holds.error))
   const from = owner(server, found)
   return (
     <article className="item-card db-card">
-      <a className="stretched" href={href(project ? projectServerPath(project, server) : serverPath(server), database !== null ? { db: database } : undefined)} aria-label={`Open ${name}`} />
+      {choose ? <button type="button" className="stretched db-choose" aria-label={`Choose a database of ${name}`} onClick={() => openPickServers(project!, server.id)} />
+        : <a className="stretched" href={href(project ? projectServerPath(project, server) : serverPath(server), database !== null ? { db: database } : undefined)} aria-label={`Open ${name}`} />}
       <header>
         {tick}
         <EngineMark engine={server.engine} />
@@ -177,7 +178,7 @@ export function ServerCard({ server, found, project, database = null, box: tick 
       <footer className="db-card-foot">
         {stopped ? <span className="db-state amber">Container stopped</span>
           : <Ghost quiet on={waiting}>{error ? <span className="db-state red" title={error.message}>{box === 'off' ? 'Docker isn’t running' : box === 'gone' ? 'Container not found' : trouble(error.message)}</span>
-            : <span className={cx('db-state', !waiting && 'green')}>{holds.data ?? (waiting ? '2 databases' : 'Connected')}</span>}</Ghost>}
+            : choose && !waiting ? <span className="db-state amber">Choose a database</span> : <span className={cx('db-state', !waiting && 'green')}>{holds.data ?? (waiting ? '2 databases' : 'Connected')}</span>}</Ghost>}
         {server.readOnly && <span className="faint db-lock" title="Nothing can be changed through this connection"><Lock size={12} />Read-only</span>}
         {!project && <InProjects server={server} />}
         {from && !server.projects?.length && <span className="faint db-source" title={`Project ${from}`}><span>{from}</span></span>}

@@ -8,7 +8,7 @@
  * client whose redirect URI is this extension's (chrome.identity.getRedirectURL()).
  */
 
-export const GOOGLE_CLIENT_ID: string = import.meta.env?.VITE_GOOGLE_CLIENT_ID || '315825013303-4cj600cu8losbu65d82fu6623vcna4vb.apps.googleusercontent.com'
+export const GOOGLE_CLIENT_ID: string = import.meta.env?.VITE_GOOGLE_CLIENT_ID || '879500178318-tamlmrdkv96kq3fh8d5mtgeu1mjqdv2o.apps.googleusercontent.com'
 
 export type GoogleService = 'drive' | 'docs' | 'calendar' | 'gmail' | 'photos' | 'contacts' | 'forms'
 

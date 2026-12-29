@@ -56,7 +56,7 @@ export const takeOut = (server: DbServer, project: Pick<Project, 'id' | 'name'>,
 
 interface Choice { id: string; name: string; /** The whole of it, for the tooltip. */ full?: string; about?: string; mark?: React.ReactNode; /** Shown under it while it is ticked. */ more?: React.ReactNode }
 /** Tick what belongs; saved together. */
-function Pick({ title, find, choices, start, changed = [], save, none, foot, close }: { /** Under the list. */ foot?: React.ReactNode; /** Those whose `more` was changed. */ changed?: string[]; title: string; find: string; choices: Choice[]; start: string[]; save: (added: string[], removed: string[]) => Promise<boolean>; none: React.ReactNode; close: () => void }) {
+function Pick({ title, find, choices, start, changed = [], missing = [], save, none, foot, close }: { /** Under the list. */ foot?: React.ReactNode; /** Those whose `more` was changed. */ changed?: string[]; /** Those that can't be put in as they are: something has to be chosen first. */ missing?: string[]; title: string; find: string; choices: Choice[]; start: string[]; save: (added: string[], removed: string[]) => Promise<boolean>; none: React.ReactNode; close: () => void }) {
   // Only what was ticked or unticked here: `start` can grow meanwhile, when one is connected new.
   const [said, setSaid] = useState<Record<string, boolean>>({}), [text, setText] = useState(''), [busy, setBusy] = useState(false)
   const query = text.trim().toLowerCase(), list = choices.filter(c => `${c.name} ${c.full ?? ''} ${c.about ?? ''}`.toLowerCase().includes(query))
@@ -66,7 +66,7 @@ function Pick({ title, find, choices, start, changed = [], save, none, foot, clo
   const submit = async (e: React.FormEvent) => { e.preventDefault(); setBusy(true); const done = await save(added, removed); setBusy(false); if (done) close() }
   return (
     <WindowForm title={title} onClose={close} onSubmit={submit}
-      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" type="submit" loading={busy} disabled={!added.length && !removed.length && !changed.some(id => picked.has(id))}>Save</Button></>}>
+      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" type="submit" loading={busy} disabled={(!added.length && !removed.length && !changed.some(id => picked.has(id))) || missing.some(id => picked.has(id) && (added.includes(id) || changed.includes(id)))}>Save</Button></>}>
       {!choices.length ? <>{none}{foot}</> : <div className="db-pick">
         {choices.length > 8 && <SearchField size="s" value={text} onChange={setText} placeholder={find} aria-label={find} />}
         {list.length ? <ul className="edge-y">{list.map(c => <li key={c.id} data-picked={(c.more && picked.has(c.id)) || undefined}>
@@ -80,22 +80,25 @@ function Pick({ title, find, choices, start, changed = [], save, none, foot, clo
   )
 }
 
-/** Which databases of a server the project uses. None chosen is all of them, also those made later. */
+/** Which databases of a server the project uses: only those are in it, never the whole server. The only one there is needs no choosing. */
 function PickDatabases({ id, value, onChange }: { id: string; value: string[]; onChange: (databases: string[]) => void }) {
   const server = useServers()?.find(s => s.id === id)
   const { data, error } = useLoad(server ? `dbs:${server.id}:${server.host}:${server.port}:${server.user}:${server.password}` : null, () => db.databases(server!))
   // One that was dropped stays in the list, so it can be unticked.
   const names = [...new Set([...(data ?? []).filter(d => !d.system).map(d => d.name), ...value])]
+  const single = data && names.length === 1 && !value.length ? names[0] : null
+  useEffect(() => { if (single) onChange([single]) }, [single])
   if (error && !names.length) return <p className="field-error" role="alert">Its databases can’t be read: {error.message}</p>
   if (!data && !names.length) return <p className="db-pick-wait" role="status">Reading its databases…</p>
+  if (!names.length) return <p className="db-pick-wait">It has no databases yet.</p>
   // A few are all in view; many go in a list with a search.
-  if (names.length > 8) return <Dropdown multiple size="s" label="Databases" value={value} onChange={onChange} placeholder="All databases" options={names.map(name => ({ value: name, label: name }))} />
+  if (names.length > 8) return <Dropdown multiple size="s" label="Databases" value={value} onChange={onChange} placeholder="Choose a database" options={names.map(name => ({ value: name, label: name }))} />
   const chip = (label: string, on: boolean, press: () => void) => <button key={label} type="button" aria-pressed={on} title={label} onClick={press}>{on && <Check size={12} strokeWidth={2.5} aria-hidden="true" />}<span>{label}</span></button>
   return (
+    <>{!value.length && <p className="db-pick-wait">Choose the database this project uses</p>}
     <div className="db-chips" role="group" aria-label="Databases">
-      {chip('All databases', !value.length, () => onChange([]))}
       {names.map(name => chip(name, value.includes(name), () => onChange(value.includes(name) ? value.filter(v => v !== name) : [...value, name])))}
-    </div>
+    </div></>
   )
 }
 
@@ -109,7 +112,7 @@ function PickServers({ project, just, close }: { project: Pick<Project, 'id' | '
   const before = (s: DbServer) => s.only?.[project.id] ?? [], only = (s: DbServer) => said[s.id] ?? before(s)
   const changed = servers.filter(s => [...only(s)].sort().join('\n') !== [...before(s)].sort().join('\n')).map(s => s.id)
   const start = servers.filter(s => s.projects?.includes(project.id)).map(s => s.id)
-  return <Pick title={`Data in ${project.name}`} find="Find a connection" close={close} start={start} changed={changed}
+  return <Pick title={`Data in ${project.name}`} find="Find a connection" close={close} start={start} changed={changed} missing={servers.filter(s => holdsDatabases(s.engine) && !only(s).length).map(s => s.id)}
     choices={[...servers].sort((a, b) => Object.keys(ENGINES).indexOf(a.engine) - Object.keys(ENGINES).indexOf(b.engine) || shownName(a).localeCompare(shownName(b))).map(s => ({
       id: s.id, name: shownName(s), full: s.name, about: about(s), mark: <EngineMark engine={s.engine} size="s" />,
       more: holdsDatabases(s.engine) && <PickDatabases id={s.id} value={only(s)} onChange={list => setSaid(o => ({ ...o, [s.id]: list }))} />,

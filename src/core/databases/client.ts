@@ -50,7 +50,7 @@ export interface DbServer {
   container?: string | null
   /** The projects it is in, by id. Kept here and not in the project, so it stays on this computer. */
   projects?: string[]
-  /** By project id: the databases it uses of this server. Without an entry it uses the whole server. */
+  /** By project id: the databases it uses of this server. Without an entry it uses the whole server, or, of one with several databases, has still to say which (`unchosen`). */
   only?: Record<string, string[]>
   createdAt: string
 }
@@ -59,6 +59,8 @@ export interface DbServer {
 export const holdsDatabases = (engine: DbEngine) => ENGINES[engine]?.kind === 'databases' && engine !== 'sqlite'
 /** What a project has of a connection, each a card of its own: databases by name, `null` for the whole server, or nothing. */
 export const usedBy = (s: Pick<DbServer, 'projects' | 'only'>, project: string): (string | null)[] => (!s.projects?.includes(project) ? [] : s.only?.[project]?.length ? s.only[project] : [null])
+/** In the project, but nobody said yet which of its databases that uses. The project asks, rather than show the whole server. */
+export const unchosen = (s: Pick<DbServer, 'engine' | 'projects' | 'only'>, project: string) => holdsDatabases(s.engine) && usedBy(s, project)[0] === null
 
 export type DockerState = 'on' | 'off' | 'none'
 /** A server the helper found on this computer, saved or not. */
@@ -286,7 +288,7 @@ export const saveServers = (added: Omit<DbServer, 'id' | 'createdAt'>[], changed
   return fresh.length
 })
 
-export interface Link { server: string; project: string; /** Only these of its databases; `[]` is the whole server. Left out, what was chosen before stays. */ databases?: string[] }
+export interface Link { server: string; project: string; /** Only these of its databases; `[]` forgets the choice. Left out, what was chosen before stays. */ databases?: string[] }
 /** Puts connections in projects and takes them out. As stored, so this needs no key. */
 export const linkServers = (link: Link[], unlink: Link[]) => alone(async () => {
   const all = ((await chrome.storage.local.get(SERVERS_KEY))[SERVERS_KEY] ?? []) as Stored[]

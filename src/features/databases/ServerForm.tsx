@@ -1,10 +1,12 @@
 import React, { useId, useState } from 'react'
 import { CheckCircle2, Database, FolderOpen, PlugZap, TriangleAlert } from 'lucide-react'
-import { ENGINES, db, enginesOf, fromFound, holdsDatabases, saveServer, type DbEngine, type DbServer, type FoundServer, type ServiceKind } from '../../core/databases/client'
+import { ENGINES, db, enginesOf, fromFound, holdsDatabases, saveServer, unchosen, type DbEngine, type DbServer, type FoundServer, type ServiceKind } from '../../core/databases/client'
 import { parseUrl } from '../../core/databases/url'
 import { navigate } from '../../app/router'
 import { useUi } from '../../app/state'
 import { Button, Checkbox, Field, Fold, FoldToggle, Input, PasswordField, Select, WindowForm, windowKind } from '../../ui'
+import { db as records } from '../../database/db'
+import { openPickServers } from './links'
 import { refreshDb, serverPath } from './shared'
 
 type Draft = Omit<DbServer, 'id' | 'createdAt'> & { id?: string }
@@ -28,8 +30,6 @@ function ServerForm({ start, onClose }: { start: Start; onClose: () => void }) {
   const [test, setTest] = useState<{ ok: boolean; text: string } | 'testing' | null>(null)
   const [busy, setBusy] = useState(false)
   const [choosing, setChoosing] = useState(false)
-  /** Added from a project: it uses the one database named here, not the whole server. */
-  const [one, setOne] = useState(true)
   /** The rest, folded away for a new one: its summary says what is set. */
   const [more, setMore] = useState(!!start.server), moreId = useId()
   const set = (p: Partial<Draft>) => { setV(x => ({ ...x, ...p })); setTest(null) }
@@ -37,6 +37,7 @@ function ServerForm({ start, onClose }: { start: Start; onClose: () => void }) {
     if (v.engine !== engine) set({ ...blank(engine), name: v.name })
   }
   const sqlite = v.engine === 'sqlite', storage = v.engine === 's3', cache = v.engine === 'redis'
+  /** Added from a project: it uses the one database named here. Without a name it is chosen next. */
   const named = start.project && holdsDatabases(v.engine) && v.engine !== 'mongodb' ? v.database.trim() : '' // MongoDB's is where the user is kept
   const choices = enginesOf(ENGINES[v.engine].kind)
   const paste = (text: string) => {
@@ -77,12 +78,14 @@ function ServerForm({ start, onClose }: { start: Start; onClose: () => void }) {
     // Pointed somewhere else, it is no longer the container it was found as.
     const was = start.server ?? start.found, moved = was && (was.host !== v.host.trim() || was.port !== v.port)
     let saved: DbServer
-    try { saved = await saveServer({ ...v, ...(moved ? { source: 'manual', container: null } : {}), auto: false, ...(start.project ? { projects: [start.project], ...(named && one ? { only: { [start.project]: [named] } } : {}) } : {}), name, host: v.host.trim() || '127.0.0.1', user: v.user.trim(), database: v.database.trim() }) } catch (e) { setTest({ ok: false, text: (e as Error).message }); setBusy(false); return }
+    try { saved = await saveServer({ ...v, ...(moved ? { source: 'manual', container: null } : {}), auto: false, ...(start.project ? { projects: [start.project], ...(named ? { only: { [start.project]: [named] } } : {}) } : {}), name, host: v.host.trim() || '127.0.0.1', user: v.user.trim(), database: v.database.trim() }) } catch (e) { setTest({ ok: false, text: (e as Error).message }); setBusy(false); return }
     setBusy(false)
     refreshDb()
     useUi.getState().toast({ text: start.server ? `Saved “${saved.name}”` : `Added “${saved.name}”` })
     onClose()
     if (start.open) navigate(serverPath(saved))
+    const project = start.project && unchosen(saved, start.project) && await records.projects.get(start.project)
+    if (project) openPickServers(project, saved.id)
   }
 
   return (
@@ -106,10 +109,9 @@ function ServerForm({ start, onClose }: { start: Start; onClose: () => void }) {
             <Select label="Database engine" value={v.engine} disabled={choosing} searchable={false} onChange={e => e && pick(e as DbEngine)}
               options={choices.map(e => ({ value: e, label: ENGINES[e].label }))} />
           </Field>}
-          {holdsDatabases(v.engine) && <Field label={v.engine === 'mongodb' ? 'Sign-in database' : 'Database'} className="half" optional>
+          {holdsDatabases(v.engine) && <Field label={v.engine === 'mongodb' ? 'Sign-in database' : 'Database'} className="half" optional hint={!start.project || v.engine === 'mongodb' ? undefined : named ? 'The one this project uses.' : 'Left empty, you choose it next.'}>
             <Input value={v.database} spellCheck={false} placeholder={v.engine === 'postgres' ? v.user || 'postgres' : v.engine === 'mongodb' ? 'admin' : ''} onChange={e => set({ database: e.target.value })} />
           </Field>}
-          {named && <Checkbox checked={one} onChange={setOne} label={`Only “${named}” in this project`} description="Untick to add every database on the server." />}
           {sqlite ? <div className="db-file-picker">
             <Button type="button" icon={<FolderOpen size={15} />} loading={choosing} disabled={busy || test === 'testing'} onClick={chooseFile}>
               {v.host ? 'Change file' : 'Select file'}

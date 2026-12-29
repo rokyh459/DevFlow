@@ -224,7 +224,11 @@ function KeyedTable<T>(props: DataTableProps<T>) {
   const sectionRef = useRef<HTMLElement>(null)
   const lastTicked = useRef<string | null>(null)
   const shiftHeld = useRef(false)
-  const selectedRows = useMemo(() => data.filter(r => selected.has(getRowId(r))), [data, selected, getRowId])
+  // In the order they are shown; those a search or filter hides come after.
+  const selectedRows = useMemo(() => {
+    const on = (r: T) => selected.has(getRowId(r)), shown = new Set(rows)
+    return selected.size ? [...rows.filter(on), ...data.filter(r => on(r) && !shown.has(r))] : []
+  }, [rows, data, selected, getRowId])
   // Ticks for rows that no longer exist fall away.
   useEffect(() => {
     if (!selected.size) return

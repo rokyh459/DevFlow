@@ -267,7 +267,8 @@ test('a project holds the connections it uses, picked from what is there or conn
   await shoot('pick')
   await pick.getByRole('button', { name: 'Save' }).click()
   await expect(pick).toHaveCount(0)
-  await expect(cards).toHaveText(['shop-db', 'shop-files'])
+  // The only database on the server is chosen by itself.
+  await expect(cards).toHaveText(['shop', 'shop-files'])
   await expect(tab).toContainText('2')
 
   // Connected new: it is in the project at once.
@@ -276,11 +277,11 @@ test('a project holds the connections it uses, picked from what is there or conn
   const form = page.getByRole('dialog', { name: 'Add a cache' })
   await form.getByRole('button', { name: 'Options' }).click(); await form.getByLabel('Name').fill('sessions'); await form.getByLabel('Host').fill('cache.example.com')
   await form.getByRole('button', { name: 'Connect' }).click()
-  await expect(cards).toHaveText(['shop-db', 'sessions', 'shop-files'])
+  await expect(cards).toHaveText(['shop', 'sessions', 'shop-files'])
   await shoot('full')
 
   // Taken out, the connection stays; from its own page it goes back in. All of it is there after a reload.
-  await page.getByRole('button', { name: 'Actions for shop-db' }).click()
+  await page.getByRole('button', { name: 'Actions for shop', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Take out of project' }).click()
   await expect(cards).toHaveText(['sessions', 'shop-files'])
   await page.getByRole('complementary', { name: 'Sidebar' }).getByText('Databases', { exact: true }).click()
@@ -292,8 +293,18 @@ test('a project holds the connections it uses, picked from what is there or conn
   await shoot('card')
   await page.goBack(); await page.reload()
   await expect(cards).toHaveText(['shop-db', 'sessions', 'shop-files'])
-  await page.getByRole('link', { name: 'Open shop-db' }).click()
-  await expect(page).toHaveURL(/#\/projects\/[^/]+\/data\/[^/?]+$/)
+  // Put in from there, nothing says which database: it asks, on its card and at its address, and never shows the whole server.
+  await expect(page.locator('.db-card').first()).toContainText('Choose a database')
+  const id = await page.evaluate(async () => ((await chrome.storage.local.get('devflow_db_servers')).devflow_db_servers as any[]).find(s => s.engine === 'postgres').id)
+  await page.evaluate(id => { location.hash = `${location.hash}/${id}` }, id)
+  await expect(page.getByText('Which database does this project use?')).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Databases' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'All connections' }).click()
+  await page.getByRole('button', { name: 'Choose a database of shop-db' }).click()
+  await pick.getByRole('button', { name: 'Save' }).click()
+  await expect(cards).toHaveText(['shop', 'sessions', 'shop-files'])
+  await page.getByRole('link', { name: 'Open shop', exact: true }).click()
+  await expect(page).toHaveURL(/#\/projects\/[^/]+\/data\/[^/?]+\?db=shop$/)
 })
 
 test('a project can use single databases of a server, each a card that opens it', async ({ app: page }) => {
@@ -319,7 +330,9 @@ test('a project can use single databases of a server, each a card that opens it'
   const pick = page.getByRole('dialog', { name: 'Data in Shop' }), databases = pick.getByRole('group', { name: 'Databases' }), chosen = databases.locator('[aria-pressed=true]')
   await expect(databases).toHaveCount(0)
   await pick.getByRole('listitem').filter({ hasText: 'shop-db' }).click()
-  await expect(chosen).toHaveText(['All databases'])
+  await expect(databases).toBeVisible()
+  await expect(chosen).toHaveCount(0)
+  await expect(pick.getByRole('button', { name: 'Save' })).toBeDisabled()
   const shoot = async (name: string) => {
     if (!process.env.OUT) return
     mkdirSync(process.env.OUT, { recursive: true })
@@ -329,7 +342,7 @@ test('a project can use single databases of a server, each a card that opens it'
     }
     await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(300)
   }
-  await expect(databases.getByRole('button')).toHaveText(['All databases', 'shop', 'audit', 'reports'])
+  await expect(databases.getByRole('button')).toHaveText(['shop', 'audit', 'reports'])
   await databases.getByRole('button', { name: 'shop' }).click(); await databases.getByRole('button', { name: 'audit' }).click()
   await expect(chosen).toHaveText(['shop', 'audit'])
   await shoot('pick')
@@ -356,12 +369,24 @@ test('a project can use single databases of a server, each a card that opens it'
   await page.getByRole('menuitem', { name: 'Database', exact: true }).click()
   const form = page.getByRole('dialog', { name: 'Add a database' })
   await form.getByLabel('Paste a connection URL').fill('mysql://root:x@db.example.com:3307/billing')
-  await expect(form.getByRole('checkbox', { name: 'Only “billing” in this project' })).toBeChecked()
+  await expect(form.getByText('The one this project uses.')).toBeVisible()
   await shoot('form')
   await form.getByRole('button', { name: 'Options' }).click()
   await expect(form.getByRole('combobox', { name: 'Encryption' })).toBeVisible()
   await shoot('form-open')
   await form.getByRole('button', { name: 'Connect' }).click()
+  await expect(cards).toHaveText(['shop', 'reports', 'billing'])
+
+  // Without a name, it is asked for next.
+  await page.getByRole('button', { name: 'Connect new' }).click()
+  await page.getByRole('menuitem', { name: 'Database', exact: true }).click()
+  await form.getByLabel('Host').fill('nameless.example.com')
+  await form.getByRole('button', { name: 'Connect' }).click()
+  await databases.getByRole('button', { name: 'audit' }).click()
+  await pick.getByRole('button', { name: 'Save' }).click()
+  await expect(cards).toHaveText(['shop', 'reports', 'billing', 'audit'])
+  await page.getByRole('button', { name: 'Actions for audit' }).click()
+  await page.getByRole('menuitem', { name: 'Take out of project' }).click()
   await expect(cards).toHaveText(['shop', 'reports', 'billing'])
 
   // Or from the window that picks: what is connected shows up there, ticked, and what was being picked stays.
@@ -486,7 +511,7 @@ test('a database opened from a project stays in the project, with only the datab
   await expect(page.getByRole('heading', { level: 2, name: 'shop', exact: true })).toBeVisible()
   await expect(names).toHaveText(['shop'])
 
-  // Back to what is connected, where a second one is chosen, then all of them.
+  // Back to what is connected, where a second one is chosen. One has to stay.
   await page.getByRole('navigation', { name: 'Breadcrumbs' }).getByRole('link', { name: 'Connections' }).click()
   await page.getByRole('button', { name: 'Actions for shop', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Choose databases…' }).click()
@@ -497,11 +522,12 @@ test('a database opened from a project stays in the project, with only the datab
   await tab.click()
   await page.getByRole('button', { name: 'Actions for shop', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Choose databases…' }).click()
-  await choice.getByRole('button', { name: 'All databases' }).click()
+  await choice.getByRole('button', { name: 'shop', exact: true }).click(); await choice.getByRole('button', { name: 'reports' }).click()
+  await expect(pick.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await choice.getByRole('button', { name: 'audit' }).click()
   await pick.getByRole('button', { name: 'Save' }).click()
-  await page.getByRole('link', { name: 'Open shop-db' }).click()
-  await expect(names).toHaveText(['shop', 'audit', 'reports'])
-  await expect(tree.getByText('All databases')).toBeVisible()
+  await page.getByRole('link', { name: 'Open audit' }).click()
+  await expect(names).toHaveText(['audit'])
 
   // A cache and storage open in the project as well; the page of all databases still has all of them.
   for (const name of ['shop-cache', 'shop-files']) {

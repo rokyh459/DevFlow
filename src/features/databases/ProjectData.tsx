@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { ChevronDown, ListChecks, Plus } from 'lucide-react'
-import { ENGINES, isFound, usedBy, type ServiceKind } from '../../core/databases/client'
+import { ENGINES, isFound, unchosen, usedBy, type ServiceKind } from '../../core/databases/client'
 import type { Project } from '../../core/model/schemas'
 import { projectHref } from '../../app/hooks'
 import { href, setParam, useRoute } from '../../app/router'
@@ -65,5 +65,6 @@ export function ProjectServer({ project, id, ready: helper }: { project: Project
   if (!known) return <Ghost><CardGhosts kind="databases" /></Ghost>
   const server = known.find(s => s.id === id && usedBy(s, project.id).length > 0)
   if (!server) return <EmptyState art="missing" title="This connection isn’t in this project" actions={<ButtonLink href={href(projectHref(project, 'data'))}>All connections</ButtonLink>}>It was taken out, or is on another computer.</EmptyState>
+  if (unchosen(server, project.id)) return <EmptyState art="link" title="Which database does this project use?" actions={<><Button variant="primary" icon={<ListChecks size={14} />} onClick={() => openPickServers(project, server.id)}>Choose a database</Button><ButtonLink href={href(projectHref(project, 'data'))}>All connections</ButtonLink></>}>Only what you choose of “{server.name}” is shown here.</EmptyState>
   return <Opening.Provider value={!ready}><InProject.Provider value={project}><OpenServer key={server.id} server={server} /></InProject.Provider></Opening.Provider>
 }

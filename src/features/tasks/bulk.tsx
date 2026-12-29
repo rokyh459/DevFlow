@@ -1,5 +1,5 @@
 import React from 'react'
-import { Download, FolderKanban, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { Copy, Download, FolderKanban, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { SIZE, type Project, type Task } from '../../core/model/schemas'
 import { openForm } from '../../app/FormDialog'
 import { downloadRecords } from '../../app/downloads'
@@ -8,6 +8,8 @@ import { plural } from '../../app/format'
 import { actMany } from '../../app/hooks'
 import { priorityOptions, projectOptions } from '../../app/options'
 import type { BulkAction } from '../../ui'
+import { copyText } from '../handoffs/HandoffBrief'
+import { numbered } from './lunch'
 import { statusPatch, type StatusChoice } from '../statuses/status'
 
 const KEEP = 'keep', CLEAR = 'clear', SET = 'set'
@@ -60,6 +62,8 @@ export function taskBulkActions({ rows, projects, choices, byId, labels }: { row
         clear()
       },
     }) } satisfies BulkAction<Task>] : []),
+    // They stay ticked: something else can be done with them after it.
+    { id: 'copy', label: 'Copy list', icon: <Copy size={15} />, run: tasks => void copyText(numbered(tasks), `Copied ${plural(tasks.length, 'task')} as a list`) },
     { id: 'download', label: 'Download', icon: <Download size={15} />, formats: recordFormats({ type: 'task', items: rows }), run: async (tasks, clear, as) => { if (await downloadRecords({ type: 'task', items: tasks }, as)) clear() } },
     { id: 'trash', label: 'Move to Trash', icon: <Trash2 size={15} />, danger: true, run: async (tasks, clear) => {
       if (await actMany('task.delete', topOnes(tasks, byId).map(t => ({ id: t.id })), n => `Moved ${plural(n, 'task')} to Trash`)) clear()

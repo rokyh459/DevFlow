@@ -254,3 +254,20 @@
 .board-col > .quick-add { background: var(--bg-raised); }
 .board-col .quick-add-hints { display: none; }
 .task-list-window { display: grid; gap: var(--s-1); }
+/* Before and after lunch: tasks to tick, and the list they make. */
+.lunch-pick { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
+.lunch-find { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--s-2); }
+.lunch-list { max-height: 18rem; border: 1px solid var(--border-muted); border-radius: var(--r-control); }
+.lunch-list section { padding: var(--s-3); }
+.lunch-list section + section { border-top: 1px solid var(--border-muted); }
+.lunch-list h3 { padding-bottom: var(--s-1); font: var(--t-meta); color: var(--text-muted); }
+.lunch-list .check-row { padding-block: var(--s-1); }
+.lunch-list .check-text { flex: 1; overflow-wrap: anywhere; }
+.lunch-text { position: relative; }
+.lunch-text .textarea { padding-right: 2.75rem; }
+.lunch-reset { position: absolute; top: var(--s-1); right: var(--s-1); z-index: 2; }
+.lunch-none { padding: var(--s-4) var(--s-3); color: var(--text-muted); }
+/* The buttons go under the title when they don't fit beside it. */
+.card-head:has(.lunch-button) { flex-wrap: wrap; row-gap: var(--s-2); }
+.card-head:has(.lunch-button) > .card-titles { flex: 1 0 auto; }
+@media (pointer: coarse) { .lunch-list .check-row { padding-block: var(--s-3); } }

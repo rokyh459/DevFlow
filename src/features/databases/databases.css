@@ -24,6 +24,7 @@
 
 .db-card { display: grid; gap: var(--s-4); padding: var(--s-4); }
 .db-card .stretched { position: absolute; inset: 0; border-radius: inherit; z-index: 0; }
+.db-choose { padding: 0; border: 0; background: none; cursor: pointer; }
 .db-card header { display: flex; align-items: flex-start; gap: var(--s-3); min-width: 0; }
 .db-card-title { flex: 1; min-width: 0; }
 .db-card-title h3 { font: var(--t-strong); white-space: nowrap; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }

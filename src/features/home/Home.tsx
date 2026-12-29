@@ -98,7 +98,7 @@ export function Home() {
   const doingCard = doing.length > 0 && <ListCard title="In progress" count={doing.length} all={all}>{doing.slice(0, 8).map(t => <TaskRow key={t.id} task={t} project={active.get(t.projectId!)} byId={tasks.byId} />)}</ListCard>
   const nextCard = next.length > 0 && <ListCard title="Ready to start" count={ready.length} all={all}>{next.map(t => <TaskRow key={t.id} task={t} project={active.get(t.projectId!)} byId={tasks.byId} showStatus={false} />)}</ListCard>
   // All of it: also what belongs to no project, or to one that was finished with it.
-  const doneCard = <DoneToday tasks={tasks.list} byId={tasks.byId} projectOf={t => everyProject?.find(p => p.id === t.projectId)} />
+  const doneCard = <DoneToday lunch={tasks.list.length > 0} tasks={tasks.list} byId={tasks.byId} projectOf={t => everyProject?.find(p => p.id === t.projectId)} />
   const clear = mine.length > 0 && !doing.length && !next.length && <EmptyState compact art="clear" title="Nothing is waiting for you">Nothing is ready to start.</EmptyState>
   const pullsCard = pulls.length > 0 && <ListCard title="Pull requests" count={pulls.length}>{pulls.map(({ project, p, why }) => (
     <ListItem key={`${project.id}${p.number}`} sign={<PullIcon pull={p} />} title={p.title} sub={`${project.name} #${p.number} · ${ago(p.updatedAt)}`} end={<Pill tone={why.tone}>{why.text}</Pill>}

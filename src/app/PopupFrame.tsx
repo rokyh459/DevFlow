@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react'
-import { House, Maximize2, RefreshCw } from 'lucide-react'
+import { FolderKanban, House, Maximize2, RefreshCw } from 'lucide-react'
 import { IconButton, PanelIcon } from '../ui'
 import logo from '../image/logo-48.png'
 import { openPage } from '../background/pages'
@@ -45,6 +45,7 @@ export function PopupHead() {
       <a className="p-brand" href="#/home" onClick={() => setNav(false)}>{ws ? <><WorkspaceMark ws={ws} />{ws.name}</> : <><img src={logo} alt="" />DevFlow</>}</a>
       <span className="page-spacer" />
       <IconButton small label="Home" className="p-home" onClick={() => { setNav(false); navigate('home') }}><House size={14} /></IconButton>
+      <IconButton small label="Projects" className="p-projects" onClick={() => { setNav(false); navigate('projects') }}><FolderKanban size={14} /></IconButton>
       <NotificationBell size={14} onOpen={() => setNav(false)} />
       <IconButton small label={backup.state === 'ok' ? `Sync now · ${backup.text}` : backup.text} className="p-sync" data-state={backup.state} disabled={backup.running} onClick={backUp}><RefreshCw size={14} className={backup.running ? 'spin' : ''} /><span className="p-sync-dot" /></IconButton>
       <IconButton small label="Open side panel" className="p-side" onClick={panel}><PanelIcon open={false} side="right" size={16} /></IconButton>
