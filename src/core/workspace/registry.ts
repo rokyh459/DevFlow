@@ -1,4 +1,5 @@
 import { LOGO_MAX_LENGTH } from '../model/logo'
+import { forgetLog } from '../log/log'
 import { databaseOf, DEFAULT_WORKSPACE, dropDatabase, keyWorkspace, wsKey } from './scope'
 
 /*
@@ -167,6 +168,7 @@ export async function deleteWorkspace(id: string, next?: string) {
   if (s) await s.remove(WORKSPACE_LOCAL_KEYS.map(k => wsKey(k, id)))
   if (typeof chrome !== 'undefined' && chrome.storage?.session) await chrome.storage.session.remove(WORKSPACE_SESSION_KEYS.map(k => wsKey(k, id)))
   await dropDatabase(id)
+  await forgetLog(id)
   // Last: pages reload when the active workspace changes, and this page may be one of them.
   if (wasActive) await switchWorkspace(next ?? rest[0].id)
 }

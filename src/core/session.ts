@@ -1,4 +1,5 @@
 import { db, getKV, setKV } from '../database/db'
+import { logSignIn } from './log/log'
 import { handOverAuth } from './workspace/registry'
 import { currentWorkspace, wsKey } from './workspace/scope'
 
@@ -59,8 +60,9 @@ export async function getAuth(workspace?: string): Promise<GitHubAuth | null> {
 }
 /** Signing out of a shared sign-in signs out only this workspace, whichever of them signed in; renewing it renews it for both. */
 export async function setAuth(auth: GitHubAuth | null, workspace = currentWorkspace()) {
-  if (auth === null) { await handOverAuth(workspace); return setLocal(wsKey(AUTH_KEY, workspace), null) }
-  return setLocal(await authKeyOf(workspace), auth)
+  const was = (await getAuth(workspace))?.login ?? null
+  if (auth === null) { await handOverAuth(workspace); await setLocal(wsKey(AUTH_KEY, workspace), null) } else await setLocal(await authKeyOf(workspace), auth)
+  void logSignIn('GitHub', was, auth?.login ?? null, workspace)
 }
 /** This workspace uses another one's GitHub sign-in: the one really kept, when that one uses another's itself. */
 export const shareAuth = async (from: string) => setLocal(wsKey(AUTH_KEY), { sameAs: await authSharedWith(from) ?? from } satisfies SameAs)

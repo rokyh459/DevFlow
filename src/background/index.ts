@@ -27,13 +27,16 @@ import { announceApprovals } from './approvals'
 import { checkNotifications, checkRunsSoon, handleNotificationClicks } from './notifications'
 import { DbFailure, connectBridge, dbRequest, reconnectBridge } from './mcpBridge'
 import { connectLink, whenTaken } from './link'
+import { logVersion, watchProblems } from '../core/log/log'
+import { getSharedKV, setSharedKV } from '../database/shared'
 import { inEach, later } from './each'
 import { appsBackup, backUp, backUpIfDue, backUpWaiting, backupState, canBackUp, changed, planBackup } from './backups'
 import { openPage } from './pages'
 import { fromRecordedPage, recordedTabClosed, reportBug, startRecording, stopRecording, tidyRecording } from './bug'
 import { askPeer } from '../core/link/ask'
 
-const TICK = 'devflow-tick'
+watchProblems()
+const TICK = 'devflow-tick', VERSION_KEY = 'log:version'
 const sendWaiting = async () => { await ready; await backUpWaiting() }
 
 // The desktop app's sign-ins first, if it is installed: it may have renewed a token this side still has the old one of.
@@ -41,6 +44,7 @@ const ready = bootstrap().then(connectLink)
 handleNotificationClicks(ready)
 ready.then(() => inEach(async () => { await tidyApprovals(true); await announceApprovals() }))
 ready.then(() => connectBridge())
+ready.then(() => inHome(() => logVersion(chrome.runtime.getManifest().version, { get: () => getSharedKV<string | null>(VERSION_KEY, null), set: v => setSharedKV(VERSION_KEY, v) })))
 // DevFlow restarted itself after an update, and Chrome closed its page: open it where it was.
 void getLocal<string | null>(REOPEN_KEY, null).then(async page => { if (page !== null) { await setLocal(REOPEN_KEY, null); await openPage(page) } })
 

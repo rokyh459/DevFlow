@@ -508,6 +508,8 @@ pre code { padding: 0; border-radius: 0; background: none; color: inherit; }
 .fold-body { display: grid; gap: var(--s-3); justify-items: start; padding: var(--s-1) var(--s-3) var(--s-4); }
 .fold-body pre { width: 100%; }
 .fold-body pre, .conflict pre, .approval-items pre { margin: 0; padding: var(--s-2) var(--s-3); background: var(--bg-sunk); border-radius: var(--r-control); font: var(--t-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflow-y: auto; }
+.feed-icon[data-kind='problem'] { background: color-mix(in oklch, var(--red) 15%, transparent); color: var(--red); }
+.feed-changed { display: block; color: var(--text-muted); font: var(--t-meta); }
 .feed-icon.agent { background: var(--accent-soft); color: var(--accent-text); }
 .feed li > .avatar, .history li > .avatar { flex: none; }
 /* Undo takes the time's place while the row is pointed at, so a hidden button never narrows the text. */

@@ -452,6 +452,7 @@ export const MANAGED: Partial<Record<EntityType, string[]>> = {
   habit: ['pauses', 'archivedOn', 'past', 'checkedFrom'],
 }
 
+const changedSchema = z.object({ field: z.string(), from: z.string().nullable(), to: z.string().nullable() })
 export const activitySchema = z.object({
   id: z.string(),
   at: isoDate,
@@ -461,6 +462,7 @@ export const activitySchema = z.object({
   summary: z.string(),
   projectId: z.string().nullable().default(null),
   targets: z.array(z.object({ type: z.string(), id: z.string() })).default([]),
+  changed: z.array(changedSchema).optional().describe('What it changed, where that is a picked value: never what a person wrote'),
 })
 
 export type Project = z.infer<typeof projectSchema>
@@ -489,6 +491,7 @@ export type TaskLink = z.infer<typeof linkSchema>
 export type GoogleRef = z.infer<typeof googleRefSchema>
 export type Claim = z.infer<typeof claimSchema>
 export type Activity = z.infer<typeof activitySchema>
+export type Changed = z.infer<typeof changedSchema>
 export type TaskStatus = (typeof TASK_STATUS)[number]
 export type Via = (typeof VIA)[number]
 
