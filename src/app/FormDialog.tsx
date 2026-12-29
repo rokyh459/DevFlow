@@ -14,6 +14,8 @@ export interface FormField {
   /** 'checkbox' gives 'true' or ''; 'multiselect' the values joined by commas; 'choice' shows every option as a card (two or three, each worth a line of explanation). */
   type?: 'text' | 'textarea' | 'select' | 'multiselect' | 'choice' | 'checkbox' | 'date' | 'password' | 'color' | 'logo'
   options?: readonly (string | DropdownOption)[]
+  /** For type 'select': the choices for what is filled in now, instead of `options`. */
+  optionsFor?: (values: Record<string, string>) => readonly DropdownOption[]
   /** The colours to choose from, for type 'color'. */
   swatches?: string[]
   /** For type 'logo': how it looks with what is filled in. */
@@ -39,6 +41,8 @@ interface FormSpec {
   description?: string
   fields: FormField[]
   submitLabel: string
+  /** What else changes when the field `key` does: a milestone goes when its project does. */
+  settle?: (values: Record<string, string>, key: string) => Record<string, string>
   danger?: boolean
   /** `say` shows how far it is, for what takes a while. */
   onSubmit: (values: Record<string, string>, say: (step: string) => void) => Promise<string | void | null> | string | void | null
@@ -107,11 +111,11 @@ function FormWindow({ spec, close }: { spec: FormSpec; close: () => void }) {
   const { error, busy, step, run } = useSubmit(spec, close)
   const [missing, setMissing] = useState<Set<string>>(new Set())
   const set = (key: string, value: string) => {
-    setValues(v => ({ ...v, [key]: value }))
+    setValues(v => { const next = { ...v, [key]: value }; return spec.settle ? spec.settle(next, key) : next })
     if (missing.has(key) && value.trim()) setMissing(m => { const n = new Set(m); n.delete(key); return n })
   }
 
-  const shown = spec.fields.filter(f => !f.when || f.when(values))
+  const shown = spec.fields.filter(f => !f.when || f.when(values)).map(f => (f.optionsFor ? { ...f, options: f.optionsFor(values) } : f))
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     const empty = new Set(shown.filter(f => f.required && !values[f.key]?.trim()).map(f => f.key))

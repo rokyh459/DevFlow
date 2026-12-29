@@ -79,6 +79,9 @@ Type in **Add a task…** and press Enter. Some words set more than the title, a
 **Repeats** in an open task makes it come back: finishing it makes the next one, with its next date. Reopening it takes that
 one away again. A finished task that is reopened goes back to the status it had.
 
+**Phase** and **Milestone** say where a task is on the roadmap, when you add it and in the open task. A task is in a phase through
+its milestone: choosing a phase puts it in the first milestone there that isn’t completed, which you can then change.
+
 In a project, drag tasks to put them in order (or **Move up** and **Move down** in a task's menu), in the list and on the
 board. In an open milestone, drag its tasks the same way, or click the six dots of one to move it. Every board column has its own **Add**. Tick the boxes of several tasks to change, move, download or
 delete them together; Shift-click takes all in between. **Copy list** copies their titles as a numbered list. Every list has these boxes, in every view. The bookmark beside it keeps the
@@ -86,7 +89,8 @@ search and filters that are on under a name.
 
 A task can wait for others (*Waits for*), have subtasks, a list of what must be true when it is done, notes, and links to
 issues, pull requests and branches. **Ready to start** on Home lists the tasks that wait for nothing. **Before lunch** and **After lunch** beside
-**Done today** each open a window: tick tasks of any project, and copy them as a numbered list. The round arrow in the list starts it over.
+**Done today** each open a window: tick tasks of any project, the latest on top, and copy them as a numbered list. **Open**,
+**Completed** and **All** say which tasks are listed. The round arrow in the list starts it over.
 
 Progress is never typed in. It is the finished work, weighted by size.
 

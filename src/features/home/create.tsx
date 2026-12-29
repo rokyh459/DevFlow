@@ -2,6 +2,9 @@ import React from 'react'
 import { ChevronDown, Code2, FileText, FolderKanban, ListTodo, Plus, StickyNote } from 'lucide-react'
 import { starter, TEMPLATES } from '../../core/docs/templates'
 import { DOC_TEMPLATE, type Doc, type Project } from '../../core/model/schemas'
+import { db } from '../../database/db'
+import { isLive } from '../../core/model/plan'
+import { milestoneFor, milestonesByPhase, phaseOptions } from '../tasks/phases'
 import { openForm } from '../../app/FormDialog'
 import { act, placeHref, useMedia } from '../../app/hooks'
 import { navigate } from '../../app/router'
@@ -22,19 +25,28 @@ const placeOf = (id: string) => (id === 'unsorted' ? null : id)
 const FAILED = 'It wasn’t saved.'
 
 /** `at`: the project it is made in, unless they choose another. */
-export const newTask = (projects: Project[], at?: string) => openForm({
+export async function newTask(projects: Project[], at?: string) {
+  const [phases, milestones] = await Promise.all([db.phases.toArray(), db.milestones.toArray()]).then(([p, m]) => [p.filter(isLive), m.filter(isLive)] as const)
+  const phasesOf = (id: string) => phases.filter(p => p.projectId === id), milestonesOf = (id: string) => milestones.filter(m => m.projectId === id)
+  openForm({
   title: 'New task', icon: <ListTodo size={16} />, submitLabel: 'Add task',
   fields: [
     { key: 'title', label: 'Title', required: true, placeholder: 'What needs to be done' },
     projectField(projects, false, at),
+    { key: 'phaseId', label: 'Phase', type: 'select', half: true, when: v => phasesOf(v.projectId).length > 0 && milestonesOf(v.projectId).length > 0, optionsFor: v => phaseOptions(phasesOf(v.projectId), milestonesOf(v.projectId)) },
+    { key: 'milestoneId', label: 'Milestone', type: 'select', half: true, when: v => milestonesOf(v.projectId).length > 0, optionsFor: v => milestonesByPhase(milestonesOf(v.projectId), phasesOf(v.projectId)) },
     { key: 'priority', label: 'Priority', type: 'select', required: true, half: true, initial: 'None', options: priorityOptions() },
     { key: 'dueDate', label: 'Due', type: 'date', half: true, timeKey: 'dueTime' },
     { key: 'description', label: 'Description', type: 'textarea', placeholder: 'Markdown works here' },
   ],
+  settle: (v, key) => key === 'projectId' ? { ...v, phaseId: '', milestoneId: '' }
+    : key === 'phaseId' ? { ...v, milestoneId: milestoneFor(v.phaseId || null, milestones, v.milestoneId) ?? '' }
+      : key === 'milestoneId' ? { ...v, phaseId: phases.find(p => p.id === milestones.find(m => m.id === v.milestoneId)?.phaseId)?.id ?? '' } : v,
   onSubmit: async v => {
-    if (!await act('task.create', { title: v.title, projectId: placeOf(v.projectId), priority: v.priority, dueDate: v.dueDate || null, dueTime: (v.dueDate && v.dueTime) || null, description: v.description })) return FAILED
+    if (!await act('task.create', { title: v.title, projectId: placeOf(v.projectId), milestoneId: v.milestoneId || null, priority: v.priority, dueDate: v.dueDate || null, dueTime: (v.dueDate && v.dueTime) || null, description: v.description })) return FAILED
   },
-})
+  })
+}
 
 export const newNote = openNewNote
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { TaskGoogle } from '../google/TaskGoogle'
 import {
-  ArrowUpRight, Ban, CheckCircle2, Bot, CalendarClock, CircleDot, Copy, FolderGit2, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Link2, Milestone as MilestoneIcon, MoreHorizontal, Plus, ClipboardPaste, RotateCcw, Tag, Timer, Trash2, X, MapPin, Repeat as RepeatIcon } from 'lucide-react'
+  ArrowUpRight, Ban, CheckCircle2, Bot, CalendarClock, CircleDot, Copy, FolderGit2, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Layers, Link2, Milestone as MilestoneIcon, MoreHorizontal, Plus, ClipboardPaste, RotateCcw, Tag, Timer, Trash2, X, MapPin, Repeat as RepeatIcon } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../database/db'
 import { lengthText, MEANT, timeTaken } from '../../core/model/cycle'
@@ -31,6 +31,7 @@ import { HistoryList } from '../activity/HistoryList'
 import { openBlock } from '../routine/BlockForm'
 import { openFocus } from '../routine/Focus'
 import { newProject } from '../projects/NewProject'
+import { milestoneFor, milestonesByPhase, phaseOptions } from './phases'
 import { DayPicker } from './TaskOptions'
 import { RepeatSelect } from './Repeat'
 import { QuickAdd, TaskRow, toggleDone } from './TaskRow'
@@ -58,6 +59,8 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
   const milestones = useRecords('milestone', m => m.projectId === task.projectId, [task.projectId]) ?? []
   const parentTask = task.parentId ? all?.byId.get(task.parentId) : undefined
   const inherited = parentTask?.milestoneId ? milestones.find(m => m.id === parentTask.milestoneId) : undefined
+  const phases = useRecords('phase', p => p.projectId === task.projectId, [task.projectId]) ?? []
+  const phase = phases.find(p => p.id === (task.parentId ? inherited : milestones.find(m => m.id === task.milestoneId))?.phaseId)
   const notes = useLiveQuery(() => db.notes.where('taskId').equals(task.id).toArray(), [task.id])?.filter(n => !n.deletedAt).sort((a, b) => b.id.localeCompare(a.id)) ?? []
   const handoffs = notes.filter(n => n.kind === 'handoff'), written = notes.filter(n => n.kind !== 'handoff')
   const [busy, run] = useBusy(), folder = useFolder(task.projectId)
@@ -147,13 +150,19 @@ function TaskBody({ task, project }: { task: Task; project: Project | null }) {
         {place}
         <dt><RepeatIcon size={14} />Repeats</dt>
         <dd title="Finishing it makes the next one"><RepeatSelect value={task.repeat} onChange={repeat => update({ repeat })} /></dd>
+        {project && (task.parentId ? !!phase : phases.length > 0) && <>
+          <dt><Layers size={14} />Phase</dt>
+          <dd>{task.parentId ? phase!.title : milestones.length ? <Select label="Phase" value={phase?.id ?? null} allowEmpty="None" options={phaseOptions(phases, milestones)}
+            onChange={v => update({ milestoneId: milestoneFor(v, milestones, task.milestoneId) })} />
+            : <span className="faint">Add a milestone to it first</span>}</dd>
+        </>}
         {project && <>
           <dt><MilestoneIcon size={14} />Milestone</dt>
           <dd className="prop-milestone">{task.parentId ? (inherited
               ? <><button type="button" className="link-btn" onClick={() => setParam('milestone', inherited.id)}>{inherited.title}</button><span className="faint">through its parent task</span></>
               : <span className="faint">Set on its parent task</span>)
             : milestones.length ? <>
-              <Select label="Milestone" value={task.milestoneId} allowEmpty="None" options={milestones.sort((a, b) => a.order - b.order).map(m => ({ value: m.id, label: m.title }))} onChange={v => update({ milestoneId: v })} />
+              <Select label="Milestone" value={task.milestoneId} allowEmpty="None" options={milestonesByPhase(milestones, phases)} onChange={v => update({ milestoneId: v })} />
               {task.milestoneId && milestones.some(m => m.id === task.milestoneId) && <IconButton size="s" variant="ghost" label="Open the milestone" icon={<ArrowUpRight size={14} />} onClick={() => setParam('milestone', task.milestoneId!)} />}
             </> : <a className="link-btn" href={href(projectHref(project, 'roadmap'))}>Not on the roadmap yet</a>}</dd>
         </>}

@@ -3,7 +3,7 @@ import { Ban, Bot, CornerDownLeft, GitBranch, Milestone as MilestoneIcon, GitPul
 import { activeClaim, isClosed, openBlockers, taskKey } from '../../core/model/plan'
 import type { Milestone, Project, Task, TaskLink } from '../../core/model/schemas'
 import { Button, Fold, FoldToggle, Pill, TaskCheck, useFolded, type Tone } from '../../ui'
-import { act } from '../../app/hooks'
+import { act, useRecords } from '../../app/hooks'
 import { doneLabel, dueLabel } from '../../app/format'
 import { setParam, useRoute } from '../../app/router'
 import { customStatusOf } from '../../core/model/status'
@@ -116,6 +116,7 @@ export function AddTask({ defaults = {}, placeholder = 'Add a task…', autoFocu
   const [value, setValue] = useState('')
   const [picked, setPicked] = useState<Record<string, string | null>>({})
   const input = useRef<HTMLInputElement>(null)
+  const within = projects ? null : defaults.projectId, phases = useRecords('phase', p => !within || p.projectId === within, [within])
   const parsed = useMemo(() => parseQuickAdd(value, projects), [value, projects])
   const fields: TaskFields & QuickFields = { ...picked, ...parsed.fields } as never
   const more = fieldText({ labels: parsed.fields.labels, repeat: parsed.fields.repeat })
@@ -139,7 +140,7 @@ export function AddTask({ defaults = {}, placeholder = 'Add a task…', autoFocu
         {more.length > 0 && <span className="quick-add-hints">{more.map(t => <Pill key={t} outline>{t}</Pill>)}</span>}
         <Button small type="submit" variant={parsed.title ? 'primary' : undefined} disabled={!parsed.title}>Add</Button>
       </div>
-      <TaskOptions value={fields} onPick={pick} projects={projects} milestones={milestones} />
+      <TaskOptions value={fields} onPick={pick} projects={projects} milestones={milestones} phases={phases} />
     </form>
   )
 }

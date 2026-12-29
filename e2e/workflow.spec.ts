@@ -1,4 +1,5 @@
-import { settled, test, expect } from './fixtures'
+import { seed } from './seed'
+import { settled, signIn, test, expect } from './fixtures'
 
 test('sign in, plan a project without a repo, connect one, and a merged PR finishes its task', async ({ app, github }) => {
   // Signing in made the private backup repo.
@@ -503,6 +504,57 @@ test('a task can be added straight into a milestone from the Tasks tab', async (
   await app.keyboard.press('Enter')
   await expect(app.getByTestId('task-row').getByRole('button', { name: 'Checkout works' })).toBeVisible()
   await expect(picker).not.toContainText('Checkout works')
+})
+
+test('a task’s phase can be chosen: when it is added, in the New task form, and later', async ({ blank: app, github, extensionId }) => {
+  await seed(github)
+  await signIn(app, extensionId)
+  await app.goto(`chrome-extension://${extensionId}/index.html#/inbox`)
+  const shot = async (name: string) => { if (process.env.SHOTS_DIR) await app.screenshot({ path: `${process.env.SHOTS_DIR}/phase-${name}.png` }) }
+  const line = app.locator('.add-task'), phase = line.getByRole('combobox', { name: 'Phase', exact: true }), milestone = line.getByRole('combobox', { name: 'Milestone', exact: true })
+  // Choosing a phase chooses its project, and the first milestone in it that isn't completed.
+  await phase.click()
+  await app.getByRole('option', { name: 'Reliable' }).click()
+  await expect(line.getByRole('combobox', { name: 'Project', exact: true })).toContainText('Relay')
+  await expect(milestone).toContainText('Retries')
+  await shot('add')
+  await app.getByLabel(/^Write down anything/).fill('Measure the queue')
+  await app.keyboard.press('Enter')
+
+  await app.getByRole('button', { name: 'Open Measure the queue' }).click()
+  const detail = app.getByRole('complementary', { name: 'Task details' }), own = detail.getByRole('combobox', { name: 'Phase', exact: true }), its = detail.getByRole('combobox', { name: 'Milestone', exact: true })
+  await expect(own).toContainText('Reliable')
+  await expect(its).toContainText('Retries')
+  // A milestone of another phase brings its phase; the same phase again leaves the milestone alone.
+  await its.click()
+  await expect(app.getByRole('listbox', { name: 'Milestone' }).locator('.dropdown-group')).toContainText(['Foundations', 'Reliable', 'Open to others'])
+  await app.getByRole('option', { name: 'First outside user' }).click()
+  await expect(own).toContainText('Open to others')
+  await own.click()
+  await app.getByRole('option', { name: 'Reliable' }).click()
+  await expect(its).toContainText('Retries')
+  await shot('detail')
+  await own.click()
+  await app.getByRole('option', { name: 'None' }).click()
+  await expect(its).toContainText('None')
+  await detail.getByRole('button', { name: 'Close' }).click()
+
+  await app.goto(`chrome-extension://${extensionId}/index.html#/home`)
+  await app.getByRole('button', { name: 'New task' }).first().click()
+  const form = app.getByRole('dialog', { name: 'New task' })
+  await expect(form.getByRole('combobox', { name: 'Phase' })).toHaveCount(0)
+  await form.getByLabel('Title').fill('Write to the first users')
+  await form.getByRole('combobox', { name: 'Project' }).click()
+  await app.getByRole('option', { name: 'Relay' }).click()
+  await form.getByRole('combobox', { name: 'Phase' }).click()
+  await app.getByRole('option', { name: 'Open to others' }).click()
+  await expect(form.getByRole('combobox', { name: 'Milestone' })).toContainText('Install in five minutes')
+  await shot('form')
+  await form.getByRole('button', { name: 'Add task' }).click()
+  await expect(form).toHaveCount(0)
+  await app.goto(`chrome-extension://${extensionId}/index.html#/inbox`)
+  await app.getByRole('button', { name: 'Open Write to the first users' }).click()
+  await expect(own).toContainText('Open to others')
 })
 
 test('the Tasks page adds a task into a milestone, chosen under its project', async ({ app }) => {

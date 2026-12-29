@@ -1,5 +1,5 @@
 import React from 'react'
-import { Ban, Bot, FileText, Flag, FolderKanban, Milestone as MilestoneIcon, Repeat as RepeatIcon, Tag } from 'lucide-react'
+import { Ban, Bot, FileText, Flag, FolderKanban, Layers, Milestone as MilestoneIcon, Repeat as RepeatIcon, Tag } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../database/db'
 import { activeClaim, isClosed, openBlockers, taskKey } from '../../core/model/plan'
@@ -22,7 +22,7 @@ import { priorityTone, TaskRow, toggleDone } from './TaskRow'
 export function TaskReading({ task, project }: { task: Task; project: Project | null }) {
   const all = useTasks(), statuses = useStatuses()
   const parent = task.parentId ? all?.byId.get(task.parentId) : undefined
-  const milestone = useRecord('milestone', task.milestoneId ?? parent?.milestoneId)
+  const milestone = useRecord('milestone', task.milestoneId ?? parent?.milestoneId), phase = useRecord('phase', milestone?.phaseId)
   const notes = useLiveQuery(() => db.notes.where('taskId').equals(task.id).toArray(), [task.id])?.filter(n => !n.deletedAt).sort((a, b) => b.id.localeCompare(a.id)) ?? []
   if (!all) return <DetailShape label="Task details" />
   const claim = activeClaim(task), waits = isClosed(task) ? [] : openBlockers(task, all.byId), due = task.dueDate ? dueLabel(task.dueDate) : null
@@ -53,6 +53,7 @@ export function TaskReading({ task, project }: { task: Task; project: Project | 
         {task.priority !== 'None' && <><dt>Priority</dt><dd><Pill tone={priorityTone(task.priority)}>{task.priority}</Pill></dd></>}
         {task.size && <><dt>Size</dt><dd>{task.size}</dd></>}
         {project && <><dt><FolderKanban size={14} />Project</dt><dd><a className="link-btn" href={href(projectHref(project))}>{project.name}</a></dd></>}
+        {phase && <><dt><Layers size={14} />Phase</dt><dd>{phase.title}</dd></>}
         {milestone && <><dt><MilestoneIcon size={14} />Milestone</dt><dd>{milestone.title}</dd></>}
         {task.repeat && <><dt><RepeatIcon size={14} />Repeats</dt><dd>{repeatText(task.repeat)}</dd></>}
         {task.labels.length > 0 && <><dt><Tag size={14} />Labels</dt><dd>{task.labels.map(l => <Pill key={l}>{l}</Pill>)}</dd></>}

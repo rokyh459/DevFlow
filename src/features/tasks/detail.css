@@ -261,7 +261,8 @@
 .lunch-list section { padding: var(--s-3); }
 .lunch-list section + section { border-top: 1px solid var(--border-muted); }
 .lunch-list h3 { padding-bottom: var(--s-1); font: var(--t-meta); color: var(--text-muted); }
-.lunch-list .check-row { padding-block: var(--s-1); }
+.lunch-pick > .segmented { justify-self: start; }
+.lunch-list .check-row { padding-block: var(--s-1); content-visibility: auto; contain-intrinsic-height: auto 3rem; }
 .lunch-list .check-text { flex: 1; overflow-wrap: anywhere; }
 .lunch-text { position: relative; }
 .lunch-text .textarea { padding-right: 2.75rem; }

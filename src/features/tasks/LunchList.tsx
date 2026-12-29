@@ -3,22 +3,25 @@ import { Copy, ListChecks, RotateCcw } from 'lucide-react'
 import { taskKey } from '../../core/model/plan'
 import type { Task } from '../../core/model/schemas'
 import { useProjects, useTasks } from '../../app/hooks'
-import { isDoneToday } from '../../app/format'
+import { doneLabel } from '../../app/format'
 import { useUi } from '../../app/state'
-import { Button, Checkbox, Dropdown, Field, IconButton, openWindow, ScrollArea, SearchField, TextArea, WindowForm } from '../../ui'
+import { Button, Checkbox, Dropdown, Field, IconButton, openWindow, ScrollArea, SearchField, Segmented, TextArea, WindowForm } from '../../ui'
 import { copyText } from '../handoffs/HandoffBrief'
-import { addPoint, dropPoint, toPick } from './lunch'
+import { addPoint, dropPoint, toPick, type Shown } from './lunch'
 import './detail.css'
 
 const NONE = 'none'
-const stateOf = (t: Task) => (isDoneToday(t) ? 'Done today' : t.status === 'In Progress' || t.status === 'In Review' ? t.status : null)
+const SHOW: { value: Shown; label: string }[] = [{ value: 'open', label: 'Open' }, { value: 'done', label: 'Completed' }, { value: 'all', label: 'All' }]
+const stateOf = (t: Task) => (t.status === 'Done' ? (t.completedAt ? `Done ${doneLabel(t.completedAt).replace(/^(Today|Yesterday)/, d => d.toLowerCase())}` : 'Done') : t.status === 'In Progress' || t.status === 'In Review' ? t.status : null)
 
 /** Tick tasks of any project; they become a numbered list, to change and copy. The tasks stay as they are. */
 function LunchForm({ title }: { title: string }) {
   const tasks = useTasks(), projects = useProjects()
   const [text, setText] = useState(''), [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
-  const [find, setFind] = useState(''), [only, setOnly] = useState<string | null>(null)
-  const groups = useMemo(() => tasks && projects && toPick(tasks.list, projects), [tasks, projects])
+  const [find, setFind] = useState(''), [only, setOnly] = useState<string | null>(null), [show, setShow] = useState<Shown>('open')
+  const groups = useMemo(() => tasks && projects && toPick(tasks.list, projects, show), [tasks, projects, show])
+  // Every project with a task, whichever are shown, so the one chosen stays when that changes.
+  const places = useMemo(() => tasks && projects && toPick(tasks.list, projects, 'all'), [tasks, projects])
   const words = find.trim().toLowerCase()
   const shown = groups?.filter(g => !only || (g.project?.id ?? NONE) === only)
     .map(g => ({ ...g, tasks: g.tasks.filter(t => `${taskKey(t, g.project)} ${t.title}`.toLowerCase().includes(words)) })).filter(g => g.tasks.length)
@@ -39,8 +42,9 @@ function LunchForm({ title }: { title: string }) {
       <div className="lunch-pick">
         <div className="lunch-find">
           <SearchField aria-label="Find a task" placeholder="Find a task…" value={find} onChange={setFind} onKeyDown={e => { if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) e.preventDefault() }} />
-          <Dropdown label="Project" allowEmpty="All projects" value={only} onChange={setOnly} options={(groups ?? []).map(g => ({ value: g.project?.id ?? NONE, label: g.project?.name ?? 'No project' }))} />
+          <Dropdown label="Project" allowEmpty="All projects" value={only} onChange={setOnly} options={(places ?? []).map(g => ({ value: g.project?.id ?? NONE, label: g.project?.name ?? 'No project' }))} />
         </div>
+        <Segmented<Shown> size="s" label="Show" value={show} onChange={setShow} options={SHOW} />
         <ScrollArea className="lunch-list" focusable={false}>
           {shown?.map(g => (
             <section key={g.project?.id ?? NONE} aria-label={g.project?.name ?? 'No project'}>
@@ -48,7 +52,7 @@ function LunchForm({ title }: { title: string }) {
               {g.tasks.map(t => <Checkbox key={t.id} checked={picked.has(t.id)} onChange={on => pick(t, on)} label={t.title} description={[t.number && taskKey(t, g.project), stateOf(t)].filter(Boolean).join(' · ') || undefined} />)}
             </section>
           ))}
-          {shown && !shown.length && <p className="lunch-none">{words ? `No tasks match “${find.trim()}”.` : 'No open tasks.'}</p>}
+          {shown && !shown.length && <p className="lunch-none">{words ? `No tasks match “${find.trim()}”.` : show === 'open' ? 'No open tasks.' : show === 'done' ? 'Nothing completed yet.' : 'No tasks yet.'}</p>}
         </ScrollArea>
       </div>
       <div className="lunch-text"><Field label="List">

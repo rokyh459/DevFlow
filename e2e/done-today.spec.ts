@@ -117,6 +117,16 @@ test('before and after lunch: tasks of any project, ticked and copied as a numbe
     await expect(text).toHaveValue('1. ' + second)
     await win.getByRole('button', { name: 'Copy' }).click()
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('1. ' + second)
+    // Completed ones too; what is ticked stays while the filter changes.
+    await win.getByRole('button', { name: 'Completed', exact: true }).click()
+    await expect(win.locator('.check-desc').first()).toContainText('Done')
+    expect(await win.locator('.check-desc').allInnerTexts()).toEqual((await win.locator('.check-desc').allInnerTexts()).filter(t => t.includes('Done')))
+    await shot('completed')
+    await boxes.nth(0).check()
+    await expect(text).toHaveValue(/^1\. .+\n2\. .+$/)
+    await boxes.nth(0).uncheck()
+    await win.getByRole('button', { name: 'Open', exact: true }).click()
+    await expect(boxes.nth(1)).toBeChecked()
     // Starts over, ticks too; Undo brings both back.
     await win.getByRole('button', { name: 'Reset the list' }).click()
     await expect(text).toHaveValue('')
