@@ -791,14 +791,16 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
   border: var(--edge-w) var(--edge-s) var(--edge); transition: border-color var(--dur-2) var(--ease-out);
 }
 .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row::before { content: ''; flex: none; width: var(--f-cap); border-right: 0; border-radius: var(--f-radius) 0 0 var(--f-radius); }
-.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row::after { content: ''; flex: 1; min-width: var(--f-cap); border-left: 0; border-radius: 0 var(--f-radius) var(--f-radius) 0; }
-.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > * { display: flex; align-items: flex-start; flex: none; padding: 0 6px; border-width: 0 0 var(--edge-w); }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row::after { content: ''; flex: 1; min-width: calc(var(--lead, 0px) + 7.5% + var(--room, 0.5rem)); border-left: 0; border-radius: 0 var(--f-radius) var(--f-radius) 0; }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > * { display: flex; align-items: flex-start; flex: 0 1 auto; min-width: 0; padding: 0 6px; border-width: 0 0 var(--edge-w); }
 .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > * > * { pointer-events: auto; }
+/* A label too long for its box fades out at the end, before the arrow of a dropdown (--room: at rest it is a step bigger). “Optional” is last, so it goes first. */
+.field:has(> .dropdown-trigger) { --room: 2.5rem; }
 .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row .field-label { margin-top: -0.625rem; color: var(--text); transition: color var(--dur-2) var(--ease-out), translate var(--dur-2) var(--ease-out); }
 .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row .field-info { margin: -0.75rem 0 0; translate: calc(var(--gap, 0) * (var(--lead, 0px) + 3px)) var(--label-y, 0px); transition: translate var(--float), color var(--dur-2); }
 /* Something at the label's end (a counter) gets its own gap, with the right cap after it. */
 .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row:has(> .field-aside)::after { border-right: 0; border-radius: 0; }
-.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > .field-aside { position: relative; order: 1; margin-right: var(--f-cap); line-height: 0; }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > .field-aside { position: relative; order: 1; flex: none; margin-right: var(--f-cap); line-height: 0; }
 .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > .field-aside::after { content: ''; position: absolute; top: 0; bottom: calc(-1 * var(--edge-w)); left: 100%; width: var(--f-cap); border-left: 0; border-radius: 0 var(--f-radius) var(--f-radius) 0; }
 .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > .field-aside > button { margin-top: -0.625rem; line-height: 1.25rem; }
 .field > .control.tags { padding-block: 11px 7px; }
@@ -829,6 +831,7 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 
 .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row .field-label {
   color: var(--label-tone, var(--text)); transform-origin: 0 50%; scale: var(--label-size, 1);
+  min-width: 0; overflow: hidden; white-space: nowrap; animation: fade-end linear both; animation-timeline: scroll(self inline);
   translate: calc(var(--gap, 0) * var(--lead, 0px)) var(--label-y, 0px);
   transition: translate var(--float), scale var(--float), color var(--float);
 }
