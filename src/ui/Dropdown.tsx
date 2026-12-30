@@ -1,4 +1,4 @@
-import React, { forwardRef, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import React, { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { autoUpdate, flip, offset, shift, size as sizeMw, useFloating } from '@floating-ui/react-dom'
 import { Check, ChevronDown, Search } from 'lucide-react'
 import { Portal, cx, useMergedRefs, useOutsidePress, usePlaceAgain, usePresence, useStableId } from './core'
@@ -162,7 +162,8 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
   }
 
   // On open, start on the selected option (or the first). Then focus the search or the list.
-  useEffect(() => {
+  // Before the next key: an Enter right after a letter is for the row that letter found.
+  useLayoutEffect(() => {
     if (!open) return
     const i = filtered.findIndex(o => selected.has(o.value) || (o.value === EMPTY && !selected.size))
     setActive(i >= 0 ? i : enabledIndex(0, 1))
@@ -172,7 +173,7 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
     ;(popRef.current?.querySelector<HTMLElement>('.dropdown-search input') ?? listRef.current)?.focus({ preventScroll: true })
   }, [open, mounted, isPositioned])
   // While searching, the best match is active.
-  useEffect(() => { if (open && query) setActive(enabledIndex(0, 1)) }, [query])
+  useLayoutEffect(() => { if (open && query) setActive(enabledIndex(0, 1)) }, [query])
   useEffect(() => {
     if (active < 0) return
     document.getElementById(optionId(active))?.scrollIntoView({ block: 'nearest' })
