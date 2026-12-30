@@ -44,7 +44,7 @@ const Databases = React.lazy(() => import('../features/databases/Databases').the
 const Caches = React.lazy(() => import('../features/databases/Databases').then(m => ({ default: m.Caches })))
 const ObjectStorage = React.lazy(() => import('../features/databases/Databases').then(m => ({ default: m.ObjectStorage })))
 const ActivityPage = React.lazy(() => import('../features/activity/Activity').then(m => ({ default: m.ActivityPage })))
-const Trash = React.lazy(() => import('../features/activity/Activity').then(m => ({ default: m.Trash })))
+const Trash = React.lazy(() => import('../features/trash/Trash').then(m => ({ default: m.Trash })))
 const Approvals = React.lazy(() => import('../features/approvals/Approvals').then(m => ({ default: m.Approvals })))
 const AddPage = React.lazy(() => import('../features/capture/Add').then(m => ({ default: m.AddPage })))
 const Settings = React.lazy(() => import('../features/settings/Settings').then(m => ({ default: m.Settings })))

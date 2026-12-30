@@ -84,7 +84,7 @@ export const COMMANDS: readonly Command[] = [
   ] as [string, string, string | string[], string?][]).map(([path, label, keys, find]) => [`go.${path}`, label, keys, find ? { find } : {}])),
   ...of('Settings', 'app', ([
     ['workspace', 'Workspace', 'W'], ['account', 'GitHub', 'H'], ['connections', 'Google', 'G'], ['notifications', 'Notifications', 'N'], ['routine', 'Routine', 'R'], ['backup', 'Backup', 'B'], ['storage', 'Storage', 'S'],
-    ['agents', 'AI agents', 'I'], ['statuses', 'Statuses', 'T'], ['appearance', 'Appearance', 'A'], ['shortcuts', 'Shortcuts', 'K'], ['data', 'Your data', 'D'],
+    ['agents', 'AI agents', 'I'], ['statuses', 'Statuses', 'T'], ['appearance', 'Appearance', 'A'], ['shortcuts', 'Shortcuts', 'K'], ['data', 'Your data', 'D'], ['trash', 'Trash', 'X'],
   ] as const).map(([id, label, key]) => [`settings.${id}`, `${label} settings`, `, ${key}`])),
   ...of('In a project', 'project', [
     ['project.overview', 'Overview', '1'], ['project.roadmap', 'Roadmap', '2'], ['project.tasks', 'Tasks', '3'], ['project.handoff', 'Handoff', '4'], ['project.notes', 'Notes', '5'], ['project.docs', 'Docs', '6'],

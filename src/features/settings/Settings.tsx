@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Archive, Bell, Boxes, Bot, Check, ChevronRight, CircleDot, Download, ExternalLink, FileWarning, MonitorSmartphone, Smartphone, Github, HardDrive, History, LogOut, Palette, PanelLeft, Plug, RefreshCw, Settings as SettingsIcon, SunMoon, Timer, Trash2, TriangleAlert, X, Upload } from 'lucide-react'
+import { Archive, Bell, Boxes, Bot, Check, ChevronRight, CircleDot, Download, ExternalLink, FileWarning, MonitorSmartphone, Smartphone, Github, HardDrive, History, LogOut, Palette, PanelLeft, Plug, RefreshCw, Settings as SettingsIcon, SunMoon, Timer, TriangleAlert, X, Upload } from 'lucide-react'
 import { db, type Conflict } from '../../database/db'
 import { ENTITY_META, ENTITY_TYPES, type EntityRecord } from '../../core/model/schemas'
 import { getRepoAction, listGrants, setGrants, type Grant } from '../../core/actions/repoActions'
@@ -18,7 +18,6 @@ import { act, useBusy, useMedia, useProjects } from '../../app/hooks'
 import { PALETTES, useUi, type Theme } from '../../app/state'
 import { confirmAction, openForm } from '../../app/FormDialog'
 import { missingFrom, readExport } from '../../core/actions/importData'
-import { getTrashDays, setTrashDays, TRASH_CHOICES } from '../../core/storage/trash'
 import { href, useRoute } from '../../app/router'
 import { editSidebar } from '../../app/SidebarNav'
 import { Avatar, Button, ButtonLink, Segmented, Select } from '../../ui'
@@ -34,12 +33,13 @@ import { SetGroup, SetNote, SetRow, SetSection } from './parts'
 import { WorkspacePanel } from './Workspace'
 import { DeleteData } from './DeleteData'
 import { RoutinePanel } from './Routine'
+import { TrashPanel } from './Trash'
 import { ThisPhonePanel } from './ThisPhone'
 
 const PHONE_SECTION = { id: 'phone', label: 'On this phone', icon: Smartphone }
 const PANELS: Record<typeof SETTINGS_SECTIONS[number]['id'], () => React.ReactNode> = {
   workspace: WorkspacePanel, account: AccountPanel, connections: ConnectionsPanel, notifications: NotificationsPanel, routine: RoutinePanel, backup: BackupPanel, storage: StoragePanel,
-  agents: AgentsPanel, statuses: StatusesPanel, appearance: AppearancePanel, shortcuts: ShortcutsPanel, data: DataPanel,
+  agents: AgentsPanel, statuses: StatusesPanel, appearance: AppearancePanel, shortcuts: ShortcutsPanel, data: DataPanel, trash: TrashPanel,
 }
 
 /** One section at a time: #/settings/backup and the like, the list of sections beside it. */
@@ -276,13 +276,10 @@ function DataPanel() {
         onSubmit: async () => { await act('data.import', { records, files: data.files }, { throws: true }) } })
     } catch (e) { toast({ text: (e as Error).message, tone: 'error' }) }
   }
-  const trashDays = useLiveQuery(getTrashDays, []), [picked, setPicked] = useState<number | null>(null), days = picked ?? trashDays ?? 0
   return (
     <SetSection id="data" title="Your data">
       <SetGroup>
         <SetRow icon={<History size={16} />} title="Activity"><ButtonLink size="s" href={href('activity')}>Open</ButtonLink></SetRow>
-        <SetRow icon={<Trash2 size={16} />} title="Trash" hint={days ? `Deleted things are gone for good after ${days} days.` : 'Deleted things stay until you empty it.'}>
-          <Select size="s" className="toolbar-pick" label="Empty Trash by itself" value={String(days)} options={TRASH_CHOICES.map(d => ({ value: String(d), label: d ? `Clear after ${d} days` : 'Keep until emptied' }))} onChange={v => { const d = Number(v ?? 0); setPicked(d); void setTrashDays(d) }} /><ButtonLink size="s" href={href('trash')}>Open</ButtonLink></SetRow>
         <SetRow icon={<Download size={16} />} title="Download files" hint="Files you can open anywhere"><Button size="s" onClick={() => void openDownload()}>Download…</Button></SetRow>
         <SetRow icon={<Archive size={16} />} title="Export" hint="One JSON file"><Button size="s" onClick={exportJson}>Export</Button></SetRow>
         <SetRow icon={<Upload size={16} />} title="Import" hint="From an exported JSON file">
