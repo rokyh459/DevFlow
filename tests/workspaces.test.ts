@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { backupNames, backupRepos, findBackups, joinBackup, newBackupRepo, renameBackupRepo, setUpBackup } from '../src/core/sync/backup'
 import { syncBackup } from '../src/core/sync/engine'
 import { FORMAT_VERSION } from '../src/core/sync/files'
-import { createWorkspace, deleteWorkspace, listWorkspaces, updateWorkspace } from '../src/core/workspace/registry'
+import { activeWorkspaceId, createWorkspace, deleteWorkspace, emptyWorkspace, listWorkspaces, removedHere, updateWorkspace } from '../src/core/workspace/registry'
 import { currentWorkspace, databaseOf, DEFAULT_WORKSPACE, withWorkspace } from '../src/core/workspace/scope'
 import { setAuth } from '../src/core/session'
 import { notify } from '../src/core/notify/notify'
@@ -99,6 +99,25 @@ describe('Backup repos', () => {
     expect((await listWorkspaces()).map(w => w.id)).toEqual([DEFAULT_WORKSPACE])
     expect(ctx.gh.repo('octo/devflow-backup-work')).toBeTruthy()
     await expect(deleteWorkspace(DEFAULT_WORKSPACE)).rejects.toThrow('only workspace')
+  })
+
+  it('are emptied: nothing is left or comes back, the name, backup and other workspaces stay', async () => {
+    const other = await work()
+    await withWorkspace(other.id, () => execute('project.create', { name: 'Theirs' }))
+    await execute('project.create', { name: 'Mine' })
+    await setUpBackup(client())
+    await syncBackup(client())
+    const before = ctx.gh.files('octo/devflow-backup')
+
+    const fresh = await emptyWorkspace(DEFAULT_WORKSPACE)
+    expect((await listWorkspaces()).map(w => w.name)).toEqual(['Personal', 'Work'])
+    expect([fresh.id === DEFAULT_WORKSPACE, fresh.backupId, await activeWorkspaceId()]).toEqual([false, undefined, fresh.id])
+    expect(await databaseOf(fresh.id).projects.count()).toBe(0)
+    expect(await databaseOf(fresh.id).backup.count()).toBe(0)
+    expect(await removedHere()).toHaveLength(1)
+    expect(ctx.gh.files('octo/devflow-backup')).toEqual(before)
+    expect(await databaseOf(other.id).projects.count()).toBe(1)
+    await expect(emptyWorkspace(DEFAULT_WORKSPACE)).rejects.toThrow('gone')
   })
 })
 

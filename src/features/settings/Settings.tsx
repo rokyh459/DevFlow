@@ -32,6 +32,7 @@ import { changeBackupRepo } from './changeBackupRepo'
 import { ShortcutsPanel } from './Shortcuts'
 import { SetGroup, SetNote, SetRow, SetSection } from './parts'
 import { WorkspacePanel } from './Workspace'
+import { DeleteData } from './DeleteData'
 import { RoutinePanel } from './Routine'
 import { ThisPhonePanel } from './ThisPhone'
 
@@ -288,6 +289,7 @@ function DataPanel() {
           <Button size="s" onClick={() => picker.current?.click()}>Import</Button>
           <input ref={picker} type="file" accept="application/json,.json" hidden aria-label="Exported file" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importJson(f) }} />
         </SetRow>
+        <DeleteData />
       </SetGroup>
     </SetSection>
   )
