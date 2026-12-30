@@ -117,7 +117,7 @@ export function HeatStats({ days, whole, more }: { days: ContributionDay[]; whol
   return (
     <dl className="heat-stats">
       {stats.map(({ icon: Icon, tone, label, value, hint }) => (
-        <div key={label}><span className="home-sign" data-tone={tone}><Icon size={16} aria-hidden="true" /></span><dt>{label}</dt><dd><b>{value}</b><span>{hint}</span></dd></div>
+        <div key={label}><span className="key-icon home-sign" data-tone={tone}><Icon size={16} aria-hidden="true" /></span><dt>{label}</dt><dd><b>{value}</b><span>{hint}</span></dd></div>
       ))}
     </dl>
   )

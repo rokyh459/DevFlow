@@ -161,7 +161,7 @@ function NotificationItem({ same, project, workspaces, box }: { /** The box that
           : <button type="button" className="row-open" aria-label={`Open: ${n.title}`} onClick={() => openNotification(n)} />}
         {box}
         <span className="notif-dot" role={unread ? 'img' : undefined} aria-label={unread ? 'Unread' : undefined} />
-        <span className="notif-icon" data-source={n.source} title={SOURCE_LABEL[n.source]} aria-hidden="true"><Icon size={16} /></span>
+        <span className="key-icon notif-icon" data-source={n.source} title={SOURCE_LABEL[n.source]} aria-hidden="true"><Icon size={16} /></span>
         <div className="notif-text">
           <span className="notif-head"><span className="notif-title">{n.title}</span>
             {many && <FoldToggle className="notif-more" open={open} onToggle={toggle} controls={list} label={`${open ? 'Hide' : 'Show'} all ${same.length}: ${n.title}`}>{same.length}</FoldToggle>}</span>

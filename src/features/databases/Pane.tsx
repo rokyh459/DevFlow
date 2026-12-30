@@ -44,8 +44,8 @@ export function PaneHead({ icon, title, sub, views, actions }: { icon: React.Rea
       <span className="dbx-head-icon" aria-hidden="true">{icon}</span>
       <h2>{title}</h2>
       {sub && <span className="dbx-head-sub">{sub}</span>}
-      {views && <div className="dbx-head-views">{views}</div>}
       <div className="dbx-head-tools" ref={useContext(SetBar)} />
+      {views && <div className="dbx-head-views">{views}</div>}
       {actions}
     </header>
   )

@@ -180,7 +180,7 @@ function SkillRow({ entry, tick }: { entry: Entry; tick?: React.ReactNode }) {
     <div className="row skill-row">
       <a className="row-open" href={href(skillPath(library.repo, skill.name))} aria-label={skill.name} />
       {tick}
-      <span className="skill-mark"><GraduationCap size={17} aria-hidden="true" /></span>
+      <span className="key-icon skill-mark"><GraduationCap size={17} aria-hidden="true" /></span>
       <div className="skill-main"><strong>{skill.name}</strong><p>{when}</p></div>
       <div className="skill-facts"><Standing entry={entry} /><Files skill={skill} /></div>
     </div>
@@ -191,7 +191,7 @@ function SkillCard({ entry, tick }: { entry: Entry; tick?: React.ReactNode }) {
   const { library, skill, when } = entry
   return (
     <article className="item-card skill-card">
-      <header>{tick}<span className="skill-mark"><GraduationCap size={17} aria-hidden="true" /></span><h3><a className="stretched" href={href(skillPath(library.repo, skill.name))}>{skill.name}</a></h3></header>
+      <header>{tick}<span className="key-icon skill-mark"><GraduationCap size={17} aria-hidden="true" /></span><h3><a className="stretched" href={href(skillPath(library.repo, skill.name))}>{skill.name}</a></h3></header>
       <p>{when}</p>
       <footer className="skill-facts"><Files skill={skill} /><Standing entry={entry} /></footer>
     </article>

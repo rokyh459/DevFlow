@@ -337,7 +337,7 @@ function ResizeHandle() {
 /** Every page's header: one slim line with the icon (or a path), the title, its views and compact actions. */
 export function Page({ title, icon: Icon, subtitle, crumbs, actions, views, count, meta, tabs, children, narrow, hero }: {
   title: ReactNode; icon?: LucideIcon; subtitle?: ReactNode; crumbs?: { label: string; href: string }[]; actions?: ReactNode
-  /** The page's views (a small Segmented), shown right after the title. */
+  /** The page's views (a small Segmented), at the right, before the actions. */
   views?: ReactNode
   count?: number
   /** Short inline facts after the title. */
@@ -365,8 +365,9 @@ export function Page({ title, icon: Icon, subtitle, crumbs, actions, views, coun
           <h1>{title}</h1>
           {count !== undefined && <span className="page-count" aria-label={`${count} items`}>{count}</span>}
           {meta && <span className="page-meta">{meta}</span>}
-          {views && <><span className="page-sep" aria-hidden="true" /><div className="page-views">{views}</div></>}
           <span className="page-spacer" />
+          {views && <div className="page-views">{views}</div>}
+          {views && actions && <span className="page-sep" aria-hidden="true" />}
           {actions && <div className="page-actions">{actions}</div>}
           {onPhone() && <PhoneSettings />}
           {subtitle && <div className="page-sub">{subtitle}</div>}

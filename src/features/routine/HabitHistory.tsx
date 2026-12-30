@@ -56,7 +56,7 @@ function History({ data, id }: { data: RoutineData; id: string }) {
         <div className="routine-text"><h2>{h.title}</h2><p className="routine-meta">{[routine?.title, targetText(h), scheduleText(ruleOn(h, routine, today).schedule, prefs.weekStart)].filter(Boolean).join(' · ')}</p></div>
         {!onPhone() && <Button small icon={<Pencil size={13} />} onClick={() => openHabit(h)}>Edit</Button>}
       </header>
-      <dl className="heat-stats">{stats.map(({ icon: Icon, tone, label, value, hint }) => <div key={label}><span className="home-sign" data-tone={tone}><Icon size={16} aria-hidden="true" /></span><dt>{label}</dt><dd><b>{value}</b><span>{hint}</span></dd></div>)}</dl>
+      <dl className="heat-stats">{stats.map(({ icon: Icon, tone, label, value, hint }) => <div key={label}><span className="key-icon home-sign" data-tone={tone}><Icon size={16} aria-hidden="true" /></span><dt>{label}</dt><dd><b>{value}</b><span>{hint}</span></dd></div>)}</dl>
       <section aria-label="Month">
         <div className="habit-month-head">
           <h3>{new Date(`${month}-01T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h3>

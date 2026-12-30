@@ -69,7 +69,7 @@ export function ListItem({ sign, tone, color, title, sub, end, label, to, onOpen
   return (
     <div className="row home-item">
       {to ? <a className="row-open" href={to} aria-label={label} /> : onOpen && <button type="button" className="row-open" aria-label={label} onClick={onOpen} />}
-      <span className="home-sign" data-tone={tone} style={color ? { '--sign': color } as React.CSSProperties : undefined} aria-hidden="true">{sign}</span>
+      <span className="key-icon home-sign" data-tone={tone} style={color ? { '--sign': color } as React.CSSProperties : undefined} aria-hidden="true">{sign}</span>
       <div className="home-what"><span>{title}</span>{sub && <span>{sub}</span>}</div>
       {end && <div className="home-end">{end}</div>}
     </div>

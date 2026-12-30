@@ -225,7 +225,7 @@ function Earlier({ journals, kind, date, onOpen }: { journals: Journal[]; kind: 
       {found.length ? <ul>{found.slice(0, many).map((j, i, list) => {
         const Icon = j.mood ? MOODS[j.mood - 1].icon : NotebookPen, month = monthOf(j.date), body = plain(j.body), text = [body, ...j.answers.map(a => a.answer)].filter(Boolean)
         return <li key={j.id}>{(!i || monthOf(list[i - 1].date) !== month) && <h3>{month}</h3>}<TickRow box={ticks.box(j)}><button type="button" aria-current={(j.kind === kind && j.date === date) || undefined} onClick={() => { onOpen(j); document.querySelector('.journal')?.scrollIntoView({ block: 'start' }) }}>
-          <span className="home-sign" style={j.mood ? { '--sign': TONES[j.mood - 1] } as React.CSSProperties : undefined}><Icon size={16} aria-hidden="true" /></span>
+          <span className="key-icon home-sign" style={j.mood ? { '--sign': TONES[j.mood - 1] } as React.CSSProperties : undefined}><Icon size={16} aria-hidden="true" /></span>
           <span className="routine-text"><b>{j.kind === 'week' ? `Week of ${dayText(j.date)}` : dayText(j.date)}{j.mood && <small>{MOODS[j.mood - 1].label}</small>}</b><span className="journal-excerpt">{text.join(' ').slice(0, 260) || 'Only how it was'}</span></span>
         </button></TickRow></li>
       })}</ul> : <p className="muted">Try other words.</p>}

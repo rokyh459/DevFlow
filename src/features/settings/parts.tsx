@@ -29,13 +29,13 @@ export function SetRow({ icon, title, hint, children, below, on, className }: {
   icon?: React.ReactNode; title: React.ReactNode; hint?: React.ReactNode; children?: React.ReactNode
   /** More of the row, under its text: a choice, a list of steps. */
   below?: React.ReactNode
-  /** Something turned on (a connected service): its icon takes the accent. */
+  /** Something turned on (a connected service): while it is off its icon lies flat. */
   on?: boolean
   className?: string
 }) {
   return (
     <div className={`set-row ${className ?? ''}`} data-on={on || undefined} data-icon={icon ? true : undefined}>
-      {icon && <span className="set-icon" aria-hidden="true">{icon}</span>}
+      {icon && <span className="key-icon set-icon" data-off={on === false || undefined} aria-hidden="true">{icon}</span>}
       <div className="set-text"><div className="set-title">{title}</div>{hint && <p className="set-hint">{hint}</p>}</div>
       {children && <div className="set-control">{children}</div>}
       {below && <div className="set-below">{below}</div>}

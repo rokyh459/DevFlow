@@ -65,7 +65,7 @@ export function Settings() {
     <Page title="Settings" icon={SettingsIcon}>
       <nav className="set-list" aria-label="Settings sections">
         {[...(onPhone() ? [PHONE_SECTION] : []), ...SETTINGS_SECTIONS.filter(x => !onPhone() || PHONE_SETTINGS.includes(x.id))].map(({ id, label, icon: Icon }) => (
-          <a key={id} href={href(`settings/${id}`)}><span className="set-icon" aria-hidden="true"><Icon size={16} /></span><span className="set-list-label">{label}</span><ChevronRight size={16} className="set-list-go" aria-hidden="true" /></a>
+          <a key={id} href={href(`settings/${id}`)}><span className="key-icon set-icon" aria-hidden="true"><Icon size={16} /></span><span className="set-list-label">{label}</span><ChevronRight size={16} className="set-list-go" aria-hidden="true" /></a>
         ))}
       </nav>
     </Page>
