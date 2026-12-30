@@ -212,6 +212,7 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
     }
     // No search box: typing jumps to the first option starting with what was typed.
     if (!withSearch && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault(); e.stopPropagation()  // a letter here is not a shortcut of the page
       const t = typeahead.current
       t.text = Date.now() - t.at < 700 ? t.text + e.key : e.key
       t.at = Date.now()
