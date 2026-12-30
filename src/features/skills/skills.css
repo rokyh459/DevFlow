@@ -2,7 +2,7 @@
 .skill-repos { display: grid; gap: var(--s-6); }
 /* A repo's name is written as it is, not in capitals like other small headings. */
 .skill-repo { text-transform: none; letter-spacing: 0; font: var(--t-strong); color: var(--text); overflow-wrap: anywhere; }
-.skill-mark { flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: var(--r-control); color: var(--accent-text); background: color-mix(in oklch, var(--accent-text) var(--tint), transparent); }
+.skill-mark { width: 2.25rem; height: 2.25rem; }
 .skill-row { gap: var(--s-3); padding-block: var(--s-3); }
 .skill-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .skill-main strong { font: var(--t-strong); overflow-wrap: anywhere; }

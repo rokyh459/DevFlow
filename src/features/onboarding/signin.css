@@ -95,7 +95,15 @@
   .story-bar > span, .story-steps::after { transition: none; }
 }
 
-/* A new workspace on an account with backups: start empty, or restore one. */
+/* A new workspace on an account with backups: where it goes, or one of them in its place. */
+.signin-pick { display: grid; gap: var(--s-4); margin-top: var(--s-2); }
+.signin-restore { margin-top: var(--s-6); }
+.signin-restore h2 { color: var(--text-muted); font: var(--t-strong); }
+.signin-restore ul { margin: var(--s-2) 0 0; padding: 0; list-style: none; }
+.signin-restore li { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) 0; }
+.signin-restore li + li { border-top: 1px solid var(--border); }
+.signin-restore li > span:nth-child(2) { flex: 1; display: grid; min-width: 0; overflow-wrap: anywhere; }
+.signin-restore small { color: var(--text-muted); }
 .signin-choices { display: grid; gap: var(--s-2); margin-top: var(--s-4); }
 .signin-choice {
   display: grid; gap: 2px; text-align: left; padding: var(--s-3) var(--s-4); border: 1px solid var(--border); border-radius: var(--r-item);
@@ -107,7 +115,5 @@
 .win-body .signin-choices { margin-top: 0; }
 .signin-choice:disabled { opacity: 0.6; cursor: default; }
 @media (hover: hover) { .signin-choice:not(:disabled):hover { border-color: var(--accent); } }
-.signin-or { margin-top: var(--s-6); color: var(--text-muted); font-size: var(--fs-s); }
-.signin-or + .signin-choices { margin-top: var(--s-2); }
 .signin-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .signin-body[data-still] { animation: none; }

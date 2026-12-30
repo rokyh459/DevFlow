@@ -140,7 +140,7 @@ function Standing({ project, folder, status, reload, loading, runs }: { runs?: R
   return (
     <Card className="folder-card">
       <div className="folder-head">
-        <span className="home-sign" aria-hidden="true"><FolderOpen size={18} /></span>
+        <span className="key-icon home-sign" aria-hidden="true"><FolderOpen size={18} /></span>
         <div className="folder-what">
           <h2 title={folder}>{folderName(folder)}</h2>
           {git ? <p className="folder-git"><Branch folder={folder} git={git} reload={reload} /><span>{[git.head ? summary(git) : 'No commits yet', held].filter(Boolean).join(' · ')}</span></p>

@@ -1,4 +1,5 @@
 import { LOGO_MAX_LENGTH } from '../model/logo'
+import { forgetLog } from '../log/log'
 import { databaseOf, DEFAULT_WORKSPACE, dropDatabase, keyWorkspace, wsKey } from './scope'
 
 /*
@@ -167,8 +168,26 @@ export async function deleteWorkspace(id: string, next?: string) {
   if (s) await s.remove(WORKSPACE_LOCAL_KEYS.map(k => wsKey(k, id)))
   if (typeof chrome !== 'undefined' && chrome.storage?.session) await chrome.storage.session.remove(WORKSPACE_SESSION_KEYS.map(k => wsKey(k, id)))
   await dropDatabase(id)
+  await forgetLog(id)
   // Last: pages reload when the active workspace changes, and this page may be one of them.
   if (wasActive) await switchWorkspace(next ?? rest[0].id)
+}
+
+/**
+ * Everything in a workspace goes from this computer, and it starts again: same name and look, still signed in to GitHub.
+ * It gets another id, as with its own its backup, or a computer it is linked to, would bring everything back.
+ */
+export async function emptyWorkspace(id: string): Promise<Workspace> {
+  const list = await listWorkspaces(), was = list.find(w => w.id === id)
+  if (!was) throw new Error('That workspace is gone.')
+  const { backupId: _, ...look } = was
+  const fresh: Workspace = { ...look, id: crypto.randomUUID().replace(/-/g, '').slice(0, 12), createdAt: new Date().toISOString() }
+  const s = local(), key = wsKey('devflow_auth', id), auth = s && ((await s.get(key))[key] as { sameAs?: string } | undefined)
+  // It shares the sign-in, and gets it when the old one goes (handOverAuth).
+  if (auth) await s.set({ [wsKey('devflow_auth', fresh.id)]: { sameAs: auth.sameAs ?? id } })
+  await save(list.flatMap(w => (w.id === id ? [w, fresh] : [w])))
+  await deleteWorkspace(id, fresh.id)
+  return fresh
 }
 
 /** The colour of a workspace, as CSS. */

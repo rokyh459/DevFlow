@@ -31,6 +31,7 @@ import { changeBackupRepo } from './changeBackupRepo'
 import { ShortcutsPanel } from './Shortcuts'
 import { SetGroup, SetNote, SetRow, SetSection } from './parts'
 import { WorkspacePanel } from './Workspace'
+import { DeleteData } from './DeleteData'
 import { RoutinePanel } from './Routine'
 import { TrashPanel } from './Trash'
 import { ThisPhonePanel } from './ThisPhone'
@@ -65,7 +66,7 @@ export function Settings() {
     <Page title="Settings" icon={SettingsIcon}>
       <nav className="set-list" aria-label="Settings sections">
         {[...(onPhone() ? [PHONE_SECTION] : []), ...SETTINGS_SECTIONS.filter(x => !onPhone() || PHONE_SETTINGS.includes(x.id))].map(({ id, label, icon: Icon }) => (
-          <a key={id} href={href(`settings/${id}`)}><span className="set-icon" aria-hidden="true"><Icon size={16} /></span><span className="set-list-label">{label}</span><ChevronRight size={16} className="set-list-go" aria-hidden="true" /></a>
+          <a key={id} href={href(`settings/${id}`)}><span className="key-icon set-icon" aria-hidden="true"><Icon size={16} /></span><span className="set-list-label">{label}</span><ChevronRight size={16} className="set-list-go" aria-hidden="true" /></a>
         ))}
       </nav>
     </Page>
@@ -285,6 +286,7 @@ function DataPanel() {
           <Button size="s" onClick={() => picker.current?.click()}>Import</Button>
           <input ref={picker} type="file" accept="application/json,.json" hidden aria-label="Exported file" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importJson(f) }} />
         </SetRow>
+        <DeleteData />
       </SetGroup>
     </SetSection>
   )

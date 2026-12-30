@@ -185,8 +185,7 @@
 @media (hover: hover) { .row-family > .row:first-child:hover::before, .row-family:not([data-open]):has(> .row:hover) + .row::before { opacity: 0; } }
 /* A milestone in Google Calendar: one line under its dates. */
 .ms-calendar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--s-3); padding: var(--s-3); border: 1px solid var(--border-muted); border-radius: var(--r-card); background: var(--bg-raised, var(--bg)); }
-.ms-calendar-icon { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: var(--r-control); background: var(--bg-sunk); color: var(--text-muted); }
-.ms-calendar[data-on] .ms-calendar-icon { background: var(--accent-soft); color: var(--accent); }
+.ms-calendar-icon { width: 1.75rem; height: 1.75rem; }
 .ms-calendar-text { display: grid; gap: 2px; min-width: 0; }
 .ms-calendar-text strong { font: var(--t-strong); }
 .ms-calendar-text p { font: var(--t-meta); color: var(--text-muted); }

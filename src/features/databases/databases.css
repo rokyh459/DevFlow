@@ -79,7 +79,8 @@
 /* A connection open in a project: one line under the project's tabs. */
 .db-inside { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-height: var(--control-h); }
 .db-inside h2 { min-width: 0; margin-right: var(--s-1); font: var(--t-strong); font-size: 1.0625rem; overflow-wrap: anywhere; }
-.db-inside-actions { display: flex; align-items: center; gap: var(--s-2); margin-left: auto; }
+.db-inside-actions { display: flex; align-items: center; gap: var(--s-2); }
+.db-inside > .segmented { align-self: center; }
 .dbx-frame { container: dbx / inline-size; min-width: 0; }
 .dbx { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: var(--s-5); align-items: start; }
 /* No box of its own: like the list beside a doc, it lies on the page, and what is open is the card. */
@@ -119,13 +120,13 @@
 .dbx-pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); min-width: 0; }
 .dbx-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); min-height: var(--control-h); }
 /* One bar: the name and its views, then the tools of the table under it. What doesn't fit goes to a second line, whole. */
-.dbx-head-views { flex: none; margin-left: var(--s-3); }
+.dbx-head-views { flex: none; }
 .dbx-head-tools { flex: 1 1 auto; min-width: 0; }
 .dbx-head-tools > .dt-head { flex-wrap: wrap; justify-content: flex-end; }
 .dbx-head-tools .dt-filters { flex: 0 1 auto; order: 0; margin: 0; }
 .dbx-head-tools .dt-tools { margin-left: 0; }
 .dbx-head-tools > .dt-head > .dt-search { flex: 1 1 auto; width: 9rem; min-width: 8rem; max-width: 17rem; }
-@container dbx (max-width: 72rem) { .dbx-head-views ~ .dbx-head-tools .dt-download span { display: none; } }
+@container dbx (max-width: 72rem) { .dbx-head:has(> .dbx-head-views) > .dbx-head-tools .dt-download span { display: none; } }
 .dbx-head-icon { display: grid; place-items: center; color: var(--text-muted); }
 .dbx-head h2 { min-width: 0; font: var(--t-title); white-space: nowrap; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
 .dbx-head-sub { display: inline-flex; align-items: center; gap: var(--s-2); font: var(--t-meta); color: var(--text-muted); }
@@ -133,10 +134,10 @@
 @container dbx (max-width: 46rem) {
   .dbx { grid-template-columns: minmax(0, 1fr); }
   /* The name and its menu on the first line, then its views, then the table's tools. */
-  .dbx-head > .dbx-head-views { order: 1; flex: 1 1 100%; margin-left: 0; }
+  .dbx-head > .dbx-head-views { order: 1; flex: 1 1 100%; }
   .dbx-head > .dbx-head-tools { order: 2; flex-basis: 100%; }
   .dbx-head > .dbx-head-tools:empty { display: none; }
-  .dbx-head > .dbx-head-tools + * { margin-left: auto; }
+  .dbx-head > .dbx-head-tools ~ :not(.dbx-head-views) { margin-left: auto; }
   .dbx-tree { position: static; max-height: 15rem; padding-bottom: var(--s-3); border-bottom: 1px solid var(--border-muted); }
 }
 

@@ -98,6 +98,8 @@
 .tpl-show { display: grid; gap: var(--s-4); min-width: 0; }
 @media (min-width: 46rem) { .tpl-show { position: sticky; top: 0; padding-left: var(--s-5); border-left: 1px solid var(--border-muted); } }
 .tpl-show > header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.tpl-show > header > h3 { margin-right: auto; }
+.tpl-show > header > .segmented { align-self: center; }
 @media (max-width: 30rem) { .tpl-show > header > .segmented { order: 1; } }
 .tpl-show h3 { flex: 1 1 auto; font: var(--t-title); color: var(--text); }
 .tpl-block { display: grid; gap: var(--s-1); }
@@ -123,6 +125,7 @@
 /* Today: the parts of the day, each with its routines. */
 .day { display: grid; gap: var(--s-6); }
 .day-nav { display: inline-flex; align-items: center; gap: 2px; }
+.day-nav > .segmented { flex: none; margin-right: var(--s-1); }
 .day-part { display: grid; gap: var(--s-3); }
 .day-part > h2 { display: flex; align-items: center; gap: var(--s-2); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
 .routine-text h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-2); font: var(--t-title); overflow-wrap: anywhere; }

@@ -22,7 +22,7 @@ export function Carry({ left, today, first, title, hint }: { left: Unfinished[];
       <CardHeader title={title} description={hint} actions={<Button small loading={busy} onClick={() => void save()}>{left.length === 1 ? 'Move it' : 'Move them'}</Button>} />
       <ul>{left.map(u => (
         <li key={key(u)}>
-          <span className="home-sign" data-tone="amber" aria-hidden="true"><CalendarClock size={16} /></span>
+          <span className="key-icon home-sign" data-tone="amber" aria-hidden="true"><CalendarClock size={16} /></span>
           <span className="routine-text"><span className="routine-habit-title">{u.title}</span>{u.date !== today && <span className="routine-meta">Planned for {dayText(u.date)}</span>}</span>
           <Select size="s" label={`Where ${u.title} goes`} value={to[key(u)] ?? first} options={options} onChange={v => v && setTo(x => ({ ...x, [key(u)]: v }))} />
         </li>))}</ul>

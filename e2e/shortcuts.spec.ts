@@ -172,3 +172,16 @@ test('Escape right after a menu opens closes it', async ({ app: page }) => {
   })
   expect(r).toEqual([false, false, false])
 })
+
+test('letters typed in an open list without a search choose from it, and are no shortcuts', async ({ app }) => {
+  await go(app, '#/routine')
+  await chord(app, 'c', 't')
+  const form = win(app, 'New task')
+  await expect(form).toBeVisible()
+  await form.getByRole('combobox', { name: /Priority/ }).click()
+  await expect(app.getByRole('listbox')).toBeVisible()
+  await chord(app, 'g', 'j')
+  await expect(app.getByRole('listbox')).toBeVisible()
+  await app.waitForTimeout(500)
+  await expect(app).toHaveURL(/#\/routine$/)
+})

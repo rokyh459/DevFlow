@@ -1,6 +1,7 @@
 import { db } from '../../database/db'
 import { ENTITY_TYPES } from '../model/schemas'
 import { GitHub, GitHubError, github, splitRepo, type RepoInfo } from '../github/client'
+import { logBackup, logBackupFailed } from '../log/log'
 import { getAuth } from '../session'
 import { FORMAT_VERSION, parsePath } from './files'
 import { syncBackup, type SyncResult } from './engine'
@@ -309,7 +310,8 @@ export const isBackingUp = (ws = currentWorkspace()) => { const r = runs.get(ws)
 export function runBackup(): Promise<SyncResult> {
   const ws = currentWorkspace()
   if (isBackingUp(ws)) return runs.get(ws)!.run
-  const mine: Promise<SyncResult> = tracked(() => github().then(syncBackup)).finally(() => { if (runs.get(ws)?.run === mine) runs.delete(ws) })
+  const told = (r: SyncResult) => { void logBackup(r); return r }, failed = (e: unknown) => { void logBackupFailed(e); throw e }
+  const mine: Promise<SyncResult> = tracked(() => github().then(syncBackup)).then(told, failed).finally(() => { if (runs.get(ws)?.run === mine) runs.delete(ws) })
   runs.set(ws, { run: mine, since: Date.now() })
   return mine
 }

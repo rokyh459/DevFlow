@@ -1,3 +1,4 @@
+import { FIELD_NAMES } from './fieldNames'
 import { BUILT_IN, type StatusOf } from '../model/status'
 import { z } from 'zod'
 import { db } from '../../database/db'
@@ -413,13 +414,6 @@ for (const type of ENTITY_TYPES) {
       return { result: { id }, summary: `Restored ${lower}${titleOf(type, record)}` }
     },
   })
-}
-
-const FIELD_NAMES: Record<string, string> = {
-  routineId: 'routine', part: 'part of the day', minutes: 'length', remind: 'reminder', checkedBy: 'how it is checked off', endDate: 'last day',
-  customStatus: 'status',
-  projectId: 'project', folderId: 'folder', milestoneId: 'milestone', parentId: 'parent', phaseId: 'phase', taskId: 'task', blockedBy: 'dependencies',
-  dueDate: 'due date', dueTime: 'due time', startDate: 'start date', targetDate: 'target date', finishLine: 'finish line', acceptance: 'acceptance list', body: 'text',
 }
 
 /** Subtasks follow their parent to another project or milestone, and notes follow their task. */

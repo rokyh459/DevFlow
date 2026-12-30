@@ -104,7 +104,7 @@ function InCalendar({ milestone: m }: { milestone: Milestone }) {
   const days = m.startDate && m.targetDate && m.startDate < m.targetDate ? 'from its start to its target' : 'on its target date'
   return (
     <div className="ms-calendar" data-on={on || undefined}>
-      <span className="ms-calendar-icon" aria-hidden="true">{on ? <CalendarCheck size={15} /> : <CalendarPlus size={15} />}</span>
+      <span className="key-icon ms-calendar-icon" data-off={!on || undefined} aria-hidden="true">{on ? <CalendarCheck size={15} /> : <CalendarPlus size={15} />}</span>
       <div className="ms-calendar-text">
         <strong>{on ? 'In Google Calendar' : 'Google Calendar'}</strong>
         <p>{!m.targetDate ? 'Needs a target date.'

@@ -1,4 +1,5 @@
 import { emitChange } from '../events'
+import { logSignIn } from '../log/log'
 import { getLocal, setLocal } from '../session'
 import { askPeer } from '../link/ask'
 import { currentWorkspace, wsKey } from '../workspace/scope'
@@ -31,7 +32,12 @@ const TOKEN_KEY = 'google_token'
 /** Per workspace, like the GitHub sign-in. */
 export const GOOGLE_KEY = ACCOUNT_KEY
 export const getGoogle = (workspace?: string) => getLocal<GoogleAccount | null>(wsKey(ACCOUNT_KEY, workspace), null)
-const saveGoogle = async (a: GoogleAccount | null) => { await setLocal(wsKey(ACCOUNT_KEY), a); emitChange('google') }
+async function saveGoogle(a: GoogleAccount | null) {
+  const was = (await getGoogle())?.email ?? null
+  await setLocal(wsKey(ACCOUNT_KEY), a)
+  void logSignIn('Google', was, a?.email ?? null)
+  emitChange('google')
+}
 /** A client ID of the person's own, set in Settings; otherwise DevFlow's. */
 export const getClientId = async () => (await getLocal<string | null>(CLIENT_KEY, null)) || GOOGLE_CLIENT_ID
 export const setClientId = (id: string | null) => setLocal(CLIENT_KEY, id?.trim() || null)

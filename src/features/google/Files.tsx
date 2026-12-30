@@ -173,7 +173,7 @@ function FileList({ service, google, folder, view, text }: { service: Service; g
         onDrop={e => { if (!over) return; e.preventDefault(); setOver(false); void send([...e.dataTransfer.files]) }}>
         {!whole && (
           <div className="notice g-scope">
-            <span className="g-scope-icon"><HardDrive size={16} aria-hidden="true" /></span>
+            <span className="key-icon g-scope-icon"><HardDrive size={16} aria-hidden="true" /></span>
             <div className="g-scope-text">
               <strong>Only files made with DevFlow are shown</strong>
               <p>Open your whole Drive to see the rest. Agents with access to {service === 'docs' ? 'Docs and Sheets' : 'Drive'} can read all of it too.</p>

@@ -403,8 +403,15 @@ body ::-webkit-scrollbar-thumb { min-height: 2rem; min-width: 2rem; }
 .card-interactive:active, .card:has(:is(a, button).stretched):active { transform: translateY(-1px) scale(0.995); transition-duration: var(--dur-1); }
 .card-head { display: flex; align-items: flex-start; gap: var(--s-3); }
 .card-head + *, .card-head + .load > :first-child { margin-top: var(--s-4); }
-.card-icon { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; flex: none; border-radius: 12px; background: var(--bg-sunk); color: var(--text-muted); }
-.card-feature .card-icon { background: oklch(1 0 0 / 0.1); color: inherit; }
+/* The icon beside a title or in front of a row: a small raised key, made like the buttons. Colour is for the icon only; flat means off. */
+.key-icon {
+  flex: none; display: grid; place-items: center; border: 1px solid var(--border); border-radius: var(--r-control);
+  background: var(--bg-raised); box-shadow: var(--shadow-s); color: var(--text); transition: color var(--dur-2), background-color var(--dur-2);
+}
+.key-icon[data-off] { background: none; box-shadow: none; color: var(--text-faint); }
+.key-icon:has(> .avatar, > .ws-mark, > .thumb img) { border: 0; background: none; box-shadow: none; }
+.card-icon { width: 2.25rem; height: 2.25rem; }
+.card-feature .card-icon { border-color: transparent; box-shadow: none; background: oklch(1 0 0 / 0.1); color: inherit; }
 /* A file in a list: its picture, small, or its icon in the same room (app/Thumb.tsx). */
 .thumb { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; flex: none; width: 24px; height: 24px; border-radius: 5px; }
 .thumb.small { width: 18px; height: 18px; border-radius: 4px; }
@@ -791,14 +798,16 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
   border: var(--edge-w) var(--edge-s) var(--edge); transition: border-color var(--dur-2) var(--ease-out);
 }
 .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row::before { content: ''; flex: none; width: var(--f-cap); border-right: 0; border-radius: var(--f-radius) 0 0 var(--f-radius); }
-.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row::after { content: ''; flex: 1; min-width: var(--f-cap); border-left: 0; border-radius: 0 var(--f-radius) var(--f-radius) 0; }
-.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > * { display: flex; align-items: flex-start; flex: none; padding: 0 6px; border-width: 0 0 var(--edge-w); }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row::after { content: ''; flex: 1; min-width: calc(var(--lead, 0px) + 7.5% + var(--room, 0.5rem)); border-left: 0; border-radius: 0 var(--f-radius) var(--f-radius) 0; }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > * { display: flex; align-items: flex-start; flex: 0 1 auto; min-width: 0; padding: 0 6px; border-width: 0 0 var(--edge-w); }
 .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > * > * { pointer-events: auto; }
+/* A label too long for its box fades out at the end, before the arrow of a dropdown (--room: at rest it is a step bigger). “Optional” is last, so it goes first. */
+.field:has(> .dropdown-trigger) { --room: 2.5rem; }
 .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row .field-label { margin-top: -0.625rem; color: var(--text); transition: color var(--dur-2) var(--ease-out), translate var(--dur-2) var(--ease-out); }
 .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row .field-info { margin: -0.75rem 0 0; translate: calc(var(--gap, 0) * (var(--lead, 0px) + 3px)) var(--label-y, 0px); transition: translate var(--float), color var(--dur-2); }
 /* Something at the label's end (a counter) gets its own gap, with the right cap after it. */
 .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row:has(> .field-aside)::after { border-right: 0; border-radius: 0; }
-.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > .field-aside { position: relative; order: 1; margin-right: var(--f-cap); line-height: 0; }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > .field-aside { position: relative; order: 1; flex: none; margin-right: var(--f-cap); line-height: 0; }
 .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > .field-aside::after { content: ''; position: absolute; top: 0; bottom: calc(-1 * var(--edge-w)); left: 100%; width: var(--f-cap); border-left: 0; border-radius: 0 var(--f-radius) var(--f-radius) 0; }
 .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > .field-aside > button { margin-top: -0.625rem; line-height: 1.25rem; }
 .field > .control.tags { padding-block: 11px 7px; }
@@ -829,6 +838,7 @@ input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radi
 
 .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row .field-label {
   color: var(--label-tone, var(--text)); transform-origin: 0 50%; scale: var(--label-size, 1);
+  min-width: 0; overflow: hidden; white-space: nowrap; animation: fade-end linear both; animation-timeline: scroll(self inline);
   translate: calc(var(--gap, 0) * var(--lead, 0px)) var(--label-y, 0px);
   transition: translate var(--float), scale var(--float), color var(--float);
 }
@@ -1009,8 +1019,8 @@ html[data-rows-ticked] .corner { translate: 0 calc(-1 * (3rem + var(--s-3))); }
 .skel svg { border-radius: 4px; background: var(--bone); }
 .skel svg *, .skel img { visibility: hidden; }
 .skel :is(.avatar, .acc-lang i) { background: var(--bone) !important; }
-.skel :is(.home-sign, .set-icon, .routine-mark, .notif-icon) { background: var(--bone) !important; box-shadow: none !important; }
-.skel :is(.home-sign, .set-icon, .routine-mark, .notif-icon) > svg { visibility: hidden; }
+.skel :is(.key-icon, .routine-mark) { border-color: transparent; background: var(--bone) !important; box-shadow: none !important; }
+.skel :is(.key-icon, .routine-mark) > svg { visibility: hidden; }
 /* Rings stay rings: only their track, in the bars' colour. */
 .skel :is(.ring, .status-ring-plot) svg { border-radius: 0; background: none; }
 .skel :is(.ring, .status-ring-plot) circle { visibility: visible; stroke: var(--bone) !important; }
