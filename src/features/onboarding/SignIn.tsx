@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Check, Copy, ExternalLink, Github, LoaderCircle, Lock, MonitorCheck, RotateCcw } from 'lucide-react'
 import { requestCode, signIn, waitForToken, type DeviceCode } from '../../core/github/auth'
 import { GITHUB_CLIENT_ID } from '../../core/github/config'
-import { backupNames, backupRepos, findBackups, joinBackup, newBackupRepo, setUpBackup, requestBackup, WORKSPACE_BRANCH, type FoundBackup } from '../../core/sync/backup'
+import { backupNames, backupRepos, findBackups, joinBackup, newBackupRepo, setUpBackup, requestBackup, type FoundBackup } from '../../core/sync/backup'
 import { restoreInstead } from '../../core/sync/bring'
 import { BRING_IN_KEY, getAuth, setAuth, setLocal, shareAuth, type GitHubAuth } from '../../core/session'
 import type { Workspace } from '../../core/workspace/registry'
@@ -14,11 +14,10 @@ import { Button, Field, PasswordField } from '../../ui'
 import { useHoldSnapshot } from '../../app/snapshot'
 import logo from '../../image/logo-128.png'
 import { TOKEN_URL } from './token'
+import { ChooseBackup, type Choice } from './ChooseBackup'
 import { TaskStory } from './TaskStory'
 import './signin.css'
 
-
-const listed = new Intl.ListFormat('en')
 
 /** The first screen: nothing else opens until DevFlow has an account and a place to back up to. */
 export function SignIn({ auth }: { auth: GitHubAuth | null }) {
@@ -38,7 +37,7 @@ export function SignIn({ auth }: { auth: GitHubAuth | null }) {
    * For a new workspace (not the first) on an account that has DevFlow backup repos: where it backs up, one of them
    * (on a branch of its own) or a new repo; and the backups no workspace here uses, to restore one instead.
    */
-  const [choice, setChoice] = useState<{ repos: { fullName: string; workspaces: string[]; own?: true }[]; restorable: FoundBackup[] } | null>(null)
+  const [choice, setChoice] = useState<Choice | null>(null)
   // Signed in: make or find the backup repo. App shows the rest as soon as that is stored.
   const again = useRef<() => Promise<void>>(async () => {})
   const prepare = async (how: { join?: string; fresh?: boolean } = {}) => {
@@ -118,32 +117,7 @@ export function SignIn({ auth }: { auth: GitHubAuth | null }) {
           : <p className="signin-brand"><img src={logo} alt="" width={32} height={32} />DevFlow</p>}
         <div className="signin-body" key={step} data-still={settled || undefined}>
           {auth && choice && !error ? (
-            <>
-              <h1>Where should {name} be backed up?</h1>
-              <p className="signin-lead">{choice.repos.length
-                ? <>In a private GitHub repo of yours.</>
-                : <>Start fresh, or restore a backup from @{auth.login}.</>}</p>
-              <div className="signin-choices">
-                {choice.repos.map(r => (
-                  <button key={r.fullName} type="button" className="signin-choice" disabled={busy} onClick={() => pick({ join: r.fullName })}>
-                    <strong>Use {r.fullName}</strong><span>{r.own ? 'Continues from its backup there.' : `Already holds ${listed.format(r.workspaces)}. ${r.workspaces.length === 1 ? 'It' : 'They'} won’t change.`}</span>
-                  </button>
-                ))}
-                <button type="button" className="signin-choice" disabled={busy} onClick={() => pick({ fresh: true })}>
-                  <strong>New private repo</strong><span>Creates {newRepoName}, only for {name}</span>
-                </button>
-              </div>
-              {choice.restorable.length > 0 && <>
-                <p className="signin-or">Or restore a workspace in place of {name}</p>
-                <div className="signin-choices">
-                  {choice.restorable.map(b => (
-                    <button key={`${b.fullName}#${b.branch}`} type="button" className="signin-choice" disabled={busy} onClick={() => restore(b)}>
-                      <strong>Restore {b.meta.workspace?.name ?? 'Personal'}</strong><span>From {b.fullName}{b.branch.startsWith(WORKSPACE_BRANCH) ? `, ${b.branch}` : ''}</span>
-                    </button>
-                  ))}
-                </div>
-              </>}
-            </>
+            <ChooseBackup name={name} login={auth.login} choice={choice} fresh={newRepoName} busy={busy} pick={pick} restore={restore} />
           ) : auth ? (
             <>
               <h1>{error ? 'The backup repo isn’t ready' : 'Setting up your backup'}</h1>
