@@ -1,0 +1,72 @@
+/* Settings → Connections (Connections.tsx). */
+.conn-setup > div { display: grid; gap: var(--s-2); }
+.conn-copy { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+.conn-copy code { padding: 2px 6px; border-radius: var(--r-xs); background: var(--bg-hover); font: var(--t-mono); word-break: break-all; }
+.conn-copy .input { flex: 1; min-width: 14rem; }
+/* Where an attached file is kept (StoreMark.tsx). */
+.store-mark { display: inline-flex; flex: none; align-items: center; vertical-align: -2px; }
+.set-below:empty { display: none; }
+
+/* Settings → Workspace */
+.ws-name-form { display: flex; gap: var(--s-1); align-items: center; }
+.ws-name-form .control { width: 14rem; }
+.ws-emoji { width: 6.5rem; }
+.ws-swatches { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+.ws-swatch { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border: 0; border-radius: 50%; color: oklch(0.99 0 0); cursor: pointer; box-shadow: inset 0 0 0 1px oklch(0 0 0 / 0.1); }
+.ws-swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ws-ring, var(--border-strong)); }
+.ws-swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.set-row .set-icon .ws-mark { width: 2rem; height: 2rem; font-size: 0.875rem; border-radius: 8px; }
+/* The first picture in a note, under its text. */
+.note-thumb-box { position: relative; }
+.note-thumb-box .store-mark { position: absolute; top: 6px; left: 6px; padding: 4px; border: 1px solid var(--border); border-radius: var(--r-xs); background: var(--bg-raised); color: var(--text-muted); }
+.note-thumb { display: block; width: 100%; max-height: 9rem; object-fit: cover; border: 1px solid var(--border); border-radius: var(--r-control); background: var(--surface); }
+button.home-late { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+button.home-late:hover { text-decoration: underline; text-underline-offset: 3px; }
+.trash-note { margin: 0; font: var(--t-meta); }
+.new-note-text { grid-column: 1 / -1; display: grid; gap: var(--s-2); }
+.new-note-text .textarea { min-height: 14rem; height: auto; max-height: 50vh; overflow-y: auto; padding: var(--s-3); }
+
+/* Code colours, from the theme's own colours so both themes read well. */
+:is(.gh-source, .hl) :is(.hljs-comment, .hljs-quote) { color: var(--text-faint); font-style: italic; }
+:is(.gh-source, .hl) :is(.hljs-keyword, .hljs-selector-tag, .hljs-built_in, .hljs-type, .hljs-literal, .hljs-meta) { color: var(--violet); }
+:is(.gh-source, .hl) :is(.hljs-string, .hljs-attr, .hljs-symbol, .hljs-template-tag, .hljs-template-variable, .hljs-addition) { color: var(--green); }
+:is(.gh-source, .hl) :is(.hljs-number, .hljs-regexp, .hljs-variable, .hljs-deletion) { color: var(--amber); }
+:is(.gh-source, .hl) :is(.hljs-title, .hljs-section, .hljs-name, .hljs-selector-id, .hljs-selector-class) { color: var(--blue); }
+:is(.gh-source, .hl) :is(.hljs-params, .hljs-property) { color: var(--text-muted); }
+.snippet-code { display: grid; gap: var(--s-1); align-content: start; }
+.snippet-all { justify-self: start; font: var(--t-meta); }
+.snippet-card pre[data-all] { max-height: 26rem; overflow: auto; }
+.snippet-card pre[data-all] code { mask-image: none; width: max-content; }
+.toolbar-pick { width: auto; flex: none; max-width: 12rem; }
+
+/* Boxes that tick a row or card, level with the first line beside them. */
+.feed li:has(> .dt-pick input:checked) { background: var(--bg-selected); }
+.note header > .dt-pick { align-self: flex-start; margin-top: 0.5625rem; }
+.project-card header > .dt-pick { margin-top: 0.4375rem; }
+.board-card-top { gap: var(--s-2); }
+.board-card-top > .dt-pick + .key { margin-right: auto; }
+.snippet-card header { gap: var(--s-1); }
+.snippet-card header > .dt-pick { margin-right: var(--s-2); }
+
+/* Open tasks on the phone: one bar of the parts, and a row for each. */
+.status-bar { display: flex; gap: 3px; height: 0.75rem; margin-top: var(--s-4); border-radius: var(--r-pill); background: var(--track); overflow: hidden; }
+.status-bar:not(:empty) { background: none; }
+.status-bar > span { min-width: 0.5rem; background: var(--text-faint); transition: flex-grow var(--dur-4) var(--ease-out); }
+.status-bar > [data-part='Todo'] { background: var(--blue); } .status-bar > [data-part='In Progress'] { background: var(--amber); } .status-bar > [data-part='In Review'] { background: var(--violet); }
+.status-rows { display: grid; margin: var(--s-3) 0 calc(-1 * var(--s-2)); padding: 0; list-style: none; }
+.status-rows li { display: flex; align-items: center; gap: var(--s-3); min-height: 2.75rem; }
+.status-rows li + li { border-top: 1px solid var(--border-muted); }
+.status-rows b { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+.status-rows [data-none] { color: var(--text-muted); } .status-rows [data-none] b { color: var(--text-faint); font-weight: 400; }
+
+/* ── Settings, Modules ── */
+.mod-more { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--control-h-s); padding: 0; border: 0; background: none; color: var(--text-muted); font: var(--t-meta); cursor: pointer; }
+.mod-more:hover { color: var(--text); }
+.mod-more svg { transition: rotate 0.2s; }
+.mod-more[aria-expanded="true"] svg { rotate: 180deg; }
+.mod-parts { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.18s, opacity 0.18s; }
+.mod-parts[data-open] { grid-template-rows: 1fr; opacity: 1; transition-duration: 0.25s; }
+.mod-parts > div { min-height: 0; overflow: hidden; }
+.mod-part { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: var(--s-2) 0; }
+.mod-part + .mod-part { border-top: 1px solid var(--border-muted); }
+@media (prefers-reduced-motion: reduce) { .mod-parts { transition: opacity 0.18s; } .mod-more svg { transition: none; } }

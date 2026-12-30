@@ -1,0 +1,125 @@
+/* Settings: one section at a time in a readable column, the list of sections beside it; the pair is centred. */
+.page:has(> .set-layout) { max-width: 68rem; }
+.set-layout { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: var(--s-10, 2.5rem); align-items: start; }
+.set-side { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s-4); }
+.set-layout > .set-side { position: sticky; top: calc(var(--s-3) + 3.5rem); }
+.set-nav { display: grid; gap: var(--s-4); }
+.set-nav-group { display: grid; gap: 2px; }
+.set-nav h3 { padding: 0 var(--s-3) var(--s-1); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
+.set-nav a { display: flex; align-items: center; gap: var(--s-2); height: var(--control-h); padding: 0 var(--s-3); border-radius: var(--r-control); color: var(--text-muted); font: var(--t-strong); text-decoration: none; }
+.set-nav a svg { flex: none; color: var(--text-faint); }
+.set-nav-label { flex: 1; min-width: 0; }
+@media (hover: hover) { .set-nav a:hover { background: var(--bg-hover); color: var(--text); } }
+.set-nav a[aria-current] { background: var(--bg-selected); color: var(--text); }
+.set-nav a[aria-current] svg { color: var(--accent-text); }
+.set-nav a:focus-visible, .set-result:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.set-results { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.set-results p { padding: var(--s-2) var(--s-3); color: var(--text-muted); font: var(--t-meta); overflow-wrap: anywhere; }
+.set-result { display: grid; gap: 1px; padding: var(--s-2) var(--s-3); border: 0; border-radius: var(--r-control); background: none; color: var(--text); font: var(--t-strong); text-align: left; cursor: pointer; }
+.set-result > span + span { font: var(--t-meta); color: var(--text-muted); }
+@media (hover: hover) { .set-result:hover { background: var(--bg-hover); } }
+/* In its window: the list lies on the sunk side, the page scrolls by itself. */
+.set-window { display: grid; grid-template-columns: 14rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.set-window-side { min-height: 0; border-right: 1px solid var(--border-muted); background: var(--bg-sunk); }
+.set-window-list { padding: var(--s-3); }
+/* All of the list is in view in a window of the usual height. */
+.set-window .set-side { gap: var(--s-3); }
+.set-window .set-nav { gap: 0.625rem; }
+.set-window .set-nav-group { gap: 0; }
+.set-window .set-nav a { height: 1.875rem; }
+.set-window-main { min-height: 0; }
+.set-window-page { padding: var(--s-6) var(--s-6) var(--s-8); }
+@container sheet (max-width: 48rem) { .set-window-page { padding-inline: var(--s-4); } }
+/* Too narrow for both: the list or one page, as on a phone, and the page has the way back to the list. */
+.set-window-back { display: none; }
+@container sheet (max-width: 36rem) {
+  .set-window-side { grid-column: 1 / -1; grid-row: 1; border-right: 0; }
+  .set-window-main { grid-column: 1 / -1; grid-row: 1; }
+  .set-window-side:not(.shown), .set-window-main:not(.shown) { visibility: hidden; }
+  .set-window-page { padding-block: var(--s-3) var(--s-6); }
+  .set-window-back { display: flex; justify-self: start; margin: 0 0 var(--s-3) calc(-1 * var(--s-2)); }
+  .set-window .set-nav a { height: 2.5rem; }
+}
+.set-main { display: grid; grid-template-columns: minmax(0, 1fr); }
+.set-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-5); animation: fade-in 0.2s; }
+.set-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-3); min-height: 2.5rem; }
+.set-head > div { display: grid; gap: 2px; min-width: 0; }
+.set-head:has(p) { flex-wrap: nowrap; }
+.set-head > .set-head-views { max-width: 100%; }
+.set-head > div:has(+ .set-head-views) { flex: 1 1 auto; }
+.set-head-icon { width: 2.5rem; height: 2.5rem; }
+.set-head h2 { font: var(--t-page); }
+.set-head p { margin: 0; font: var(--t-meta); color: var(--text-muted); max-width: 60ch; text-wrap: pretty; }
+.set-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
+.set-group-wrap { display: grid; gap: var(--s-2); }
+:is(.set-group-wrap + .set-group-wrap, .load ~ .set-group-wrap, :is(.set-group-wrap, .load) ~ .load > .set-group-wrap) { margin-top: var(--s-2); }
+/* The setting that was looked for. */
+[data-setting][data-found]:not(.set-group-wrap), .set-group-wrap[data-found] > .set-group { animation: set-found 2.4s var(--ease-out); }
+@keyframes set-found { 0%, 60% { background-color: var(--accent-soft); } }
+.set-reset { color: var(--text-faint); }
+.set-rest { display: grid; grid-template-columns: minmax(0, 1fr); }
+.set-rest-toggle { display: inline-flex; align-items: center; gap: var(--s-2); justify-self: start; height: var(--control-h); padding: 0 var(--s-3) 0 var(--s-2); border: 0; border-radius: var(--r-control); background: none; color: var(--text-muted); font: var(--t-strong); cursor: pointer; }
+.set-rest-toggle > span { font: var(--t-meta); font-variant-numeric: tabular-nums; color: var(--text-faint); }
+.set-rest-toggle[aria-expanded='true'] .fold-chevron { rotate: 90deg; }
+.set-rest-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+@media (hover: hover) { .set-rest-toggle:hover { background: var(--bg-hover); color: var(--text); } }
+.set-rest > .fold > .fold-inner > .set-body { padding-top: var(--s-3); }
+.set-group-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: var(--control-h-s); padding-left: var(--s-1); }
+.set-group-head h3 { font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); display: flex; align-items: center; gap: var(--s-2); }
+.set-group { display: grid; border: 1px solid var(--border-muted); border-radius: var(--r-card); background: var(--bg); box-shadow: var(--shadow-s); }
+.set-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--s-3); row-gap: var(--s-3); min-height: 3.75rem; padding: var(--s-3) var(--s-4); }
+.set-row[data-icon] { grid-template-columns: 2rem minmax(0, 1fr) auto; }
+.set-row + .set-row { border-top: 1px solid var(--border-muted); }
+.set-icon { width: 2rem; height: 2rem; }
+.set-icon .avatar { width: 2rem; height: 2rem; }
+.set-text { min-width: 0; display: grid; gap: 1px; }
+.set-title { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); font: var(--t-strong); color: var(--text); overflow-wrap: anywhere; }
+.set-hint { margin: 0; font: var(--t-meta); color: var(--text-muted); }
+.set-control { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--s-1); }
+/* A choice beside other controls is as wide as what it says. */
+.set-control > .dropdown-trigger:not(:only-child) { width: auto; }
+.set-below { grid-column: 1 / -1; min-width: 0; }
+.set-row[data-icon] .set-below { grid-column: 2 / -1; }
+.set-on { display: inline-flex; align-items: center; height: 1.125rem; padding: 0 6px; border-radius: var(--r-pill); background: color-mix(in oklch, var(--green) 14%, transparent); color: var(--green); font: var(--t-meta); font-size: 0.6875rem; font-weight: 600; }
+.set-agents { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); font: var(--t-meta); color: var(--text-muted); }
+.set-agents .dropdown-trigger { width: auto; flex: none; }
+.set-agents-what { flex-basis: 100%; color: var(--text-faint); }
+.set-note { padding: 0 var(--s-1); font: var(--t-meta); color: var(--text-faint); max-width: 65ch; }
+.set-note a { color: var(--text-muted); }
+.set-link { display: inline-flex; align-items: center; gap: 4px; color: var(--text); text-decoration: none; }
+.set-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.set-link svg { color: var(--text-faint); }
+/* Settings → Storage: what is left stands out, what takes the space is a quiet list under the bar. */
+.storage-main { font: var(--t-strong); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.storage-size { font: var(--t-meta); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+/* The bar takes the colour of how full the place is; each part below it is a lighter shade of it. */
+.storage-detail { --part: var(--accent); display: grid; gap: var(--s-3); padding-bottom: var(--s-1); }
+.storage-detail[data-full='amber'] { --part: var(--amber); }
+.storage-detail[data-full='red'] { --part: var(--red); }
+/* One bar, one part after another; a hair of track between parts keeps them apart. */
+.storage-bar { display: flex; gap: 2px; height: 0.375rem; border-radius: var(--r-pill); background: var(--track); overflow: hidden; }
+.storage-bar i { display: block; min-width: 0.25rem; height: 100%; background: var(--part); }
+.storage-bar i:last-child { border-radius: 0 var(--r-pill) var(--r-pill) 0; }
+:is(.storage-bar, .storage-parts) [data-n='1'] { background: color-mix(in srgb, var(--part) 60%, var(--track)); }
+:is(.storage-bar, .storage-parts) [data-n='2'] { background: color-mix(in srgb, var(--part) 35%, var(--track)); }
+:is(.storage-bar, .storage-parts) [data-n='3'] { background: color-mix(in srgb, var(--text-faint) 70%, var(--track)); }
+:is(.storage-bar, .storage-parts) [data-n='4'] { background: color-mix(in srgb, var(--text-faint) 40%, var(--track)); }
+.storage-parts { display: grid; gap: var(--s-2); margin: 0; padding: 0; list-style: none; font: var(--t-meta); color: var(--text-muted); }
+.storage-parts li { display: flex; align-items: center; gap: var(--s-2); }
+.storage-key { flex: none; width: 0.5rem; height: 0.5rem; border-radius: 2px; background: var(--part); }
+.storage-label { flex: 1; min-width: 0; }
+.storage-label > span { color: var(--text-faint); }
+.storage-label .set-link { color: inherit; }
+.storage-parts .storage-size { text-align: right; }
+
+/* Settings → Backup: lists of one line each, what waits and what was sent. */
+.sync-list { display: grid; margin: 0; padding: var(--s-1) 0; list-style: none; }
+.sync-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); min-height: 2.25rem; padding: 0 var(--s-4); font: var(--t-meta); color: var(--text-muted); }
+.sync-list .sync-title { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; font: var(--t-body); color: var(--text); }
+.sync-list .sync-title a { color: inherit; text-decoration: none; }
+.sync-list .sync-title a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.sync-list .sync-title span { color: var(--text-faint); }
+.sync-list .sync-when { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.set-stack { display: grid; gap: var(--s-3); }
+.set-row .fold summary { width: fit-content; font: var(--t-meta); }
+.set-row .fold pre { margin-top: var(--s-2); max-height: 16rem; overflow: auto; padding: var(--s-3); border-radius: var(--r-control); background: var(--bg-sunk); font: var(--t-mono); white-space: pre-wrap; }

@@ -1,0 +1,98 @@
+/* ── Rows ── */
+.db-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); min-width: 0; }
+.db-rows-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); min-height: var(--control-h-s); }
+.db-rows-count { font: var(--t-meta); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.db-pager { display: inline-flex; align-items: center; gap: 2px; font: var(--t-meta); font-variant-numeric: tabular-nums; }
+.db-reading { opacity: 0.55; transition: opacity var(--dur-2); }
+
+.db-grid-wrap {
+  min-width: 0; max-width: 100%; overflow: auto; overscroll-behavior-x: contain;
+  border: 1px solid var(--border-muted); border-radius: var(--r-item); background: var(--bg-raised); box-shadow: var(--shadow-s);
+}
+.db-grid-wrap:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.db-table { width: 100%; border-collapse: separate; border-spacing: 0; font: var(--t-body); font-size: 0.8125rem; }
+.db-table th {
+  position: sticky; top: 0; z-index: 1; padding: 0 var(--s-3); height: 2.25rem; text-align: left; white-space: nowrap;
+  background: color-mix(in oklch, var(--bg-sunk) 70%, var(--bg-raised)); border-bottom: 1px solid var(--border-muted); font: var(--t-meta); font-weight: 500; color: var(--text-muted);
+}
+.db-table th.end, .db-table td.num { text-align: right; }
+.db-table td {
+  max-width: 22rem; padding: 0.4375rem var(--s-3); white-space: nowrap; overflow: hidden; vertical-align: top;
+  border-bottom: 1px solid var(--border-muted);
+}
+.db-table td > .fade-end { display: block; }
+.db-table td > .fade-end:has(+ .db-follow) { display: inline-block; max-width: calc(100% - 1.5rem); vertical-align: top; }
+.db-table tbody tr:last-child td { border-bottom: 0; }
+.db-table td.num, .db-table td.mono { font: var(--t-mono); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+.db-table tbody tr { transition: background-color var(--dur-1); }
+.db-table tbody tr:hover { background: var(--bg-hover); }
+.db-table tbody tr[aria-selected] { background: var(--bg-selected); }
+.db-table .db-check { width: 2.5rem; padding-right: 0; }
+.db-sort { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: default; }
+button.db-sort { cursor: pointer; }
+button.db-sort:hover { color: var(--text); }
+button.db-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.db-key { color: var(--amber); flex: none; }
+.db-null { font: var(--t-mono); font-size: 0.6875rem; letter-spacing: 0.04em; color: var(--text-faint); }
+.db-empty { font-style: italic; color: var(--text-faint); }
+
+/* ── Structure ── */
+.db-structure { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); }
+.db-structure section { display: grid; gap: var(--s-2); }
+.db-struct td { white-space: normal; max-width: 28rem; }
+.db-struct td.mono .pill { margin-left: var(--s-2); }
+.db-colname { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+.db-indexes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+.db-indexes li { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px solid var(--border-muted); border-radius: var(--r-control); background: var(--bg); }
+.db-indexes strong { font: var(--t-strong); }
+.db-indexes code { flex-basis: 100%; padding: 0; background: none; font: var(--t-mono); color: var(--text-muted); word-break: break-word; }
+
+/* ── SQL ── */
+.db-sql { display: grid; gap: var(--s-5); min-width: 0; }
+.db-sql-editor { display: grid; gap: var(--s-2); }
+.db-sql-bar { display: flex; align-items: center; gap: var(--s-2); font: var(--t-meta); }
+.db-results { display: grid; gap: var(--s-5); min-width: 0; }
+.db-result { display: grid; gap: var(--s-2); min-width: 0; }
+.db-result-head { display: flex; align-items: center; gap: var(--s-2); min-height: var(--control-h-s); font: var(--t-meta); }
+.db-result-head strong { font: var(--t-mono); font-weight: 600; color: var(--text); }
+
+/* ── The row window ── */
+.db-cellmode { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--bg-sunk); }
+.db-cellmode button { padding: 1px 7px; border: 0; border-radius: 6px; background: none; color: var(--text-faint); font: var(--t-meta); font-size: 0.6875rem; font-weight: 500; cursor: pointer; }
+.db-cellmode button:hover { color: var(--text); }
+.db-cellmode button[aria-pressed='true'] { background: var(--bg-raised); color: var(--text); box-shadow: var(--shadow-s); }
+.db-standin input::placeholder { font: var(--t-mono); font-size: 0.75rem; letter-spacing: 0.04em; color: var(--text-faint); }
+.db-row-delete { margin-right: auto; }
+
+
+/* ── What this computer runs ── */
+.db-stopped { display: grid; gap: var(--s-2); justify-items: start; }
+.db-stopped > :last-child { width: 100%; }
+.db-lock { display: inline-flex; align-items: center; gap: 4px; }
+.db-source { min-width: 0; } .db-source span { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
+
+/* ── Credentials ── */
+/* A connection: what to paste, then the server, the sign-in and what DevFlow calls it, each a group. */
+.db-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
+.db-form .form-grid { align-items: start; }
+.db-form-or { display: flex; align-items: center; gap: var(--s-3); margin: 0; color: var(--text-muted); font: var(--t-meta); }
+.db-form-or::before, .db-form-or::after { content: ''; flex: 1; height: 1px; background: var(--border-muted); }
+/* The rest of the settings: one line that says what is set, until it is opened. */
+.db-form-more { border-top: 1px solid var(--border-muted); padding-top: var(--s-2); }
+.db-form-more > .fold-toggle { width: 100%; height: auto; min-height: var(--control-h); justify-content: flex-start; gap: var(--s-3); padding: 0 var(--s-2); color: var(--text-muted); }
+.db-form-more > .fold-toggle strong { flex: none; font: var(--t-strong); color: var(--text); }
+.db-form-more > .fold-toggle span { flex: 1; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
+.db-form-more .form-grid { padding: var(--s-3) 0 2px; }
+.db-form-address { display: grid; grid-template-columns: minmax(0, 1fr) 7rem; gap: var(--s-4); align-items: start; }
+.db-cred { display: grid; gap: var(--s-5); }
+.db-cred section { display: grid; gap: var(--s-1); }
+.db-cred section > header { display: flex; align-items: center; justify-content: space-between; min-height: var(--control-h-s); }
+.db-cred-parts { margin: 0; display: grid; }
+.db-cred-parts > div { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); min-height: 2.25rem; border-bottom: 1px solid var(--border-muted); }
+.db-cred-parts > div:last-child { border-bottom: 0; }
+.db-cred-parts dt { font: var(--t-meta); color: var(--text-muted); }
+.db-cred-parts dd { margin: 0; font: var(--t-mono); overflow-wrap: anywhere; }
+.db-code, .db-cred pre {
+  margin: 0; padding: var(--s-3); max-height: 26rem; overflow: auto; border: 1px solid var(--border-muted); border-radius: var(--r-control); background: var(--bg-sunk);
+  font: var(--t-mono); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere;
+}

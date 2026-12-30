@@ -1,0 +1,178 @@
+/* ── Narrower ── */
+@media (max-width: 80rem) {
+  .g-cal { grid-template-columns: minmax(0, 1fr); }
+  .g-cal-side { display: none; }
+  .g-cal-pop { display: contents; }
+}
+@media (max-width: 64rem) {
+  .g-mail { grid-template-columns: minmax(0, 1fr); }
+  .g-mail[data-open] .g-mail-list, .g-mail:not([data-open]) .g-mail-read { display: none; }
+  .g-mail-back { display: inline-flex !important; }
+  .g-mail-head { padding-left: var(--s-3); }
+}
+@media (max-width: 56rem) {
+  .g-scope { flex-wrap: wrap; align-items: flex-start; }
+  .g-scope-text { flex-basis: calc(100% - 3.5rem); }
+  .g-scope .btn { margin-left: 3rem; }
+  .g-day { min-height: 3.5rem; justify-items: center; }
+  .g-day-num { justify-self: center; }
+  .g-weekday { text-align: center; }
+  .g-agenda section { grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
+  .g-agenda-row { position: relative; flex-wrap: wrap; row-gap: 0; padding: var(--s-2) var(--s-3) var(--s-2) var(--s-5); }
+  .g-agenda-time { width: 100%; }
+  .g-agenda-row::before { position: absolute; inset: var(--s-2) auto var(--s-2) var(--s-2); margin: 0; }
+  .g-agenda-place { display: none; }
+  :is(.g-message-head, .g-message-body, .g-mail-answer, .g-draft) { padding-inline: var(--s-4); }
+  .g-draft { flex-wrap: wrap; }
+}
+
+/* ── Where DevFlow's own work meets Google ── */
+.g-cal-sub { padding-left: calc(1rem + var(--s-2)); color: var(--text-muted); font: var(--t-meta); }
+.g-tray { display: flex; align-items: center; gap: var(--s-3); min-width: 0; }
+.g-tray-label { flex: none; font: var(--t-meta); }
+.g-tray ul { display: flex; gap: var(--s-2); min-width: 0; margin: 0; padding: 2px; list-style: none; overflow-x: auto; scrollbar-width: none; }
+.g-tray li { display: inline-flex; flex: none; align-items: center; gap: 5px; max-width: 16rem; height: 1.75rem; padding: 0 var(--s-2) 0 4px; border: 1px solid var(--border-muted); border-radius: var(--r-xs); background: var(--bg); font: var(--t-meta); cursor: grab; }
+.g-tray li svg { flex: none; color: var(--text-faint); }
+.g-tray li .key { flex: none; }
+.g-tray li:active { cursor: grabbing; }
+.g-tray + .g-week { height: calc(100dvh - 14.25rem); }
+.g-slot[data-drop] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+@media (hover: hover) { .g-tray li:hover { border-color: var(--border); background: var(--bg-hover); } }
+
+.g-event-work { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.g-linked-tasks { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.g-note { margin-top: calc(var(--s-2) * -1); font: var(--t-meta); }
+.g-note a { color: var(--accent-text); }
+
+.g-mail-tasks { display: flex; flex-wrap: wrap; gap: var(--s-2); padding: var(--s-3) var(--s-4) var(--s-3) var(--s-6); border-bottom: 1px solid var(--border-muted); }
+@media (max-width: 56rem) { .g-mail-tasks { padding-left: var(--s-3); } }
+.g-task-pill { display: inline-flex; align-items: center; gap: 5px; max-width: 20rem; height: 1.5rem; padding: 0 var(--s-2); border-radius: var(--r-xs); background: var(--accent-soft); color: var(--accent-text); font: var(--t-meta); text-decoration: none; }
+.g-task-pill svg { flex: none; }
+.g-task-pill .key { color: inherit; opacity: 0.8; }
+@media (hover: hover) { .g-task-pill:hover { background: color-mix(in oklab, var(--accent) 18%, transparent); } }
+
+.link-pill .link-pill-open { display: inline-flex; align-items: center; gap: 5px; width: auto; min-width: 0; margin: 0; padding: 0 var(--s-2); color: var(--text); font: inherit; }
+.link-pill .link-pill-open span { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.link-pill .link-pill-open svg { flex: none; color: var(--text-muted); }
+
+.g-linked { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
+.g-linked-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font: var(--t-meta); }
+
+
+/* An event's or a conversation's side in DevFlow: projects it is in, tasks and notes made from it. */
+.g-devflow { display: grid; gap: var(--s-3); }
+.g-devflow-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.g-devflow-list { display: grid; margin: 0; padding: var(--s-1); list-style: none; border: 1px solid var(--border-muted); border-radius: var(--r-s, 12px); background: var(--bg-sunk); }
+.g-devflow-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--s-2); min-height: 2.25rem; padding: 0 var(--s-1) 0 var(--s-2); border-radius: 8px; font: var(--t-body); }
+.g-devflow-list li > svg { color: var(--text-faint); }
+.g-devflow-list a { color: var(--text); text-decoration: none; }
+.g-devflow-list a .key { color: var(--text-muted); font: var(--t-mono); }
+.g-devflow-list .faint { max-width: 12rem; font: var(--t-meta); }
+.g-devflow-list li .icon-btn, .g-devflow-list li button { opacity: 0.55; }
+@media (hover: hover) { .g-devflow-list li:hover { background: var(--bg-hover); } .g-devflow-list li:hover button { opacity: 1; } .g-devflow-list a:hover { text-decoration: underline; } }
+.g-mail-devflow { padding: var(--s-4) var(--s-4) var(--s-4) var(--s-6); border-bottom: 1px solid var(--border-muted); }
+@media (max-width: 56rem) { .g-mail-devflow { padding-left: var(--s-3); } }
+.g-thread-project { display: inline-flex; align-items: center; gap: 5px; margin-left: var(--s-3); color: var(--text-muted); font: var(--t-meta); font-weight: 500; vertical-align: 1px; }
+.g-thread-project .project-mark { width: 14px; height: 14px; font-size: 0.4375rem; border-radius: 4px; }
+
+/* A project's calendar events and conversations (Overview and the Google tab). */
+.gi-list { display: grid; gap: 2px; margin: 0; padding: var(--s-2); list-style: none; border: 1px solid var(--border-muted); border-radius: var(--r-card); background: var(--bg); box-shadow: var(--shadow-s); }
+.gi { position: relative; display: grid; grid-template-columns: 2.75rem minmax(0, 1fr) auto auto; align-items: center; gap: var(--s-3); min-height: 3.5rem; padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3); border-radius: 12px; transition: background-color var(--dur-1, 120ms) var(--ease-out); }
+.gi-open { position: absolute; inset: 0; z-index: 0; width: 100%; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
+.gi-open:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.gi > :not(.gi-open) { position: relative; z-index: 1; pointer-events: none; }
+.gi .gi-chip, .gi .gi-remove { pointer-events: auto; }
+@media (hover: hover) { .gi:hover { background: var(--bg-hover); } .gi .gi-remove { opacity: 0; } .gi:hover .gi-remove, .gi:focus-within .gi-remove { opacity: 1; } }
+.gi-lead { display: grid; place-items: center; }
+.gi-date { display: grid; place-content: center; justify-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--r-control); background: color-mix(in oklch, var(--cal) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--cal) 30%, transparent); color: var(--text); line-height: 1; }
+.gi-date small { font: var(--t-label); font-size: 0.625rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.gi-date b { margin-top: 2px; font-size: 1.0625rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.gi-date[data-today] { background: var(--cal); box-shadow: none; color: #fff; }
+.gi-date[data-today] small { color: rgb(255 255 255 / 0.85); }
+.gi-lead .avatar.l { width: 2.25rem; height: 2.25rem; }
+.gi-main { display: grid; gap: 2px; min-width: 0; }
+.gi-title, .gi-sub { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.gi-title { font: var(--t-strong); color: var(--text); }
+.gi-sub { font: var(--t-meta); color: var(--text-muted); }
+.gi[data-unread] .gi-title { font-weight: 700; }
+.gi[data-past] .gi-title { color: var(--text-muted); }
+.gi[data-past] .gi-date { filter: saturate(0.4); opacity: 0.75; }
+.gi[data-gone] .gi-title { color: var(--text-faint); text-decoration: line-through; }
+.gi-made { display: flex; gap: var(--s-1); }
+.gi-chip { display: inline-flex; align-items: center; gap: 5px; height: 1.625rem; max-width: 10rem; padding: 0 var(--s-2); border: 1px solid var(--border-muted); border-radius: var(--r-pill); background: var(--bg-raised); color: var(--text-muted); font: var(--t-meta); text-decoration: none; white-space: nowrap; }
+.gi-chip > span { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
+.gi-chip .gi-key { font: var(--t-mono); font-size: 0.75rem; }
+a.gi-chip:hover { border-color: var(--border); color: var(--text); background: var(--bg-hover); }
+.gi-more { padding: 0 var(--s-2); }
+.gi-remove { color: var(--text-faint); }
+.gi-group { margin: var(--s-5) 0 var(--s-2); font: var(--t-label); color: var(--text-faint); text-transform: uppercase; letter-spacing: 0.06em; }
+@media (max-width: 40rem) { .gi { grid-template-columns: 2.5rem minmax(0, 1fr) auto; } .gi-made { display: none; } .gi-date { width: 2.5rem; height: 2.5rem; } }
+
+/* A conversation opened in the side sheet. */
+.g-mail-sheet { display: flex; flex-direction: column; grid-template-rows: none; }
+.g-mail-sheet .g-mail-back { display: none !important; }
+.g-mail-sheet .g-mail-scroll { flex: 1; min-height: 0; }
+.g-mail-sheet .g-mail-head { padding-left: var(--s-5); }
+.g-join { display: flex; align-items: center; gap: var(--s-3); min-width: 0; }
+.g-about { display: grid; gap: var(--s-2); }
+.g-about .mail-read { color: var(--text-muted); }
+.g-about .mail-plain { white-space: pre-line; }
+.g-original-box { min-width: 0; }
+.g-mail-trouble { padding: var(--s-4) var(--s-4) 0 var(--s-6); }
+@media (max-width: 56rem) { .g-mail-trouble { padding-inline: var(--s-3); } }
+
+/* The conversation over the whole DevFlow page: the messages in a readable column, the header across the top. */
+.g-mail-full { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: var(--bg); animation: g-full-in var(--dur-2, 0.2s) var(--ease-out); }
+.g-mail-full :is(.g-mail-head, .g-mail-devflow, .g-messages, .g-mail-answer, .g-mail-trouble) { width: 100%; max-width: 64rem; margin-inline: auto; }
+.g-mail-full .g-mail-head { max-width: none; padding-inline: max(var(--s-6), calc((100% - 64rem) / 2 + var(--s-6))); }
+.g-mail-full .g-mail-scroll { flex: 1; min-height: 0; }
+.g-mail-full .g-mail-back { display: none !important; }
+@keyframes g-full-in { from { opacity: 0; transform: scale(0.985); } }
+/* Designed mail sits wider, so the answer buttons line up under it. */
+.g-messages:has(.g-message:last-child .g-original) + .g-mail-answer { padding-left: var(--s-6); }
+.g-deadline-switch { display: grid; gap: 2px; }
+.g-deadline-status { display: flex; flex-wrap: wrap; gap: 0 var(--s-2); margin: 0; color: var(--text-faint); font: var(--t-meta); }
+.g-deadline-status[data-error] { color: var(--red); }
+.g-deadline-switch .g-deadline-status { margin-left: calc(1rem + var(--s-2)); }
+
+/* DevFlow items in the calendar: not events but things due. An outline and their own sign, the name first; late ones red. */
+.g-chip.g-df { --df: var(--accent); gap: 5px; padding-left: 5px; border: 1px solid color-mix(in oklab, var(--df) 38%, transparent); background: color-mix(in oklab, var(--df) 9%, var(--bg)); }
+.g-chip.g-df::before { display: none; }
+.g-df[data-late] { --df: var(--red); }
+.g-df-mark { flex: none; display: inline-grid; place-items: center; color: var(--df, var(--accent)); }
+.g-chip.g-df[data-kind='milestone'] .g-chip-title { font-weight: 600; }
+@media (hover: hover) { .g-chip.g-df:hover { background: color-mix(in oklab, var(--df) 18%, var(--bg)); } }
+.g-agenda-row.g-df { --df: var(--accent); --cal: var(--df); }
+.g-agenda-row.g-df[data-late] { --df: var(--red); }
+.g-agenda-row.g-df .g-agenda-time { display: inline-flex; align-items: center; gap: 6px; color: var(--df); }
+
+/* A picture or video to pick from Drive */
+.g-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: var(--s-2); }
+.g-pick-tile { display: grid; gap: var(--s-1); min-width: 0; padding: var(--s-1); border: 0; border-radius: var(--r-control); background: none; color: var(--text); font: inherit; font-size: 0.8125rem; text-align: left; cursor: pointer; }
+.g-pick-tile:hover { background: color-mix(in oklab, var(--text) 8%, transparent); }
+.g-pick-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.g-pick-thumb { display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--r-xs); background: color-mix(in oklab, var(--text) 6%, transparent); color: var(--text-muted); }
+.g-pick-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.g-pick-name { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.g-pick-note { margin: 0; color: var(--text-muted); font-size: 0.8125rem; }
+
+.g-mail-find { display: flex; align-items: center; gap: var(--s-1); }
+.g-mail-find > :not(.dt-all) { flex: 1; min-width: 0; }
+.g-photo-bar { display: flex; align-items: center; gap: var(--s-1); }
+.g-photo-bar > p { flex: 1; margin-block: 0; }
+.g-photo-bar { margin-bottom: var(--s-3); }
+
+/* The box of a conversation in the room before its sender, of a photo on its corner, where it shows on any picture. */
+.g-thread:has(> .dt-pick) { padding-left: calc(var(--s-3) + 1.125rem + var(--s-3)); }
+.g-thread > .dt-pick:not(.g-thread-open) { position: absolute; top: calc(var(--s-3) + 0.125rem); left: var(--s-3); }
+.g-thread:has(> .dt-pick input:checked) { background: var(--bg-selected); }
+.g-photos .dt-pick { position: absolute; top: var(--s-2); left: var(--s-2); padding: 4px; border-radius: var(--r-xs); background: color-mix(in oklch, var(--bg-raised) 85%, transparent); }
+.g-photos li:has(.dt-pick input:checked) .g-photo { outline: 3px solid var(--accent); outline-offset: 2px; }
+.gi[data-box] { grid-template-columns: auto 2.75rem minmax(0, 1fr) auto auto; }
+.gi:has(> .dt-pick input:checked) { background: var(--bg-selected); }
+@media (max-width: 40rem) { .gi[data-box] { grid-template-columns: auto 2.5rem minmax(0, 1fr) auto; } }
+@media (max-width: 40rem) {
+  /* The calendar's colour after the box, as it is where there is room. */
+  .g-agenda .tick-row > .g-agenda-row { padding-left: calc(var(--s-3) + 1.125rem + var(--s-3) + 3px + var(--s-3)); }
+  .g-agenda .tick-row > .g-agenda-row::before { left: calc(var(--s-3) + 1.125rem + var(--s-3)); }
+}

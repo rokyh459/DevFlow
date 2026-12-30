@@ -1,7 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
@@ -12,7 +16,63 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "resolveJsonModule": true,
-    "types": ["chrome", "vite/client", "node"]
+    "types": [
+      "chrome",
+      "vite/client",
+      "node"
+    ],
+    "paths": {
+      "@devflow/core/*": [
+        "./packages/core/src/*"
+      ],
+      "@devflow/ui": [
+        "./packages/ui/src/index"
+      ],
+      "@devflow/ui/*": [
+        "./packages/ui/src/*"
+      ],
+      "@devflow/backend": [
+        "./packages/backend/src/index"
+      ],
+      "@devflow/backend/*": [
+        "./packages/backend/src/*"
+      ],
+      "@devflow/kit/*": [
+        "./packages/kit/src/*"
+      ],
+      "@devflow/modules/*": [
+        "./packages/modules/src/*"
+      ],
+      "@devflow/worker/*": [
+        "./packages/worker/src/*"
+      ],
+      "@devflow/app/*": [
+        "./packages/app/src/*"
+      ],
+      "@devflow/worker": [
+        "./packages/worker/src/index"
+      ]
+    }
   },
-  "include": ["src", "tests", "e2e", "desktop/web", "desktop/e2e", "desktop/vite.config.ts", "mobile/web", "mobile/vite.config.ts", "vite.config.ts", "playwright.config.ts", "scripts"]
+  "include": [
+    "packages/core",
+    "packages/ui",
+    "packages/backend",
+    "packages/kit",
+    "packages/modules",
+    "packages/worker",
+    "packages/app",
+    "tests",
+    "apps/vite.shared.ts",
+    "apps/extension",
+    "apps/desktop/web",
+    "apps/desktop/e2e",
+    "apps/desktop/vite.config.ts",
+    "apps/mobile/web",
+    "apps/mobile/vite.config.ts",
+    "apps/policy.ts",
+    "playwright.config.ts",
+    "scripts",
+    "apps/mobile/test"
+  ]
 }

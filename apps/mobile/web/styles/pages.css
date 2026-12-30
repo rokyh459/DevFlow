@@ -1,0 +1,156 @@
+/* The calendar: days to pick from, and what is on them as a list below. */
+html[data-surface='phone'] .cal-pick { padding: var(--s-3) var(--s-2) var(--s-2); overflow: hidden; }
+.cal-days { touch-action: pan-y; }
+.cal-names, .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-names > span { padding-bottom: var(--s-1); color: var(--text-muted); font: var(--t-meta); text-align: center; }
+.cal-grid { transition: translate var(--dur-2) var(--ease-out); }
+.cal-grid[data-way] { animation: cal-in var(--dur-3) var(--ease-out); }
+.cal-grid[data-way='back'] { --cal-from: -2rem; }
+@keyframes cal-in { from { opacity: 0; translate: var(--cal-from, 2rem); } }
+.cal-grid button { display: grid; justify-items: center; align-content: center; gap: 2px; height: 3rem; padding: 0; border: 0; border-radius: var(--r-control); background: none; color: var(--text); font: var(--t-body); cursor: pointer; }
+.cal-grid button[data-out] { color: var(--text-faint); }
+.cal-grid button[data-out] > .ring > svg { opacity: 0.5; }
+.cal-grid button[data-today] { color: var(--accent-text); font-weight: 600; }
+.cal-grid .ring { --ring: 2.25rem; --ring-w: 2.5; isolation: isolate; }
+.cal-grid .ring::before { content: ''; position: absolute; z-index: -1; inset: 3px; border-radius: 50%; background: var(--accent); opacity: 0; scale: 0.6; transition: opacity var(--dur-2) var(--ease-out), scale var(--dur-3) var(--ease-spring); }
+.cal-grid button[aria-current] { color: var(--on-accent); font-weight: 600; }
+.cal-grid button[aria-current] .ring::before { opacity: 1; scale: 1; }
+.cal-grid button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.cal-dots { display: flex; gap: 3px; height: 5px; }
+.cal-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--cal); }
+.cal-lists { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
+html[data-surface='phone'] .cal-list { padding: var(--s-2) var(--s-4); }
+.cal-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); width: 100%; min-height: 3.5rem; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.cal-head > span { display: grid; min-width: 0; }
+.cal-head b { font: var(--t-title); }
+.cal-head span span { color: var(--text-muted); font: var(--t-meta); }
+.cal-head svg { flex: none; color: var(--text-muted); }
+.cal-list ul { margin: 0; padding: 0; list-style: none; }
+.cal-row { display: grid; grid-template-columns: 4.25rem 4px minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); width: 100%; min-height: 3.5rem; padding: var(--s-2) 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.cal-when { color: var(--text-muted); font: var(--t-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cal-row > i { align-self: stretch; border-radius: var(--r-pill); background: var(--cal); }
+.cal-what { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.cal-what b { font: var(--t-strong); }
+.cal-what span { color: var(--text-muted); font: var(--t-meta); }
+.cal-row > svg { color: var(--green); }
+.cal-row:is([data-done], [data-declined]) b { color: var(--text-muted); }
+.cal-row[data-declined] b { text-decoration: line-through; }
+:is(.cal-head, .cal-row):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-control); }
+.cal-now { min-height: 1.75rem; display: flex; align-items: center; gap: var(--s-3); color: var(--red); font: var(--t-meta); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cal-now > span { flex: none; width: 4.25rem; }
+.cal-now::after { content: ''; flex: 1; height: 2px; border-radius: 1px; background: currentColor; }
+.cal-none { margin: 0; padding-bottom: var(--s-3); color: var(--text-muted); font: var(--t-body); }
+.cal-next { justify-self: center; }
+.skel .cal-now { visibility: hidden; } .skel .cal-row > i { background: var(--bone); }
+@media (prefers-reduced-motion: reduce) { .cal-grid { --cal-from: 0 !important; transition: none; } .cal-grid .ring::before { transition: none; } }
+html[data-surface='phone'] .routine-card { gap: var(--s-1); }
+
+@media (prefers-reduced-motion: reduce) { .phone-tabs, .phone-tabs *, .hero-path path, .sync-pill svg { animation: none !important; transition: none !important; } }
+
+html[data-surface='phone'] .page-head .ws-name { display: none; }
+
+/* Sized for a finger: what is pressed is 2.75rem high, or reaches that far past its edge. Buttons and switches with
+   words are all read at the same size. */
+html[data-surface='phone'] { --control-h: 2.75rem; --control-h-s: 2.25rem; }
+html[data-surface='phone'] :is(.btn.small:not(.icon), .dropdown-trigger.small, .control-s, .segmented button) { font: var(--t-strong); }
+html[data-surface='phone'] :is(.dropdown-trigger.small, .control-s) { height: 2.75rem; padding-inline: var(--s-3); }
+html[data-surface='phone'] .btn.icon { width: 2.75rem; height: 2.75rem; }
+html[data-surface='phone'] .btn.small:not(.icon) { overflow: visible; }
+html[data-surface='phone'] :is(.home-late, .g-day-num, .g-week-day) { position: relative; }
+html[data-surface='phone'] :is(.btn.small:not(.icon), .check, button.habit-check, .home-late, .link-btn, button.g-day-num, button.g-week-day)::after { content: ''; position: absolute; inset: var(--reach, -0.75rem); }
+html[data-surface='phone'] .habit-month button { height: 2.75rem; }
+html[data-surface='phone'] .btn.small { --reach: -0.25rem 0; }
+html[data-surface='phone'] .check { --reach: -0.8125rem; }
+html[data-surface='phone'] :is(.habit-check, .link-btn) { position: relative; --reach: -0.625rem; }
+/* A choice of a few fills its line, wherever it is. */
+html[data-surface='phone'] :is(.segmented, .day-view, .notif-bar > *) { width: 100%; }
+html[data-surface='phone'] .segmented button { flex: 1 1 auto; justify-content: center; height: calc(2.75rem - 2px); padding-inline: var(--s-2); text-align: center; }
+/* A card starts with its title, as far from the edge as its sides are. */
+html[data-surface='phone'] :is(.home-list > .card-head, .section-head, .set-group-head) { min-height: 1.5rem; }
+html[data-surface='phone'] .home-list > .card-head .card-actions { margin-block: -0.375rem; }
+html[data-surface='phone'] .home-chart > .card-head { row-gap: var(--s-3); }
+html[data-surface='phone'] .home-chart .card-actions:has(> .segmented) { flex: 1 1 100%; margin: 0; }
+
+/* A habit: its name and its menu on the first line, what is counted on one of its own, under the name. */
+html[data-surface='phone'] .habit-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; padding-right: 0; }
+html[data-surface='phone'] .habit-row > .routine-text { grid-column: 3; }
+html[data-surface='phone'] .habit-row:not(:has(> .routine-mark)) > .routine-text { grid-column: 2 / 4; }
+html[data-surface='phone'] .habit-side { display: contents; }
+html[data-surface='phone'] .habit-side > * { position: relative; z-index: 1; pointer-events: none; }
+html[data-surface='phone'] .habit-side > .btn { grid-area: 1 / 5; pointer-events: auto; }
+html[data-surface='phone'] .habit-side > .habit-streak { grid-area: 1 / 4; }
+html[data-surface='phone'] .habit-side > :is(.habit-steps, .habit-number, .pill) { grid-row: 2; grid-column: 3 / -1; justify-self: start; margin-block: var(--s-1) var(--s-2); max-width: 100%; }
+html[data-surface='phone'] .habit-row:not(:has(> .routine-mark)) :is(.habit-steps, .habit-number, .pill) { grid-column: 2 / -1; }
+html[data-surface='phone'] .habit-steps { gap: 0; border-radius: var(--r-pill); background: linear-gradient(to right, color-mix(in oklab, var(--green) 20%, transparent) var(--share, 0%), transparent 0) var(--track); font: var(--t-body); overflow: hidden; }
+html[data-surface='phone'] .habit-steps .btn { border-radius: 50%; }
+html[data-surface='phone'] .habit-check { width: 1.75rem; height: 1.75rem; }
+html[data-surface='phone'] .habit-steps > b { padding-inline: var(--s-3); }
+html[data-surface='phone'] :is(.habit-amount, .habit-slip) { height: 2.75rem; }
+html[data-surface='phone'] .habit-slip { margin: 0; border-radius: 0; padding-inline: var(--s-3); }
+html[data-surface='phone'] .habit-number { width: 8rem; }
+
+/* A notification: the title on up to two lines, then what and when. */
+html[data-surface='phone'] .notif-row { flex-wrap: nowrap; }
+html[data-surface='phone'] .notif-row .row-meta { flex: none; min-width: 0; padding: 0; }
+html[data-surface='phone'] .notif-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+
+html[data-surface='phone'] .notif-list { gap: var(--s-5); border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+html[data-surface='phone'] .notif-day + .notif-day { border-top: 0; }
+html[data-surface='phone'] .notif-day-head { padding: 0 var(--s-1) var(--s-2); border: 0; background: none; font: var(--t-strong); text-transform: none; letter-spacing: 0; }
+html[data-surface='phone'] .notif-rows { padding: var(--s-1) var(--s-2); border: 1px solid var(--border-muted); border-radius: var(--r-card); background: var(--bg); box-shadow: var(--shadow-s); }
+html[data-surface='phone'] .notif-row { padding-inline: var(--s-2) 0; }
+html[data-surface='phone'] .notif-dot { position: absolute; top: 0.625rem; left: 2.25rem; z-index: 1; box-shadow: 0 0 0 2px var(--bg); }
+html[data-surface='phone'] .notif-row:not([data-unread]) .notif-dot { display: none; }
+
+/* One step of a routine: what is done with it across the card, the main thing last and widest. */
+html[data-surface='phone'] .guided { margin-top: 0; padding: var(--s-5); }
+html[data-surface='phone'] .guided-steps button[aria-current]::before { outline: 0; background: var(--accent); }
+html[data-surface='phone'] .guided-steps { margin-block: -0.625rem; }
+html[data-surface='phone'] .guided-steps button { height: 2.75rem; }
+html[data-surface='phone'] .guided-actions { width: 100%; }
+html[data-surface='phone'] .guided-actions > .btn { flex: 1; padding-inline: var(--s-2); }
+html[data-surface='phone'] .guided-actions > .btn.primary { flex: 1 1 100%; }
+
+/* Settings: a row's one button is on the right, as a switch is; what needs room goes under the text and fills it. */
+html[data-surface='phone'] .set-section { gap: var(--s-4); }
+html[data-surface='phone'] .set-control > .btn.ghost:first-child { margin-inline-start: calc(-1 * var(--s-3)); }
+
+html[data-surface='phone'] .sync-list li { min-height: 2.75rem; }
+html[data-surface='phone'] .sync-title { padding-block: 0.625rem; }
+html[data-surface='phone'] :is(.sync-title a, .set-link) { padding-block: 0.75rem; margin-block: -0.75rem; }
+
+/* What opens comes up from the bottom, as wide as the screen. There is one at a time, so nothing to put aside. */
+html[data-surface='phone'] :is(.win, .win[data-place='side']) { inset: auto 0 0 !important; border-radius: var(--win-r) var(--win-r) 0 0; }
+html[data-surface='phone'] :is(.win[data-place='side'], .win:has(.note-window)) { top: var(--s-2) !important; }
+html[data-surface='phone'] .win-tools [aria-label='Minimize'] { display: none; }
+html[data-surface='phone'] .win-bar { padding-right: 0; }
+html[data-surface='phone'] .dock { bottom: calc(4rem + var(--s-6)); }
+/* Read only: a task's facts as text, its checklist and notes. */
+.reading-facts { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: var(--s-1) var(--s-3); margin: 0; }
+.reading-facts dt { display: flex; align-items: center; gap: var(--s-1); color: var(--text-muted); }
+.reading-facts dt svg { display: none; }
+.reading-facts :is(dt, dd) { min-height: 1.75rem; }
+.reading-facts dd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.reading-checks { margin: 0; padding: 0; list-style: none; }
+.reading-checks label { display: flex; align-items: center; gap: var(--s-3); min-height: 2.75rem; }
+.reading-checks label[data-done] { color: var(--text-muted); text-decoration: line-through; }
+.reading-note { padding-block: var(--s-2); }
+.reading-note > h3 { margin: 0; font: 600 var(--fs-m)/1.4 var(--ff); }
+.reading-note > p.faint { margin: var(--s-1) 0 0; font: var(--t-meta); }
+.reading-note + .reading-note { border-top: 1px solid var(--border-muted); }
+.sheet-body > .reading-facts, .reading-checks, .reading-note { padding-inline: var(--in, 0); }
+
+/* ── The start: the mark's three steps move in on the dark top's colour, then the page is there (main.ts). Android shows the same mark first. */
+html[data-surface='phone'] .boot, .boot { grid-template-columns: minmax(0, 1fr) !important; background: var(--hero) !important; }
+.boot-stage { background: var(--hero) !important; }
+#splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; justify-items: center; gap: var(--s-5); background: radial-gradient(circle at 50% 46%, var(--hero-end), var(--hero) 62%); color: var(--hero-text); transition: opacity 0.32s var(--ease-out), scale 0.32s var(--ease-out); }
+#splash[data-gone] { opacity: 0; scale: 1.04; pointer-events: none; }
+/* The mark goes first, so it is never read together with the page's words. */
+#splash > * { transition: opacity 0.12s; } #splash[data-gone] > * { opacity: 0; } #splash[data-gone] { transition-delay: 0.1s; }
+#splash svg { width: 6rem; height: 6rem; }
+#splash rect { fill: var(--hero-text); animation: splash-step 0.55s var(--ease-float) backwards; }
+#splash rect:nth-child(2) { animation-delay: 0.1s; } #splash rect:nth-child(3) { fill: var(--hero-glow); animation-delay: 0.2s; }
+#splash p { margin: 0; font: 600 1.375rem/1.2 var(--ff); letter-spacing: -0.01em; animation: splash-name 0.4s var(--ease-out) 0.32s backwards; }
+@keyframes splash-step { from { opacity: 0; transform: translateX(-26px); } }
+@keyframes splash-name { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { #splash, #splash * { animation: none; } #splash { transition: opacity 0.2s; scale: none !important; } }

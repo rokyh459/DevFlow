@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -38,7 +38,7 @@ test('unpacked extension id matches Chrome’s scheme', () => {
 })
 
 test('a key in the manifest fixes the id, wherever the folder is', async () => {
-  const { RELEASE_KEY } = await import('../../../scripts/extension-keys.mjs')
+  const { RELEASE_KEY } = await import('../../../scripts/lib/extension-keys.mjs')
   const [a, b] = ['a', 'b'].map(name => {
     const dir = path.join(HOME, name)
     mkdirSync(dir)
@@ -195,7 +195,9 @@ test('when the newest of two helpers ends, the other takes its place', async () 
   await until(works)
   const newer = fakeExtension()
   // A client that starts sooner than the newer helper would find the older one and stay with it.
-  await until(() => readFileSync(path.join(HOME, 'bridge.pid'), 'utf8') === String(newer.host.pid))
+  // Its number is written just before its socket moves into place, so both are waited for.
+  const { pid } = newer.host
+  await until(() => readFileSync(path.join(HOME, 'bridge.pid'), 'utf8') === String(pid) && !existsSync(path.join(HOME, `b${pid}.sock`)))
   const late = mcpClient()
   await late.request('initialize', { protocolVersion: '2025-06-18' })
   await until(() => newer.seen.some(m => m.type === 'clients' && m.count > 0))

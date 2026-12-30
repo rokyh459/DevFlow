@@ -25,6 +25,11 @@ jobs:
         include:
           - { name: Types, run: npm run typecheck }
           - { name: Unit tests, run: npm test }
+          - { name: Boundaries, run: npm run check:boundaries }
+          - { name: Code rules, run: npm run check:code }
+          - { name: Startup size, run: npm run build && npm run check:size }
+          - { name: 'Server builds: extension', run: npm run check:server -- extension }
+          - { name: 'Server builds: desktop, mobile', run: npm run check:server -- desktop mobile }
           - { name: Helper tests, run: npm run test:mcp }
           - { name: Code map tests, run: npm run test:map }
     steps:
@@ -71,5 +76,5 @@ jobs:
         if: failure()
         with:
           name: browser-tests-${{ matrix.shard }}
-          path: test-results/
+          path: build/test-results/
           if-no-files-found: ignore

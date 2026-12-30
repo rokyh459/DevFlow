@@ -1,12 +1,13 @@
+import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { expand, mimeOf } from '../localFiles.js'
-import { allLinks, baseOf, forgetLink, keepBase, keepLink, keepState, linkOf, shaOf, stateOf, writeWhole } from './sourceStore.js'
+import { allLinks, baseOf, forgetLink, keepBase, keepLink, keepState, linkOf, shaOf, stateOf, writeWhole, writtenAt } from './sourceStore.js'
 
 /**
  * The files and folders on this computer that docs listen to. Only what the person linked is read or written, and only
- * when DevFlow's own pages ask: agents have no way here. What changed, and what comes of it, DevFlow works out
+ * when DevFlow asks: agents can choose there how often it looks and whether it applies, and get no contents. What changed, and what comes of it, DevFlow works out
  * (core/src/local/sources.ts); here it is looked at, read and written.
  */
 
@@ -28,12 +29,13 @@ export function sourceLink(id, from) {
   let old = null
   try { old = linkOf(id) } catch { /* its first */ }
   // The same place again keeps what was agreed on. Another place starts over.
-  if (old && old.path !== real) forgetLink(id)
-  const link = { path: real, kind, off: old?.path === real ? old.off : [], ...(old?.every === undefined ? {} : { every: old.every }) }
+  if (old && old.path !== real) sourceUnlink(id)
+  const own = Object.fromEntries(['every', 'auto', 'gone'].filter(k => old?.[k] !== undefined).map(k => [k, old[k]]))
+  const link = { path: real, kind, off: old?.path === real ? old.off : [], ...own }
   keepLink(id, link)
   return link
 }
-export function sourceUnlink(id) { forgetLink(id); return {} }
+export function sourceUnlink(id) { seen.delete(id); forgetLink(id); return {} }
 export const sourceLinks = () => ({ links: allLinks() })
 /** Leaves one file of a folder alone, or listens to it again. */
 export function sourceSkip(id, file, off) {
@@ -42,22 +44,39 @@ export function sourceSkip(id, file, off) {
   keepLink(id, { ...link, off: off ? [...new Set([...link.off, file])] : link.off.filter(f => f !== file) })
   return {}
 }
-/** How many seconds between two looks. 0: only when the person asks. DevFlow keeps to it, here it is remembered. */
+/** How many seconds between two looks. 0: only when the person asks. null: no time of its own, as DevFlow’s settings say. DevFlow keeps to it, here it is remembered. */
 export function sourceEvery(id, every) {
-  if (!Number.isInteger(every) || every < 0 || every > 86_400) throw new Error('Choose how often to check.')
-  keepLink(id, { ...linkOf(id), every })
+  if (every !== null && (!Number.isInteger(every) || every < 0 || every > 86_400)) throw new Error('Choose how often to check.')
+  const { every: _, ...link } = linkOf(id)
+  keepLink(id, every === null ? link : { ...link, every })
+  return {}
+}
+/** Whether DevFlow takes in changes without asking. null: as its settings say. */
+export function sourceAuto(id, auto) {
+  if (auto !== null && typeof auto !== 'boolean') throw new Error('Choose whether changes are applied by themselves.')
+  const { auto: _, ...link } = linkOf(id)
+  keepLink(id, auto === null ? link : { ...link, auto })
   return {}
 }
 
+/** What DevFlow does with the doc of a deleted file. null: as its settings say. */
+export function sourceGone(id, gone) {
+  if (gone !== null && !['ask', 'trash', 'keep'].includes(gone)) throw new Error('Choose what happens when a file is deleted.')
+  const { gone: _, ...link } = linkOf(id)
+  keepLink(id, gone === null ? link : { ...link, gone })
+  return {}
+}
+
+const { compare: byName } = new Intl.Collator()
 /** Every file below a folder. Throws when any of it can't be read: a file that isn't seen would look deleted. */
 function walk(root) {
   const out = []
   const into = (dir, before) => {
     let entries
     try { entries = readdirSync(dir, { withFileTypes: true }) } catch { throw new Error(`${dir} can’t be read.`) }
-    for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const e of entries.sort((a, b) => byName(a.name, b.name))) {
       if (e.name.startsWith('.') || e.name === 'node_modules') continue
-      const at = path.join(dir, e.name), name = before + e.name
+      const at = dir + path.sep + e.name, name = before + e.name
       if (e.isDirectory()) { into(at, `${name}/`); continue }
       if (e.isSymbolicLink()) {
         // A link to a folder could go round in circles, and one that leads out isn't this folder's.
@@ -89,18 +108,15 @@ function placeOf(link, file) {
   return at
 }
 
-/** What was read, until its size or time is another. */
+/** What tells one version of a file from the next without reading it. */
+const stampOf = s => `${s.mtimeMs}:${s.ctimeMs}:${s.size}:${s.ino}`
+/** For each link, the version of each of its files that was read last: only what changed is read again. */
 const seen = new Map()
-function lookAt(file) {
-  const s = statOf(file)
-  if (!s?.isFile()) { seen.delete(file); return null }
+function lookAt(file, s, had) {
   const about = { size: s.size, at: new Date(s.mtimeMs).toISOString() }
   if (s.size > MAX_FILE) return { ...about, big: true }
-  const stamp = `${s.mtimeMs}:${s.ctimeMs}:${s.size}:${s.ino}`, had = seen.get(file)
-  if (had?.stamp === stamp) return { ...about, sha: had.sha }
-  const sha = shaOf(contents(file))
-  seen.set(file, { stamp, sha })
-  return { ...about, sha }
+  const stamp = stampOf(s)
+  return { ...about, sha: had?.stamp === stamp ? had.sha : shaOf(contents(file)), stamp }
 }
 const contents = file => { try { return readFileSync(file) } catch { throw new Error(`${file} can’t be read.`) } }
 const there = link => {
@@ -108,13 +124,42 @@ const there = link => {
   if (link.kind === 'folder' && !s?.isDirectory()) throw new Error(`${link.path} isn’t there any more. It was moved, renamed or deleted.`)
 }
 
+/** The files that are listened to, as they are now, and one short text that is another as soon as any of it is. */
+function filesOf(id, link) {
+  there(link)
+  const off = new Set(link.off), all = [writtenAt(id)], files = []
+  for (const f of link.kind === 'file' ? [{ path: '', at: link.path }] : walk(link.path)) {
+    if (off.has(f.path)) continue
+    const stat = statOf(f.at), is = stat?.isFile() ? stat : null
+    files.push({ ...f, stat: is })
+    all.push(f.path, is ? stampOf(is) : '')
+  }
+  return { files, off, stamp: createHash('sha1').update(all.join('\0')).digest('base64') }
+}
+
+/** The stamp of each: while it stays the same there is nothing to ask `sourceState` about. null: it can't be read, and that one says why. */
+export async function sourceStamps(ids) {
+  const stamps = {}
+  for (const id of ids ?? []) {
+    try { stamps[id] = filesOf(id, linkOf(id)).stamp } catch { stamps[id] = null }
+    // Whatever else was asked meanwhile has its turn.
+    await new Promise(setImmediate)
+  }
+  return { stamps }
+}
+
 /** Each file: how it is now (`sha`; null when it is gone), what was last agreed on (`base`) and what was declined. */
 export function sourceState(id) {
-  const link = linkOf(id), state = stateOf(id), off = new Set(link.off)
-  there(link)
-  const now = new Map((link.kind === 'file' ? [{ path: '', at: link.path }] : walk(link.path)).filter(f => !off.has(f.path)).map(f => [f.path, lookAt(f.at)]))
+  const link = linkOf(id), { files, off, stamp } = filesOf(id, link), state = stateOf(id), before = seen.get(id), read = new Map(), now = new Map()
+  for (const f of files) {
+    if (!f.stat) { now.set(f.path, null); continue }
+    const { stamp: version, ...about } = lookAt(f.at, f.stat, before?.get(f.path))
+    if (about.sha) read.set(f.path, { stamp: version, sha: about.sha })
+    now.set(f.path, about)
+  }
+  seen.set(id, read)
   const paths = new Set([...now.keys(), ...Object.keys(state).filter(p => !off.has(p))])
-  return { ...link, files: [...paths].map(p => ({ path: p, sha: null, ...now.get(p), base: state[p]?.base ?? null, declined: state[p]?.declined ?? null, was: state[p]?.was ?? null })) }
+  return { ...link, stamp, files: [...paths].map(p => ({ path: p, sha: null, ...now.get(p), base: state[p]?.base ?? null, declined: state[p]?.declined ?? null, was: state[p]?.was ?? null })) }
 }
 
 /** The contents now, or as last agreed on. */

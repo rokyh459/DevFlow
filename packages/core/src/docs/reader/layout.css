@@ -1,0 +1,193 @@
+/*
+ * The doc reader: one look for every doc and web page, in the app, exported and in the page kit.
+ * Ported from the loadbearing templates' Fumadocs-style reader (prose, callouts, steps, tabs, accordions,
+ * cards, code blocks, "On this page") onto DevFlow's tokens. Reading first: a 48rem column, quiet greys,
+ * one accent, a box only where something has to stand out.
+ * Works in a shadow root (theme from the host's data-theme) and as a page (theme from the system).
+ */
+
+:host, :root {
+  --ff: 'Outfit Variable', 'Outfit', ui-sans-serif, system-ui, sans-serif;
+  --ff-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', monospace;
+  --bg: oklch(0.995 calc(0.001 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --surface: oklch(1 0 0);
+  --muted: oklch(0.965 calc(0.004 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --raised: oklch(1 0 0);
+  --hover: oklch(0.945 calc(0.006 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --fg: oklch(0.2 calc(0.012 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --fg-muted: oklch(0.44 calc(0.012 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --fg-faint: oklch(0.535 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --border: oklch(0.9 calc(0.006 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --border-strong: oklch(0.8 calc(0.008 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --primary: oklch(0.49 calc(0.16 * var(--df-accent-c, 1)) var(--df-accent-hue, 257));
+  --primary-soft: oklch(0.53 calc(0.17 * var(--df-accent-c, 1)) var(--df-accent-hue, 257) / 0.1);
+  --on-primary: oklch(0.99 0 0);
+  --success: oklch(0.54 0.13 155);
+  --warning: oklch(0.56 0.125 62);
+  --important: oklch(0.52 0.17 300);
+  --danger: oklch(0.55 0.18 25);
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --dur: 0.15s;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
+}
+/* The app's scrollbar, also where a doc stands alone: a pill without arrows or a track. */
+*::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+*::-webkit-scrollbar-button { display: none; }
+*::-webkit-scrollbar-corner { background: transparent; }
+*::-webkit-scrollbar-thumb { min-width: 2rem; min-height: 2rem; border: 2px solid transparent; border-radius: 999px; background: color-mix(in oklch, var(--fg) 26%, transparent) padding-box; }
+*::-webkit-scrollbar-thumb:hover { background-color: color-mix(in oklch, var(--fg) 42%, transparent); }
+:host([data-theme='dark']) {
+  --bg: oklch(0.198 calc(0.007 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --surface: oklch(0.218 calc(0.007 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --muted: oklch(0.245 calc(0.008 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --raised: oklch(0.31 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --hover: oklch(0.27 calc(0.009 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --fg: var(--df-fg, oklch(0.94 calc(0.004 * var(--df-grey-c, 1)) var(--df-hue, 255)));
+  --fg-muted: oklch(0.74 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --fg-faint: oklch(0.64 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --border: oklch(0.3 calc(0.009 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --border-strong: oklch(0.4 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --primary: oklch(0.79 calc(0.13 * var(--df-accent-c, 1)) var(--df-accent-hue, 257));
+  --primary-soft: oklch(0.72 calc(0.15 * var(--df-accent-c, 1)) var(--df-accent-hue, 257) / 0.16);
+  --on-primary: oklch(0.17 calc(0.02 * var(--df-grey-c, 1)) var(--df-hue, 255));
+  --success: oklch(0.76 0.14 155);
+  --warning: oklch(0.8 0.13 75);
+  --important: oklch(0.77 0.13 300);
+  --danger: oklch(0.72 0.15 25);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: oklch(0.198 calc(0.007 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --surface: oklch(0.218 calc(0.007 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --muted: oklch(0.245 calc(0.008 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --raised: oklch(0.31 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --hover: oklch(0.27 calc(0.009 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --fg: oklch(0.94 calc(0.004 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --fg-muted: oklch(0.74 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --fg-faint: oklch(0.64 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --border: oklch(0.3 calc(0.009 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --border-strong: oklch(0.4 calc(0.01 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --primary: oklch(0.79 calc(0.13 * var(--df-accent-c, 1)) var(--df-accent-hue, 257));
+    --primary-soft: oklch(0.72 calc(0.15 * var(--df-accent-c, 1)) var(--df-accent-hue, 257) / 0.16);
+    --on-primary: oklch(0.17 calc(0.02 * var(--df-grey-c, 1)) var(--df-hue, 255));
+    --success: oklch(0.76 0.14 155);
+    --warning: oklch(0.8 0.13 75);
+    --important: oklch(0.77 0.13 300);
+    --danger: oklch(0.72 0.15 25);
+    color-scheme: dark;
+  }
+}
+
+/* ── Layout: the article, and "On this page" beside it once there is room. */
+.reader-wrap { container-type: inline-size; color: var(--fg); font: 400 1rem/1.75 var(--ff); -webkit-font-smoothing: antialiased; }
+.reader-wrap *, .reader-wrap *::before, .reader-wrap *::after { box-sizing: border-box; }
+.reader-wrap ::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+.reader-wrap ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 10px; background: color-mix(in oklab, var(--fg) 24%, transparent) padding-box; }
+.reader-wrap ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in oklab, var(--fg) 40%, transparent); }
+.reader-wrap ::-webkit-scrollbar-track, .reader-wrap ::-webkit-scrollbar-corner { background: transparent; }
+.reader-wrap ::-webkit-scrollbar-button { display: none; }
+/* Layout: the other docs on the left, the article, "On this page" on the right. Side columns appear as room allows. */
+.reader { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 2rem; padding: 2.5rem 2rem 4rem; }
+@container (max-width: 40rem) { .reader { padding: 1.5rem 1rem 3rem; } }
+.reader-main { min-width: 0; width: 100%; max-width: 48rem; justify-self: center; }  /* side columns sit at the edges, the text is centred between them */
+.reader-nav, .reader-aside { display: none; position: sticky; top: 2rem; align-self: start; max-height: calc(100dvh - 4rem); overflow-y: auto; }
+@container (min-width: 56rem) {
+  .reader.has-nav { grid-template-columns: 12rem minmax(0, 1fr); }
+  .reader.has-nav .reader-nav { display: block; }
+}
+@container (min-width: 60rem) {
+  .reader.has-toc:not(.has-nav) { grid-template-columns: minmax(0, 1fr) 12rem; }
+  .reader.has-toc:not(.has-nav) .reader-aside { display: block; }
+}
+@container (min-width: 70rem) {
+  .reader.has-nav.has-toc { grid-template-columns: 12rem minmax(0, 1fr) 12rem; }
+  .reader.has-nav.has-toc .reader-aside { display: block; }
+}
+
+/* The project's docs, the open one marked like the current section. */
+.doc-nav { font-size: 0.875rem; }
+.doc-nav-title { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.625rem; padding: 0 0.5rem; color: var(--fg); font-weight: 600; }
+.doc-nav-title svg { width: 0.875rem; height: 0.875rem; color: var(--fg-muted); }
+.doc-nav ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.125rem; }
+.doc-nav li { margin: 0; min-width: 0; }
+.doc-nav a { display: flex; align-items: center; gap: 0.5rem; min-width: 0; padding: 0.375rem 0.5rem; border-radius: var(--r-sm); color: var(--fg-muted); line-height: 1.35; text-decoration: none; transition: color var(--dur) var(--ease), background var(--dur) var(--ease); }
+.doc-nav a svg { flex: none; width: 0.9375rem; height: 0.9375rem; color: var(--fg-faint); transition: color var(--dur) var(--ease); }
+.doc-nav a:hover { color: var(--fg); background: var(--muted); }
+.doc-nav a:hover svg { color: var(--fg-muted); }
+.doc-nav a[aria-current='page'] { background: var(--primary-soft); color: var(--primary); font-weight: 500; }
+.doc-nav a[aria-current='page'] svg { color: currentColor; }
+.doc-nav a span { flex: 1; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.reader-nav { overflow-x: hidden; }
+
+/* The bar above the article: the docs and "On this page" when their columns don't fit (as Fumadocs does). */
+.reader-bar { display: none; gap: 0.5rem; margin: 0 0 1.5rem; }
+.reader-pop { position: relative; flex: 1; min-width: 0; }
+.reader-pop > summary { display: flex; align-items: center; gap: 0.5rem; height: 2.25rem; padding: 0 0.75rem; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--fg-muted); font-size: 0.875rem; cursor: pointer; list-style: none; user-select: none; transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }
+.reader-pop > summary::-webkit-details-marker { display: none; }
+.reader-pop > summary:hover, .reader-pop[open] > summary { background: var(--muted); color: var(--fg); }
+.reader-pop > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.reader-pop > summary span { flex: 1; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.reader-pop > summary svg { flex: none; width: 0.875rem; height: 0.875rem; }
+.reader-pop > summary svg:last-child { transition: transform var(--dur) var(--ease); }
+.reader-pop[open] > summary svg:last-child { transform: rotate(180deg); }
+.reader-pop-body { position: absolute; z-index: 5; top: calc(100% + 0.375rem); left: 0; right: 0; max-height: min(60vh, 24rem); overflow-y: auto; padding: 0.375rem; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); box-shadow: 0 12px 32px -12px oklch(0 0 0 / 0.35); font-size: 0.875rem; }
+.toc-inline ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.125rem; }
+.toc-inline a { display: block; padding: 0.375rem 0.5rem; border-radius: var(--r-sm); color: var(--fg-muted); text-decoration: none; }
+.toc-inline a:hover { color: var(--fg); background: var(--muted); }
+.toc-inline [data-depth='1'] a { padding-left: 1.25rem; }
+.toc-inline [data-depth='2'] a { padding-left: 2rem; }
+/* Each list shows in the bar exactly when its column is hidden. */
+.reader.has-nav .reader-bar, .reader.has-toc .reader-bar { display: flex; }
+@container (min-width: 56rem) { .reader.has-nav .pop-nav { display: none; } .reader.has-nav:not(.has-toc) .reader-bar { display: none; } }
+@container (min-width: 60rem) { .reader.has-toc:not(.has-nav) .reader-bar { display: none; } }
+@container (min-width: 70rem) { .reader.has-nav.has-toc .reader-bar { display: none; } }
+
+/* Header: title, description, actions. */
+.reader-header { display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 2rem; padding-bottom: 1.5rem; border-bottom: 1px solid var(--border); }
+.reader-title { margin: 0; font-size: 1.875rem; line-height: 1.2; font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; }
+.reader-desc { margin: 0; color: var(--fg-muted); font-size: 1.125rem; line-height: 1.6; text-wrap: pretty; }
+.reader-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.25rem; }
+.reader-btn { display: inline-flex; align-items: center; gap: 0.375rem; height: 2rem; padding: 0 0.75rem; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--fg-muted); font: 500 0.8125rem/1 var(--ff); text-decoration: none; cursor: pointer; transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }
+.reader-btn:hover { background: var(--hover); color: var(--fg); }
+.reader-btn svg { width: 0.875rem; height: 0.875rem; }
+
+/*
+ * "On this page": a line from section to section that bends with the headings' levels and fills as the doc is read
+ * (followToc.ts draws it). The accent is the line's alone: the section being read is the brightest text.
+ */
+.toc { position: relative; padding-bottom: 0.5rem; font-size: 0.8125rem; }
+.toc-title { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.625rem; color: var(--fg); font-size: 0.8125rem; font-weight: 600; }
+.toc-title svg { width: 0.875rem; height: 0.875rem; color: var(--fg-muted); }
+.toc-read { margin-left: auto; padding-right: 0.5rem; color: var(--fg-muted); font-size: 0.75rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.toc ul { list-style: none; margin: 0; padding: 0; }
+.toc li { margin: 0; }
+.toc a { display: block; margin-left: 1.125rem; padding: 0.375rem 0.5rem; border-radius: var(--r-sm); color: var(--fg-muted); line-height: 1.4; text-decoration: none; transition: color 0.2s var(--ease), background 0.2s var(--ease); }  /* beside the line, so its hover and ring never cross it */
+.toc [data-depth='1'] a { margin-left: 1.875rem; }
+.toc [data-depth='2'] a { margin-left: 2.625rem; }
+.toc a:hover { background: var(--hover); color: var(--fg); }
+.toc a:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+/* Heavier without taking more room, so the list never moves. */
+.toc a[aria-current='location'] { color: var(--fg); -webkit-text-stroke: 0.35px currentColor; }
+.toc-line { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.toc-track { stroke: var(--border); }
+.toc-ink stop { stop-color: var(--primary); }
+.toc-dot { fill: var(--primary); stroke: var(--bg); stroke-width: 3; paint-order: stroke; }
+
+/* A small card under the contents: who changed the doc last, and a way back up. */
+.aside-card { margin-top: 1.25rem; padding: 0.75rem 0.875rem; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); font-size: 0.8125rem; line-height: 1.5; color: var(--fg-muted); }
+.aside-card strong { display: block; margin-bottom: 0.125rem; color: var(--fg); font-weight: 500; }
+.aside-card a { display: inline-flex; align-items: center; gap: 0.25rem; margin-top: 0.5rem; color: var(--fg-muted); text-decoration: none; }
+.aside-card a:hover { color: var(--fg); }
+
+/* Previous and next. */
+.reader-pager { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0.75rem; margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
+.reader-pager a { display: flex; flex-direction: column; gap: 0.125rem; padding: 0.875rem 1rem; border: 1px solid var(--border); border-radius: var(--r-lg); color: var(--fg); text-decoration: none; transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+.reader-pager a:hover { background: var(--muted); border-color: var(--border-strong); }
+.reader-pager a.next { text-align: right; grid-column: -2; }
+.reader-pager span { color: var(--fg-muted); font-size: 0.75rem; }
+.reader-pager strong { font-weight: 500; font-size: 0.9375rem; }
+.reader-foot { margin-top: 2.5rem; color: var(--fg-faint); font-size: 0.8125rem; }

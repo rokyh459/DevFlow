@@ -1,0 +1,106 @@
+/* ── Diagrams (```mermaid), drawn by DevFlow. */
+.diagram { margin: 1.5rem 0; padding: 1.25rem; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); overflow-x: auto; }
+.diagram svg { display: block; max-width: 100%; height: auto; margin-inline: auto; font: 500 13px/1 var(--ff); }
+.diagram svg.wide { min-width: 34rem; }
+.diagram text { fill: var(--fg); text-anchor: middle; }
+.diagram .d-label { text-anchor: middle; fill: var(--fg-muted); font-size: 12px; font-weight: 400; paint-order: stroke; stroke: var(--surface); stroke-width: 5px; }
+.diagram .beside { text-anchor: start; }
+.diagram .d-node { fill: var(--muted); stroke: var(--border-strong); stroke-width: 1; }
+.diagram .choice { stroke: var(--primary); stroke-dasharray: 5 3; }
+.diagram .d-edge { fill: none; stroke: var(--fg-faint); stroke-width: 1.25; }
+.diagram .dashed { stroke-dasharray: 4 4; }
+.diagram .thick { stroke-width: 2.5; }
+.tone-blue { --tone: oklch(0.58 0.16 257); }
+.tone-green { --tone: oklch(0.6 0.14 155); }
+.tone-amber { --tone: oklch(0.7 0.15 70); }
+.tone-red { --tone: oklch(0.6 0.19 25); }
+.diagram .d-node[class*='tone-'] { fill: color-mix(in oklab, var(--tone) 15%, var(--surface)); stroke: var(--tone); }
+.diagram marker path { fill: var(--fg-faint); }
+.diagram figcaption { margin-top: 0.75rem; }
+
+/* ── Live blocks: ::roadmap and ::tasks. */
+.live { margin: 1.5rem 0; }
+.live .empty, .missing { color: var(--fg-muted); }
+.roadmap { display: grid; gap: 1.5rem; }
+.roadmap h3 { margin: 0 0 0.25rem; display: flex; justify-content: space-between; align-items: baseline; font-size: 1rem; }
+.roadmap h3 .num, .roadmap .num { color: var(--fg-muted); font-size: 0.8125rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.roadmap section > p { margin: 0 0 0.5rem; color: var(--fg-muted); font-size: 0.875rem; }
+.roadmap ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
+.roadmap li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 4.5rem 2.5rem; gap: 0.75rem; align-items: center; margin: 0; padding: 0.625rem 1rem; font-size: 0.875rem; line-height: 1.5; }
+.roadmap li + li { margin: 0; border-top: 1px solid var(--border); }
+.roadmap li p { margin: 0; color: var(--fg-muted); font-size: 0.8125rem; }
+.roadmap .when { color: var(--fg-muted); font-size: 0.8125rem; }
+.roadmap .late .when { color: var(--danger); }
+.roadmap .num { text-align: right; }
+.dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; border: 1.5px solid var(--fg-faint); }
+.done > .dot { background: var(--success); border-color: var(--success); }
+.active > .dot { background: var(--primary); border-color: var(--primary); }
+.late > .dot { border-color: var(--danger); }
+.bar { height: 4px; border-radius: 9px; background: var(--muted); overflow: hidden; }
+.bar span { display: block; height: 100%; background: var(--success); }
+.key { color: var(--fg-muted); font-family: var(--ff-mono); font-size: 0.8125em; margin-right: 0.375rem; }
+@container (max-width: 34rem) {
+  .roadmap li { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .roadmap .when { grid-column: 2; grid-row: 2; }
+  .roadmap .bar { display: none; }
+}
+
+:is(.reader-wrap, .prose) :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--r-sm); }
+@media (prefers-reduced-motion: reduce) { .reader-wrap *, .reader-wrap *::before { transition: none !important; } }
+@media print {
+  :root { --bg: #fff; --surface: #fff; --muted: #f4f4f6; --fg: #111; --fg-muted: #555; --border: #ddd; color-scheme: light; }
+  .reader { display: block; padding: 0; }
+  .reader-aside, .reader-actions, .reader-pager, .code-copy { display: none !important; }
+  .prose :is(h2, h3) { break-after: avoid; }
+  .prose :is(figure, .callout, .code-block, .card, tr, li) { break-inside: avoid; }
+}
+/* Names cut off at the edge fade out, only when there is more. Browsers without scroll timelines keep the "…". */
+@supports (animation-timeline: scroll()) {
+  :is(.doc-nav a, .reader-pop > summary) span { text-overflow: clip; animation: fade-end linear both; animation-timeline: scroll(self inline); }
+}
+@keyframes fade-end { from, to { mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); } }
+
+/* Pictures, videos and embedded pages: centred, as wide as they were made. */
+.prose :is(.media, .embed) { margin: 1.5rem auto; max-width: 100%; }
+.prose .media :is(img, video) { display: block; width: 100%; height: auto; border-radius: var(--r-lg); background: var(--muted); }
+.prose .embed iframe { display: block; width: 100%; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--muted); }
+
+/* A drawing is shown at its own size, never stretched. */
+.prose img.drawing { width: auto; max-width: 100%; margin-inline: auto; background: none; }
+/* Drawings are saved dark on light; in the dark theme they are turned round, as Excalidraw does. */
+:host([data-theme='dark']) img.drawing { filter: invert(0.93) hue-rotate(180deg); }
+@media (prefers-color-scheme: dark) { :root img.drawing { filter: invert(0.93) hue-rotate(180deg); } }
+
+/* A file in the text: its name and size; a click downloads it. */
+.file-chip { display: inline-flex; gap: 0.375rem; align-items: center; max-width: 100%; padding: 0.125rem 0.5rem; border: 1px solid var(--border); border-radius: var(--r-md, 6px); background: var(--surface); color: var(--fg); font-size: 0.8125rem; font-weight: 500; line-height: 1.4; text-decoration: none; vertical-align: baseline; }
+a.file-chip:hover { border-color: var(--border-strong, var(--border)); background: var(--hover, var(--surface)); text-decoration: none; }
+.file-chip > span:not(.file-chip-icon, .file-chip-size, .store-mark) { overflow: hidden; min-width: 0; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.file-chip-icon { display: inline-grid; flex: none; color: var(--fg-muted); }
+.file-chip-icon svg { width: 0.875rem; height: 0.875rem; }
+.file-chip-size { flex: none; color: var(--fg-muted); font-size: 0.75rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.file-chip.missing { border-style: dashed; color: var(--fg-muted); }
+
+/* Where an attached file is kept: beside a chip's size, or on the corner of a picture or video. */
+.store-mark { display: inline-grid; flex: none; color: var(--fg-muted); }
+.store-mark svg { width: 0.75rem; height: 0.75rem; }
+.prose .media, .kept-media { position: relative; }
+.kept-media { display: block; width: fit-content; max-width: 100%; }
+:is(.media, .kept-media) > .store-mark { position: absolute; top: 0.5rem; left: 0.5rem; padding: 0.3125rem; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+
+/* An ER diagram (core/erd/svg.ts). */
+.diagram svg.erd-svg { max-height: 44rem; overflow: hidden; }
+.erd-svg text { text-anchor: start; dominant-baseline: central; }
+.erd-svg .e-card { fill: var(--surface); stroke: var(--border-strong); }
+.erd-svg .e-head { --tone: var(--fg-faint); fill: color-mix(in oklab, var(--tone) 16%, var(--surface)); }
+.erd-svg .tone-blue { --tone: var(--primary); } .erd-svg .tone-green { --tone: var(--success); } .erd-svg .tone-amber { --tone: var(--warning); } .erd-svg .tone-violet { --tone: var(--important); } .erd-svg .tone-red { --tone: var(--danger); }
+.erd-svg .e-tie { fill: none; stroke: var(--fg-faint); stroke-width: 1.5; }
+.erd-svg .e-name { font-weight: 600; font-size: 14px; }
+.erd-svg .e-may { fill: var(--fg-muted); }
+.erd-svg .e-type { text-anchor: end; fill: var(--fg-faint); font: 400 11px/1 var(--ff-mono); }
+.erd-svg .e-key { fill: var(--warning); } .erd-svg .e-link { fill: var(--primary); }
+/* So many tables that they are only shapes: solid ones, with the lines behind them. */
+.erd-svg.far .e-card { fill: color-mix(in oklab, var(--fg) 20%, var(--surface)); stroke: none; }
+.erd-svg.far .e-head { --tone: var(--fg); fill: color-mix(in oklab, var(--tone) 42%, var(--surface)); }
+.erd-svg.far .tone-blue { --tone: var(--primary); } .erd-svg.far .tone-green { --tone: var(--success); } .erd-svg.far .tone-amber { --tone: var(--warning); } .erd-svg.far .tone-violet { --tone: var(--important); } .erd-svg.far .tone-red { --tone: var(--danger); }
+.erd-svg.far .e-tie { stroke-width: 6; opacity: 0.35; }
+.erd-svg.far .e-name { font-size: 20px; }

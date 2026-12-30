@@ -1,0 +1,62 @@
+/* ── GitHub ── */
+.gh { flex: none; color: var(--text-faint); }
+.gh.open { color: var(--green); }
+.gh.closed { color: var(--red); }
+.gh.merged { color: var(--accent-text); }
+.gh-row { min-height: 3.25rem; }
+.checks { display: inline-flex; align-items: center; gap: 4px; font: var(--t-meta); white-space: nowrap; }
+.checks.ok { color: var(--green); }
+.checks.bad { color: var(--red); }
+.repo-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-3); font: var(--t-meta); color: var(--text-muted); }
+.repo-line .mono { font-size: 0.8125rem; color: var(--text); }
+.readme { padding: var(--s-6) var(--s-8); }
+.pr-facts { display: grid; gap: var(--s-1); font: var(--t-meta); }
+.pr-facts p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); overflow-wrap: anywhere; }
+.pr-facts .mono { font-size: var(--fs-xs); }
+.add { color: var(--green); } .del { color: var(--red); }
+.labels { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+.gh-label { display: inline-flex; align-items: center; gap: 6px; padding: 1px var(--s-2); border: 1px solid var(--border-muted); border-radius: var(--r-pill); font: var(--t-meta); }
+.gh-label i { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1px oklch(0.5 0 0 / 0.25); }
+.gh-comment { display: grid; gap: var(--s-2); padding: var(--s-3) 0; border-top: 1px solid var(--border-muted); }
+.gh-comment header { display: flex; align-items: center; gap: var(--s-2); font: var(--t-meta); }
+.gh-comment strong { font-weight: 600; }
+.avatars { display: inline-flex; }
+.avatars .avatar + .avatar { margin-left: -6px; }
+
+/* ── Snippets, capture, agents ── */
+.snippet-card { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; gap: var(--s-2); padding: var(--s-3) var(--s-4) var(--s-3); }
+.snippet-card header { display: flex; align-items: center; gap: 2px; }
+.snippet-card h3 { flex: 1; min-width: 0; font: var(--t-strong); overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.snippet-card pre { margin: 0; padding: var(--s-3); border-radius: var(--r-control); background: var(--bg-sunk); font: var(--t-mono); overflow: hidden; }
+/* Long lines fade out at the edge instead of being cut through a letter. */
+.snippet-card code { display: block; mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); }
+.snippet-card p { font: var(--t-meta); }
+.add-form { display: grid; gap: var(--s-4); max-width: 36rem; padding: var(--s-5); }
+.add-form footer { display: flex; justify-content: flex-end; }
+
+@media (max-width: 70rem) {
+  .home-grid { grid-template-columns: minmax(0, 1fr); }
+  .home-grid > .stack:not(:empty) { display: contents; }
+  .home-feed { order: 1; }
+}
+/* Four in a row only where each has room for its words; else two and two, never three and one. */
+.home-stats-box { container: home-stats / inline-size; }
+@container home-stats (max-width: 46rem) { .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); } }
+@media (max-width: 56rem) {
+  .doc-editor { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .doc-editor > textarea { height: 24rem; }
+  .versions { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .path { grid-auto-columns: min(19rem, 85vw); }
+  .gantt { --label: 9rem; }
+  .toolbar-search { flex: 1 1 10rem; width: auto; max-width: none; }
+  .gh-row .row-meta { padding-left: calc(1rem + var(--s-3)); }
+  .gh-row > .gh-main { flex: 1 1 calc(100% - 2.5rem); }
+}
+
+.form-grid > * { min-width: 0; }
+.links .dropdown-trigger { width: auto; }
+.board-card .size { min-width: 0; }
+
+.ds-arts { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: var(--s-6) var(--s-4); margin-top: var(--s-6); }
+.ds-arts figure { display: grid; justify-items: center; gap: var(--s-2); margin: 0; }
+.ds-arts figcaption { font: var(--t-mono); color: var(--text-muted); }

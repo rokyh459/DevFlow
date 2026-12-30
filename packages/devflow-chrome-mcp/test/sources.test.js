@@ -51,10 +51,41 @@ test('how often to look is remembered, also at another place, until it stops lis
   assert.equal((await ask('State', id)).every, 300)
   await ask('Link', id, { path: path.join(at, 'b.md') })
   assert.equal(await every(), 300)
-  for (const bad of [-1, 1.5, '60', 1e9, null]) await assert.rejects(ask('Every', id, { every: bad }), /how often/)
+  await ask('Every', id, { every: null })
+  assert.equal(await every(), undefined)
+  await ask('Every', id, { every: 300 })
+  for (const bad of [-1, 1.5, '60', 1e9, undefined]) await assert.rejects(ask('Every', id, { every: bad }), /how often/)
   await ask('Unlink', id)
   await ask('Link', id, { path: path.join(at, 'a.md') })
   assert.equal(await every(), undefined)
+  await ask('Unlink', id)
+})
+
+test('whether changes are applied by themselves is kept, also at another place, and forgotten with null', async () => {
+  const at = make('auto', { 'a.md': 'a', 'b.md': 'b' }), id = newId(), auto = async () => (await ask('State', id)).auto
+  await ask('Link', id, { path: path.join(at, 'a.md') })
+  assert.equal(await auto(), undefined)
+  await ask('Auto', id, { auto: true })
+  await ask('Link', id, { path: path.join(at, 'b.md') })
+  assert.equal(await auto(), true)
+  await ask('Auto', id, { auto: false })
+  assert.equal(await auto(), false)
+  for (const bad of ['yes', 1, undefined]) await assert.rejects(ask('Auto', id, { auto: bad }), /applied by themselves/)
+  await ask('Auto', id, { auto: null })
+  assert.equal(await auto(), undefined)
+  await ask('Unlink', id)
+})
+
+test('what a deleted file does is kept, and forgotten with null', async () => {
+  const at = make('gone', { 'a.md': 'a' }), id = newId(), gone = async () => (await ask('State', id)).gone
+  await ask('Link', id, { path: at })
+  assert.equal(await gone(), undefined)
+  await ask('Gone', id, { gone: 'trash' })
+  await ask('Link', id, { path: at })
+  assert.equal(await gone(), 'trash')
+  for (const bad of ['delete', true, undefined]) await assert.rejects(ask('Gone', id, { gone: bad }), /file is deleted/)
+  await ask('Gone', id, { gone: null })
+  assert.equal(await gone(), undefined)
   await ask('Unlink', id)
 })
 
@@ -74,6 +105,24 @@ test('a folder lists every file below it, and leaves out what isn’t its own', 
   assert.equal((await files(id))['a.md'], undefined)
   await ask('Skip', id, { file: 'a.md', off: false })
   assert.ok((await files(id))['a.md'])
+})
+
+test('a stamp stays the same until a file, what is left alone or what was agreed on changes', async () => {
+  const at = make('stamps', { 'a.md': 'a', 'deep/b.md': 'b' }), id = newId(), stamp = async () => (await handleLocal({ op: 'local.sourceStamps', links: [id] })).stamps[id]
+  await ask('Link', id, { path: at })
+  const all = [await stamp()], next = async () => { const s = await stamp(); assert.equal(await stamp(), s); assert.ok(!all.includes(s)); all.push(s) }
+  assert.equal((await ask('State', id)).stamp, all[0])
+  writeFileSync(path.join(at, 'deep/b.md'), 'B'); await next()
+  writeFileSync(path.join(at, 'deep/c.md'), 'c'); await next()
+  rmSync(path.join(at, 'a.md')); await next()
+  await ask('Skip', id, { file: 'deep/c.md', off: true }); await next()
+  writeFileSync(path.join(at, 'deep/c.md'), 'not listened to')
+  assert.equal(await stamp(), all.at(-1))
+  await ask('Settle', id, { files: [{ path: 'deep/b.md', base: { disk: sha('B'), app: 'x' } }] }); await next()
+  rmSync(at, { recursive: true })
+  assert.equal(await stamp(), null)
+  await ask('Unlink', id)
+  assert.equal(await stamp(), null)
 })
 
 test('a folder that is gone or can’t be read is an error, never a folder of deleted files', async () => {

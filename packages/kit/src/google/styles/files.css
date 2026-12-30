@@ -1,0 +1,61 @@
+/* The pages of the connected Google services. */
+.g-agents { color: var(--text-faint); text-decoration: none; }
+@media (hover: hover) { .g-agents:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; } }
+.g-name { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.g-more { display: grid; justify-items: center; padding: var(--s-3) 0; }
+.g-note { font: var(--t-meta); }
+.g-trouble { flex: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-4); }
+
+/* Suggested people under an address field. */
+.g-people { padding: var(--s-1); }
+
+/* ── Files ── */
+.g-folder { color: var(--accent-text); }
+.g-in-project { display: inline-flex; align-items: center; gap: 4px; color: var(--text); }
+.g-star { flex: none; color: var(--amber); }
+.g-scope { align-items: center; background: var(--bg-raised); border: 1px solid var(--border); }
+.g-scope-icon { width: 2.25rem; height: 2.25rem; }
+.g-scope-icon svg { margin: 0; }
+.g-scope-text { flex: 1; min-width: 0; }
+.g-scope strong { font-weight: 600; }
+.g-scope p { max-width: 100ch; color: var(--text-muted); text-wrap: balance; }
+.g-scope .btn { flex: none; }
+.g-path { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); font: var(--t-strong); color: var(--text-muted); }
+.g-path :is(a, button) { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: none; cursor: pointer; }
+.g-path :is(a, button):hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.g-path [aria-current] { color: var(--text); }
+.g-path svg { color: var(--text-faint); }
+.g-folders { display: grid; max-height: 20rem; overflow-y: auto; margin-top: var(--s-3); }
+.g-folders > button:not(.btn) { display: flex; align-items: center; gap: var(--s-3); min-height: 2.5rem; padding: 0 var(--s-3); border: 0; border-radius: var(--r-control); background: none; color: var(--text); font: var(--t-body); text-align: left; cursor: pointer; }
+.g-folders > button:not(.btn) > span { flex: 1; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+@media (hover: hover) { .g-folders > button:not(.btn):hover { background: var(--bg-hover); } }
+.g-plain { grid-template-columns: minmax(0, 1fr); }
+
+/* ── Google's own editor. It is always a light page, so the frame is white while it loads, in the dark theme too. ── */
+.g-editor { display: grid; gap: var(--s-2); }
+.g-editor iframe { display: block; width: 100%; height: calc(100dvh - 10rem); min-height: 28rem; border: 1px solid var(--border-muted); border-radius: var(--r-item); background: #fff; }
+.g-editor p { font: var(--t-meta); color: var(--text-faint); }
+.g-editor a { color: var(--text-muted); }
+
+/* ── A Sheet ── */
+.g-sheet { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
+.g-cell-bar { display: flex; align-items: center; gap: var(--s-3); min-height: 2.25rem; padding: 0 var(--s-3); border-radius: var(--r-control); background: var(--bg-sunk); }
+.g-cell-bar .key { min-width: 2.5rem; }
+.g-cell-text { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.g-grid { height: calc(100dvh - 15rem); min-height: 20rem; border: 1px solid var(--border-muted); border-radius: var(--r-popover); background: var(--bg); overflow: hidden; }
+.g-grid table { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.g-grid :is(th, td) { height: 2rem; padding: 0 var(--s-2); border-right: 1px solid var(--border-muted); border-bottom: 1px solid var(--border-muted); }
+.g-grid th { position: sticky; z-index: 1; background: var(--bg-sunk); color: var(--text-faint); font: var(--t-meta); text-align: center; }
+.g-grid thead th { top: 0; }
+.g-grid tbody th { left: 0; min-width: 3rem; }
+.g-grid thead th:first-child { left: 0; z-index: 2; }
+.g-grid th[data-on] { color: var(--text); background: var(--bg-hover); }
+.g-grid td { position: relative; min-width: 7rem; max-width: 18rem; overflow: hidden; white-space: nowrap; cursor: cell; }
+.g-grid td > .fade-end { display: block; }
+.g-grid td[data-number] { text-align: right; }
+.g-grid td[aria-selected='true'] { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
+.g-grid td input { position: absolute; inset: 0; width: 100%; padding: 0 var(--s-2); border: 0; outline: 2px solid var(--accent); outline-offset: -2px; background: var(--bg-raised); color: var(--text); font: inherit; }
+.g-sheet-tabs { display: flex; gap: var(--s-1); overflow-x: auto; }
+.g-sheet-tabs button { flex: none; height: var(--control-h-s); padding: 0 var(--s-3); border: 0; border-radius: var(--r-control); background: none; color: var(--text-muted); font: var(--t-meta); font-weight: 500; cursor: pointer; }
+.g-sheet-tabs [aria-selected='true'] { background: var(--bg-raised); color: var(--text); box-shadow: var(--shadow-s); }
+@media (hover: hover) { .g-sheet-tabs button:hover { color: var(--text); } }

@@ -1,0 +1,44 @@
+/* ════════════════════════════ Buttons ════════════════════════════ */
+.btn {
+  --btn-bg: var(--bg-raised); --btn-fg: var(--text); --btn-border: var(--border); --btn-hover: var(--bg-hover);
+  position: relative; overflow: hidden; isolation: isolate;
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); flex: none;
+  height: var(--control-h); padding: 0 var(--s-4); border: 1px solid var(--btn-border); border-radius: var(--r-control);
+  background: var(--btn-bg); color: var(--btn-fg); box-shadow: var(--shadow-s);
+  font: var(--t-strong); white-space: nowrap; text-decoration: none; cursor: pointer; user-select: none;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  transition: background-color var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out), transform var(--dur-3) var(--ease-spring);
+}
+.btn svg { flex: none; }
+.btn .btn-label { display: inline-flex; align-items: center; min-width: 0; }
+.btn.primary { --btn-bg: var(--primary); --btn-fg: var(--on-primary); --btn-border: var(--primary); --btn-hover: var(--primary-hover); }
+.btn.accent { --btn-bg: var(--accent); --btn-fg: var(--on-accent); --btn-border: transparent; --btn-hover: var(--accent-hover); background: var(--accent-gradient); }
+.btn.ghost { --btn-bg: transparent; --btn-border: transparent; --btn-fg: var(--text-muted); box-shadow: none; }
+.btn.danger { --btn-fg: var(--red); }
+.btn.danger.solid { --btn-bg: var(--red-fill); --btn-border: var(--red-fill); --btn-fg: var(--on-red); --btn-hover: color-mix(in oklch, var(--red-fill) 85%, black); }
+.btn.small { height: var(--control-h-s); padding: 0 var(--s-3); font: var(--t-meta); font-weight: 500; gap: var(--s-1); border-radius: calc(var(--r-control) - 2px); }
+.btn.large { height: var(--control-h-l); padding: 0 var(--s-5); font-size: var(--fs-m); border-radius: calc(var(--r-control) + 2px); }
+.btn.icon { width: var(--control-h); padding: 0; }
+.btn.icon.small { width: var(--control-h-s); }
+.btn.block { width: 100%; }
+@media (hover: hover) {
+  .btn:not(:disabled):not([aria-disabled='true']):hover { background-color: var(--btn-hover); }
+  .btn.accent:not(:disabled):hover { background: var(--accent-gradient); filter: brightness(1.08); }
+  .btn.ghost:not(:disabled):hover { --btn-fg: var(--text); }
+  .btn:not(.ghost):not(:disabled):hover { box-shadow: var(--shadow-m); }
+}
+/* Press: sink a little, snap back with a spring when released. */
+.btn:not(:disabled):active, .btn[data-pressed='true'] { transform: scale(0.965); transition-duration: var(--dur-1); transition-timing-function: var(--ease-out); box-shadow: var(--inset); }
+/* Disabled: a flat, quiet surface in both themes rather than a faded copy of the colour (which read as muddy grey). */
+.btn:disabled, .btn[aria-disabled='true'] {
+  --btn-bg: var(--bg-sunk); --btn-fg: var(--text-faint); --btn-border: var(--border-muted);
+  background: var(--btn-bg); cursor: not-allowed; box-shadow: none; filter: none;
+}
+.btn.ghost:disabled, .btn.ghost[aria-disabled='true'] { --btn-bg: transparent; --btn-border: transparent; }
+.btn.loading { cursor: progress; }
+.btn.loading .btn-label { opacity: 0.7; }
+.ripple { position: absolute; z-index: -1; border-radius: 50%; background: currentColor; pointer-events: none; animation: ripple 0.6s var(--ease-out) forwards; }
+.spinner { width: 1em; height: 1em; flex: none; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.7s linear infinite; }
+.link-btn { padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; font-weight: 500; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.link-btn:disabled { color: var(--text-faint); cursor: not-allowed; }

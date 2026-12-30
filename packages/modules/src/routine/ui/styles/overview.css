@@ -1,0 +1,83 @@
+/* How the day stands, what is next, and the week. */
+.ring { position: relative; flex: none; display: grid; place-items: center; width: var(--ring, 2.25rem); aspect-ratio: 1; font-variant-numeric: tabular-nums; }
+.ring > svg:first-child { position: absolute; inset: 0; width: 100%; height: 100%; rotate: -90deg; }
+.ring circle { fill: none; stroke: var(--track); stroke-width: var(--ring-w, 3); }
+.ring circle + circle { stroke: var(--green); stroke-linecap: round; transition: stroke-dasharray var(--dur-3) var(--ease-out); }
+.day-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4) var(--s-5); }
+.day-stand:empty { display: none; }
+.day-stand .ring { --ring: 5rem; color: var(--text-muted); font: var(--t-meta); }
+.day-stand .ring[data-full] { color: var(--green); }
+.day-stand b { font: var(--t-page); color: var(--text); }
+.day-say { flex: 1 1 11rem; min-width: 0; }
+.day-say h2 { font: var(--t-page); }
+.day-say p { margin-top: var(--s-1); color: var(--text-muted); overflow-wrap: anywhere; }
+.day-week { display: grid; grid-template-columns: repeat(7, minmax(0, 3.25rem)); gap: var(--s-1); padding-left: var(--s-5); border-left: 1px solid var(--border-muted); }
+.day-week button { display: grid; justify-items: center; gap: var(--s-1); padding: var(--s-2) 0; border: 0; border-radius: var(--r-control); background: none; color: var(--text-muted); font: var(--t-meta); cursor: pointer; transition: background-color var(--dur-2) var(--ease-out); }
+.day-week button .ring { color: var(--text); font-weight: 500; }
+.day-week button[data-today] > :first-child { color: var(--accent-text); font-weight: 600; }
+.day-week button[aria-current] { background: var(--bg-selected); color: var(--text); }
+.day-week button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (hover: hover) { .day-week button:not([aria-current]):hover { background: var(--bg-hover); } }
+@container (max-width: 28rem) { .day-summary > .btn { flex: 1 1 100%; } }
+@container (max-width: 52rem) { .day-week { flex: 1 1 100%; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: var(--s-3) 0 0; border-left: 0; border-top: 1px solid var(--border-muted); } }
+.block-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--s-2); }
+
+.plan { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); min-width: 0; }
+.plan-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s-3); color: var(--text-muted); font: var(--t-meta); font-variant-numeric: tabular-nums; }
+.plan-head h2 { font: var(--t-title); color: var(--text); }
+.plan-head p { grid-row: 2; }
+.plan-head .btn { grid-area: 1 / 2 / span 2; }
+.plan-head b { font-weight: 600; color: var(--text); }
+.plan-head [data-over] b { color: var(--red); }
+/* The hours there are, small: what is over, what is taken, and now. */
+.plan-strip > div { position: relative; height: 10px; border-radius: var(--r-pill); background: var(--track); overflow: hidden; }
+.plan-strip i { --tone: var(--accent); position: absolute; inset-block: 0; background: var(--tone); box-shadow: 0 0 0 1px var(--bg); }
+.plan-strip i[data-over] { background: repeating-linear-gradient(135deg, transparent 0 4px, var(--track) 4px 6px); box-shadow: none; }
+.plan-strip i[data-now] { width: 2px; background: var(--red); }
+.plan-strip p { display: flex; justify-content: space-between; margin-top: var(--s-1); font: var(--t-meta); font-size: var(--fs-2xs); color: var(--text-faint); }
+.plan-hours { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); margin-bottom: calc(-1 * var(--s-2)); font: var(--t-meta); color: var(--text-faint); }
+.plan-hours h3 { font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
+.plan-tray { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s-1); margin-inline: calc(-1 * var(--s-2)); }
+.plan-tray h3 { display: flex; gap: var(--s-3); width: 100%; padding-inline: var(--s-2); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
+.plan-tray ul { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; margin: 0; padding: 0; list-style: none; }
+/* All of them scroll by themselves, so the hours stay near. */
+.plan-tray ul[data-all] { max-height: 18rem; overflow-y: auto; }
+.plan-tray li { display: flex; align-items: center; gap: var(--s-2); min-height: 2.25rem; padding: 0 var(--s-1) 0 var(--s-2); border-radius: var(--r-control); }
+.plan-tray li[draggable='true'] { cursor: grab; }
+.plan-tray [data-done] .plan-name { color: var(--text-muted); }
+.plan-name { flex: 1; min-width: 0; padding: var(--s-1) 0; border: 0; border-radius: 4px; background: none; color: var(--text); font: var(--t-body); text-align: left; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; cursor: pointer; }
+.plan-name:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+@media (hover: hover) { .plan-tray li:hover { background: var(--bg-hover); } }
+.plan-trouble { font: var(--t-meta); color: var(--text-muted); }
+.plan-allday { display: flex; flex-wrap: wrap; gap: var(--s-1); margin: 0; padding: 0; list-style: none; }
+.plan-allday button { --tone: var(--accent); padding: 2px var(--s-2); border: 0; border-radius: 6px; background: color-mix(in oklab, var(--tone) 24%, var(--bg)); color: var(--text); font: var(--t-meta); cursor: pointer; }
+
+.plan-scroll { height: clamp(22rem, 100dvh - 20rem, 46rem); margin: 0 calc(-1 * var(--s-5)) calc(-1 * var(--s-5)); border-top: 1px solid var(--border-muted); border-radius: 0 0 calc(var(--r-card) - 1px) calc(var(--r-card) - 1px); overflow: hidden; }
+.plan-scroll > .scroll-area-glass { height: 100%; }
+.plan-line { position: relative; height: 84rem; }
+.plan-hour { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--border-muted); pointer-events: none; }
+.plan-hour span { position: absolute; top: 2px; left: var(--s-2); font: var(--t-meta); font-size: var(--fs-2xs); color: var(--text-faint); white-space: nowrap; }
+.plan-grid { position: absolute; inset: 0 var(--s-1) 0 4.25rem; cursor: copy; }
+.plan-off { position: absolute; left: -4.25rem; right: calc(-1 * var(--s-1)); background: color-mix(in oklab, var(--text) 4%, transparent); pointer-events: none; }
+.plan-block {
+  --tone: var(--accent);
+  position: absolute; display: grid; align-content: start; padding: 3px var(--s-2); border: 0; border-left: 3px solid var(--tone); border-radius: 6px; overflow: hidden;
+  background: color-mix(in oklab, var(--tone) 22%, var(--bg)); color: var(--text); font: var(--t-meta); text-align: left; cursor: grab; user-select: none;
+}
+.plan-block[data-fixed] { cursor: pointer; }
+.plan-block[data-kind='event'] { border-left-style: dotted; }
+.plan-block[data-kind='habit'] { --tone: var(--green); }
+.plan-block strong { font-weight: 500; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
+.plan-block > span { color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
+.plan-block[data-short] { display: flex; align-items: center; gap: var(--s-2); padding-block: 0; }
+.plan-block[data-short] strong { white-space: nowrap; }
+.plan-block[data-done] { background: color-mix(in oklab, var(--tone) 10%, var(--bg)); color: var(--text-muted); }
+.plan-block[data-done] strong { text-decoration: line-through; }
+.plan-block[data-clash] { box-shadow: inset 0 0 0 1px var(--amber); }
+.plan-block[data-held] { z-index: 2; cursor: grabbing; box-shadow: var(--shadow-l); }
+.plan-block:focus-visible { z-index: 3; outline: 2px solid var(--focus); outline-offset: 1px; }
+.plan-size { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; }
+@media (hover: hover) { .plan-block:hover { background: color-mix(in oklab, var(--tone) 34%, var(--bg)); } }
+.plan-drop { position: absolute; left: 0; right: 3px; padding: 2px var(--s-2); border: 1.5px dashed var(--accent); border-radius: 6px; background: var(--accent-soft); color: var(--accent-text); font: var(--t-meta); font-style: normal; pointer-events: none; }
+.plan-now { position: absolute; left: -4px; right: 0; height: 2px; background: var(--red); pointer-events: none; }
+.plan-now b { position: absolute; right: 100%; top: 50%; translate: 0 -50%; padding: 1px 6px; border-radius: var(--r-pill); background: var(--red); color: var(--bg); font: var(--t-meta); font-size: var(--fs-2xs); font-weight: 600; font-style: normal; white-space: nowrap; }

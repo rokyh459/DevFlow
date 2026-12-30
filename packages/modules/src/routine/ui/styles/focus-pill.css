@@ -1,0 +1,10 @@
+/* The focus timer where a person dragged it (float.ts). --x and --y: how far across and down, so it is always inside the window. */
+.focus-pill { cursor: grab; touch-action: none; user-select: none; }
+.focus-pill[data-placed] {
+  position: fixed; z-index: 95; left: calc(12px + var(--x) * (100% - 24px)); top: calc(12px + var(--y) * (100% - 24px));
+  translate: calc(var(--x) * -100%) calc(var(--y) * -100%); width: max-content; max-width: min(22rem, calc(100vw - 24px));
+}
+.focus-pill[data-held], .focus-pill[data-held] * { cursor: grabbing; }
+.focus-grip { flex: none; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; margin-left: calc(-1 * var(--s-1)); padding: 0; border: 0; border-radius: var(--r-xs); background: none; color: var(--accent-text); cursor: inherit; }
+.focus-pill[data-break] .focus-grip { color: var(--green); }
+@media (hover: hover) { .focus-grip:hover { background: var(--bg-hover); } }

@@ -1,0 +1,117 @@
+/* ── Prose */
+/* Outfit has no italics of its own: the browser slants it (the app turns that off elsewhere). */
+.prose { min-width: 0; overflow-wrap: break-word; font-synthesis-style: auto; }
+.prose > :first-child { margin-top: 0; }
+.prose > :last-child { margin-bottom: 0; }
+.prose :is(h1, h2, h3, h4) { scroll-margin-top: 4rem; color: var(--fg); font-weight: 600; line-height: 1.3; text-wrap: balance; }
+.prose h1 { margin: 2.5rem 0 1rem; font-size: 1.5rem; }
+.prose h2 { margin: 3rem 0 1rem; font-size: 1.25rem; letter-spacing: -0.01em; }
+.prose h3 { margin: 2rem 0 0.75rem; font-size: 1.125rem; }
+.prose h4 { margin: 1.5rem 0 0.5rem; font-size: 1rem; }
+.prose :is(p, ul, ol, table, blockquote) { margin: 1rem 0; }
+.prose a:not(.card) { color: var(--primary); font-weight: 500; text-decoration: underline; text-decoration-color: color-mix(in oklab, var(--primary) 40%, transparent); text-underline-offset: 0.2em; }
+.prose a:not(.card):hover { text-decoration-color: var(--primary); }
+.prose :is(h1, h2, h3, h4) a { color: inherit; font-weight: inherit; text-decoration: none; }
+.prose strong { font-weight: 600; }
+.prose :is(ul, ol) { padding-left: 1.5rem; }
+.prose li + li { margin-top: 0.5rem; }
+.prose li > :is(ul, ol) { margin: 0.5rem 0; }
+.prose li > p { margin: 0.5rem 0; }
+.prose li::marker { color: var(--fg-muted); }
+.prose li:has(> input[type='checkbox']:first-child, > p:first-child > input[type='checkbox']:first-child) { list-style: none; margin-left: -1.375rem; }
+.prose input[type='checkbox'] { margin: 0 0.5rem 0 0; accent-color: var(--primary); vertical-align: -0.1em; }
+.prose blockquote { padding-left: 1rem; border-left: 4px solid var(--border); color: var(--fg-muted); }
+.prose hr { margin: 2.5rem 0; border: 0; border-top: 1px solid var(--border); }
+.prose img { display: block; max-width: 100%; height: auto; border-radius: var(--r-lg); }
+.prose :not(pre) > code { padding: 0.125em 0.375em; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--muted); color: var(--fg); font-family: var(--ff-mono); font-size: 0.875em; }
+.prose kbd { padding: 0.05em 0.4em; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: var(--r-sm); background: var(--surface); font-family: var(--ff-mono); font-size: 0.8125em; }
+.prose table { display: block; width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 0.875rem; line-height: 1.6; font-variant-numeric: tabular-nums; }
+.prose :is(th, td) { padding: 0.5rem 0.75rem; border: 1px solid var(--border); text-align: left; vertical-align: top; }
+.prose th { background: var(--muted); font-weight: 600; }
+.prose :is(th, td)[align='right'] { text-align: right; }
+.prose :is(th, td)[align='center'] { text-align: center; }
+.prose figure { margin: 1.5rem 0; }
+.prose figcaption { margin-top: 0.5rem; color: var(--fg-muted); font-size: 0.875rem; text-align: center; }
+
+/* ── Callouts: a tint and an icon in the tone's colour, the text beside it. From > [!NOTE] and friends. */
+.callout { --tone: var(--primary); --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 16v-4M12 8h.01'/%3E%3C/svg%3E"); position: relative; margin: 1.25rem 0; padding: 0.75rem 1rem 0.75rem 2.75rem; border: 1px solid color-mix(in oklab, var(--tone) 22%, transparent); border-radius: var(--r-lg); background: color-mix(in oklab, var(--tone) 8%, transparent); color: var(--fg); font-size: 0.9375rem; line-height: 1.6; }
+.callout::before { content: ''; position: absolute; left: 1rem; top: calc(0.75rem + 0.8em - 0.5625rem); width: 1.125rem; height: 1.125rem; background: var(--tone); mask: var(--icon) center / contain no-repeat; }
+.prose .callout > * { margin: 0; }
+.prose .callout > * + * { margin-top: 0.5rem; }
+.callout-success { --tone: var(--success); --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4'/%3E%3C/svg%3E"); }
+.callout-important { --tone: var(--important); --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM12 7v2M12 13h.01'/%3E%3C/svg%3E"); }
+.callout-warning { --tone: var(--warning); --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01'/%3E%3C/svg%3E"); }
+.callout-danger { --tone: var(--danger); --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16h.01M12 8v4M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z'/%3E%3C/svg%3E"); }
+
+/* ── Tabs: a strip of names, the open one raised. Without a script every panel shows under its title. */
+.tabs { margin: 1.25rem 0; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
+.tabs-panel { padding: 1rem; }
+.tabs-panel + .tabs-panel { border-top: 1px solid var(--border); }
+.tabs-title { margin: 0 0 0.5rem; color: var(--fg-muted); font-size: 0.875rem; font-weight: 600; }
+.tabs[data-enhanced] .tabs-title { display: none; }
+.tabs[data-enhanced] .tabs-panel + .tabs-panel { border-top: 0; }
+/* As in a browser: the open tab is one piece with the page under it and flares out at its feet; the others lie flat on a
+   darker strip with a hairline between them, and a soft shape under the one pointed at. */
+.tabs-list { display: flex; align-items: flex-end; height: 2.625rem; padding: 0 0.625rem; background: light-dark(oklch(0.925 calc(0.007 * var(--df-grey-c, 1)) var(--df-hue, 255)), oklch(0.16 calc(0.007 * var(--df-grey-c, 1)) var(--df-hue, 255))); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.tabs-tab { position: relative; isolation: isolate; flex: none; min-width: 6.5rem; max-width: 15rem; height: 2.125rem; padding: 0 0.75rem; border: 0; border-radius: 10px 10px 0 0; background: none; color: var(--fg-muted); font: 500 0.8125rem/2.125rem var(--ff); text-align: left; white-space: nowrap; cursor: pointer; transition: color var(--dur) var(--ease); }
+.tabs-tab:hover { color: var(--fg); }
+.tabs-tab:not([aria-selected='true'])::before { content: ''; position: absolute; z-index: -1; inset: 0 2px 5px; border-radius: var(--r-md); background: color-mix(in oklab, var(--fg) 9%, transparent); opacity: 0; transition: opacity var(--dur) var(--ease); }
+.tabs-tab:not([aria-selected='true']):hover::before { opacity: 1; }
+.tabs-tab:not([aria-selected='true'])::after { content: ''; position: absolute; right: 0; top: 0.5rem; width: 1px; height: 0.875rem; background: var(--border-strong); transition: opacity var(--dur) var(--ease); }
+.tabs-tab:is(:hover, :has(+ .tabs-tab:hover), :has(+ [aria-selected='true']))::after { opacity: 0; }
+.tabs-tab[aria-selected='true'] { z-index: 1; background: var(--surface); color: var(--fg); }
+.tabs-tab[aria-selected='true']::before, .tabs-tab[aria-selected='true']::after { content: ''; position: absolute; bottom: 0; width: 10px; height: 10px; pointer-events: none; }
+.tabs-tab[aria-selected='true']::before { right: 100%; background: radial-gradient(circle at 0 0, transparent 9.5px, var(--surface) 10px); }
+.tabs-tab[aria-selected='true']::after { left: 100%; opacity: 1; background: radial-gradient(circle at 100% 0, transparent 9.5px, var(--surface) 10px); }
+.tabs-tab:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.tabs-panel > :first-child, .tabs-panel > .tabs-title + * { margin-top: 0; }
+.tabs-panel > :last-child { margin-bottom: 0; }
+/* A tab that is only code is the code: no box in a box. */
+.tabs-panel:has(> .tabs-title + .code-block:last-child) { padding: 0; }
+.tabs-panel > .tabs-title + .code-block:last-child { margin: 0; border: 0; border-radius: 0; }
+.tabs:not([data-enhanced]) .tabs-panel:has(> .tabs-title + .code-block:last-child) > .tabs-title { padding: 0.75rem 1rem 0; }
+
+/* ── Steps: each ### inside is numbered down a rail. */
+.steps { position: relative; margin: 1.5rem 0; padding-left: 3rem; counter-reset: step; }
+.steps::before { content: ''; position: absolute; top: 0.5rem; bottom: 0.5rem; left: calc(1rem - 0.5px); border-left: 1px solid var(--border); }
+.prose .steps h3 { position: relative; counter-increment: step; margin-top: 1.75rem; }
+.prose .steps > h3:first-child { margin-top: 0; }
+.prose .steps h3::before { content: counter(step); position: absolute; top: 50%; left: -3rem; display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; transform: translateY(-50%); border: 1px solid var(--border); border-radius: 50%; background: var(--muted); color: var(--fg); font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ── Accordion: a <details>, no script. Its arrow turns as it opens. */
+.accordion { margin: 0.75rem 0; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); interpolate-size: allow-keywords; }
+.accordion-summary { display: flex; align-items: center; gap: 0.5rem; padding: 0.625rem 1rem 0.625rem 0.75rem; border-radius: inherit; color: var(--fg); font-weight: 500; cursor: pointer; list-style: none; transition: background var(--dur) var(--ease); }
+.accordion-summary::-webkit-details-marker { display: none; }
+.accordion-summary:hover { background: var(--muted); }
+summary.accordion-summary::before { content: ''; flex: none; width: 1rem; height: 1rem; background: var(--fg-muted); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat; transition: rotate 0.2s var(--ease); }
+.accordion[open] > summary.accordion-summary::before { rotate: 90deg; }
+.accordion::details-content { height: 0; overflow: hidden; transition: height 0.25s var(--ease), content-visibility 0.25s allow-discrete; }
+.accordion[open]::details-content { height: auto; }
+.prose details.accordion > :not(summary) { margin: 0.625rem 1rem 0.625rem 2.25rem; }
+.prose details.accordion > summary + * { margin-top: 0.25rem; }
+.prose details.accordion > :last-child:not(summary) { margin-bottom: 0.875rem; }
+.prose .accordion + .accordion { margin-top: -0.25rem; }
+
+/* ── Cards: a grid; a card with a link is the link. */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 1rem; margin: 1.5rem 0; }
+.card { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; padding: 1rem; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); color: var(--fg); font-size: 0.875rem; line-height: 1.6; text-decoration: none; transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+a.card:hover { border-color: color-mix(in oklab, var(--border) 60%, var(--fg)); background: color-mix(in oklab, var(--surface) 70%, var(--muted)); }
+.card-title { color: var(--fg); font-weight: 600; }
+.card-desc { color: var(--fg-muted); }
+
+/* ── Code: on the surface, an optional title bar, a copy button on hover. */
+.code-block { position: relative; margin: 1.5rem 0; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
+.prose .code-title, .code-title { margin: 0; text-align: left; padding: 0.5rem 1rem; border-bottom: 1px solid var(--border); background: var(--muted); color: var(--fg-muted); font: 500 0.8125rem/1.5 var(--ff-mono); }
+.prose pre, .code-block pre { margin: 0; padding: 1rem; overflow-x: auto; background: var(--surface); color: var(--fg); font: 400 0.8125rem/1.65 var(--ff-mono); tab-size: 2; }
+.code-block pre { border: 0; border-radius: 0; }
+.prose > pre { border: 1px solid var(--border); border-radius: var(--r-lg); }
+.prose pre code { padding: 0; border: 0; background: none; color: inherit; font-size: inherit; }
+.code-copy { position: absolute; top: 0.375rem; right: 0.375rem; height: 1.75rem; padding: 0 0.5rem; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--fg-muted); font: 500 0.75rem/1 var(--ff); cursor: pointer; opacity: 0; transition: opacity var(--dur) var(--ease); }
+.code-block:hover .code-copy, .code-copy:focus-visible { opacity: 1; }
+@media (hover: none) { .code-copy { opacity: 1; } }
+.hljs-comment, .hljs-quote { color: var(--fg-faint); font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-built_in, .hljs-type, .hljs-literal, .hljs-meta { color: var(--primary); }
+.hljs-string, .hljs-attr, .hljs-symbol, .hljs-template-tag, .hljs-template-variable, .hljs-addition { color: var(--success); }
+.hljs-number, .hljs-regexp, .hljs-variable, .hljs-deletion { color: var(--danger); }
+.hljs-title, .hljs-section, .hljs-name, .hljs-selector-id, .hljs-selector-class { color: var(--fg); font-weight: 600; }
+.hljs-params, .hljs-property { color: var(--fg-muted); }

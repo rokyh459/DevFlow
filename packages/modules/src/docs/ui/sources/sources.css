@@ -1,0 +1,54 @@
+/* What changed in the file or folder a doc listens to: the bar over the doc, and the windows it opens. */
+.source-bar { flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4); }
+.source-bar > svg { margin-top: 0; }
+.notice.source-bar .source-bar-do svg { margin: 0; color: inherit; }
+.source-bar-text { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.source-bar-do { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-left: auto; }
+/* Over a doc that scrolls by itself, the bar has a row of its own. */
+@media (min-width: 64.01rem) { .page:has(> .source-bar):has(.doc-split) { grid-template-rows: auto auto minmax(0, 1fr); } }
+
+.source-now { display: flex; align-items: center; gap: var(--s-3); }
+.source-now > div { flex: 1; display: grid; gap: 1px; min-width: 0; }
+.source-now strong { font: var(--t-title); overflow-wrap: anywhere; }
+.source-now span { font: var(--t-meta); color: var(--text-muted); }
+.source-now > svg { flex: none; color: var(--tone); }
+.source-now[data-tone='green'] { --tone: var(--green); }
+.source-now[data-tone='blue'] { --tone: var(--blue); }
+.source-now[data-tone='amber'] { --tone: var(--amber); }
+.source-now[data-tone='grey'] { --tone: var(--text-faint); }
+.source-path { font: var(--t-mono); font-size: 0.75rem; overflow-wrap: anywhere; }
+.source-every { width: auto; max-width: 100%; }
+
+.source-review { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); min-width: 0; }
+.source-files { max-height: 28rem; overflow: auto; }
+.source-files ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.source-files button { display: grid; width: 100%; padding: var(--s-2) var(--s-3); border: 0; border-radius: var(--r-control); background: none; color: inherit; text-align: left; cursor: pointer; }
+.source-files strong { font: var(--t-strong); overflow-wrap: anywhere; }
+.source-files span { font: var(--t-meta); color: var(--text-muted); }
+.source-files button[aria-current] { background: var(--bg-hover); }
+.source-files button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (hover: hover) { .source-files button:hover { background: var(--bg-hover); } }
+.source-one { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s-3); min-width: 0; }
+.source-one h3 { font: var(--t-title); overflow-wrap: anywhere; }
+.source-one header p { font: var(--t-meta); color: var(--text-muted); }
+.source-body { min-width: 0; min-height: 8rem; }
+.source-do { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); }
+
+.source-pieces { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
+.source-pieces pre { margin: 0; font: var(--t-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.source-pieces em { color: var(--text-faint); }
+.source-same { padding: 0 var(--s-3); color: var(--text-muted); }
+.source-place { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); padding: var(--s-3); border: 1px solid var(--border-muted); border-radius: var(--r-item); }
+.source-place > .segmented { justify-self: start; max-width: 100%; }
+.source-side { display: grid; gap: var(--s-1); padding: var(--s-2) var(--s-3); border-radius: var(--r-control); background: var(--bg-hover); transition: opacity var(--dur-2) var(--ease-out); }
+.source-side > span { font: var(--t-meta); color: var(--text-muted); }
+.source-side[data-out] { opacity: 0.45; }
+.source-pictures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: var(--s-4); }
+.source-pictures figure { display: grid; align-content: start; gap: var(--s-2); margin: 0; }
+.source-pictures figcaption { font: var(--t-strong); }
+.source-pictures figcaption span { color: var(--text-muted); font: var(--t-meta); }
+.source-pictures img { max-width: 100%; max-height: 24rem; border-radius: var(--r-control); object-fit: contain; }
+
+@media (min-width: 48rem) { .source-review[data-many] { grid-template-columns: 14rem minmax(0, 1fr); } }
+@media (max-width: 47.99rem) { .source-files { max-height: 12rem; } .source-bar-do { width: 100%; margin: 0; } .source-bar-do > * { flex: 1; } }
+@media (pointer: coarse) { .source-files button { min-height: 2.75rem; } }

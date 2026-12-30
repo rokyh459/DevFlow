@@ -1,0 +1,16 @@
+{
+  "name": "@devflow/worker",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The background worker: backup, checks, approvals, agents",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*"
+  },
+  "dependencies": {
+    "@devflow/backend": "*",
+    "@devflow/core": "*",
+    "@devflow/modules": "*"
+  }
+}

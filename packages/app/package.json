@@ -1,0 +1,23 @@
+{
+  "name": "@devflow/app",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The shell, its pages, the popup and the sign-in",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*"
+  },
+  "dependencies": {
+    "@devflow/backend": "*",
+    "@devflow/core": "*",
+    "@devflow/kit": "*",
+    "@devflow/modules": "*",
+    "@devflow/ui": "*",
+    "dexie-react-hooks": "^4.4.0",
+    "glass-scroll": "^0.2.0",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "zustand": "^5.0.3"
+  }
+}

@@ -1,0 +1,103 @@
+/* Files on their way to the docs, Drive or Photos (Corner.tsx). */
+.uploads { width: 22rem; max-width: 100%; border: 1px solid var(--border); border-radius: var(--r-popover); background: var(--bg-raised); box-shadow: var(--shadow-l); overflow: hidden; pointer-events: auto; animation: rise-in var(--dur-3) var(--ease-spring); }
+.uploads-head { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4); }
+.uploads-head strong { flex: 1; font: var(--t-strong); }
+.uploads-fold { transition: rotate var(--dur-3) var(--ease-in-out); }
+[aria-expanded='false'] .uploads-fold { rotate: 180deg; }
+.uploads-body { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--dur-3) var(--ease-in-out), opacity var(--dur-3) var(--ease-out); }
+.uploads-body[data-open] { grid-template-rows: 1fr; opacity: 1; }
+.uploads-body > div { min-height: 0; overflow: hidden; }
+.uploads-list { max-height: min(17rem, 45vh); margin: 0; padding: 0 0 var(--s-2); overflow-y: auto; list-style: none; }
+.upload-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-2); min-height: 3rem; padding: var(--s-1) var(--s-2) var(--s-2) var(--s-4); }
+.upload-main { display: grid; min-width: 0; }
+.upload-name { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.upload-step { font: var(--t-meta); color: var(--text-muted); }
+.upload-row[data-waiting] .upload-name { color: var(--text-muted); }
+.upload-bar { grid-column: 1 / -1; display: block; height: 3px; margin-right: var(--s-2); border-radius: 99px; background: var(--border-muted); overflow: hidden; }
+.upload-bar::after { content: ''; display: block; width: var(--p); height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.3s ease-out; }
+.upload-bar[data-unknown]::after { width: 30%; animation: upload-slide 1.4s var(--ease-in-out) infinite; }
+@keyframes upload-slide { from { translate: -100% 0; } to { translate: 334% 0; } }
+.spin { animation: spin 0.9s linear infinite; }
+
+/* Audio and video players (MediaPlayer.tsx). */
+.mp-track { position: relative; height: 1rem; display: flex; align-items: center; cursor: pointer; touch-action: none; outline: none; --h: 4px; }
+.mp-track:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.mp-rail, .mp-buffered, .mp-fill { position: absolute; left: 0; height: var(--h); border-radius: 99px; transition: height var(--dur); }
+.mp-rail { right: 0; background: oklch(1 0 0 / 0.18); }
+.mp-buffered { width: var(--b); background: oklch(1 0 0 / 0.3); }
+.mp-fill { width: var(--p); background: var(--accent); }
+.mp-knob { position: absolute; left: var(--p); width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px oklch(0 0 0 / 0.4); transform: scale(0); transition: transform var(--dur); }
+.mp-track:hover, .mp-track[data-drag] { --h: 6px; }
+.mp-track:hover .mp-knob, .mp-track[data-drag] .mp-knob, .mp-track:focus-visible .mp-knob { transform: scale(1); }
+.mp-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.mp-row .spacer { flex: 1; }
+.mp-time { padding: 0 var(--s-2); font: var(--t-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mp-time span { opacity: 0.6; }
+.mp-volume { display: flex; align-items: center; }
+.mp-vol-track { width: 0; opacity: 0; transition: width var(--dur-3) var(--ease-out), opacity var(--dur-3), margin var(--dur-3); }
+.mp-volume:hover .mp-vol-track, .mp-volume:focus-within .mp-vol-track { width: 4.5rem; opacity: 1; margin: 0 var(--s-2) 0 2px; }
+.mp-speed { height: 1.75rem; min-width: 2.5rem; padding: 0 6px; border: 0; border-radius: var(--r-xs); background: transparent; color: inherit; font: var(--t-strong); font-variant-numeric: tabular-nums; cursor: pointer; }
+.mp-speed:hover, .mp-speed[aria-expanded='true'] { background: oklch(1 0 0 / 0.12); }
+.mp-speed:focus-visible { outline: 2px solid var(--focus); }
+
+/* Video: dark controls over the picture, always light text, hidden while playing and the pointer rests. */
+.mp-video { min-width: min(20rem, 100%); border-radius: var(--r-card); background: #000; overflow: hidden; color: #fff; outline: none; }
+.mp-video:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
+.mp-video.full { border-radius: 0; }
+.mp-video video { cursor: pointer; }
+.mp-video.idle, .mp-video.idle video { cursor: none; }
+.mp-video .btn.icon { color: #fff; }
+.mp-video .btn.icon:hover { background: oklch(1 0 0 / 0.14); }
+.mp-big { position: absolute; display: grid; place-items: center; width: 4.25rem; height: 4.25rem; padding-left: 4px; border: 0; border-radius: 50%; background: oklch(0 0 0 / 0.55); color: #fff; backdrop-filter: blur(8px); cursor: pointer; transition: transform var(--dur) var(--ease-out), background var(--dur); }
+.mp-big:has(.lucide-rotate-ccw) { padding-left: 0; }
+.mp-big:hover { transform: scale(1.06); background: oklch(0 0 0 / 0.7); }
+.mp-big:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+/* The player in a doc: as wide as its block was dragged, with fewer buttons when that is narrow. */
+.doc-video { container: doc-video / inline-size; color: #fff; font: var(--t-body); letter-spacing: normal; text-align: left; }
+.doc-video .mp-video { min-width: 0; --room: 80dvh; }
+@container doc-video (max-width: 24rem) { .doc-video .mp-volume, .doc-video .mp-speed, .doc-video .mp-row .spacer ~ .btn:not(:last-child) { display: none; } .doc-video .mp-big { width: 3rem; height: 3rem; } }
+.mp-spinner { position: absolute; width: 2.5rem; height: 2.5rem; border: 3px solid oklch(1 0 0 / 0.25); border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite; }
+.mp-bar { position: absolute; left: 0; right: 0; bottom: 0; display: grid; gap: 2px; padding: var(--s-6) var(--s-3) var(--s-2); background: linear-gradient(transparent, oklch(0 0 0 / 0.75)); transition: opacity var(--dur-3), transform var(--dur-3) var(--ease-out); }
+.mp-video.idle .mp-bar { opacity: 0; transform: translateY(6px); pointer-events: none; }
+
+/* Audio: a card with the waveform as the seek bar. */
+.mp-audio { display: flex; gap: var(--s-4); align-items: center; padding: var(--s-4) var(--s-4) var(--s-3); border: 1px solid var(--border-muted); border-radius: var(--r-card); background: var(--bg-raised); outline: none; }
+.mp-audio:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
+.mp-play { flex: none; display: grid; place-items: center; width: 3.25rem; height: 3.25rem; border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent, #fff); cursor: pointer; transition: transform var(--dur) var(--ease-out), filter var(--dur); }
+.mp-play svg.lucide-play { margin-left: 3px; }
+.mp-play:hover { transform: scale(1.05); filter: brightness(1.08); }
+.mp-play:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.mp-audio-main { flex: 1; min-width: 0; display: grid; gap: var(--s-1); }
+.mp-audio-head { display: flex; align-items: baseline; gap: var(--s-3); min-width: 0; }
+.mp-audio-head strong { flex: 1; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; font: var(--t-strong); }
+.mp-audio-head .mp-time { padding: 0; color: var(--text-muted); font: var(--t-meta); }
+.mp-audio .mp-rail { background: var(--border); }
+.mp-audio .mp-buffered { display: none; }
+.mp-wave { height: 2.75rem; gap: 2px; align-items: center; }
+.mp-bar-w { flex: 1; min-width: 1px; border-radius: 2px; background: var(--border-strong, var(--border)); transition: background 0.12s; }
+.mp-bar-w.on { background: var(--accent); }
+.mp-wave:hover .mp-bar-w:not(.on) { background: var(--text-faint); }
+.mp-audio .mp-row { margin-left: -6px; color: var(--text-muted); }
+.mp-audio .mp-speed:hover, .mp-audio .mp-speed[aria-expanded='true'] { background: var(--bg-hover); color: var(--text); }
+@media (max-width: 40rem) { .mp-audio { align-items: start; } .mp-play { width: 2.75rem; height: 2.75rem; } }
+
+.excel > .dropdown-trigger, .excel > :has(> .dropdown-trigger):not(.dt) { justify-self: start; width: auto; min-width: 12rem; max-width: 100%; }
+.page-frame { display: block; width: 100%; height: 100%; min-height: 24rem; border: 0; border-radius: var(--r-card); background: transparent; }
+.page-frame.page-doc { height: calc(100dvh - 10rem); border: 0; border-radius: 0; background: transparent; }  /* sits like a Markdown doc, no box */
+/* Beside the list of docs: the page itself stays still, and the list and the doc each scroll, down to the panel's edge. */
+@media (min-width: 64.01rem) {
+  .page:has(.doc-split) { height: calc(100dvh - 2 * var(--frame-gap)); padding-bottom: 0; grid-template-rows: auto minmax(0, 1fr); align-content: stretch; }
+  .doc-split { height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .doc-split > .doc-side { position: static; max-height: none; min-height: 0; }
+  .doc-side-list .scroll-area-inner { padding-bottom: var(--s-6); }
+  .doc-scroll { --reader-stick: 0.5rem; --reader-view: calc(100dvh - 10rem); }
+  /* Room for focus rings and shadows, which the scrolling would cut off. */
+  .doc-scroll > .scroll-area-glass > .scroll-area-inner { margin-inline: -4px; padding: 4px 4px var(--s-8); overscroll-behavior: contain; }
+}
+/* A web page, PDF or picture fits its room or scrolls inside itself: it takes exactly what's left under the header, with the same gap below it as above. */
+.page:has(.doc-enter > :is(.page-doc, .pdf)) { --fill-gap: var(--s-6); height: calc(100dvh - 2 * var(--frame-gap)); min-height: 34rem; gap: var(--fill-gap); padding-bottom: var(--fill-gap); grid-template-rows: auto minmax(0, 1fr); align-content: stretch; }
+.page:has(.doc-enter > :is(.page-doc, .pdf)) :is(.doc-split, .doc-scroll, .doc-scroll > .scroll-area-glass, .doc-scroll > .scroll-area-glass > .scroll-area-inner, .doc-enter, .doc-enter > :is(.page-doc, .pdf)) { height: 100%; min-height: 0; }
+.page:has(.doc-enter > :is(.page-doc, .pdf)) .doc-scroll > .scroll-area-glass > .scroll-area-inner { padding-block: 0; margin-inline: 0; padding-inline: 0; }
+@media (max-width: 64rem) { .page:has(.doc-enter > :is(.page-doc, .pdf)) .doc-split { grid-template-rows: auto minmax(0, 1fr); } }
+@media (max-width: 56rem) { .page:has(.doc-enter > :is(.page-doc, .pdf)) { --fill-gap: var(--s-5); height: 100dvh; } }
+.doc-preview .page-frame { height: 100%; min-height: 32rem; }

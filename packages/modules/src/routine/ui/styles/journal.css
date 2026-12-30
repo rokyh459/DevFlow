@@ -1,0 +1,143 @@
+/* The journal: the page being written, with what to write from beside it, and the other entries below. */
+.journal { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); align-items: start; scroll-margin-top: var(--s-6); }
+.journal-entry, .journal-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); }
+@container (min-width: 56rem) {
+  .journal { grid-template-columns: minmax(0, 1.9fr) minmax(18rem, 1fr); grid-template-rows: auto 1fr; }
+  .journal-side { grid-column: 2; grid-row: 1 / span 2; }
+}
+.journal-facts, .journal-write { display: grid; grid-template-columns: minmax(0, 1fr); }
+.journal-stand { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); }
+.journal-stand > .ring { --ring: 3.5rem; color: var(--text-muted); font: var(--t-meta); }
+.journal-stand > .ring[data-full] { color: var(--green); }
+.journal-stand > .ring b { font: var(--t-strong); color: var(--text); }
+.journal-stand > p { flex: 1 1 10rem; display: grid; color: var(--text-muted); font: var(--t-meta); }
+.journal-stand > p b { font: var(--t-title); color: var(--text); }
+.journal-numbers { display: grid; margin: var(--s-4) 0 0; padding-top: var(--s-2); border-top: 1px solid var(--border-muted); }
+.journal-numbers > div { display: flex; align-items: center; gap: var(--s-3); min-height: 2rem; color: var(--text-muted); }
+.journal-numbers dt { flex: 1; font: var(--t-body); }
+.journal-numbers dd { margin: 0; font: var(--t-strong); color: var(--text); font-variant-numeric: tabular-nums; }
+.journal-numbers [data-none] dd { color: var(--text-faint); }
+.journal-facts .journal-habits { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-4); }
+.journal-facts .journal-habits li { min-height: 0; }
+.journal-habits li { max-width: 100%; }
+.journal-habits button > span:last-child { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.journal-habits .journal-more { background: none; color: var(--text); font-weight: 500; }
+.journal-habits button { max-width: 100%; display: inline-flex; align-items: center; gap: 6px; padding: 5px var(--s-3); border: 0; border-radius: var(--r-pill); background: var(--track); color: var(--text-muted); font: var(--t-meta); cursor: pointer; }
+.journal-habits :is([data-state='done'], [data-state='kept']) button { background: color-mix(in oklab, var(--green) 16%, transparent); color: color-mix(in oklab, var(--green) 70%, var(--text)); }
+.journal-habits [data-state='slipped'] button { background: color-mix(in oklab, var(--red) 14%, transparent); }
+.journal-habits [data-state='skipped'] button { background: none; box-shadow: inset 0 0 0 1px var(--border); }
+.journal-habits button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+@media (hover: hover) { .journal-habits button:hover { color: var(--text); } }
+.journal-facts > .journal-week { grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: var(--s-4); padding: var(--s-3) 0 0; border-left: 0; border-top: 1px solid var(--border-muted); }
+.day-week button:disabled { opacity: 0.5; cursor: default; }
+.journal-month > header { display: flex; align-items: center; gap: var(--s-1); }
+.journal-month h2 { flex: 1; font: var(--t-title); }
+.journal-month > div { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--s-1); margin: var(--s-3) 0 var(--s-2); text-align: center; }
+.journal-month > div > span { font: var(--t-meta); color: var(--text-faint); }
+.journal-calendar .journal-month > header { min-height: var(--control-h-s); }
+.journal-month > div button { --tone: var(--text-muted); aspect-ratio: 1; max-height: 2.5rem; width: 100%; padding: 0; border: 0; border-radius: var(--r-control); background: none; color: var(--text-muted); font: var(--t-meta); font-variant-numeric: tabular-nums; cursor: pointer; }
+.journal-month button[data-written] { background: color-mix(in oklab, var(--tone) 24%, transparent); color: var(--text); font-weight: 500; }
+.journal-month button[data-today] { color: var(--accent-text); font-weight: 600; }
+.journal-month > div button[aria-current] { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--text); }
+.journal-month > div button:disabled { color: var(--text-faint); opacity: 0.6; cursor: default; }
+.journal-month > div button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+@media (hover: hover) { .journal-month > div button:not(:disabled, [data-written]):hover { background: var(--bg-hover); } }
+.journal-month > p { font: var(--t-meta); color: var(--text-muted); }
+.journal-month > p b { font-weight: 600; color: var(--text); }
+.journal-month > div button[data-week] { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.journal-facts h3 { margin-top: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--border-muted); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
+.journal-facts ul { display: grid; margin: var(--s-1) 0 0; padding: 0; list-style: none; }
+.journal-facts li { display: flex; align-items: center; gap: var(--s-2); min-height: 2rem; }
+.journal-facts > .btn { justify-self: start; margin-left: calc(-1 * var(--s-2)); }
+.journal-tick { flex: none; color: var(--green); }
+.journal-write { gap: var(--s-5); }
+.journal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-4); }
+.journal-head h2 { font: var(--t-page); font-size: 1.5rem; text-wrap: balance; }
+.journal-head p { margin-top: 2px; font: var(--t-meta); color: var(--text-muted); }
+.journal-saved { flex: none; display: inline-flex; align-items: center; gap: var(--s-1); padding-top: 6px; font: var(--t-meta); color: var(--text-muted); }
+.journal-saved[data-state='saved'] svg { color: var(--green); }
+.journal-saved[data-state='failed'] { color: var(--red); }
+.journal-before { margin: 0; padding: var(--s-1) 0 var(--s-1) var(--s-4); border-left: 3px solid var(--accent); font: var(--t-body); overflow-wrap: anywhere; white-space: pre-line; }
+.journal-before span { display: block; font: var(--t-meta); color: var(--text-muted); }
+/* One sheet with lines between the questions, not a form of boxes. The line of the one being answered takes the accent. */
+.journal-sheet { display: grid; border-top: 1px solid var(--border-muted); }
+.journal-ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-1); padding: var(--s-4) 0; border-bottom: 1px solid var(--border-muted); cursor: text; transition: border-color var(--dur-2) var(--ease-out); }
+.journal-ask > span { font: var(--t-strong); font-weight: 600; color: var(--text); }
+.journal-ask:focus-within { border-bottom-color: var(--accent); }
+.journal-ask:focus-within > span { color: var(--accent-text); }
+.journal-ask .textarea { min-height: 0; padding: var(--s-1) 0; border: 0; border-radius: 0; background: none; box-shadow: none; font: var(--t-body); font-size: 0.9375rem; line-height: 1.6; resize: none; }
+.journal-ask .textarea::placeholder { color: var(--text-faint); }
+.journal-body { min-height: 7rem; padding-top: var(--s-1); font-size: 0.9375rem; line-height: 1.6; }
+.journal-body:is(:focus, :focus-within) { outline: none; }
+@media (hover: hover) { .journal-ask:not(:focus-within):hover { border-bottom-color: var(--border); } }
+.journal-scales { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: var(--s-5); }
+.journal-scale { display: grid; gap: var(--s-2); }
+.journal-scale > div { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: calc(var(--r-control) + 3px); background: var(--bg-sunk); box-shadow: var(--inset); }
+.journal-scale button { display: grid; justify-items: center; gap: 2px; padding: var(--s-2) 0; border: 0; border-radius: var(--r-control); background: none; color: var(--text-muted); font: var(--t-meta); white-space: nowrap; cursor: pointer; transition: background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out); }
+.journal-scale button[aria-pressed='true'] { background: var(--bg-raised); box-shadow: var(--shadow-s); color: var(--text); font-weight: 600; }
+.journal-scale button[aria-pressed='true'] svg { color: var(--tone); }
+.journal-scale button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.journal-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); font: var(--t-meta); color: var(--text-muted); }
+.journal-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
+.journal-list > .btn { justify-self: start; }
+.journal-list h3 { padding: var(--s-3) 0 var(--s-1) var(--s-2); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
+.journal-list ul { display: grid; gap: 2px; margin: 0 calc(-1 * var(--s-2)); padding: 0; list-style: none; }
+.journal-list li button { display: flex; align-items: flex-start; gap: var(--s-3); width: 100%; padding: var(--s-2); border: 0; border-radius: var(--r-control); background: none; color: var(--text); font: var(--t-body); text-align: left; cursor: pointer; }
+.journal-list li b { font: var(--t-strong); }
+.journal-list li b small { margin-left: var(--s-2); font: var(--t-meta); color: var(--text-muted); }
+.journal-excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font: var(--t-body); color: var(--text-muted); overflow-wrap: anywhere; }
+.journal-list > .card-head .card-actions { margin: 0; }
+.journal-list > .card-head .input { width: min(14rem, 45vw); }
+.journal-list li button[aria-current] { background: var(--bg-selected); }
+.journal-list li button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (hover: hover) { .journal-list li button:not([aria-current]):hover { background: var(--bg-hover); } .journal-scale button[aria-pressed='false']:hover { background: var(--bg-hover); color: var(--text); } }
+
+/* Insights. Each chart has one series, so its title says what it is and none needs a legend. */
+.insights { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); }
+.insight-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); }
+@container (min-width: 52rem) { .insight-pair:not([data-solo]) { grid-template-columns: minmax(0, 1.6fr) minmax(18rem, 1fr); } }
+.insight-side { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s-6); }
+.insight-pair[data-solo] > .insight-side { grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); }
+/* A row for each habit, a square for each piece of time: the shades of the contributions on Home. */
+.habit-line { min-height: 3rem; padding: var(--s-1) var(--s-3); }
+.card > .habit-grid { margin-inline: calc(-1 * var(--s-3)); margin-bottom: calc(-1 * var(--s-2)); }
+.habit-line > .routine-text { flex: 1 1 10rem; }
+.habit-line > b { flex: none; width: 3rem; text-align: right; font: var(--t-strong); font-variant-numeric: tabular-nums; }
+.habit-cells { flex: 0 1 36rem; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1.0625rem); justify-content: end; gap: 3px; }
+.habit-line .habit-cell { pointer-events: auto; }
+.heat-scale > .habit-cell { flex: none; }
+.habit-cell { display: block; aspect-ratio: 1; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--border-muted); }
+.habit-cell[data-level] { background: var(--track); box-shadow: none; }
+.habit-cell[data-level='1'] { background: color-mix(in oklab, var(--green) 30%, var(--bg)); }
+.habit-cell[data-level='2'] { background: color-mix(in oklab, var(--green) 50%, var(--bg)); }
+.habit-cell[data-level='3'] { background: color-mix(in oklab, var(--green) 72%, var(--bg)); }
+.habit-cell[data-level='4'] { background: var(--green); }
+@container (max-width: 44rem) {
+  .habit-line { flex-wrap: wrap; row-gap: var(--s-2); padding-block: var(--s-2); }
+  .habit-line > .habit-cells { order: 1; flex: 1 0 100%; grid-auto-columns: minmax(0, 1fr); justify-content: stretch; gap: 2px; }
+  .habit-line .habit-cell { aspect-ratio: auto; height: 0.75rem; border-radius: 3px; }
+}
+.insight-panel { margin-top: var(--s-4); font: var(--t-meta); color: var(--text-muted); }
+.cols { position: relative; display: flex; height: 11rem; margin: var(--s-5) 0 1.75rem 2.75rem; }
+.cols[data-short] { height: 6rem; margin-top: var(--s-3); }
+.cols[data-bare] { margin-bottom: var(--s-3); }
+.cols-band { position: relative; flex: 1; min-width: 0; display: flex; align-items: flex-end; justify-content: center; }
+.cols-band > span { width: 60%; max-width: 24px; min-width: 2px; border-radius: 4px 4px 0 0; background: var(--green); }
+.cols-band > i { position: absolute; left: 50%; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); translate: -50% 50%; }
+.cols-band > time { position: absolute; top: calc(100% + var(--s-2)); left: 50%; translate: -50% 0; font: var(--t-meta); font-size: var(--fs-2xs); color: var(--text-faint); white-space: nowrap; }
+@media (hover: hover) { .cols-band:hover, .trend-band:hover { background: var(--bg-hover); } }
+.insight-bars { display: grid; gap: var(--s-1); margin: var(--s-3) 0 0; padding: 0; list-style: none; }
+.insight-bars li > * { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s-3); padding: var(--s-2) 0; font: var(--t-body); }
+.insight-bars span { overflow-wrap: anywhere; }
+.insight-bars b { font: var(--t-strong); font-variant-numeric: tabular-nums; }
+.insight-bars li i { grid-column: 1 / -1; display: block; height: 6px; border-radius: 4px; background: var(--track); overflow: hidden; }
+.insight-bars li i > i { height: 100%; border-radius: 0 4px 4px 0; background: var(--green); }
+.insight-bars[data-tone='focus'] li i > i { background: var(--accent); }
+.trend { position: relative; height: 6rem; margin: var(--s-5) var(--s-2) var(--s-3) 3rem; }
+.trend svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.trend polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.trend-band { position: absolute; inset-block: 0; }
+.trend-band > i { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); translate: -50% 50%; opacity: 0; }
+.trend-band > i[data-last], .trend-band:hover > i { opacity: 1; }
+
+.journal-list .tick-row > .dt-pick { top: calc(var(--s-2) + 0.5625rem); left: var(--s-2); translate: none; }

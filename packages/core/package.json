@@ -1,0 +1,25 @@
+{
+  "name": "@devflow/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Records, actions, sync, docs, GitHub and Google: everything without a screen",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*"
+  },
+  "dependencies": {
+    "@excalidraw/excalidraw": "^0.18.1",
+    "dexie": "^4.0.11",
+    "diff": "^10.0.1",
+    "dompurify": "^3.5.1",
+    "elkjs": "^0.12.2",
+    "highlight.js": "^11.13.0",
+    "jszip": "^3.10.2",
+    "marked": "^15.0.12",
+    "mediabunny": "^1.66.8",
+    "node-diff3": "^4.0.0",
+    "ulid": "^3.0.2",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  }
+}

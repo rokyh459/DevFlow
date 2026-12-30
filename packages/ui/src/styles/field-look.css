@@ -1,0 +1,166 @@
+/* ════════════════════════════ The look of fields ════════════════════════════
+ * Every control is drawn from these values, so they always match. */
+:root {
+  --f-radius: var(--r-control);
+  --f-cap: max(var(--f-radius), 8px);        /* the line before the label's gap: never shorter than the corner */
+  --f-pad: calc(var(--f-cap) + 5px);         /* so the label and the value start on the same line */
+  --f-bg: transparent;
+  --f-bg-over: var(--f-bg);
+  --f-bg-on: transparent;
+  --f-line: var(--border-strong);
+  --f-line-over: var(--text-faint);
+  --f-line-on: var(--accent);
+  --f-hint: color-mix(in oklab, var(--text-muted) 70%, var(--text-faint));  /* placeholders: readable, still not a value */
+  --float: 0.28s cubic-bezier(0.3, 0, 0.1, 1);  /* the label: a soft start and a long settle */
+  --f-tone: color-mix(in oklab, var(--text) 7%, transparent);               /* chips, tracks, steppers */
+}
+/* ════════ The box: text, dropdowns, dates, tags and long text are one thing ════════ */
+:is(.control, .textarea, .dropdown-trigger) {
+  border: 1px solid var(--f-line); border-radius: var(--f-radius); background: var(--f-bg); box-shadow: none; outline: none;
+}
+:is(.control, .dropdown-trigger):not(.control-s, .small) { padding-inline: var(--f-pad); }
+/* In a toolbar or a row they're one of many: a lighter line. */
+:is(.control-s, .dropdown-trigger.small) { --f-line: var(--border); }
+:is(.control-s, .dropdown-trigger.small) { border-radius: max(4px, calc(var(--f-radius) - 2px)); }
+.textarea { padding: calc((var(--control-h) - 2px - 1.3125rem) / 2) var(--f-pad); min-height: 5.5rem; line-height: 1.5; }
+:is(.control-input, .textarea)::placeholder, .dropdown-trigger[data-placeholder] .dropdown-value { color: var(--f-hint); opacity: 1; }
+:is(.control.is-hover, .dropdown-trigger.is-hover) { border-color: var(--f-line-over); background: var(--f-bg-over); }
+@media (hover: hover) {
+  :is(.control, .textarea, .dropdown-trigger):where(:not(.disabled, :disabled)):hover {  /* :where: hover must not outrank focus below */
+    border-color: var(--f-line-over); background: var(--f-bg-over); }
+}
+/* Focus: one solid 2px edge, drawn inwards. Nothing glows, nothing moves, and it's the same on every control. */
+:is(.control:focus-within, .control.is-focus, .textarea:focus, .dropdown-trigger:focus-visible, .dropdown-trigger.is-focus, .dropdown-trigger[aria-expanded='true']) {
+  border-color: var(--f-line-on); background: var(--f-bg-on); box-shadow: inset 0 0 0 1px var(--f-line-on);
+}
+:is(.control, .textarea-wrap).invalid, .dropdown-trigger[aria-invalid='true'] { --f-line: var(--red); --f-line-over: var(--red); --f-line-on: var(--red); }
+/* Read only can still be selected and copied: a dashed edge. Disabled is out of use: no edge, quiet text. */
+:where(:not(.field)) > .control:not(:focus-within):has(> input:read-only:not(:disabled)) { border: 1px dashed var(--border-strong); background: none; }
+.control.disabled { opacity: 1; border-color: transparent; background: var(--f-tone); cursor: not-allowed; }
+.control.disabled .control-input { color: var(--text-faint); cursor: not-allowed; }
+
+.input:not(.bare), .select { border-color: var(--f-line); background-color: var(--f-bg); box-shadow: none; }
+.input:not(.bare):focus, .select:focus { border-color: var(--f-line-on); box-shadow: inset 0 0 0 1px var(--f-line-on); }
+
+/* ════════ Around the box ════════ */
+.field { --control-h: 2.75rem; gap: var(--s-2); }
+.field-label { font: var(--t-strong); color: var(--text); }
+.field-label-row { align-items: center; }
+:is(.field-opt, .field-aside, .field-hint, .control-unit, .slider-ends) { font: var(--t-meta); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.field-error { font-weight: 500; }
+.choice-group legend { margin-bottom: var(--s-3); }
+
+/* ════════ Inside the box ════════ */
+/* − / +: one quiet pair split by a line, instead of two raised buttons. */
+.stepper { gap: 1px; margin-left: var(--s-1); border-radius: max(3px, calc(var(--f-radius) - 5px)); overflow: hidden; }
+.stepper button { width: 1.75rem; height: 1.625rem; border-radius: 0; background: var(--f-tone); box-shadow: none; }
+.stepper button:active:not(:disabled) { transform: none; background: color-mix(in oklab, var(--text) 16%, transparent); }
+@media (hover: hover) { .stepper button:hover:not(:disabled) { background: color-mix(in oklab, var(--text) 12%, transparent); } }
+/* Tags are values, not links: neutral chips, squared like the field they sit in. */
+.control.tags { height: auto; min-height: var(--control-h); padding-block: 4px; gap: 5px; }
+.control.tags:has(.tag) { padding-left: 6px; }
+.tag { height: 1.625rem; padding-left: var(--s-2); border-radius: max(3px, calc(var(--f-radius) - 4px)); background: color-mix(in oklab, var(--text) 9%, transparent); color: var(--text); }
+.tag button { color: var(--text-muted); }
+.tag button:hover { background: color-mix(in oklab, var(--text) 14%, transparent); color: var(--text); }
+.control .kbd { border-width: 1px; background: none; }
+
+/* ════════ The other controls, from the same values ════════ */
+.dropzone { padding: var(--s-6) var(--s-5); border: 1px dashed var(--border-strong); border-radius: var(--f-radius); background: var(--f-bg); }
+.dropzone.over { border: 1px solid var(--accent); background: var(--accent-soft); transform: none; }
+@media (hover: hover) { .dropzone:not(.disabled):hover { border-color: var(--text-faint); background: var(--f-bg-over); } }
+.file-list li { min-height: var(--control-h); padding-left: var(--f-pad); border-radius: var(--f-radius); background: var(--f-tone); }
+
+:is(.checkbox svg, .radio-dot) { border: 1px solid color-mix(in oklab, var(--text) 42%, transparent); background: none; }
+.checkbox svg { border-radius: 5px; }
+.radio-dot::after { inset: 4px; }
+:is(.checkbox input:checked + svg, .checkbox input:indeterminate + svg, .radio-option.checked .radio-dot) { border-color: var(--accent); background: var(--accent); }
+:is(.check-text label, .radio-label) { font-weight: 400; }
+
+/* Off has to look like a switch too: a solid grey track with a white knob. */
+.switch-track { border-color: transparent; background: color-mix(in oklab, var(--text) 30%, transparent); box-shadow: none; }
+.switch-thumb { background: oklch(1 0 0); box-shadow: 0 1px 2px oklch(0 0 0 / 0.3); }
+.switch input:checked + .switch-track { background: var(--accent); }
+
+.slider input::-webkit-slider-runnable-track { height: 4px; box-shadow: none; }
+.slider input::-webkit-slider-thumb { margin-top: calc((4px - var(--thumb)) / 2); border: 0; box-shadow: 0 0 0 1px oklch(0 0 0 / 0.12), 0 1px 4px oklch(0 0 0 / 0.3); }
+.slider input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--f-line-on); }
+
+/* Option cards: the chosen one gets the same 2px edge as a focused field and a tint. No gradient, no glow, no lift. */
+.radio-cards .radio-option { padding: 0.875rem; border: 1px solid var(--f-line); border-radius: calc(var(--f-radius) + 2px); background: var(--f-bg); box-shadow: none; transform: none; }
+.radio-cards .radio-label { font-weight: 500; }
+.radio-cards .radio-option .radio-icon, .radio-cards .radio-option.checked .radio-icon { width: auto; height: 1.3125rem; background: none; box-shadow: none; }
+.radio-cards .radio-option.checked { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+@media (hover: hover) { .radio-cards .radio-option:not(.checked, .disabled):hover { border-color: var(--f-line-over); background: var(--f-bg-over); } }
+
+
+/* ════════ The floating label ════════
+ * The label sits in a real gap in the line. The label row covers the box and draws the line in pieces: a left cap,
+ * the bottom under the label, and the rest. So nothing has to be painted behind the text, and it works on any
+ * surface. Only for controls that are a box; the others keep their label above.
+ */
+.field-label { font: 500 0.8125rem/1.25rem var(--ff); }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) { grid-template-columns: minmax(0, 1fr); row-gap: 6px; --edge: var(--f-line); --edge-w: 1px; --edge-s: solid; }
+.field > :is(.control, .dropdown-trigger, .textarea-wrap) { grid-area: 1 / 1; }
+.field > :is(.control, .dropdown-trigger), .field > .textarea-wrap > .textarea { border-color: transparent; box-shadow: none; }
+
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row { grid-area: 1 / 1; z-index: 1; display: flex; align-items: stretch; gap: 0; min-width: 0; pointer-events: none; }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row::before, .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row::after, .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > *, .field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > .field-aside::after {
+  border: var(--edge-w) var(--edge-s) var(--edge); transition: border-color var(--dur-2) var(--ease-out);
+}
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row::before { content: ''; flex: none; width: var(--f-cap); border-right: 0; border-radius: var(--f-radius) 0 0 var(--f-radius); }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row::after {
+  content: ''; flex: 1; min-width: calc(var(--lead, 0px) + 7.5% + var(--room, 0.5rem)); border-left: 0; border-radius: 0 var(--f-radius) var(--f-radius) 0; }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > * {
+  display: flex; align-items: flex-start; flex: 0 1 auto; min-width: 0; padding: 0 6px; border-width: 0 0 var(--edge-w); }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > * > * { pointer-events: auto; }
+/* A label too long for its box fades out at the end, before the arrow of a dropdown (--room: at rest it is a step bigger). “Optional” is last, so it goes first. */
+.field:has(> .dropdown-trigger) { --room: 2.5rem; }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row .field-label { margin-top: -0.625rem; color: var(--text); transition: color var(--dur-2) var(--ease-out), translate var(--dur-2) var(--ease-out); }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row .field-info { margin: -0.75rem 0 0; translate: calc(var(--gap, 0) * (var(--lead, 0px) + 3px)) var(--label-y, 0px); transition: translate var(--float), color var(--dur-2); }
+/* Something at the label's end (a counter) gets its own gap, with the right cap after it. */
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row:has(> .field-aside)::after { border-right: 0; border-radius: 0; }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > .field-aside { position: relative; order: 1; flex: none; margin-right: var(--f-cap); line-height: 0; }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > .field-aside::after { content: ''; position: absolute; top: 0; bottom: calc(-1 * var(--edge-w)); left: 100%; width: var(--f-cap); border-left: 0; border-radius: 0 var(--f-radius) var(--f-radius) 0; }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > .field-aside > button { margin-top: -0.625rem; line-height: 1.25rem; }
+.field > .control.tags { padding-block: 11px 7px; }
+.field > .control.tags :is(.tag, .control-input) { height: 1.5rem; }
+.field > :is(.control, .dropdown-trigger, .textarea-wrap) ~ .field-msgs { padding-inline: calc(var(--f-pad) + 1px); }
+
+/* The whole line changes together, and the label with it. */
+@media (hover: hover) { .field:has(> :is(.control, .dropdown-trigger, .textarea-wrap):hover) { --edge: var(--f-line-over); } }
+.field:has(> .is-hover) { --edge: var(--f-line-over); }
+.field:has(> .control > input:read-only:not(:disabled)) { --edge-s: dashed; }
+.field:has(> :is(.control.disabled, .dropdown-trigger:disabled)) { --edge: var(--border); }
+.field > .control.disabled { background: none; }
+.field:has(> .control.disabled) { --label-tone: var(--text-faint); }
+.field:has(> :is(.control:focus-within, .control.is-focus, .textarea-wrap:focus-within, .dropdown-trigger:focus-visible, .dropdown-trigger.is-focus, .dropdown-trigger[aria-expanded='true'])) { --edge: var(--accent); --edge-w: 2px; --edge-s: solid; }
+.field:has(> :is(.control:focus-within, .control.is-focus, .textarea-wrap:focus-within, .dropdown-trigger:focus-visible, .dropdown-trigger.is-focus, .dropdown-trigger[aria-expanded='true'])) .field-label { color: var(--label-on, var(--accent-text)) !important; }
+.field.has-error { --edge: var(--red) !important; --label-on: var(--red); }
+.field.has-error .field-label { color: var(--red) !important; }
+
+/* An empty field shows its label where the value goes. When the field becomes active the label
+ * glides up to the line and shrinks a step, the gap opens from its middle, and the example text fades in after it.
+ * A resting field only sets values (--label-*, --gap); the parts below move to them, so both ways are one motion. */
+.field:has(
+  > .control:not(.is-focus) > .control-input:placeholder-shown:not(:focus),
+  > .textarea-wrap > .textarea:placeholder-shown:not(:focus),
+  > .dropdown-trigger[data-placeholder]:not([aria-expanded='true'], :focus-visible, .is-focus)
+):not(:has(> .control > .tag-list > .tag)) { --label-y: calc(var(--control-h) / 2); --label-size: 1.077; --gap: 1; --gap-float: 0.14s var(--ease-out) 0.14s; --label-tone: var(--f-hint); --example: 0; }
+.field:has(> .control > .control-adorn:first-child, > .dropdown-trigger > .dropdown-lead) { --lead: 1.4375rem; }
+
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row .field-label {
+  color: var(--label-tone, var(--text)); transform-origin: 0 50%; scale: var(--label-size, 1);
+  min-width: 0; overflow: hidden; white-space: nowrap; animation: fade-end linear both; animation-timeline: scroll(self inline);
+  translate: calc(var(--gap, 0) * var(--lead, 0px)) var(--label-y, 0px);
+  transition: translate var(--float), scale var(--float), color var(--float);
+}
+/* The piece of line that closes the gap. It's out of the way before the label arrives, and back after it has left. */
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > .field-label-start { position: relative; }
+.field:has(> :is(.control, .textarea-wrap, .dropdown-trigger)) > .field-label-row > .field-label-start::before {
+  content: ''; position: absolute; inset: 0 0 auto; border-top: var(--edge-w) var(--edge-s) var(--edge);
+  scale: var(--gap, 0) 1; transition: scale var(--gap-float, 0.1s var(--ease-out)), border-color var(--dur-2) var(--ease-out);
+}
+.field :is(.control-input, .textarea)::placeholder { opacity: var(--example, 1); transition: opacity 0.16s linear 0.08s; }
+.field > .dropdown-trigger[data-placeholder] > .dropdown-value { opacity: var(--example, 1); transition: opacity 0.16s linear 0.08s; }
+/* Leaving: the example goes at once, so the label never lands on top of it. */
+.field :is(.control-input, .textarea):not(:focus)::placeholder, .field > .dropdown-trigger:not([aria-expanded='true'], :focus-visible) > .dropdown-value { transition: none; }

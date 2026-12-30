@@ -1,17 +1,25 @@
-node_modules/
-test-results/
+# Builds and what tests leave behind. Only the root's build/: scripts/build/ is code
+/build/
+/packages/devflow-chrome-mcp/map/
 playwright-report/
-*.log
+target/
+
+# What earlier versions left in other places, the old dist-extension/ among them
+/dist*/
+/test-results/
+/apps/desktop/e2e/shots/
+
+# Installed packages
+node_modules/
+
+# Secrets and settings of one computer
 .env
 .env.*
-dist-e2e/
-dist-e2e-extension/
-dist-dev-extension/
-desktop/e2e/shots/
-dist-desktop/
-dist-helper/
-dist-mobile/
-mobile/src-tauri/target/
-/dist/
-/dist-extension/
-/packages/devflow-chrome-mcp/map/
+*.env
+.dev.vars
+!*.example
+
+# Logs and caches
+*.log
+logs/
+.wrangler/

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { home } from '../paths.js'
 
@@ -44,6 +44,8 @@ export function allLinks() {
   return ids.flatMap(id => { try { return [{ link: id, ...linkOf(id) }] } catch { return [] } })
 }
 
+/** When what is remembered of it was last written: `off` and the like, and what was agreed on. */
+export const writtenAt = id => ['link.json', 'state.json'].map(f => { const s = statSync(at(id, f), { throwIfNoEntry: false }); return s ? `${s.mtimeMs}:${s.ino}` : '' }).join()
 export const stateOf = id => read(at(id, 'state.json')) ?? {}
 export function keepState(id, state) {
   writeWhole(at(id, 'state.json'), `${JSON.stringify(state)}\n`)

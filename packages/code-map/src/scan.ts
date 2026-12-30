@@ -4,7 +4,7 @@ import { Analyzer } from './analyzer/index.js'
 import type { GraphDocument } from './graph/index.js'
 import { SCAN } from './stamp.js'
 
-/** What DevFlow's helper has of this package: bundled into one file, with the grammars beside it (scripts/code-map.mjs). */
+/** What DevFlow's helper has of this package: bundled into one file, with the grammars beside it (scripts/build/code-map.mjs). */
 const beside = (name: string) => path.join(path.dirname(fileURLToPath(import.meta.url)), name)
 
 export const scan = (root: string, options: { name: string; commit?: string | null; branch?: string | null; progress?: (read: number, total: number) => void }): Promise<GraphDocument> =>

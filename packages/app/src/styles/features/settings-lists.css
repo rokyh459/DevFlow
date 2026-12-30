@@ -1,0 +1,124 @@
+/* AI agents: the connection's state colours its icon. */
+.agent-row.green .set-icon { color: var(--green); }
+.agent-row.amber .set-icon { color: var(--amber); }
+/* The connected agents, folded out under their count. */
+.agent-list > * { border-top: 1px solid var(--border-muted); }
+.agent-version { font: var(--t-meta); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.agent-toggle[aria-expanded='true'] .fold-chevron { rotate: 90deg; }
+/* Statuses: compact rows, one's own indented under the built-in one it works like. */
+.status-row { min-height: 2.75rem; padding-block: var(--s-2); }
+.status-row .set-icon { border: 0; background: none; box-shadow: none; }
+.status-row.own { padding-left: calc(var(--s-4) + var(--s-6)); }
+/* Rows go by their own width, not the browser's: a window can be narrow on a wide screen. */
+:is(.set-main, .set-group-wrap, .nt-card) { container: settings / inline-size; }
+@container settings (max-width: 36rem) {
+  .set-row, .set-row[data-icon] { grid-template-columns: 2rem minmax(0, 1fr); padding-inline: var(--s-3); }
+  .set-row:not([data-icon]) { grid-template-columns: minmax(0, 1fr); }
+  /* What goes under a name has the whole row, the room under the icon too. */
+  .set-control, .set-row[data-icon] .set-below { grid-column: 1 / -1; justify-content: flex-start; }
+  .set-icon { align-self: start; }
+  /* One switch, choice or button stays beside its name, the way a phone's settings have it. What needs room goes under it. */
+  .set-row:has(> .set-control > :is(.switch, .btn, .dropdown-trigger, .storage-main):is(:only-child, .set-reset + :last-child)) { grid-template-columns: minmax(0, 1fr) auto; }
+  .set-row[data-icon]:has(> .set-control > :is(.switch, .btn, .dropdown-trigger, .storage-main):is(:only-child, .set-reset + :last-child)) { grid-template-columns: 2rem minmax(0, 1fr) auto; }
+  .set-row:has(> .set-control > :is(.switch, .btn, .dropdown-trigger, .storage-main):is(:only-child, .set-reset + :last-child)) > .set-control { grid-column: auto; flex-wrap: nowrap; justify-content: flex-end; max-width: 11rem; }
+  /* A choice there is its value and an arrow, without a box. */
+  .set-control > .dropdown-trigger:is(:only-child, .set-reset + :last-child):not(:focus-visible) { width: auto; min-width: 0; padding-inline: var(--s-2) 0; border-color: transparent; background: none; box-shadow: none; color: var(--text-muted); }
+  .set-control > .segmented, .set-body > .segmented { width: 100%; }
+  :is(.set-control, .set-body) > .segmented > button { flex: 1; justify-content: center; }
+  /* From one time to another: on one line, both as wide. */
+  .set-control:has(> .control + span + .control) { flex-wrap: nowrap; }
+  .set-control:has(> .control + span + .control) > .control { flex: 1 1 0; min-width: 0; }
+  /* After other controls the switch is still at the edge, under the other switches. */
+  .set-control > * + .switch { margin-left: auto; }
+  .status-row .set-icon { align-self: center; }
+  .set-row { min-height: 3.5rem; }
+  .set-head p { font: var(--t-body); }
+  /* Several controls of one thing: the choice takes what the buttons leave. */
+  .set-row > .set-control { min-width: 0; }
+  :is(.set-sound, .nt-group) .set-control { flex-wrap: wrap; }
+  .nt-sound { flex: 1 1 100%; min-width: 0; }
+  :is(.set-sound .set-control, .nt-sound, .set-control:has(> .dropdown-trigger + .control)) > .dropdown-trigger { flex: 1 1 5rem; width: auto; min-width: 0; }
+  .set-sound > .set-control > .switch { flex: none; }
+  .set-group-head { flex-wrap: wrap; row-gap: 0; }
+  .set-group-head :is(h3, .link-btn) { white-space: nowrap; }
+  .set-below, .quiet-hours { min-width: 0; }
+  .quiet-hours > .time-field { flex: 1 1 6.5rem; width: auto; }
+  .quiet-days { flex: 1 1 100%; justify-content: space-between; margin-left: 0; }
+  .set-body .palette-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
+  .set-body .palette-option { grid-template-columns: minmax(0, 1fr); }
+  .set-row[data-icon] > .set-below:has(.mod-more) { grid-column: 2 / -1; }
+  .set-control > .control:only-child { flex: 1; }
+  .set-control > .dropdown-trigger + .control { flex: 1 1 6rem; width: auto; min-width: 0; }
+  .set-body .radio-cards .choice-list { grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
+  .set-body > .kb { display: none; }
+}
+@container settings (max-width: 36rem) { .set-body .row .hide-narrow { display: none; } }
+@container settings (max-width: 22rem) { .set-group-head .set-group-about { display: none; } }
+/* A finger needs 2.75rem. */
+@media (pointer: coarse) {
+  .set-row > .set-control > :is(.btn, .dropdown-trigger) { min-height: 2.75rem; }
+  .set-reset { min-width: 2.75rem; }
+  :is(.set-rest-toggle, .set-result) { min-height: 2.75rem; }
+}
+/* One page of Settings has a way back, and the menu is on the page before it. */
+.page:has(.set-alone) .page-head:has(.page-back) .btn.menu-toggle { display: none !important; }
+/* A section on its own page: the header already names it. */
+.set-alone :is(.set-head h2, .set-head-icon) { display: none; }
+.set-alone .set-head { min-height: 0; }
+.set-alone .set-head:not(:has(p, .set-head-views)) { display: none; }
+.set-alone .set-head > div:has(+ .set-head-views):not(:has(p)) { display: none; }
+/* The sections, as a phone lists them: a card of rows for each heading, and each row opens a page. */
+.set-pages { gap: var(--s-6); }
+.set-pages .set-nav-group { gap: 0; }
+.set-pages h3 { padding-bottom: var(--s-2); }
+.set-pages a { height: auto; min-height: 3.25rem; gap: var(--s-3); padding: var(--s-2) var(--s-3); border: 1px solid var(--border-muted); border-bottom-width: 0; border-radius: 0; background: var(--bg); color: var(--text); }
+.set-pages a:first-of-type { border-radius: var(--r-card) var(--r-card) 0 0; }
+.set-pages a:last-of-type { border-bottom-width: 1px; border-radius: 0 0 var(--r-card) var(--r-card); }
+.set-pages a:only-of-type { border-radius: var(--r-card); }
+.set-pages a:active { background: var(--bg-hover); }
+.set-list-go { flex: none; color: var(--text-faint); }
+/* A card's own switch (a range, a view) gets a line of its own when narrow, in equal parts across it. */
+@media (max-width: 40rem) {
+  .card-head:has(> .card-actions > .segmented:only-child) { flex-wrap: wrap; row-gap: var(--s-3); }
+  .card-head > .card-actions:has(> .segmented:only-child) { flex: 1 1 100%; margin: 0; }
+  .card-actions > .segmented:only-child { width: 100%; }
+  .card-actions > .segmented:only-child > button { flex: 1; }
+}
+.hint-line { display: flex; gap: var(--s-2); align-items: flex-start; font: var(--t-meta); color: var(--text-faint); }
+.hint-line svg { flex: none; margin-top: 2px; }
+
+.markdown { font: var(--t-body); overflow-wrap: anywhere; max-width: 72ch; }
+.markdown > * + * { margin-top: var(--s-3); }
+.markdown:empty::before { content: 'Nothing written yet. Double-click to start.'; color: var(--text-faint); }
+.markdown h1, .markdown h2, .markdown h3 { font: var(--t-title); margin-top: var(--s-5); }
+.markdown h1 { font-size: var(--fs-l); }
+.markdown > :first-child { margin-top: 0; }
+.markdown ul, .markdown ol { padding-left: var(--s-5); }
+.markdown li + li { margin-top: var(--s-1); }
+.markdown li:has(> input[type='checkbox']) { list-style: none; margin-left: calc(-1 * var(--s-5)); }
+.markdown input[type='checkbox'] { margin-right: var(--s-2); accent-color: var(--accent); vertical-align: -1px; }
+.markdown[data-ticks] input[type='checkbox'] { cursor: pointer; }
+.markdown a { color: var(--accent-text); }
+.markdown code { font: var(--t-mono); padding: 0.1em 0.3em; border-radius: 4px; background: var(--bg-sunk); }
+.markdown pre { padding: var(--s-3); border-radius: var(--r-control); background: var(--bg-sunk); overflow-x: auto; }
+.markdown pre code { padding: 0; background: none; }
+.markdown blockquote { margin-inline: 0; padding-left: var(--s-3); border-left: 3px solid var(--border); color: var(--text-muted); }
+.markdown table { border-collapse: collapse; }
+.markdown th, .markdown td { padding: var(--s-1) var(--s-3); border: 1px solid var(--border-muted); text-align: left; }
+.markdown hr { border: 0; border-top: 1px solid var(--border-muted); }
+.markdown img { max-width: 100%; }
+
+/* Settings → AI agents: the steps to set it up */
+.agent-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); margin: var(--s-1) 0 0; padding: var(--s-4) 0 0; border-top: 1px solid var(--border-muted); list-style: none; counter-reset: step; }
+.agent-steps li { counter-increment: step; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding-left: calc(1.5rem + var(--s-3)); }
+.agent-steps li::before { content: counter(step); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--bg-sunk); box-shadow: inset 0 0 0 1px var(--border-muted); color: var(--text-muted); font: var(--t-meta); font-weight: 600; font-variant-numeric: tabular-nums; }
+.agent-steps strong { font: var(--t-strong); line-height: 1.5rem; color: var(--text); }
+.agent-steps .command { display: flex; align-items: flex-start; gap: var(--s-2); margin-top: var(--s-2); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3); border: 1px solid var(--border-muted); border-radius: var(--r-control); background: var(--bg-sunk); }
+.agent-steps .command code { flex: 1; min-width: 0; padding-top: 3px; font: var(--t-mono); font-size: 0.8125rem; line-height: 1.6; white-space: pre-wrap; word-break: break-all; color: var(--text); }
+/* Narrow: the command stays one line that scrolls sideways (fading at its edges), and Copy is just its icon. */
+@container settings (max-width: 36rem) {
+  .agent-steps .command { align-items: center; }
+  .agent-steps .command code { white-space: pre; word-break: normal; overflow-x: auto; scrollbar-width: none; padding-block: 3px; }
+  .agent-steps .command .btn { flex: none; width: var(--control-h-s); padding: 0; justify-content: center; }
+  .agent-steps .command .btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}

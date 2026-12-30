@@ -1,0 +1,133 @@
+/* ════════════════════════════ Fields ════════════════════════════ */
+.field { display: grid; gap: 6px; min-width: 0; }
+.field-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); }
+.field-label { font: var(--t-meta); font-weight: 500; color: var(--text-muted); padding: 0; }
+.field-label-start { display: inline-flex; align-items: center; gap: var(--s-1); }
+/* The padding makes it easier to hit; the margin keeps the row's height. */
+.field-info { display: grid; place-items: center; margin: -5px 0; padding: 5px; border: 0; border-radius: 50%; background: none; color: var(--text-faint); cursor: help; transition: color var(--dur-2); }
+@media (hover: hover) { .field-info:hover { color: var(--text); } }
+.field-req { color: var(--red); margin-left: 2px; }
+.field-opt { margin-left: var(--s-2); color: var(--text-faint); font-weight: 400; }
+.field-aside { font: var(--t-meta); color: var(--text-faint); }
+.field-msgs:empty { display: none; }
+.field-hint { font: var(--t-meta); color: var(--text-faint); }
+.field-error { display: flex; align-items: center; gap: var(--s-1); font: var(--t-meta); color: var(--red); animation: rise-in var(--dur-2) var(--ease-out); }
+.field.has-error .control, .field.has-error .textarea, .field.has-error .dropdown-trigger { animation: shake 0.3s var(--ease-in-out); }
+
+/* The box every text control shares. How it looks is under “The look of fields” below. */
+.control, .input, .textarea, .select {
+  border: 1px solid var(--border); border-radius: var(--r-control); background: var(--field-bg); box-shadow: var(--inset);
+  transition: border-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out);
+}
+.control.disabled, .input:disabled { background: var(--bg-sunk); }
+.control { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-width: 0; height: var(--control-h); padding: 0 var(--s-3); cursor: text; }
+.control-s { height: var(--control-h-s); padding: 0 var(--s-2); font: var(--t-meta); }
+.control-l { height: var(--control-h-l); padding: 0 var(--s-4); }
+.control-input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: none; color: var(--text); }
+.control-input::placeholder, .input::placeholder, .textarea::placeholder { color: var(--text-faint); }
+.control-input::-webkit-search-cancel-button { display: none; }
+.control-adorn { display: inline-flex; align-items: center; gap: var(--s-1); flex: none; color: var(--text-faint); }
+.control-adorn.end { margin-right: calc(-1 * var(--s-1)); }
+.control-unit { font: var(--t-meta); color: var(--text-faint); }
+.control-btn {
+  display: inline-grid; place-items: center; width: 1.625rem; height: 1.625rem; padding: 0; border: 0; border-radius: var(--r-xs);
+  background: none; color: var(--text-muted); cursor: pointer; transition: background-color var(--dur-1), color var(--dur-1), transform var(--dur-2) var(--ease-spring);
+}
+.control-btn:active { transform: scale(0.9); }
+@media (hover: hover) {
+  .input:hover, .select:hover { border-color: var(--border-strong); }
+  .control-btn:hover { background: var(--bg-hover); color: var(--text); }
+}
+.control:focus-within, .input:focus, .textarea:focus, .textarea-wrap:focus-within .textarea, .select:focus {
+  border-color: var(--focus); background: var(--bg-raised); box-shadow: 0 0 0 3px var(--accent-soft); outline: none;
+}
+.control.invalid, .input[aria-invalid='true'], .textarea-wrap.invalid .textarea { border-color: var(--red); }
+.control.disabled { opacity: 0.5; cursor: not-allowed; }
+.control.ghost:not(:focus-within) { background: transparent; border-color: transparent; box-shadow: none; }
+.control.number .control-input { font-variant-numeric: tabular-nums; }
+.stepper { display: inline-flex; gap: 2px; }
+.stepper button {
+  display: grid; place-items: center; width: 1.5rem; height: 1.5rem; padding: 0; border: 0; border-radius: var(--r-xs);
+  background: var(--bg-raised); box-shadow: var(--shadow-s); color: var(--text-muted); cursor: pointer;
+  transition: transform var(--dur-2) var(--ease-spring), color var(--dur-1);
+}
+.stepper button:active:not(:disabled) { transform: scale(0.88); }
+.stepper button:disabled { opacity: 0.4; cursor: not-allowed; }
+@media (hover: hover) { .stepper button:hover:not(:disabled) { color: var(--text); } }
+
+/* Plain inputs used directly (.input, .textarea, .select) */
+.input, .select { width: 100%; min-width: 0; height: var(--control-h); padding: 0 var(--s-3); outline: none; }
+.textarea-wrap { position: relative; display: grid; }
+.textarea { width: 100%; min-height: 6rem; padding: var(--s-2) var(--s-3); resize: vertical; line-height: 1.6; outline: none; }
+.textarea-count { position: absolute; right: var(--s-2); bottom: var(--s-1); font: var(--t-mono); font-size: 0.6875rem; color: var(--text-faint); pointer-events: none; }
+.textarea-count.near { color: var(--amber); }
+.select { appearance: none; cursor: pointer; padding-right: var(--s-8);
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%), linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 50%, calc(100% - 11px) 50%; background-size: 4px 4px; background-repeat: no-repeat; }
+.input.bare, .textarea.bare { border-color: transparent; box-shadow: none; background: transparent; padding-inline: 0; }
+.input.bare:focus, .textarea.bare:focus { border-color: transparent; box-shadow: none; background: transparent; }
+
+/* Slider */
+.slider { display: grid; gap: var(--s-1); --thumb: 1.125rem; }
+.slider.disabled { opacity: 0.5; }
+.slider-track-wrap { position: relative; height: var(--thumb); }
+.slider input { -webkit-appearance: none; appearance: none; width: 100%; height: 100%; margin: 0; background: transparent; cursor: pointer; }
+.slider input::-webkit-slider-runnable-track {
+  height: 6px; border-radius: var(--r-pill); box-shadow: var(--inset);
+  background: linear-gradient(to right, var(--accent) 0 var(--pct), var(--track) var(--pct) 100%);
+}
+.slider input::-webkit-slider-thumb {
+  -webkit-appearance: none; width: var(--thumb); height: var(--thumb); margin-top: calc((6px - var(--thumb)) / 2); border-radius: 50%;
+  background: oklch(1 0 0); border: 2px solid var(--accent); box-shadow: var(--shadow-m); transition: transform var(--dur-2) var(--ease-spring);
+}
+.slider input:active::-webkit-slider-thumb { transform: scale(1.2); }
+.slider input:focus-visible { outline: none; }
+.slider input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--accent-soft), var(--shadow-m); }
+.slider input::-moz-range-track { height: 6px; border-radius: var(--r-pill); background: var(--bg-sunk); }
+.slider input::-moz-range-progress { height: 6px; border-radius: var(--r-pill); background: var(--accent); }
+.slider input::-moz-range-thumb { width: var(--thumb); height: var(--thumb); border-radius: 50%; background: oklch(1 0 0); border: 2px solid var(--accent); }
+.slider-bubble {
+  position: absolute; bottom: calc(100% + 6px); left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--p, 0)); translate: -50% 4px;
+  padding: 2px 6px; border-radius: var(--r-xs); background: var(--primary); color: var(--on-primary); font: var(--t-mono); font-size: 0.6875rem;
+  pointer-events: none; opacity: 0; transition: opacity var(--dur-2), translate var(--dur-2) var(--ease-out);
+}
+.slider-track-wrap:has(input:active) .slider-bubble, .slider-track-wrap:has(input:focus-visible) .slider-bubble { opacity: 1; translate: -50% 0; }
+.slider-ends { display: flex; justify-content: space-between; font: var(--t-meta); color: var(--text-faint); }
+
+/* File drop */
+.file-field { display: grid; gap: var(--s-2); }
+.dropzone {
+  display: flex; align-items: center; justify-content: center; gap: var(--s-3); padding: var(--s-5); border-radius: 14px;
+  border: 1.5px dashed var(--border-strong); background: var(--field-bg); color: var(--text-muted); text-align: center;
+  transition: border-color var(--dur-2), background-color var(--dur-2), transform var(--dur-3) var(--ease-spring);
+}
+.dropzone.over { border-color: var(--accent); background: var(--accent-soft); transform: scale(1.01); color: var(--accent-text); }
+.dropzone.disabled { opacity: 0.5; }
+.file-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
+.file-list li { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3); border-radius: var(--r-control); background: var(--bg-sunk); font: var(--t-meta); animation: rise-in var(--dur-2) var(--ease-out); }
+.file-name { flex: 1; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; color: var(--text); font-weight: 500; }
+
+/* Tags */
+.control.tags { height: auto; min-height: var(--control-h); flex-wrap: wrap; padding: 4px var(--s-2); gap: 4px; }
+.control.tags .control-input { min-width: 6rem; height: 1.625rem; }
+.tag-list { display: contents; list-style: none; }
+.tag {
+  display: inline-flex; align-items: center; gap: 2px; height: 1.5rem; padding: 0 2px 0 var(--s-2); border-radius: var(--r-pill);
+  background: var(--accent-soft); color: var(--accent-text); font: var(--t-meta); font-weight: 500; animation: pop-in var(--dur-2) var(--ease-spring);
+}
+.tag button { display: grid; place-items: center; width: 1.125rem; height: 1.125rem; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.tag button:hover { background: color-mix(in oklch, var(--accent) 22%, transparent); }
+
+/* Colour */
+.color-field { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.swatch {
+  position: relative; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border-radius: 50%; cursor: pointer;
+  border: 2px solid var(--bg-raised); background: var(--swatch); box-shadow: 0 0 0 1px var(--border); color: oklch(1 0 0);
+  transition: transform var(--dur-2) var(--ease-spring), box-shadow var(--dur-2);
+}
+.swatch[aria-checked='true'] { box-shadow: 0 0 0 2px var(--text); }
+.swatch:active { transform: scale(0.9); }
+/* Any other colour: a wheel until one is chosen, then that colour. */
+.swatch.custom { padding: 0; background: conic-gradient(from 0deg, oklch(0.7 0.2 0), oklch(0.7 0.2 120), oklch(0.7 0.2 240), oklch(0.7 0.2 360)); }
+.swatch.custom[data-chosen] { background: var(--swatch); box-shadow: 0 0 0 2px var(--text); }
+@media (hover: hover) { .swatch:hover { transform: scale(1.1); } }

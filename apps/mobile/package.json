@@ -1,0 +1,19 @@
+{
+  "name": "@devflow/mobile-app",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Android app (Tauri)",
+  "type": "module",
+  "scripts": {
+    "mobile:web:build": "npm --prefix ../.. run mobile:web:build"
+  },
+  "dependencies": {
+    "@devflow/app": "*",
+    "@devflow/backend": "*",
+    "@devflow/core": "*",
+    "@devflow/kit": "*",
+    "@devflow/modules": "*",
+    "@devflow/ui": "*",
+    "@devflow/worker": "*"
+  }
+}
