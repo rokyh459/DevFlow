@@ -10,6 +10,7 @@ import { syncOnLeave } from './syncNow'
 import { SURFACE, inTab, type Surface } from './surface'
 import { loadActions, loadActionsWith } from '../core/actions/registry'
 import { enterActiveWorkspace } from '../core/bootstrap'
+import { watchProblems } from '../core/log/log'
 import { setPageDraw } from '../core/drawing/offscreen'
 import { followWorkspaceSwitch } from './workspace'
 import { WINDOW_CODE } from './windowCode'
@@ -22,6 +23,7 @@ const ROUTE_KEY = 'devflow-popup-route'
  * its own snapshot, and puts back what was being typed.
  */
 export function mountApp(surface: Surface) {
+  watchProblems()
   // Pages draw diagrams themselves; the service worker asks the offscreen document.
   setPageDraw((text, svg) => import('../core/drawing/draw').then(m => m.draw(text, svg)))
   // Making a change needs every action; reading a page needs none. They come at the first change, or once the page is idle.

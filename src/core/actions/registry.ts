@@ -4,6 +4,8 @@ import { newId, nowIso } from '../model/ids'
 import { BASE_KEYS, ENTITY_META, ENTITY_SCHEMAS, KEYED, type EntityRecord, type EntityType, type TypeMap, type Via } from '../model/schemas'
 import { currentLogin } from '../session'
 import { emitChange } from '../events'
+import { changedIn } from '../log/changed'
+import { logEvent } from '../log/log'
 
 /**
  * Every change to DevFlow's own data goes through execute(): the UI, the popup, agents and GitHub automation.
@@ -178,11 +180,11 @@ export async function execute(name: string, rawInput: unknown, opts: ExecuteOpti
   const output = await db.transaction('rw', written(), async () => {
     const out = await def.run(ctx, parsed.data)
     if (changes.length) {
-      const projectId = projectOf(changes)
+      const projectId = projectOf(changes), changed = def.quiet ? [] : changedIn(changes)
       runId = newId()
       if (!def.quiet) await db.activity.put({
         id: runId, at: now, actor, via, action: name, summary: out.summary, projectId,
-        targets: changes.filter(c => tableType[c.table]).slice(0, 50).map(c => ({ type: tableType[c.table], id: c.id })),
+        targets: changes.filter(c => tableType[c.table]).slice(0, 50).map(c => ({ type: tableType[c.table], id: c.id })), ...(changed.length ? { changed } : {}),
       })
       await db.runs.put({ id: runId, at: now, actor, via, action: name, summary: out.summary, status: 'done', projectId, changes, ...(def.quiet ? { quiet: 1 as const } : {}) })
       const quiet = await db.runs.where('quiet').equals(1).count()
@@ -192,6 +194,7 @@ export async function execute(name: string, rawInput: unknown, opts: ExecuteOpti
     return out
   })
   if (changes.length) emitChange([...new Set(changes.map(c => c.table)), ...(def.quiet ? [] : ['activity'])])
+  if (runId && def.quiet) void logEvent({ kind: 'change', text: output.summary, via, actor, action: name })
   return { result: output.result ?? null, summary: output.summary, changes, runId }
 }
 
@@ -246,5 +249,6 @@ export async function undoRun(runId: string, opts: { actor?: string | null; via?
     if (!run.quiet) await db.activity.put({ id: newId(), at: now, actor, via, action: 'undo', summary: `Undid: ${run.summary}`, projectId: run.projectId, targets: [] })
   })
   emitChange([...new Set(run.changes.map(c => c.table)), ...(run.quiet ? [] : ['activity'])])
+  if (run.quiet) void logEvent({ kind: 'change', text: `Undid: ${run.summary}`, via, actor, action: run.action })
   return run
 }

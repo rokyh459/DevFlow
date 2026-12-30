@@ -55,7 +55,7 @@ test('notifications that say the same are one row that opens, read and removed t
 })
 
 test('what you did before signing in has your picture too', async ({ app: page }) => {
-  const at = new Date().toISOString(), name = await page.evaluate(async () => (await indexedDB.databases()).map(d => d.name!).find(n => /devflow/i.test(n) && n !== 'devflow-shared')!)
+  const at = new Date().toISOString(), name = 'devflow-v3'
   await put(page, name, 'activity', [null, 'octo', 'hubot'].map((actor, i) => ({ id: `a${i}`, at, actor, via: 'ui', action: 'project.update', summary: `Changed ${i}`, projectId: null, targets: [] })))
   await page.evaluate(() => { location.hash = '#/activity' })
   const mark = (text: string) => page.locator('.feed li', { hasText: text }).locator('.avatar')

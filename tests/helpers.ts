@@ -13,6 +13,7 @@ import '../src/core/github/automation'
 import { execute } from '../src/core/actions/registry'
 import { GitHub, setGitHubFactory } from '../src/core/github/client'
 import { setAuth } from '../src/core/session'
+import { LogDB, useLogDatabase } from '../src/core/log/log'
 import { SharedDB, useSharedDatabase } from '../src/database/shared'
 import { forgetMove } from '../src/core/notify/notify'
 import { resetWorkspaces } from '../src/core/workspace/registry'
@@ -26,6 +27,7 @@ export const newDevice = async () => {
   useDatabase(fresh)
   // Notifications of every workspace, and the workspaces themselves, start empty with each device.
   useSharedDatabase(new SharedDB(`test-shared-${n}-${Math.random()}`))
+  useLogDatabase(new LogDB(`test-log-${n}-${Math.random()}`))
   forgetMove()
   resetWorkspaces()
   await setAuth(TOKEN)
