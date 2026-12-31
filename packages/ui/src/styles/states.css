@@ -121,6 +121,21 @@ html[data-rows-ticked] .corner { translate: 0 calc(-1 * (3rem + var(--s-3))); }
 .logo-field.over { outline: 2px solid var(--focus); outline-offset: 4px; }
 .logo-field .project-mark { width: 2.25rem; margin-right: var(--s-1); }
 .logo-field .notice { flex-basis: 100%; }
+/* As a tile in a row of fields: as high as they are, and what went wrong gets a line of its own under the row. */
+.logo-field.compact { display: contents; }
+.logo-field.compact .notice { grid-column: 1 / -1; order: 1; }
+.logo-tile { position: relative; width: 2.75rem; height: 2.75rem; }
+.logo-pick { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: var(--r-control); background: none; cursor: pointer; }
+.logo-field .logo-pick .project-mark { width: 100%; margin: 0; border-radius: inherit; font-size: 0.75rem; }
+:is(.logo-pick:focus-visible, .logo-remove:focus-visible, .logo-field.over .logo-pick) { outline: 2px solid var(--focus); outline-offset: 2px; }
+:is(.logo-badge, .logo-remove) {
+  position: absolute; right: -6px; display: grid; place-items: center; width: 1.25rem; height: 1.25rem; padding: 0;
+  border: 1px solid var(--border-strong); border-radius: 50%; background: var(--bg-raised); color: var(--text-muted);
+}
+.logo-badge { bottom: -6px; }
+.logo-remove { top: -6px; cursor: pointer; }
+.logo-remove::after { content: ''; position: absolute; inset: -6px -6px -2px -2px; }  /* easier to hit, without covering the picture */
+@media (hover: hover) { :is(.logo-pick:hover .logo-badge, .logo-remove:hover) { border-color: var(--text-faint); color: var(--text); } }
 
 /* A row's title with a quiet second line. */
 .gh-main { flex: 1; min-width: 0; display: grid; }

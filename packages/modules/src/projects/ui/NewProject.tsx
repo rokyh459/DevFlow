@@ -44,11 +44,11 @@ function CreateDialog({ repo: given, close }: { repo?: string; close: () => void
       <div className="form-grid">
         {Ask && <React.Suspense fallback={null}><Ask value={code} slug={slug} onChange={c => { setCode(c); if (c.repo && !named) setName(c.repo.split('/')[1]) }} /></React.Suspense>}
         <div className="project-identity">
+          <LogoField compact value={logo} onChange={setLogo} preview={<ProjectMark size="m" project={{ key: key || autoKey, color: null, logo }} />} />
           <Field label="Name" required><Input value={name} placeholder="What you call it" onChange={e => { setName(e.target.value); setNamed(true) }} /></Field>
           <Field label="Key" info={<>Tasks become {key || autoKey}-1. It can’t change later.</>}><Input className="mono" value={key} placeholder={autoKey} maxLength={5} onChange={e => setKey(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} /></Field>
         </div>
         <Field label="Goal" info="Agents read this first."><Input value={goal} onChange={e => setGoal(e.target.value)} placeholder="What should it achieve?" /></Field>
-        <Field label="Logo"><LogoField value={logo} onChange={setLogo} preview={<ProjectMark size="m" project={{ key: key || autoKey, color: null, logo }} />} /></Field>
       </div>
     </WindowForm>
   )

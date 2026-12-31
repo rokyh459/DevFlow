@@ -187,8 +187,9 @@
 .repo-path { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; animation: fade-end linear both; animation-timeline: scroll(self inline); color: var(--text-faint); }
 .repo-path strong { font-weight: 500; color: var(--text); }
 .repo-private { display: inline-flex; align-items: center; gap: 5px; flex: none; font: var(--t-meta); color: var(--text-muted); }
-.repo-none { display: flex; align-items: center; min-height: 2.75rem; color: var(--text-muted); text-wrap: pretty; }
-.project-identity { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--s-4) var(--s-3); align-items: start; }
-@media (max-width: 30rem) { .project-identity { grid-template-columns: minmax(0, 1fr); } }
+/* The field that some choices need folds out under them; the space above it folds with it. */
+.where-repo { padding-top: var(--field-gap); }
+.project-identity { display: grid; grid-template-columns: auto minmax(0, 2fr) minmax(0, 1fr); gap: var(--s-4) var(--s-3); align-items: start; }
+@media (max-width: 30rem) { .project-identity { grid-template-columns: auto minmax(0, 1fr); } .project-identity > .field:last-child { grid-column: 1 / -1; } }
 .import-list { max-height: 18rem; margin-top: var(--s-3); border-top: 1px solid var(--border-muted); }
 .import-list-inner { display: grid; gap: var(--s-3); padding: var(--s-3) 0; }

@@ -60,3 +60,33 @@ test('a project gets a logo when it is made, another one later, and its key back
   await edit.getByRole('button', { name: 'Save' }).click()
   await expect(side).toHaveText('ROC')
 })
+
+test('the form of a new project has the logo, name and key in one row, and a repo field only when there is a repo', async ({ app }) => {
+  await app.getByRole('button', { name: 'New project' }).first().click()
+  const made = app.getByRole('dialog', { name: 'New project' }), repo = made.locator('.where-repo')
+  await expect(repo).toBeVisible()
+  await shoot(app, 'form-existing')
+  await made.getByRole('radio', { name: 'A new repo' }).check()
+  await expect(repo).toContainText('your-project')
+  await shoot(app, 'form-new')
+  await made.getByRole('radio', { name: 'No repo yet' }).check()
+  await expect.poll(() => made.locator('.where-code .fold').evaluate(e => e.getBoundingClientRect().height)).toBe(0)
+  await shoot(app, 'form-none')
+
+  // Measured together: the window may still be moving.
+  const offLine = () => made.locator('.project-identity').evaluate(row => {
+    const middles = ['.logo-pick', '.control'].map(part => { const b = row.querySelector(part)!.getBoundingClientRect(); return b.top + b.height / 2 })
+    return Math.abs(middles[0] - middles[1])
+  })
+  await expect.poll(offLine).toBeLessThan(2)
+
+  // What isn't a picture is said under the row; a picture can be taken away again.
+  await pick(app, { name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('no picture') })
+  await expect(made.getByRole('alert')).toContainText('Not a picture')
+  await shoot(app, 'form-error')
+  await pick(app, svg(80, 80))
+  await expect(made.getByRole('alert')).toHaveCount(0)
+  await made.getByRole('button', { name: 'Remove picture' }).click()
+  await expect(made.locator('.logo-field img')).toHaveCount(0)
+  await expect(made.getByRole('button', { name: 'Choose picture' })).toBeFocused()
+})

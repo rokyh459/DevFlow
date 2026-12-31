@@ -7,7 +7,7 @@ import type { Project } from '@devflow/core/model/schemas'
 import { db } from '@devflow/core/database/db'
 import { act, actMany, repoAct, useBusy, useRecords } from '@devflow/kit/data/hooks'
 import { plural, useAuth } from '@devflow/kit/data/format'
-import { Button, Checkbox, Field, Input, RadioGroup, ScrollArea, WindowForm, openWindow } from '@devflow/ui'
+import { Button, Checkbox, Field, Fold, Input, RadioGroup, ScrollArea, WindowForm, openWindow } from '@devflow/ui'
 import type { ProjectCode, ProjectCodeProps } from '@devflow/kit/registry/parts'
 import { RepoField } from '@devflow/kit/forms/RepoField'
 
@@ -28,24 +28,30 @@ const useProjectRepos = () => useRecords('project')?.flatMap(p => (p.repo ? [p.r
 /** Asked in the form of a new project. */
 export function WhereTheCodeIs({ value: { where, repo }, slug, onChange }: ProjectCodeProps) {
   const used = useProjectRepos(), auth = useAuth()
+  // The field that is closing stays what it was until it's gone.
+  const [shown, setShown] = useState(where)
+  if (where !== 'none' && where !== shown) setShown(where)
   return (
-    <>
+    <div className="where-code">
       <RadioGroup legend="Where’s the code?" variant="cards" columns={3} value={where} onChange={where => onChange({ where, repo })} options={[
-          { value: 'existing', label: 'A repo I have', description: 'Pick it from GitHub', icon: <Github size={16} /> },
-          { value: 'new', label: 'A new repo', description: 'Made for you, private', icon: <FolderPlus size={16} /> },
-          { value: 'none', label: 'No repo yet', description: 'Connect one later', icon: <CircleDashed size={16} /> },
-        ]} />
-        {/* Always one row here, the same height for each choice, so the dialog doesn't jump when it changes. */}
-        {where === 'existing' ? <RepoField used={used} value={repo} onChange={repo => onChange({ where, repo })} />
-          : where === 'new' ? (
-            <Field label="Repository">
-              <output className="control repo-preview">
-                <span className="repo-path">{auth?.login}/{slug ? <strong>{slug}</strong> : 'your-project'}</span>
-                <span className="repo-private"><Lock size={13} aria-hidden="true" />Private</span>
-              </output>
-            </Field>
-          ) : <p className="repo-none">Issues and pull requests need one.</p>}
-    </>
+        { value: 'existing', label: 'A repo I have', icon: <Github size={16} /> },
+        { value: 'new', label: 'A new repo', icon: <FolderPlus size={16} /> },
+        { value: 'none', label: 'No repo yet', icon: <CircleDashed size={16} /> },
+      ]} />
+      <Fold open={where !== 'none'}>
+        <div className="where-repo">
+          {shown === 'existing' ? <RepoField used={used} value={repo} onChange={repo => onChange({ where, repo })} />
+            : shown === 'new' && (
+              <Field label="Repository">
+                <output className="control repo-preview">
+                  <span className="repo-path">{auth?.login}/{slug ? <strong>{slug}</strong> : 'your-project'}</span>
+                  <span className="repo-private"><Lock size={13} aria-hidden="true" />Private</span>
+                </output>
+              </Field>
+            )}
+        </div>
+      </Fold>
+    </div>
   )
 }
 
