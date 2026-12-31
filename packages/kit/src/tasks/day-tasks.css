@@ -1,0 +1,19 @@
+/* The day's tasks on Home and a project's overview: a heading for each block, lined up with the rows under it. */
+.day-tasks > .card-head .card-actions { gap: var(--s-2); }
+.day-tasks > .paged { margin-top: var(--s-2); }
+.day-tasks > .paged > .rows { margin-top: 0; }
+.day-tasks > .paged > .rows:last-child { margin-bottom: calc(-1 * var(--s-2)); }
+.day-block h3 { display: flex; align-items: baseline; gap: var(--s-2); padding: var(--s-3) var(--s-3) var(--s-1); font: var(--t-meta); font-weight: 600; color: var(--text-muted); }
+.day-block:first-child h3 { padding-top: var(--s-2); }
+.day-block h3[data-late] { color: var(--red); }
+.day-block h3 > span { color: var(--text-faint); font-weight: 400; font-variant-numeric: tabular-nums; }
+/* Too narrow for one line: the days go under the title, over the whole width. */
+@media (max-width: 36rem) {
+  .day-tasks > .card-head { flex-wrap: wrap; }
+  .day-tasks > .card-head .card-actions { display: contents; }
+  .day-tasks .segmented { order: 1; display: flex; width: 100%; }
+  .day-tasks .segmented button { flex: 1; justify-content: center; min-height: 2.75rem; }
+}
+
+.day-text { display: grid; grid-template-columns: minmax(0, 1fr); }
+.day-text .fold-inner > * { margin-top: var(--s-2); }

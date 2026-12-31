@@ -1,0 +1,123 @@
+/* ════════════════════════════ Floating: tooltip, popovers ════════════════════════════ */
+/* Floating UI places these with left/top (transform: false), so the motion's `scale` never shifts where they sit.
+ * data-state follows the open prop (not the presence delay), so the entry starts the frame it's placed: it grows
+ * from the corner nearest its trigger, opacity 20% → 100%, on a long soft curve; it leaves quicker. Hidden until placed. */
+.popover, .tooltip { --ox: center; --oy: center; transform-origin: var(--ox) var(--oy); will-change: opacity, scale; }
+:is(.popover, .tooltip)[data-side='bottom'] { --oy: top; }
+:is(.popover, .tooltip)[data-side='top'] { --oy: bottom; }
+:is(.popover, .tooltip)[data-side='right'] { --ox: left; }
+:is(.popover, .tooltip)[data-side='left'] { --ox: right; }
+:is(.popover, .tooltip):is([data-side='top'], [data-side='bottom'])[data-align='start'] { --ox: left; }
+:is(.popover, .tooltip):is([data-side='top'], [data-side='bottom'])[data-align='end'] { --ox: right; }
+:is(.popover, .tooltip):is([data-side='left'], [data-side='right'])[data-align='start'] { --oy: top; }
+:is(.popover, .tooltip):is([data-side='left'], [data-side='right'])[data-align='end'] { --oy: bottom; }
+:is(.popover, .tooltip)[data-state='open'] { animation: float-in var(--dur-float, 0.28s) var(--ease-float); }
+.tooltip { --dur-float: 0.22s; }
+:is(.popover, .tooltip)[data-state='closed'] {
+  opacity: 0; scale: 0.97; pointer-events: none;
+  transition: opacity 0.12s cubic-bezier(0.4, 0, 1, 1), scale 0.12s cubic-bezier(0.4, 0, 1, 1);  /* done before the 120ms unmount */
+}
+:is(.popover, .tooltip):not([data-placed]) { visibility: hidden; animation: none; }
+@keyframes float-in {
+  from { opacity: 0.2; scale: 0.94; }
+  60% { opacity: 1; }
+}
+.popover {
+  z-index: 70; background: var(--bg-float); border: 1px solid var(--border); border-radius: var(--r-popover); box-shadow: var(--shadow-float);
+  --bg-hover: color-mix(in oklch, var(--text) 9%, transparent);  /* shows on this lighter surface too */
+  --border-muted: color-mix(in oklch, var(--text) 12%, transparent);  /* the page's border-muted is darker than this surface in dark mode */
+}
+
+.tooltip { z-index: 90; pointer-events: auto; }
+.tooltip-body {
+  display: flex; align-items: center; gap: var(--s-2); width: max-content; max-width: min(17rem, calc(100vw - 16px)); padding: 5px var(--s-2);
+  border: 1px solid var(--tooltip-border); border-radius: 7px; background: var(--tooltip-bg); color: var(--tooltip-text);
+  font: var(--t-meta); font-weight: 500; line-height: 1.4; text-wrap: pretty; overflow-wrap: anywhere; box-shadow: var(--shadow-m);
+}
+.tooltip-body .kbd { flex: none; border-color: oklch(1 0 0 / 0.16); color: inherit; background: oklch(1 0 0 / 0.06); opacity: 0.8; }
+
+/* Menu */
+/* The list scrolls inside the panel: its edge fade is a mask, which would cut the panel's own shadow off. */
+.menu { min-width: 13rem; }
+.menu-scroll { max-height: min(27rem, 70vh, var(--menu-room, 100vh) - 2px); overflow-y: auto; padding: var(--s-1); border-radius: inherit; }
+.menu-item {
+  display: flex; align-items: center; gap: var(--s-2); width: 100%; height: var(--control-h); padding: 0 var(--s-2);
+  border: 0; border-radius: var(--r-xs); background: none; text-align: left; cursor: pointer; color: var(--text);
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+.menu-item + .menu-item { margin-top: 2px; }  /* the open item and the hovered one stay two shapes */
+.menu-item:focus { outline: none; background: var(--bg-hover); }
+.menu-item:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+.menu[data-pointer] .menu-item:focus-visible { box-shadow: none; }
+.menu-item[aria-checked='true'] { font-weight: 500; }
+.menu-item.danger { color: var(--red); }
+.menu-item[aria-disabled='true'] { opacity: 0.45; cursor: not-allowed; }
+.menu-icon { display: inline-grid; place-items: center; width: 1rem; color: var(--text-muted); }
+.menu-label { flex: 1; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.menu-hint { font: var(--t-mono); color: var(--text-faint); }
+.menu-more { display: inline-grid; color: var(--text-faint); }
+.menu-back { color: var(--text-muted); }
+.menu-tick { width: 14px; color: var(--accent-text); display: inline-grid; }
+.menu-heading { padding: var(--s-2) var(--s-3) var(--s-1); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); user-select: none; }
+.menu-sep { height: 1px; margin: var(--s-1) var(--s-2); background: var(--border-muted); }
+@media (hover: hover) { .menu-item:hover:not([aria-disabled='true']) { background: var(--bg-hover); } }
+
+/* Dropdown */
+.dropdown-trigger {
+  display: inline-flex; align-items: center; gap: var(--s-2); width: 100%; min-width: 0; height: var(--control-h); padding: 0 var(--s-3);
+  border: 1px solid var(--border); border-radius: var(--r-control); background: var(--field-bg); box-shadow: var(--shadow-s);
+  text-align: left; cursor: pointer; transition: border-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), background-color var(--dur-2);
+}
+.dropdown-trigger.small { height: var(--control-h-s); padding: 0 var(--s-2); font: var(--t-meta); border-radius: calc(var(--r-control) - 2px); }
+.dropdown-value { flex: 1; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.dropdown-trigger[data-placeholder] .dropdown-value { color: var(--text-faint); }
+.dropdown-lead { flex: none; display: grid; color: var(--text-faint); }
+.dropdown-chevron { flex: none; color: var(--text-muted); transition: transform var(--dur-3) var(--ease-spring); }
+.dropdown-trigger[aria-expanded='true'] .dropdown-chevron { transform: rotate(180deg); }
+.dropdown-trigger[aria-invalid='true'] { border-color: var(--red); }
+.dropdown-trigger:disabled { opacity: 0.5; cursor: not-allowed; }
+.dropdown-trigger.dropdown-ghost { border-color: transparent; background: transparent; box-shadow: none; }
+@media (hover: hover) {
+  .dropdown-trigger.dropdown-ghost:not(:disabled):hover { background: var(--bg-hover); border-color: transparent; }
+}
+.dropdown-pop { display: flex; flex-direction: column; overflow: hidden; max-width: min(24rem, calc(100vw - 16px)); max-height: var(--dropdown-room, 420px); }
+.dropdown-pop > :not(.dropdown-scroll) { flex: none; }
+.dropdown-search { display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-3); border-bottom: 1px solid var(--border-muted); color: var(--text-faint); }
+.dropdown-search input { flex: 1; min-width: 0; height: 2.5rem; border: 0; background: none; outline: none; color: var(--text); }
+.dropdown-search input::placeholder { color: var(--text-faint); }
+.dropdown-scroll { flex: 0 1 auto; min-height: 0; max-height: 320px; }
+.dropdown-list { display: grid; gap: 1px; padding: var(--s-1); outline: none; }
+.dropdown-group { padding: var(--s-2) var(--s-2) var(--s-1); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
+.dropdown-option {
+  display: flex; align-items: center; gap: var(--s-2); min-height: var(--control-h); padding: var(--s-1) var(--s-2);
+  border-radius: var(--r-xs); cursor: pointer; transition: background-color var(--dur-1) var(--ease-out);
+}
+.dropdown-option.active { background: var(--bg-hover); }
+/* A button at an option's end (edit it): seen on the option under the pointer or keys, always on touch screens. */
+.dropdown-action { display: grid; place-items: center; flex: none; width: 1.625rem; height: 1.625rem; margin: -2px -4px -2px 0; border: 0; border-radius: var(--r-xs); background: none; color: var(--text-muted); cursor: pointer; opacity: 0; transition: opacity var(--dur-1), background-color var(--dur-1), color var(--dur-1); }
+.dropdown-option.active .dropdown-action, .dropdown-option[aria-selected='true'] .dropdown-action { opacity: 1; }
+.dropdown-action:hover { background: color-mix(in oklab, var(--text) 12%, transparent); color: var(--text); }
+@media (hover: none) { .dropdown-action { opacity: 1; } }
+.dropdown-list:focus-visible .dropdown-option.active, .dropdown-pop:has(input:focus-visible) .dropdown-option.active { box-shadow: inset 0 0 0 1.5px var(--focus); }
+.dropdown-option[aria-selected='true'] { font-weight: 500; }
+.dropdown-option[aria-disabled='true'] { opacity: 0.45; cursor: not-allowed; }
+.dropdown-option.divided { position: relative; margin-top: calc(var(--s-1) * 2 + 1px); }
+.dropdown-option.divided::before { content: ''; position: absolute; inset: calc(-1 * var(--s-1) - 1px) 0 auto; height: 1px; background: var(--border-muted); }
+.dropdown-option.empty-choice { color: var(--text-muted); }
+/* One column for every option's icon, so labels line up whether or not an option has one. */
+.dropdown-icon { flex: none; display: inline-grid; place-items: center; width: 1.25rem; color: var(--text-muted); }
+.dropdown-icon .project-mark, .dropdown-lead .project-mark { width: 1.25rem; margin: 0; border-radius: 5px; }
+.dropdown-option.active .dropdown-icon, .dropdown-option[aria-selected='true'] .dropdown-icon { color: var(--text); }
+.dropdown-lead.chosen { color: var(--text-muted); }
+.dropdown-trigger.small .dropdown-lead .project-mark { width: 1.125rem; border-radius: 4px; font-size: 0.4375rem; }
+.dropdown-text { flex: 1; min-width: 0; display: grid; }
+.dropdown-label { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.dropdown-desc { font: var(--t-meta); color: var(--text-muted); }
+.dropdown-tick { color: var(--accent-text); flex: none; animation: pop-in var(--dur-2) var(--ease-spring); }
+.dropdown-check {
+  display: inline-grid; place-items: center; width: 1rem; height: 1rem; flex: none; border-radius: 5px;
+  border: 1.5px solid var(--border-strong); color: var(--on-accent); transition: background-color var(--dur-2), border-color var(--dur-2);
+}
+.dropdown-check[data-on] { background: var(--accent); border-color: var(--accent); }
+.dropdown-none { padding: var(--s-4) var(--s-3); color: var(--text-muted); text-align: center; font: var(--t-meta); }
+.dropdown-foot { display: flex; align-items: center; justify-content: space-between; padding: var(--s-2) var(--s-3); border-top: 1px solid var(--border-muted); font: var(--t-meta); }

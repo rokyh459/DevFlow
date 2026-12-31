@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="src/image/logo.svg" width="96" alt="">
+<img src="packages/ui/src/logo/logo.svg" width="96" alt="">
 
 # DevFlow
 
@@ -86,12 +86,12 @@ A Chrome extension that holds a project's roadmap, tasks, notes and docs, and mo
 > Needs Node 18+, Chrome 116+ and a GitHub account. Signing in creates a private repo called `devflow-backup` on that account.
 
 ```sh
-git clone https://github.com/rokyh459/dev-flow-chrome-extenction.git
-cd dev-flow-chrome-extenction
+git clone https://github.com/rokyh459/DevFlow.git
+cd DevFlow
 npm install
 npm ci --prefix packages/devflow-chrome-mcp    # the build carries the helper
 npm ci --prefix packages/code-map              # and what reads a project’s code
-npm run build:extension    # then chrome://extensions, Developer mode, Load unpacked, dist-extension/
+npm run build:extension    # then chrome://extensions, Developer mode, Load unpacked, build/extension/
 npm run mcp:install        # connects your AI agents
 ```
 
@@ -145,29 +145,40 @@ VITE_GITHUB_CLIENT_ID=Ov23xxxx    # optional, at build time: your own GitHub OAu
 <p align="center"><img src="docs/readme/divider.svg" width="100%" height="48" alt=""></p>
 
 <h3 align="center">Development</h3>
-<p align="center">The commands, and where things are. <a href="ARCHITECTURE.md">Architecture</a> explains the parts.</p>
+<p align="center">The commands, and where things are. <a href="AGENTS.md">AGENTS.md</a> has the rules.</p>
 
 ```sh
-npm run dev                # hot reload, as a second extension: load dist-dev-extension/
+npm run dev                # hot reload, as a second extension: load build/extension-dev/
 npm run typecheck          # types
 npm test                   # unit tests, against a fake GitHub
 npm run test:e2e           # the extension in Chromium, with the real MCP helper
 npm run test:mcp           # the helper's own tests
-npm run build:extension    # build into dist-extension/
+npm run build:extension    # build into build/extension/
 ```
 
 ```
-src/core/                        model, actions, backup, GitHub, docs format, agent tools
-src/background/                  service worker: backup, repo checks, approvals, MCP bridge
-src/app/  src/features/          the app: shell and one folder per area
-src/popup/                       the toolbar popup
-src/ui/                          design tokens and shared components
-packages/devflow-chrome-mcp/     the MCP helper and the agent skill
-tests/  e2e/                     unit and end-to-end tests
+apps/                    what one platform adds
+  extension/  desktop/   the Chrome extension, the desktop app (Tauri)
+  mobile/                the Android app (Tauri)
+packages/                what the apps are made of
+  core/                  model, actions, sync, docs format, agent tools
+  ui/                    design tokens and shared components
+  backend/               where everything is kept: one line picks it
+  kit/                   what screens share: layout, forms, editor, files
+  modules/               what can be turned off, a folder for each
+  worker/                the background: checks, approvals, agents
+  app/                   the shell, its pages and the popup
+  code-map/  devflow-chrome-mcp/    the code map and the MCP helper, on their own
+contracts/               the API, for a server in any language
+tests/                   browser tests; unit tests are in each package
+docs/                    building for Android
+site/                    the website people download it from
+scripts/                 builds, checks, and what they share
+build/                   what every build makes, never in git
 ```
 
 <p align="center"><img src="docs/readme/divider.svg" width="100%" height="48" alt=""></p>
 
 <h3 align="center">DevFlow</h3>
-<p align="center"><a href="#devflow">Back to top</a> &nbsp;·&nbsp; <a href="USER_GUIDE.md">User guide</a> &nbsp;·&nbsp; <a href="https://github.com/rokyh459/dev-flow-chrome-extenction/issues">Report an issue</a></p>
+<p align="center"><a href="#devflow">Back to top</a> &nbsp;·&nbsp; <a href="USER_GUIDE.md">User guide</a> &nbsp;·&nbsp; <a href="https://github.com/rokyh459/DevFlow/issues">Report an issue</a></p>
 <p align="center"><sub>Made by <a href="https://github.com/rokyh459">rokyh459</a></sub></p>

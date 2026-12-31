@@ -1,0 +1,25 @@
+{
+  "name": "@devflow/ui",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Design tokens and shared components",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.tsx",
+    "./*": "./src/*"
+  },
+  "dependencies": {
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/view": "^6.44.3",
+    "@devflow/core": "*",
+    "@floating-ui/react-dom": "^2.1.9",
+    "@lezer/highlight": "^1.2.5",
+    "dompurify": "^3.5.1",
+    "glass-scroll": "^0.2.0",
+    "lucide-react": "^0.468.0",
+    "marked": "^15.0.12",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "zustand": "^5.0.3"
+  }
+}

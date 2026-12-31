@@ -1,0 +1,8 @@
+/* What the Data tab shows on the left, and the tools of that on the right. */
+.data-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.data-tools-row { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--s-2); margin-left: auto; }
+@media (max-width: 40rem) {
+  /* What it shows, and under it the tools. */
+  .data-tools:has(> .segmented)::before { content: ''; order: 1; flex-basis: 100%; }
+  .data-tools-row { order: 2; margin-left: 0; justify-content: flex-start; }
+}

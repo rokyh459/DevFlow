@@ -6,7 +6,7 @@ import path from 'node:path'
 /** The name Chrome knows the helper by. The extension calls chrome.runtime.connectNative(HOST_NAME). */
 export const HOST_NAME = 'com.devflow.mcp'
 
-/** DevFlow's id in every browser: it follows from the key in its manifest (scripts/extension-keys.mjs). */
+/** DevFlow's id in every browser: it follows from the key in its manifest (scripts/lib/extension-keys.mjs). */
 export const RELEASE_ID = 'kfdgjlelbchnjeakddeobnobocoologa'
 
 /** Where DevFlow's MCP files live: the installed app, the helper launcher, the socket, logs. */

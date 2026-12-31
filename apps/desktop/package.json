@@ -1,0 +1,19 @@
+{
+  "name": "@devflow/desktop-app",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The desktop app (Tauri)",
+  "type": "module",
+  "scripts": {
+    "desktop:web": "npm --prefix ../.. run desktop:web",
+    "desktop:web:build": "npm --prefix ../.. run desktop:web:build"
+  },
+  "dependencies": {
+    "@devflow/app": "*",
+    "@devflow/backend": "*",
+    "@devflow/core": "*",
+    "@devflow/worker": "*",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-http": "^2.10.0"
+  }
+}

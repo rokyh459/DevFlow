@@ -1,0 +1,121 @@
+/* ── Cells ── */
+.db-table .db-open { width: 2rem; padding: 0 0 0 var(--s-1); vertical-align: middle; }
+.db-open .btn { width: 1.5rem; height: 1.5rem; min-height: 0; opacity: 0; } .db-table tr:hover .db-open .btn, .db-open .btn:focus-visible { opacity: 1; }
+@media (hover: none) { .db-open .btn { opacity: 1; } }
+.db-table td.at { box-shadow: inset 0 0 0 2px var(--accent); }
+.db-table td.editing { padding: 0; overflow: visible; }
+.db-cell-input { width: 100%; min-width: 10rem; height: 2rem; padding: 0 var(--s-3); border: 0; outline: 0; background: var(--field-bg); color: var(--text); font: inherit; }
+.db-follow { display: inline-grid; place-items: center; width: 1.125rem; height: 1.125rem; margin-left: 4px; vertical-align: -3px; border-radius: 5px; color: var(--accent-text); }
+.db-follow:hover { background: var(--accent-soft); }
+.db-table .db-struct-do { width: 1%; white-space: nowrap; padding-block: 0.1875rem; text-align: right; }
+.db-struct-do .btn { width: var(--control-h-s); height: var(--control-h-s); min-height: 0; }
+.db-items td.db-wrap { max-width: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+.db-items td:first-child { white-space: nowrap; }
+
+/* ── Filters ── */
+.db-filters { display: grid; gap: var(--s-2); padding: var(--s-3); border: 1px solid var(--border-muted); border-radius: var(--r-item); background: var(--bg); }
+.db-filter { display: grid; grid-template-columns: minmax(7rem, 14rem) minmax(7rem, 10rem) minmax(6rem, 1fr) auto; align-items: center; gap: var(--s-2); }
+.db-filter > :last-child { grid-column: 4; }
+.db-filter-end { display: flex; gap: var(--s-1); }
+@container dbx (max-width: 34rem) { .db-filter { grid-template-columns: 1fr 1fr auto; } .db-filter > :last-child { grid-column: 3; grid-row: 1; } .db-filter > input, .db-filter > .field-box { grid-column: 1 / -1; } }
+
+/* ── Structure, activity, users ── */
+.db-structure section { min-width: 0; }
+.db-structure section > header .label { flex: none; } .db-none { font: var(--t-meta); color: var(--text-muted); }
+.db-structure section > header { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: var(--control-h-s); }
+.db-indexes li .btn { margin-left: auto; width: var(--control-h-s); height: var(--control-h-s); min-height: 0; }
+.db-indexes li { min-height: 2.5rem; }
+.db-settings { max-height: 26rem; } .db-settings td { max-width: 15rem; }
+@media (max-width: 40rem) { .page-head .db-meta, .db-meta { display: none; } }
+.db-pills { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.db-facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--s-4) var(--s-6); }
+.db-facts > div { display: grid; gap: 2px; }
+.db-facts dd { margin: 0; font: var(--t-page); font-variant-numeric: tabular-nums; }
+.db-facts small { display: block; font: var(--t-meta); color: var(--text-muted); }
+.db-objects { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
+.db-objects li { display: flex; align-items: flex-start; gap: var(--s-2); }
+.db-objects details { flex: 1; min-width: 0; }
+.db-objects summary { display: flex; align-items: center; gap: var(--s-2); min-height: 2.25rem; padding: 0 var(--s-2); border-radius: var(--r-xs); cursor: pointer; }
+.db-objects summary:hover { background: var(--bg-hover); }
+.db-objects summary svg { flex: none; color: var(--text-faint); }
+.db-objects summary .muted { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; font: var(--t-meta); }
+
+/* ── Schema forms ── */
+.mono-text { font: var(--t-mono); font-size: 0.8125rem; }
+.db-will { grid-column: 1 / -1; display: grid; gap: var(--s-1); }
+.db-pick-columns { grid-column: 1 / -1; margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.db-pick-columns legend { margin-bottom: var(--s-2); }
+:is(.db-pick-columns, .db-chips) button { display: inline-flex; align-items: center; gap: 6px; height: var(--control-h-s); padding: 0 var(--s-3); border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--bg-raised); color: var(--text); font: var(--t-meta); cursor: pointer; }
+:is(.db-pick-columns, .db-chips) button:hover { background: var(--bg-hover); }
+:is(.db-pick-columns, .db-chips) button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+.db-chips { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.db-chips button { max-width: 100%; }
+.db-chips svg { flex: none; }
+.db-chips span { min-width: 0; overflow: hidden; white-space: nowrap; animation: fade-end linear both; animation-timeline: scroll(self inline); }
+.db-pick-columns b { font: var(--t-label); }
+.db-design { grid-column: 1 / -1; display: grid; gap: var(--s-2); overflow-x: auto; }
+.db-design [role='row'] { display: grid; grid-template-columns: minmax(8rem, 1.2fr) minmax(8rem, 1fr) minmax(7rem, 1fr) 2.25rem 2.25rem 2.25rem 2rem; align-items: center; justify-items: center; gap: var(--s-2); min-width: 36rem; }
+.db-design [role='row'] > :nth-child(-n + 3) { justify-self: stretch; }
+.db-design-head { font: var(--t-meta); color: var(--text-muted); }
+.db-design > .btn { justify-self: start; }
+
+/* ── SQL editor ── */
+.db-sql-editor { gap: 0; border: 1px solid var(--border); border-radius: var(--r-item); background: var(--field-bg); overflow: hidden; }
+.db-sql-editor:focus-within { border-color: var(--focus); }
+.db-sql-bar { padding: var(--s-2); border-top: 1px solid var(--border-muted); background: var(--bg); }
+.db-editor .cm-editor { min-height: 10rem; max-height: 55dvh; }
+@container dbx (max-width: 40rem) { .db-sql-keys { display: none; } }
+.db-picks { list-style: none; margin: 0; padding: var(--s-1); display: grid; gap: 1px; max-height: 22rem; overflow: auto; }
+.db-picks li { display: flex; align-items: center; min-width: 0; }
+.db-picks li > button:first-child { flex: 1; min-width: 0; display: grid; gap: 1px; padding: var(--s-2); border: 0; border-radius: var(--r-xs); background: none; color: var(--text); text-align: left; font: var(--t-meta); cursor: pointer; }
+.db-picks li > button:first-child:hover { background: var(--bg-hover); }
+.db-picks code { padding: 0; background: none; font: var(--t-mono); white-space: nowrap; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
+.db-picks-none { padding: var(--s-3); font: var(--t-meta); }
+
+/* ── Documents ── */
+.db-mongo-find { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--s-2); }
+.db-mongo-find .form-grid { grid-column: 1 / -1; }
+.db-documents { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+.db-documents li { position: relative; }
+.db-documents .db-code { background: var(--bg-raised); max-height: 20rem; padding-right: 7rem; }
+.db-document-do { position: absolute; top: var(--s-2); right: var(--s-3); display: flex; border-radius: var(--r-xs); background: var(--bg-raised); }
+
+/* ── Keys ── */
+.dbx-keys { grid-template-columns: 19rem minmax(0, 1fr); }
+@container dbx (max-width: 46rem) { .dbx-keys { grid-template-columns: minmax(0, 1fr); } }
+.dbx-sub > li { content-visibility: auto; contain-intrinsic-height: 1.875rem; }
+.db-keys-bar { display: flex; gap: var(--s-1); } .db-keys-bar > :first-child { flex: 1; min-width: 0; }
+/* Thousands may be listed: the browser skips the ones out of sight. */
+.db-key-row { content-visibility: auto; contain-intrinsic-height: 1.875rem; }
+.db-key-type { --tone: var(--text-muted); flex: none; display: grid; place-items: center; width: 1.125rem; height: 1.125rem; border-radius: 5px; background: color-mix(in oklch, var(--tone) var(--tint), transparent); color: var(--tone); font: var(--t-label); }
+.db-key-type.blue { --tone: var(--blue); } .db-key-type.violet { --tone: var(--violet); } .db-key-type.green { --tone: var(--green); } .db-key-type.amber { --tone: var(--amber); } .db-key-type.red { --tone: var(--red); } .db-key-type.accent { --tone: var(--accent-text); }
+.dbx-head h2.db-key-name { font: 500 0.9375rem/1.4 var(--ff-mono); }
+.db-key-facts { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-1) var(--s-3); font: var(--t-meta); }
+.db-key-text { display: grid; gap: var(--s-3); justify-items: start; } .db-key-text > .db-code, .db-key-text > textarea, .db-key-text > .field-box { width: 100%; }
+.db-key-save { display: flex; gap: var(--s-2); justify-self: end; }
+.db-console { display: grid; grid-template-rows: 1fr auto; gap: var(--s-3); height: calc(100dvh - 9rem); min-height: 18rem; }
+.db-console-out { overflow: auto; padding: var(--s-4); border: 1px solid var(--border-muted); border-radius: var(--r-item); background: var(--bg-raised); font: var(--t-mono); display: grid; gap: var(--s-3); align-content: start; }
+.db-console-out p { font: var(--t-meta); }
+.db-console-out b { color: var(--accent-text); font-weight: 500; } .db-console-out b::before { content: '› '; color: var(--text-faint); }
+.db-console-out pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; } .db-console-out pre.bad { color: var(--red); }
+.db-console form { display: flex; gap: var(--s-2); } .db-console form > :first-child { flex: 1; }
+
+/* ── Buckets ── */
+.db-access { display: inline-flex; align-items: center; gap: 5px; }
+.db-crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; font: var(--t-meta); color: var(--text-faint); }
+.db-crumbs button { padding: 2px 6px; border: 0; border-radius: 6px; background: none; color: var(--text-muted); font: inherit; cursor: pointer; } .db-crumbs button:hover { background: var(--bg-hover); color: var(--text); }
+.db-crumbs span { padding: 2px 6px; color: var(--text); font-weight: 500; }
+.db-object-name { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.db-file { flex: none; color: var(--text-muted); }
+.db-file.accent { color: var(--accent-text); } .db-file.violet { color: var(--violet); } .db-file.red { color: var(--red); } .db-file.blue { color: var(--blue); } .db-file.green { color: var(--green); } .db-file.amber { color: var(--amber); }
+.db-drop { border-radius: var(--r-item); } .db-drop.over { outline: 2px dashed var(--accent); outline-offset: var(--s-2); background: var(--accent-soft); }
+.db-uploads { list-style: none; margin: 0; padding: var(--s-2) var(--s-3); display: grid; gap: var(--s-1); border: 1px solid var(--border-muted); border-radius: var(--r-item); background: var(--bg); font: var(--t-meta); }
+.db-uploads li { display: flex; align-items: center; gap: var(--s-3); min-height: 1.75rem; } .db-uploads progress { width: 8rem; height: 6px; accent-color: var(--accent); }
+.db-object-title { font: var(--t-body); font-weight: 600; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.db-object { display: grid; gap: var(--s-4); }
+.db-object { grid-template-columns: minmax(0, 1fr); }
+/* The viewers of a doc's page, in a window: as high as leaves the details in reach. */
+.db-object :is(.pdf, .page-frame.page-doc) { height: min(68dvh, 52rem); min-height: 20rem; } .db-object :is(.img-stage, .mp-video) { --room: 60dvh; justify-self: center; } .db-object .file-text { max-height: 60dvh; } .db-object .file-bone { height: 40dvh; } .db-object .file-bone.page { width: min(26rem, 100%); height: auto; }
+
+.db-objects li > .dt-pick { margin-top: 0.5625rem; }
+.db-card header > .dt-pick { margin-top: 0.4375rem; }

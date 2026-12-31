@@ -1,0 +1,191 @@
+/* ── Pager ───────────────────────────────────── */
+.dt-pager { container: pager / inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); padding: var(--s-2) var(--s-2) var(--s-2) var(--dt-x); border-top: 1px solid var(--border-muted); font: var(--t-meta); color: var(--text-muted); }
+.dt-pager.detached { border: 0; padding-inline: 0; }
+.dt-range-text strong { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.dt-size { display: inline-flex; align-items: center; gap: 4px; }
+.dt-size .dropdown-trigger { width: auto; }
+.dt-steps { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.dt-pages { position: relative; display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; isolation: isolate; }
+.dt-page {
+  display: grid; place-items: center; min-width: 2rem; height: 2rem; padding: 0 6px; border: 0; border-radius: 8px; background: none;
+  color: var(--text-muted); font: var(--t-meta); font-weight: 500; font-variant-numeric: tabular-nums; cursor: pointer;
+  transition: color var(--dur-2), background-color var(--dur-1);
+}
+.dt-page:hover:not(:disabled):not([aria-current]) { background: var(--bg-hover); color: var(--text); }
+.dt-page[aria-current='page'] { color: var(--on-primary); }
+.dt-page:disabled { opacity: 0.35; cursor: default; }
+.dt-thumb { position: absolute; z-index: -1; top: 0; left: 0; height: 2rem; border-radius: 8px; background: var(--primary); box-shadow: var(--shadow-s); }
+.dt-thumb[data-glide] { transition: transform var(--dur-3) var(--ease-float), width var(--dur-3) var(--ease-float); }
+.dt-gap { display: grid; place-items: center; width: 1.5rem; height: 2rem; color: var(--text-faint); }
+/* Too narrow for every number: only the page that is open, between the arrows, so it all stays on one line. */
+@container pager (max-width: 38rem) {
+  .dt-pages li:not(:has([aria-current])), .dt-size .muted { display: none; }
+}
+
+/* ── Cards view ────────────────────────────────
+ * A card: a tile that says what it is, the title, one quiet line of details, the row's menu. Only when there is
+ * more to say: labelled fields, then a row of pills or a progress bar, which sits at the foot of every card. */
+.dt-cards-wrap { display: grid; gap: var(--s-6); transition: opacity var(--dur-3); }
+.dt-card-group { display: grid; gap: var(--s-3); }
+.dt-card-group-head { display: flex; align-items: baseline; font: var(--t-strong); }
+.dt-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: var(--s-3); margin: 0; padding: 0; list-style: none; }
+.dt-card-li { display: grid; min-width: 0; }
+.dt-card { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3) var(--s-4); }
+.dt-card[data-icon] { padding-left: var(--s-3); }
+.dt-card[data-selected] { border-color: color-mix(in oklch, var(--accent) 55%, transparent); background: color-mix(in oklab, var(--accent) 8%, var(--bg-raised)); }
+
+.dt-card-head { display: flex; align-items: center; gap: var(--s-3); min-width: 0; }
+.dt-card-lead { display: flex; flex: none; align-items: center; gap: var(--s-3); min-height: 2.5rem; }
+.dt-card-tile {
+  --tile: var(--text-muted);
+  display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: var(--r-control);
+  color: var(--tile); background: color-mix(in oklch, var(--tile) var(--tint), transparent); transition: opacity var(--dur-1);
+}
+.dt-card-tile.accent { --tile: var(--accent-text); } .dt-card-tile.blue { --tile: var(--blue); } .dt-card-tile.green { --tile: var(--green); }
+.dt-card-tile.amber { --tile: var(--amber); } .dt-card-tile.red { --tile: var(--red); } .dt-card-tile.violet { --tile: var(--violet); }
+.dt-card-tick { display: inline-flex; }
+.dt-card-tick .checkbox { margin-top: 0; }
+
+.dt-card-titles { flex: 1; min-width: 0; min-height: 2.5rem; display: grid; align-content: center; gap: 1px; }
+.dt-card-title { font: var(--t-strong); line-height: 1.4; }
+.dt-card-title .cell-open { display: flex; gap: 6px; white-space: nowrap; }
+.dt-card[data-icon] .dt-card-title .cell-open > :is(svg, .thumb):first-child { display: none; }
+.dt-card-tile > .thumb { width: 100%; height: 100%; border-radius: inherit; }
+/* One line: what it is, and when at the right edge, in the same place on every card. */
+.dt-card-meta { display: flex; align-items: center; gap: var(--s-3); min-width: 0; font: var(--t-meta); color: var(--text-muted); }
+.dt-card-facts { flex: 1; }
+.dt-card-when { flex: none; color: var(--text-faint); }
+.dt-card-when .muted { color: inherit; }
+.dt-card-facts > span:not(:last-child)::after { content: '·'; margin: 0 6px; color: var(--text-faint); }
+.dt-card-meta .key { color: inherit; }
+.dt-card-badge { flex: none; display: inline-flex; align-items: center; min-height: 1.5rem; }
+.dt-card-actions { flex: none; display: inline-flex; align-items: center; margin: 0 -6px 0 calc(-1 * var(--s-1)); }
+
+.dt-card-fields { display: grid; gap: var(--s-1); margin: 0; }
+.dt-card-field { display: grid; grid-template-columns: 6rem minmax(0, 1fr); align-items: baseline; gap: var(--s-3); font: var(--t-meta); }
+.dt-card-field dt { color: var(--text-muted); }
+.dt-card-field dd { margin: 0; min-width: 0; color: var(--text); overflow-wrap: anywhere; }
+.dt-card-plain { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: auto; font: var(--t-meta); color: var(--text-muted); overflow-wrap: anywhere; }
+.dt-card-plain .progress-inline { flex: 1; }
+.dt-card-plain .progress-inline progress { flex: 1; width: auto; min-width: 0; }
+.dt-card-foot { margin: auto calc(-1 * var(--s-2)) calc(-1 * var(--s-1)); }
+.dt-card-plain + .dt-card-foot { margin-top: 0; }
+.dt-card-more {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; height: 2rem;
+  padding: 0 var(--s-2); border: 0; border-radius: 8px; background: none; color: var(--text-muted); font: var(--t-meta); font-weight: 500; cursor: pointer;
+  transition: color var(--dur-1), background-color var(--dur-1);
+}
+.dt-card-more:hover { color: var(--text); background: var(--bg-hover); }
+.dt-card-more svg { transition: translate var(--dur-2) var(--ease-out); }
+.dt-card-more:hover svg { translate: 2px 0; }
+.dt-card-loading { pointer-events: none; }
+.dt-card-loading .dt-card-titles { gap: var(--s-2); }
+
+/* ── Selection dock ──────────────────────────── */
+.dt-dock-wrap { position: fixed; z-index: 60; bottom: var(--s-5); left: 0; right: 0; display: flex; justify-content: center; padding: 0 var(--s-3); pointer-events: none; }
+.dt-dock {
+  display: flex; align-items: center; gap: 2px; max-width: 100%; padding: 5px; overflow-x: auto; border-radius: var(--r-pill);
+  border: 1px solid var(--dock-line); background: var(--dock-bg); color: var(--dock-text); box-shadow: var(--shadow-float); pointer-events: auto;
+  transform-origin: bottom center; will-change: opacity, scale, translate;
+}
+.dt-dock[data-state='open'] { animation: dock-in 0.34s var(--ease-float); }
+.dt-dock[data-state='closed'] { opacity: 0; scale: 0.96; translate: 0 12px; pointer-events: none; transition: opacity 0.16s cubic-bezier(0.4, 0, 1, 1), scale 0.16s cubic-bezier(0.4, 0, 1, 1), translate 0.16s cubic-bezier(0.4, 0, 1, 1); }
+@keyframes dock-in { from { opacity: 0.2; scale: 0.94; translate: 0 14px; } 55% { opacity: 1; } }
+.dt-dock-count { display: inline-flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-3) 0 2px; font: var(--t-meta); white-space: nowrap; color: var(--dock-muted); }
+.dt-dock-num {
+  display: grid; place-items: center; min-width: 1.75rem; height: 1.75rem; padding: 0 6px; border-radius: var(--r-pill);
+  background: var(--dock-count); color: var(--on-dock-count); font: var(--t-meta); font-weight: 600; font-variant-numeric: tabular-nums;
+  animation: pop-in var(--dur-2) var(--ease-float);
+}
+.dt-dock-rule { width: 1px; height: 1.25rem; margin: 0 var(--s-1); background: var(--dock-line); flex: none; }
+.dt-dock-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 2.125rem; padding: 0 var(--s-3); border: 0; border-radius: var(--r-pill);
+  background: none; color: inherit; font: var(--t-meta); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color var(--dur-1);
+}
+.dt-dock-btn:hover:not(:disabled) { background: var(--dock-hover); }
+.dt-dock-btn:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.dt-dock-btn.subtle { color: var(--dock-muted); text-decoration: underline; text-underline-offset: 3px; }
+.dt-dock-btn.danger:hover:not(:disabled) { background: var(--red-fill); color: var(--on-red); }
+.dt-dock-btn.icon { width: 2.125rem; padding: 0; justify-content: center; }
+.dt-dock-btn:disabled { opacity: 0.4; cursor: default; }
+/* The popup is this wide: the number says enough, so every button fits. */
+@media (max-width: 54rem) { .dt-dock-count span:not(.dt-dock-num) { display: none; } }
+
+@media (max-width: 40rem) {
+  .dt-dock-btn span:not(.dt-dock-num) { display: none; }
+  /* Eight buttons fit beside the count, each as wide as it needs. */
+  .dt-dock-btn { flex: none; padding-inline: 0.375rem; }
+  .dt-dock-count { padding-inline-end: var(--s-1); }
+  /* On one line, with arrows for a finger: how many rows a page has is the one thing left out. */
+  .dt-pager { column-gap: var(--s-2); }
+  .dt-size { display: none; }
+  .dt-page { min-width: 2.375rem; height: 2.75rem; }
+  .dt-thumb { height: 2.75rem; }
+}
+
+/* ── Cell helpers, for pages that fill DataTable cells ── */
+.cell-title { display: inline-flex; align-items: center; gap: var(--s-2); min-width: 0; font-weight: 500; }
+.cell-title > svg { flex: none; }
+.cell-title .done { color: var(--text-faint); text-decoration: line-through; text-decoration-color: var(--border); }
+.cell-stack { display: grid; gap: 1px; min-width: 0; }
+.cell-strong { font-weight: 500; }
+.cell-sub { font: var(--t-meta); color: var(--text-muted); display: block; --lines: 1; max-height: calc(var(--lines) * 1lh); overflow: hidden; animation: fade-lines linear both; animation-timeline: scroll(self block); }
+.cell-icon { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.cell-tags { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.accent-text { color: var(--accent-text); }
+.pre-line { white-space: pre-line; }
+.dt .avatars .avatar + .avatar { box-shadow: 0 0 0 2px var(--bg-raised); }
+.dt .progress-inline progress { width: 4rem; }
+
+/* An expanded row's content: text on the left, actions on the right; stacks when narrow. */
+.row-detail { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-4) var(--s-8); }
+.row-detail-main { display: grid; align-content: start; gap: var(--s-2); max-width: 70ch; }
+.row-detail-main h4 { margin: 0; font: var(--t-meta); color: var(--text-muted); }
+.row-detail-main h4:not(:first-child) { margin-top: var(--s-2); }
+.row-detail-side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--s-2); }
+@container dt-detail (max-width: 34rem) {
+  .row-detail { grid-template-columns: minmax(0, 1fr); }
+  .row-detail-side { flex-direction: row; align-items: center; }
+}
+
+/* A screen's own view (a board, a list by day) and the icon of each view. */
+.dt-own { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); min-width: 0; padding-top: var(--s-2); }
+.dt-view-icon { display: inline-grid; }
+
+/* ── Tick boxes in the screen's own rows and cards ── */
+/* The box is above what opens the row, and is pressed a little beyond its edge: with a finger, a full 44px. */
+.dt-pick { position: relative; z-index: 3; flex: none; display: inline-flex; }
+.dt-pick .checkbox { margin-top: 0; }
+/* Cards and rows whose parts let the press through to what opens them. */
+.dt-pick :is(.checkbox, input) { pointer-events: auto; }
+.dt-pick .checkbox input, .dt-tick .checkbox input, .dt-card-tick .checkbox input { inset: -7px; width: calc(100% + 14px); height: calc(100% + 14px); }
+@media (pointer: coarse) { .dt-pick .checkbox input, .dt-tick .checkbox input, .dt-card-tick .checkbox input { inset: -13px; width: calc(100% + 26px); height: calc(100% + 26px); } }
+.row:has(> .dt-pick input:checked), .tick-row:has(> .dt-pick input:checked) > * { background: var(--bg-selected); }
+.tick-row:has(> .dt-pick input:checked) > .dt-pick { background: none; }
+.item-card:has(.dt-pick input:checked) { border-color: var(--accent); background: color-mix(in oklab, var(--accent) 8%, var(--bg-raised)); }
+/* A row that a component of its own draws: the box lies in the room kept for it at the start. */
+.tick-row { position: relative; min-width: 0; }
+.tick-row > .dt-pick { position: absolute; top: 50%; left: var(--s-3); translate: 0 -50%; }
+.tick-row > :not(.dt-pick) { padding-left: calc(var(--s-3) + 1.125rem + var(--s-3)); }
+/* “Select all”: first in the list's bar, in line with the boxes under it. A box alone everywhere: its words are in its tooltip. */
+.dt-all { display: flex; flex: none; align-items: center; padding: 0 var(--s-1) 0 calc(var(--s-3) + 1px); }
+.dt-all .checkbox input { inset: -7px; width: calc(100% + 14px); height: calc(100% + 14px); }
+.dt-all .check-text { display: none; }
+:is(.page-views, .section-actions, .card-actions, .gh-files-head) .dt-all { padding-left: 0; }
+.page-views:has(> .dt-all) { display: flex; align-items: center; gap: var(--s-3); }
+.dt-all .check-row { align-items: center; gap: var(--s-2); }
+.dt-all .checkbox { margin-top: 0; }
+.dt-all label { font: var(--t-meta); color: var(--text-muted); }
+@media (pointer: coarse) { .dt-all .checkbox input { inset: -13px; width: calc(100% + 26px); height: calc(100% + 26px); } }
+.dt-saved[data-on] { background: var(--accent-soft); color: var(--accent-text); }
+
+/* ── Saved filters ── */
+.dt-saved-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; max-height: 14rem; overflow-y: auto; }
+.dt-saved-list li { display: flex; align-items: center; }
+.dt-saved-list .dt-opt { flex: 1; min-width: 0; }
+.dt-saved-list .dt-opt span { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.dt-saved-list .dt-opt[aria-pressed='true'], .dt-saved-list .dt-opt[aria-pressed='true'] svg { color: var(--accent-text); }
+.dt-saved-new { display: flex; gap: var(--s-2); }
+.dt-saved-new .input { min-width: 0; flex: 1; height: var(--control-h-s); }
+/* How much further in a row's text starts with a box in front: the rules that wrap a narrow row add it. */
+:is(.row, .rm-row, .skill-row):has(> .dt-pick) { --box: calc(1.125rem + var(--s-3)); }

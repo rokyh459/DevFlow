@@ -40,5 +40,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd dist-extension && zip -qr "../DevFlow-extension-$TAG.zip" .)
-          gh release upload "$TAG" "DevFlow-extension-$TAG.zip" --clobber --repo "$GITHUB_REPOSITORY"
+          # Tags from before build/ have it in dist-extension/.
+          from=build/extension; [ -d "$from" ] || from=dist-extension
+          zip="$PWD/DevFlow-extension-$TAG.zip"
+          (cd "$from" && zip -qr "$zip" .)
+          gh release upload "$TAG" "$zip" --clobber --repo "$GITHUB_REPOSITORY"

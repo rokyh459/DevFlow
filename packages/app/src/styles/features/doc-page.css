@@ -1,0 +1,113 @@
+/* A README as GitHub renders it: its own alignment and sizes kept, its heading anchors hidden. */
+.gh-markdown { max-width: none; }
+/* GitHub's reading width, centred in the card, and its spacing between blocks. */
+.gh-markdown > * { max-width: 58rem; margin-inline: auto; }
+.gh-markdown :is(p, blockquote, ul, ol, dl, table, pre, details, .markdown-alert) { margin-top: 0; margin-bottom: 16px; }
+.gh-markdown :is(h1, h2, h3, h4, h5, h6) { margin-top: 24px; margin-bottom: 16px; line-height: 1.25; }
+.gh-markdown .markdown-heading { margin-top: 24px; }
+.gh-markdown .markdown-heading > :is(h1, h2, h3, h4, h5, h6) { margin-top: 0; }
+.gh-markdown > :first-child, .gh-markdown > * > :first-child { margin-top: 0; }
+.gh-markdown img { max-width: 100%; height: auto; vertical-align: middle; display: inline; background: transparent; }
+.gh-markdown a:has(> img) { text-decoration: none; }
+.gh-markdown .anchor, .gh-markdown .octicon-link { display: none; }
+.gh-markdown [align='center'] { text-align: center; }
+.gh-markdown [align='right'] { text-align: right; }
+.gh-markdown table[align='center'], .gh-markdown [align='center'] > table { margin-inline: auto; }
+.gh-markdown table { display: block; width: max-content; max-width: 100%; overflow: auto; }
+.gh-markdown td[valign='top'] { vertical-align: top; }
+.gh-markdown sub { font-size: var(--fs-s); color: var(--text-muted); vertical-align: baseline; line-height: 1.5; }
+.gh-markdown .markdown-heading { position: relative; }
+.gh-markdown .markdown-alert { padding: var(--s-2) var(--s-4); border-left: 3px solid var(--accent); color: var(--text-muted); margin-block: var(--s-4); }
+.gh-markdown .markdown-alert-title { display: flex; gap: var(--s-2); align-items: center; font-weight: 600; color: var(--text); }
+.gh-markdown .markdown-alert svg { fill: currentColor; }
+.paged { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
+/* A web-page doc fills the page under the header; in the editor it fills the preview. */
+/* A page or file doc with the project's docs beside it (Markdown docs have the same list inside the reader). */
+.doc-split { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 2rem; align-items: start; }
+.doc-split:not(:has(> .doc-side)) { grid-template-columns: minmax(0, 1fr); }
+.doc-split > :last-child { min-width: 0; }
+.doc-enter { min-width: 0; animation: fade-in 0.18s ease-out; }  /* a doc switched to fades in; the list beside it stays */
+.doc-side-pop { display: none; }
+@media (max-width: 64rem) {
+  .doc-split { grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
+  .doc-side-pop { display: block; position: relative; }
+}
+.doc-side-pop > summary { display: flex; align-items: center; gap: var(--s-2); height: 2.25rem; padding: 0 var(--s-3); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg-raised); color: var(--text-muted); font: var(--t-body); cursor: pointer; list-style: none; user-select: none; }
+.doc-side-pop > summary::-webkit-details-marker { display: none; }
+.doc-side-pop > summary:hover, .doc-side-pop[open] > summary { background: var(--bg-hover); color: var(--text); }
+.doc-side-pop > summary span { flex: 1; min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.doc-side-pop > summary em { font-style: normal; color: var(--text-faint); }
+.doc-side-pop > summary svg:last-child { transition: transform var(--dur); }
+.doc-side-pop[open] > summary svg:last-child { transform: rotate(180deg); }
+.doc-side-pop-body.doc-side { max-height: min(60dvh, 24rem); overflow-y: auto; overscroll-behavior: contain; position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; right: 0; padding: 6px; border: 1px solid var(--border); border-radius: var(--r-popover); background: var(--bg-raised); box-shadow: var(--shadow-popover, 0 12px 32px -12px oklch(0 0 0 / 0.4)); }
+.doc-side { position: sticky; top: var(--s-4); padding-top: var(--s-2); font: var(--t-body); }
+/* Fits under the page's header, so its last doc is in reach without scrolling the page. */
+.doc-split > .doc-side { display: flex; flex-direction: column; max-height: calc(100dvh - 8.6875rem); }
+@media (max-width: 64rem) { .doc-split > .doc-side { display: none; } }
+.doc-side-list { flex: 0 1 auto; }
+/* At its end the page stays still. Only when it does scroll: over a short list the wheel moves the page. */
+.doc-side-list:is([data-scroll-top='true'], [data-scroll-bottom='true']) .scroll-area-inner { overscroll-behavior: contain; }
+.doc-side-head { position: relative; flex: none; display: flex; align-items: center; min-height: 1.75rem; margin-bottom: var(--s-2); }
+.doc-side-title { box-sizing: border-box; display: flex; align-items: center; gap: var(--s-2); margin: 0; padding: 0 2.25rem 0 var(--s-2); font: var(--t-strong); color: var(--text); }
+.doc-side-title span { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.doc-side-toggle { position: absolute; top: 0; right: 0; color: var(--text-faint); }
+.doc-side-toggle:hover { color: var(--text); }
+/* Hidden: only the button is left of the column, and the doc glides into the room (useGlide). The list keeps its width,
+   so nothing in it wraps as it fades; hidden, it is out of reach of the pointer, the keyboard and screen readers. */
+@media (min-width: 64.01rem) {
+  .doc-split > .doc-side :is(.doc-side-title, .doc-side-list) { width: 12rem; transition: opacity var(--dur-3) var(--ease-out), translate var(--dur-3) var(--ease-out), visibility var(--dur-3); }
+  .doc-split:has(> .doc-side[data-closed]) { grid-template-columns: var(--control-h-s) minmax(0, 1fr); column-gap: var(--s-4); }
+  .doc-split > .doc-side[data-closed] :is(.doc-side-title, .doc-side-list) { opacity: 0; visibility: hidden; translate: -0.75rem 0; transition-duration: var(--dur-1); }
+}
+.doc-side-title svg { flex: none; color: var(--text-muted); }
+.doc-side ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.doc-side a { display: flex; align-items: center; gap: var(--s-2); padding: 5px var(--s-2); border-radius: var(--r-xs); color: var(--text-muted); text-decoration: none; transition: color var(--dur), background var(--dur); }
+.doc-side a:focus-visible { outline-offset: -2px; border-radius: var(--r-xs); } /* inside: the list cuts off what stands out at its sides */
+.doc-side a:hover { color: var(--text); background: var(--bg-hover); }
+.doc-side a[aria-current='page'] { background: var(--accent-soft); color: var(--accent-text); font-weight: 500; }
+.doc-side a .doc-side-name { min-width: 0; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.doc-side-icon { display: inline-flex; flex: none; color: var(--text-faint); }
+.doc-side-icon svg { width: 15px; height: 15px; }
+.doc-side a[aria-current='page'] .doc-side-icon { color: currentColor; }
+.doc-side a .doc-side-name { flex: 1; }
+.doc-side a .store-mark { color: var(--text-faint); }
+.doc-side a[aria-current='page'] .store-mark { color: currentColor; }
+/* The PDF viewer (PdfView.tsx): a toolbar, page thumbnails, and the pages on a sunken backdrop. */
+.pdf { display: grid; grid-template-rows: auto minmax(0, 1fr); height: calc(100dvh - 10rem); min-height: 24rem; border: 1px solid var(--border-muted); border-radius: var(--r-card); background: var(--bg-raised); overflow: hidden; }
+.pdf-bar { display: flex; align-items: center; gap: 2px; min-height: 2.75rem; padding: 0 var(--s-2); border-bottom: 1px solid var(--border-muted); background: var(--bg-raised); overflow-x: auto; scrollbar-width: none; }
+.pdf-bar .spacer { flex: 1; }
+.pdf-sep { flex: none; width: 1px; height: 1.25rem; margin: 0 var(--s-2); background: var(--border-muted); }
+.pdf-pageno { display: inline-flex; align-items: center; gap: var(--s-2); font: var(--t-body); color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pdf-pageno input { height: 1.75rem; padding: 0 4px; border: 1px solid var(--border); border-radius: var(--r-xs); background: var(--bg); color: var(--text); font: inherit; text-align: center; }
+.pdf-pageno input:focus { outline: 2px solid var(--focus); outline-offset: -1px; border-color: transparent; }
+.pdf-zoom { display: inline-flex; align-items: center; gap: 4px; height: 1.75rem; min-width: 4.25rem; justify-content: center; padding: 0 var(--s-2); border: 1px solid transparent; border-radius: var(--r-xs); background: transparent; color: var(--text); font: var(--t-body); font-variant-numeric: tabular-nums; cursor: pointer; }
+.pdf-zoom:hover:not(:disabled), .pdf-zoom[aria-expanded='true'] { background: var(--bg-hover); }
+.pdf-zoom:focus-visible { outline: 2px solid var(--focus); outline-offset: var(--focus-offset, 2px); }
+.pdf-zoom svg { color: var(--text-muted); }
+.pdf-body { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+.pdf.with-thumbs .pdf-body { grid-template-columns: 10.5rem minmax(0, 1fr); }
+.pdf-thumbs { display: grid; align-content: start; gap: var(--s-3); padding: var(--s-4) var(--s-3); border-right: 1px solid var(--border-muted); overflow-y: auto; }
+.pdf-thumb { display: grid; justify-items: center; gap: 6px; padding: 6px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-muted); font: var(--t-meta); font-variant-numeric: tabular-nums; cursor: pointer; }
+.pdf-thumb:hover { background: var(--bg-hover); }
+.pdf-thumb:focus-visible { outline: 2px solid var(--focus); outline-offset: var(--focus-offset, 2px); }
+.pdf-thumb-img { display: block; width: 100%; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px var(--border-muted); overflow: hidden; transition: box-shadow var(--dur); }
+.pdf-thumb-img img { display: block; width: 100%; height: 100%; }
+.pdf-thumb[aria-current='page'] { color: var(--text); }
+.pdf-thumb[aria-current='page'] .pdf-thumb-img { box-shadow: 0 0 0 2px var(--accent); }
+.pdf-pages { display: grid; justify-content: safe center; align-content: start; gap: 16px; padding: 16px; overflow: auto; background: var(--bg-sunken, var(--bg)); outline: none; }
+.pdf-page { position: relative; background: #fff; border-radius: 2px; box-shadow: 0 1px 2px oklch(0 0 0 / 0.2), 0 0 0 1px oklch(0 0 0 / 0.06); overflow: hidden; }
+.pdf-page > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pdf-print { position: fixed; width: 0; height: 0; border: 0; visibility: hidden; }
+@media (max-width: 40rem) { .pdf { height: calc(100dvh - 8rem); } }
+
+/* pdf.js text layer: invisible text over the drawing, for selecting, copying and Ctrl+F. */
+.pdf-page .textLayer { position: absolute; inset: 0; overflow: clip; opacity: 1; line-height: 1; text-align: initial; -webkit-text-size-adjust: none; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; caret-color: CanvasText; z-index: 0;
+  --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+.pdf-page .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; user-select: text; }
+.pdf-page .textLayer > :not(.markedContent), .pdf-page .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.pdf-page .textLayer .markedContent { display: contents; }
+.pdf-page .textLayer span[role='img'] { user-select: none; cursor: default; }
+.pdf-page .textLayer ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); color: transparent; }
+.pdf-page .textLayer br::selection { background: transparent; }
+.pdf-page .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
+.pdf-page .textLayer.selecting .endOfContent { top: 0; }

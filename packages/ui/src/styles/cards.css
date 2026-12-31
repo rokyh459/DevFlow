@@ -1,0 +1,119 @@
+/* ════════════════════════════ Modal ════════════════════════════ */
+/* A question over the page, with the look of a window (windows.css): a frame that carries the title and the buttons,
+ * and the contents on a card set into it. With only a title and a line of text, that is the card. */
+.modal {
+  --modal-r: 18px; --modal-gap: 6px;
+  width: min(32rem, calc(100vw - 2rem)); max-width: none; max-height: min(44rem, calc(100dvh - 2rem)); padding: 0; margin: auto;
+  border: 0; border-radius: var(--modal-r); color: var(--text);
+  background: var(--window-frame); box-shadow: 0 0 0 1px var(--window-line), var(--modal-shadow);
+  overflow: visible; display: none;
+}
+/* Same motion as the popovers: rises a touch and grows from 20% opacity on the long soft curve; the backdrop
+ * fades in alongside it, a beat longer. Leaving (Modal.tsx) is quick and settles the other way. */
+.modal[open] { display: flex; will-change: opacity, scale, translate; animation: modal-in 0.34s var(--ease-float); }
+.modal-s { width: min(26rem, calc(100vw - 2rem)); }
+.modal-l { width: min(48rem, calc(100vw - 2rem)); }
+.modal-xl { width: min(72rem, calc(100vw - 2rem)); height: min(50rem, calc(100dvh - 2rem)); max-height: none; }
+.modal::backdrop { background: var(--scrim); backdrop-filter: blur(2px); animation: fade-in 0.4s var(--ease-float); }
+.modal[data-state='closing'] { pointer-events: none; }  /* the exit itself runs in Modal.tsx */
+@keyframes modal-in {
+  from { opacity: 0.2; scale: 0.95; translate: 0 8px; }
+  55% { opacity: 1; }
+}
+.modal-panel { display: flex; flex-direction: column; min-height: 0; width: 100%; border-radius: inherit; outline: none; }
+.modal-head { display: flex; align-items: flex-start; gap: var(--s-3); padding: var(--s-4) var(--s-3) var(--s-4) var(--s-5); }
+.modal-titles { flex: 1; display: grid; gap: var(--s-1); min-width: 0; }
+.modal-titles h2 { font: var(--t-title); }
+.modal-titles p { max-width: 52ch; text-wrap: pretty; }
+.modal-close { margin: -3px 0 0; border-color: transparent; background: none; box-shadow: none; color: var(--text-muted); }
+@media (hover: hover) { .modal-close:hover { background: var(--bg-hover); color: var(--text); } }
+.modal-form { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.modal-scroll { flex: 1; min-height: 0; }
+.modal-scroll, .modal:not(.modal-bare):not(:has(.modal-scroll)) .modal-head { margin: 0 var(--modal-gap); border-radius: calc(var(--modal-r) - var(--modal-gap)); background: var(--window-card); box-shadow: 0 0 0 1px var(--window-line); overflow: hidden; }
+.modal:not(.modal-bare):not(:has(.modal-scroll)) .modal-head { margin-top: var(--modal-gap); padding: var(--s-5) var(--s-3) var(--s-5) var(--s-5); }
+.modal-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--field-gap); padding: var(--s-5) var(--s-4); }
+.modal-foot { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--s-2); padding: var(--modal-gap); }
+.modal:not(:has(.modal-foot)) .modal-form { padding-bottom: var(--modal-gap); }
+.modal-foot .btn { border-radius: calc(var(--modal-r) - var(--modal-gap)); }
+.modal-bare .modal-panel { overflow: hidden; background: var(--bg-modal); }
+/* Old-style dialog content (forms that bring their own heading). */
+.modal form.dialog-form, .modal .dialog-body { display: grid; gap: var(--s-4); padding: var(--s-6); }
+.modal .dialog-actions { display: flex; justify-content: flex-end; gap: var(--s-2); padding-top: var(--s-2); }
+.modal .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--field-gap) var(--s-4); }
+
+/* ════════════════════════════ Cards ════════════════════════════ */
+.card {
+  position: relative; border-radius: var(--r-card); background: var(--bg); border: 1px solid var(--border-muted);
+  transition: transform var(--dur-3) var(--ease-out), box-shadow var(--dur-3) var(--ease-out), border-color var(--dur-3);
+}
+.card.pad-s { padding: var(--s-4); }
+.card.pad-m { padding: var(--s-5); }
+.card.pad-l { padding: var(--s-8); }
+.card.pad-none { padding: 0; }
+.card-raised { background: var(--bg-raised); box-shadow: var(--shadow-m); border-color: var(--border-muted); }
+.card-feature { background: var(--feature-bg); color: var(--feature-text); border-color: transparent; box-shadow: var(--shadow-m); --text-muted: var(--feature-muted); --text-faint: var(--feature-muted); --border-muted: oklch(1 0 0 / 0.1); }
+.card-sunk { background: var(--bg-sunk); border-color: transparent; box-shadow: var(--inset); }
+.card-outline { background: transparent; }
+.card-interactive, .card:has(> .card-head :is(a, button).stretched), .card:has(.stat-label :is(a, button).stretched) { cursor: pointer; }
+.card :is(a, button).stretched { color: inherit; text-decoration: none; }
+.card :is(a, button).stretched:focus-visible { outline: none; }
+.card:has(:is(a, button).stretched:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Controls in a card sit above its stretched link; overlays (the card's own link, corner buttons) keep their position. */
+.card :is(button:not(.stretched), a:not(.stretched), input, [role='combobox']):not(.row-open, .checkbox input, .card-corner, .side-scroll-now, .plan-block) { position: relative; z-index: 2; }
+@media (hover: hover) {
+  .card-interactive:hover, .card:has(:is(a, button).stretched):hover { transform: translateY(-3px); box-shadow: var(--shadow-l); border-color: var(--border); }
+}
+.card-interactive:active, .card:has(:is(a, button).stretched):active { transform: translateY(-1px) scale(0.995); transition-duration: var(--dur-1); }
+.card-head { display: flex; align-items: flex-start; gap: var(--s-3); }
+.card-head + *, .card-head + .load > :first-child { margin-top: var(--s-4); }
+/* The icon beside a title or in front of a row: a small raised key, made like the buttons. Colour is for the icon only; flat means off. */
+.key-icon {
+  flex: none; display: grid; place-items: center; border: 1px solid var(--border); border-radius: var(--r-control);
+  background: var(--bg-raised); box-shadow: var(--shadow-s); color: var(--text); transition: color var(--dur-2), background-color var(--dur-2);
+}
+.key-icon[data-off] { background: none; box-shadow: none; color: var(--text-faint); }
+.key-icon:has(> .avatar, > .ws-mark, > .thumb img) { border: 0; background: none; box-shadow: none; }
+.card-icon { width: 2.25rem; height: 2.25rem; }
+.card-feature .card-icon { border-color: transparent; box-shadow: none; background: oklch(1 0 0 / 0.1); color: inherit; }
+/* A file in a list: its picture, small, or its icon in the same room (app/Thumb.tsx). */
+.thumb { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; flex: none; width: 24px; height: 24px; border-radius: 5px; }
+.thumb.small { width: 18px; height: 18px; border-radius: 4px; }
+.thumb img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; background: color-mix(in oklab, var(--text) 6%, transparent); outline: 1px solid color-mix(in oklab, var(--text) 12%, transparent); outline-offset: -1px; }
+.cell-open:has(> .thumb) { vertical-align: middle; }
+.set-icon > .thumb:has(img) { width: 100%; height: 100%; border-radius: inherit; }
+.card-titles { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.card-title { font: var(--t-title); }
+.card-desc { font: var(--t-meta); color: var(--text-muted); }
+.card-actions { display: flex; align-items: center; gap: var(--s-1); margin: calc(-1 * var(--s-1)) calc(-1 * var(--s-1)) 0 0; }
+.card-body { display: grid; gap: var(--s-3); }
+.card-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); margin-top: var(--s-5); padding-top: var(--s-4); border-top: 1px solid var(--border-muted); }
+
+/* One thing among many (a file, a task, a note, a project): smaller and closer than a panel, the same everywhere.
+ * One that opens on a click rises a little under the pointer. */
+.item-card {
+  position: relative; min-width: 0; border: 1px solid var(--border-muted); border-radius: var(--r-item); background: var(--bg-raised); box-shadow: var(--shadow-s);
+  transition: border-color var(--dur-2), box-shadow var(--dur-3) var(--ease-out), translate var(--dur-3) var(--ease-out), background-color var(--dur-2);
+}
+.item-card[data-clickable] { cursor: pointer; }
+.item-card:focus-visible, .item-card:has(> :is(.row-open, .note-open):focus-visible, .stretched:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.item-card > :is(.row-open, .note-open):focus-visible { outline: none; }
+@media (hover: hover) {
+  .item-card:is([data-clickable], :has(> .row-open, > .note-open, .stretched)):hover { border-color: var(--border-strong); box-shadow: var(--shadow-m); translate: 0 -1px; }
+}
+
+.stat-card { display: grid; gap: var(--s-1); align-content: start; min-width: 0; }
+.stat-label { font: var(--t-meta); color: var(--text-muted); }
+.stat-value { font: var(--t-display); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; display: flex; align-items: baseline; gap: var(--s-1); }
+.stat-unit { font: var(--t-meta); color: var(--text-muted); }
+.stat-visual { margin-top: var(--s-2); }
+.stat-foot { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-1); font: var(--t-meta); }
+.stat-change { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; color: var(--text-muted); }
+.stat-change.good { color: var(--green); }
+.stat-change.bad { color: var(--red); }
+.stat-hint { color: var(--text-faint); }
+
+/* Legacy surfaces */
+.section { display: grid; gap: var(--s-3); }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: var(--control-h-s); }
+.section-head h2 { font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); display: flex; align-items: center; gap: var(--s-2); }
+.section-head h2 .count { font-family: var(--ff-mono); letter-spacing: 0; }

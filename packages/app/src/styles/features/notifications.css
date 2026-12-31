@@ -1,0 +1,96 @@
+/* Notifications: what sits under a switch that is off stays in view, faded, and can't be changed. */
+.set-fieldset { display: contents; }
+.set-fieldset:disabled > :is(.set-row, .set-subhead, .set-group-wrap) { opacity: 0.55; }
+.set-row + .set-fieldset > .set-row:first-child { border-top: 1px solid var(--border-muted); }
+/* Rows that fold away with the one above them. */
+.set-more > .fold-inner > .set-row, .set-more + .set-row { border-top: 1px solid var(--border-muted); }
+.set-subhead { padding: var(--s-3) var(--s-4) 0; font: var(--t-meta); font-weight: 600; color: var(--text-faint); }
+.set-subhead + .set-row { min-height: 3.25rem; }
+.set-subhead:not(:first-child) { border-top: 1px solid var(--border-muted); }
+.set-group-about { font: var(--t-meta); color: var(--text-faint); font-weight: 400; text-transform: none; letter-spacing: 0; }
+.set-row-missing .set-title { color: var(--text-muted); }
+/* Notifications: a card per source; its kinds under group names, each off, listed or a popup. */
+.nt-card { display: grid; border: 1px solid var(--border-muted); border-radius: var(--r-card); background: var(--bg); box-shadow: var(--shadow-s); overflow: hidden; }
+.nt-card + .nt-card { margin-top: var(--s-4); }
+.nt-card-head { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: var(--s-4) var(--s-4) var(--s-5); }
+.nt-card-head h3 { font: var(--t-title); font-size: var(--fs-m); }
+.nt-card-icon { width: 2.5rem; height: 2.5rem; }
+.nt-card[data-off] .nt-card-icon { background: none; box-shadow: none; color: var(--text-faint); }
+.nt-body { display: grid; min-width: 0; margin: 0; padding: 0; border: 0; transition: opacity var(--dur-2) var(--ease-out); }
+.nt-body:disabled { opacity: 0.5; }
+/* A group's name is a band across the card, so the groups read apart at a glance. */
+.nt-group-name { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding: var(--s-2) var(--s-4); border-block: 1px solid var(--border-muted); background: var(--bg-sunk); font: var(--t-label); text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+/* A kind's own sound, made like the main Sound row: play, the picker, edit. The row stays on one line. */
+.set-control:has(> .nt-sound) { flex-wrap: nowrap; gap: var(--s-3); }
+.nt-sound { display: flex; align-items: center; gap: var(--s-1); flex: none; }
+.nt-sound .dropdown-trigger { width: 9.5rem; }
+.nt-sound .icon-btn, .nt-sound .btn.icon { flex: none; }
+/* A sound playing: its button turns to a stop square on the accent, and a soft ring breathes around it. */
+.sound-play[data-playing] { --btn-fg: var(--accent-text); color: var(--accent-text); background: var(--accent-soft); animation: sound-ring 1.1s var(--ease-out) infinite; }
+@keyframes sound-ring { 0% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--accent) 45%, transparent); } 100% { box-shadow: 0 0 0 7px transparent; } }
+@media (prefers-reduced-motion: reduce) { .sound-play[data-playing] { animation: none; box-shadow: 0 0 0 2px color-mix(in oklch, var(--accent) 35%, transparent); } }
+.nt-group-count { font: var(--t-meta); text-transform: none; letter-spacing: 0; color: var(--text-faint); }
+.nt-group:last-child .set-row:last-child { border-bottom: 0; }
+.nt-group .set-row { min-height: 3.5rem; }
+.nt-option .set-title { font-weight: 400; color: var(--text-muted); }
+.nt-option .dropdown-trigger { width: auto; }
+.nt-option .time-field { width: 8.5rem; }
+.set-sound .set-control { flex-wrap: nowrap; gap: var(--s-2); }
+.set-sound .dropdown-trigger { width: 10rem; }
+/* Your own sound (SoundEditor.tsx): the file's waveform, the part that plays lit, its edges to drag. */
+.snd-edit { display: grid; gap: var(--s-4); }
+.snd-stage { display: grid; gap: var(--s-1); }
+.snd-wave { position: relative; height: 7.5rem; padding: var(--s-3) 0; border-radius: var(--r-control); background: var(--bg-sunk); cursor: pointer; touch-action: none; user-select: none; overflow: hidden; }
+.snd-wave[data-loading] { opacity: 0.5; cursor: progress; }
+.snd-bars { display: flex; align-items: center; gap: 1px; height: 100%; padding-inline: 2px; }
+.snd-bars span { flex: 1; min-width: 1px; border-radius: 1px; background: var(--text-faint); opacity: 0.45; transition: background-color var(--dur-1), opacity var(--dur-1); }
+.snd-bars span[data-in] { background: var(--accent); opacity: 1; }
+.snd-shade { position: absolute; top: 0; bottom: 0; background: color-mix(in oklch, var(--bg-sunk) 55%, transparent); pointer-events: none; }
+.snd-part { position: absolute; top: 0; bottom: 0; border-block: 2px solid var(--accent); background: color-mix(in oklch, var(--accent) 10%, transparent); cursor: grab; }
+.snd-part:active { cursor: grabbing; }
+.snd-edge { position: absolute; top: 0; bottom: 0; width: 14px; margin-left: -7px; cursor: ew-resize; outline: none; z-index: 1; }
+.snd-edge::before { content: ''; position: absolute; top: 0; bottom: 0; left: 6px; width: 2px; background: var(--accent); }
+.snd-edge::after { content: ''; position: absolute; top: 50%; left: 2px; width: 10px; height: 1.75rem; translate: 0 -50%; border-radius: 4px; background: var(--accent); box-shadow: 0 1px 3px oklch(0 0 0 / 0.3); transition: scale var(--dur-2) var(--ease-out); }
+.snd-edge:hover::after, .snd-edge:focus-visible::after { scale: 1.15; }
+.snd-edge:focus-visible::after { outline: 2px solid var(--focus); outline-offset: 2px; }
+.snd-head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); pointer-events: none; }
+.snd-ruler { position: relative; height: 1.25rem; font: var(--t-meta); font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.snd-mark { position: absolute; top: 0; padding: 0 4px; white-space: nowrap; }
+/* Each time sits outside its edge, or inside when the edge is near the end of the file. */
+.snd-mark:first-child { translate: -100% 0; }
+.snd-mark:first-child[data-in] { translate: 0 0; }
+.snd-mark:last-child[data-in] { translate: -100% 0; }
+.snd-player { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-4); padding: var(--s-3); border: 1px solid var(--border-muted); border-radius: var(--r-card); background: var(--bg-sunk); }
+.snd-play { display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent, #fff); cursor: pointer; transition: transform var(--dur-2) var(--ease-out), filter var(--dur-2); }
+.snd-play svg.lucide-play { margin-left: 2px; }
+.snd-play:hover:not(:disabled) { transform: scale(1.05); filter: brightness(1.08); }
+.snd-play:active:not(:disabled) { transform: scale(0.96); }
+.snd-play:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.snd-play:disabled { opacity: 0.5; cursor: default; }
+.snd-len { display: grid; flex: 1; min-width: 10rem; }
+.snd-len strong { font: var(--t-title); font-variant-numeric: tabular-nums; }
+.snd-len span { font: var(--t-meta); font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.snd-volume { display: flex; align-items: center; gap: var(--s-2); width: 13rem; color: var(--text-muted); }
+.snd-volume .slider { flex: 1; }
+.snd-volume .slider-bubble { display: none; }
+.snd-vol-value { width: 2.5rem; font: var(--t-meta); font-variant-numeric: tabular-nums; text-align: right; }
+.snd-replace { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.snd-tip { font: var(--t-meta); color: var(--text-faint); }
+.snd-delete { margin-right: auto; }
+/* Many sounds at once (SoundImport.tsx): files or a folder, how far it is, and what came of it. */
+.snd-import { display: grid; gap: var(--s-4); }
+.snd-import .dropzone { flex-wrap: wrap; }
+.snd-import-now { display: grid; gap: var(--s-2); }
+.snd-import-now p { display: flex; justify-content: space-between; gap: var(--s-3); font-variant-numeric: tabular-nums; }
+.snd-import-now .file-name { color: var(--text-muted); font: var(--t-meta); }
+.snd-import-failed { display: grid; gap: var(--s-2); }
+.snd-import-failed .file-list { max-height: 14rem; overflow-y: auto; }
+.snd-import-failed .file-list li { padding-right: var(--s-3); }
+.set-sound .set-control .icon-btn, .set-sound .set-control .btn.icon { flex: none; }
+.quiet-hours { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.quiet-hours .time-field { width: 8.5rem; flex: none; }
+.set-control .time-field { width: 8.5rem; }
+.quiet-days { display: flex; gap: 2px; margin-left: var(--s-2); }
+.day-toggle { width: 1.75rem; height: 1.75rem; border: 1px solid var(--border-muted); border-radius: var(--r-pill); background: var(--bg); color: var(--text-muted); font: var(--t-meta); font-weight: 600; cursor: pointer; transition: background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out); }
+.day-toggle[aria-pressed='true'] { background: var(--accent-soft); border-color: transparent; color: var(--accent-text); }
+@media (hover: hover) { .day-toggle:hover { border-color: var(--border); } }

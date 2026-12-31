@@ -88,9 +88,9 @@ delete them together; Shift-click takes all in between. **Copy list** copies the
 search and filters that are on under a name.
 
 A task can wait for others (*Waits for*), have subtasks, a list of what must be true when it is done, notes, and links to
-issues, pull requests and branches. **Ready to start** on Home lists the tasks that wait for nothing. **Before lunch** and **After lunch** beside
-**Done today** each open a window: tick tasks of any project, the latest on top, and copy them as a numbered list. **Open**,
-**Completed** and **All** say which tasks are listed. The round arrow in the list starts it over.
+issues, pull requests and branches. **Ready to start** on Home lists the tasks that wait for nothing. Beside its time, a due date can have a
+part of the day, as in `in:morning`. The **Tasks** card on Home and in a project has **Today**, **Tomorrow** and **Done**, sorted by those
+parts, and **As text** gives a day as a list to copy.
 
 Progress is never typed in. It is the finished work, weighted by size.
 

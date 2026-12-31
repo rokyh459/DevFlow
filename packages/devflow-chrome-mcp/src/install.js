@@ -49,8 +49,8 @@ function parseArgs(argv) {
 /** DevFlow ids to allow: the released one, given with --extension-id, an unpacked build next to this package, or found in browser profiles. */
 function extensionIds(opts) {
   const ids = new Set([RELEASE_ID, ...opts.ids])
-  // This package in the repository, next to the build; or in the build itself.
-  for (const build of [path.resolve(packageRoot, '..', '..', 'dist-extension'), path.resolve(packageRoot, '..')]) if (existsSync(path.join(build, 'manifest.json'))) ids.add(builtExtensionId(build))
+  // This package in the repository, with the build in build/ (dist-extension/ before that); or in the build itself.
+  for (const build of [path.resolve(packageRoot, '..', '..', 'build', 'extension'), path.resolve(packageRoot, '..', '..', 'dist-extension'), path.resolve(packageRoot, '..')]) if (existsSync(path.join(build, 'manifest.json'))) ids.add(builtExtensionId(build))
   for (const f of findInstalledDevFlow()) ids.add(f.id)
   return [...ids].filter(id => /^[a-p]{32}$/.test(id))
 }

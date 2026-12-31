@@ -1,0 +1,109 @@
+/* ════════════════════════════ Choices (fields/choice.tsx) ════════════════════════════ */
+/* Checkbox: a rounded box whose tick draws itself. */
+.check-row, .switch-row { display: flex; align-items: flex-start; gap: var(--s-3); }
+.switch-row { justify-content: space-between; align-items: center; }
+.check-row.disabled, .switch-row.disabled { opacity: 0.5; }
+.check-text { display: grid; gap: 1px; min-width: 0; }
+.check-text label { cursor: pointer; }
+.check-desc { font: var(--t-meta); color: var(--text-muted); }
+.checkbox { position: relative; display: inline-grid; width: 1.125rem; height: 1.125rem; flex: none; margin-top: 2px; }
+.checkbox input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+.checkbox svg {
+  width: 100%; height: 100%; border-radius: 6px; border: 1.5px solid var(--border-strong); background: var(--bg-raised);
+  fill: none; stroke: var(--on-accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
+  transition: background-color var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out), transform var(--dur-3) var(--ease-spring);
+}
+.checkbox svg path { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset var(--dur-3) var(--ease-out) 0.04s; }
+.checkbox input:checked + svg, .checkbox input:indeterminate + svg { background: var(--accent); border-color: var(--accent); }
+.checkbox input:checked + svg path, .checkbox input:indeterminate + svg path { stroke-dashoffset: 0; }
+.checkbox input:indeterminate + svg path { stroke-dasharray: none; }
+.checkbox input:active + svg { transform: scale(0.88); }
+.checkbox input:focus-visible + svg { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (hover: hover) { .checkbox input:not(:checked):not(:disabled):hover + svg { border-color: var(--accent); } }
+input[type='checkbox']:not(.checkbox input):not(.switch input), input[type='radio']:not(.radio-option input) { accent-color: var(--accent); }
+
+/* Choice groups */
+.choice-group { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: var(--s-2); }
+.choice-group legend { margin-bottom: var(--s-2); padding: 0; }
+.choice-list { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); gap: var(--s-2) var(--s-4); }
+.radio-option { position: relative; display: flex; align-items: flex-start; gap: var(--s-3); cursor: pointer; }
+.radio-option.disabled { opacity: 0.5; cursor: not-allowed; }
+.radio-option input { position: absolute; opacity: 0; width: 1.125rem; height: 1.125rem; margin: 2px 0 0; }
+.radio-dot {
+  position: relative; width: 1.125rem; height: 1.125rem; flex: none; margin-top: 2px; border-radius: 50%;
+  border: 1.5px solid var(--border-strong); background: var(--bg-raised); transition: border-color var(--dur-2), background-color var(--dur-2);
+}
+.radio-dot::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: var(--on-accent); transform: scale(0); transition: transform var(--dur-3) var(--ease-spring); }
+.radio-option.checked .radio-dot { background: var(--accent); border-color: var(--accent); }
+.radio-option.checked .radio-dot::after { transform: scale(1); }
+.radio-option input:focus-visible ~ .radio-dot { outline: 2px solid var(--focus); outline-offset: 2px; }
+.radio-label { font-weight: 500; }
+.radio-icon { display: grid; place-items: center; width: 2rem; height: 2rem; flex: none; border-radius: 10px; background: var(--bg-sunk); color: var(--text-muted); transition: background-color var(--dur-2), color var(--dur-2); }
+/* Radio cards: the chosen card is raised, with a filled check on the right. */
+.radio-cards .choice-list { grid-template-columns: repeat(var(--cols, auto-fit), minmax(11rem, 1fr)); gap: var(--s-3); }
+.radio-cards .radio-option {
+  flex-direction: row-reverse; justify-content: flex-end; padding: var(--s-4); border-radius: 16px; border: 1px solid var(--border);
+  background: var(--bg); transition: border-color var(--dur-2), box-shadow var(--dur-3) var(--ease-out), transform var(--dur-3) var(--ease-spring), background-color var(--dur-2);
+}
+.radio-cards .radio-option .radio-dot { margin-left: auto; }
+.radio-cards .radio-option .radio-icon { order: 1; }  /* the row runs backwards: last is leftmost */
+.radio-cards .radio-option .check-text { flex: 1; }
+@media (max-width: 40rem) { .radio-cards .choice-list { grid-template-columns: minmax(0, 1fr); gap: var(--s-2); } }
+.radio-cards .radio-option.checked { border-color: var(--accent); background: var(--bg-raised); box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-m); }
+.radio-cards .radio-option.checked .radio-icon { background: var(--accent-soft); color: var(--accent-text); }
+.radio-cards .radio-option:active:not(.disabled) { transform: scale(0.985); }
+.radio-cards .radio-option:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; box-shadow: none; }
+.radio-cards .radio-option input:focus-visible ~ .radio-dot { outline: none; }  /* the card already shows it */
+
+/* Switch: a sunk track, a raised knob that springs across. */
+.switch { position: relative; display: inline-block; width: 2.5rem; height: 1.5rem; flex: none; }
+.switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+.switch input:disabled { cursor: not-allowed; }
+.switch-track, .switch > span:not(.switch-track) {
+  position: absolute; inset: 0; border-radius: var(--r-pill); background: var(--bg-sunk); box-shadow: var(--inset);
+  border: 1px solid var(--border); transition: background-color var(--dur-3) var(--ease-out), border-color var(--dur-3);
+}
+.switch-thumb {
+  position: absolute; top: 2px; left: 2px; width: calc(1.5rem - 6px); height: calc(1.5rem - 6px); border-radius: var(--r-pill);
+  background: var(--bg-raised); box-shadow: 0 1px 3px oklch(0 0 0 / 0.25); transition: transform var(--dur-3) var(--ease-spring), width var(--dur-2) var(--ease-out);
+}
+.switch input:checked + .switch-track { background: var(--accent); border-color: var(--accent); }
+.switch input:checked + .switch-track .switch-thumb { transform: translateX(1rem); background: oklch(1 0 0); }
+/* Pressed, the knob stretches into a pill (height fixed) and stays inside the track on both sides. */
+.switch input:active:not(:disabled) + .switch-track .switch-thumb { width: calc(1.5rem - 1px); }
+.switch input:checked:active:not(:disabled) + .switch-track .switch-thumb { transform: translateX(calc(1rem - 5px)); }
+.switch input:focus-visible + .switch-track { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* Segmented: one outlined box like the fields beside it, a line between the options, and a fill that slides to the chosen one. */
+.segmented {
+  --seg-r: var(--f-radius); --seg-line: var(--border-strong); --seg-h: var(--control-h);
+  position: relative; display: inline-flex; justify-self: start; align-self: start; width: max-content; max-width: 100%;
+  border: 1px solid var(--seg-line); border-radius: var(--seg-r); background: var(--f-bg); isolation: isolate;
+}
+.segmented.small { --seg-r: max(4px, calc(var(--f-radius) - 2px)); --seg-line: var(--border); --seg-h: var(--control-h-s); }
+/* Wider than its place, it moves sideways. The options fade at a side with more; the box's own line stays whole. */
+.segmented {
+  overflow: auto hidden; scrollbar-width: none; animation: edge-fades linear both; animation-timeline: scroll(self inline);
+  mask-image: linear-gradient(to right, transparent, #000 var(--edge-a), #000 calc(100% - var(--edge-b)), transparent), linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+  mask-clip: padding-box, border-box, padding-box; mask-composite: add, exclude, add;
+}
+.segmented-pill {
+  position: absolute; inset: 0 auto 0 0; z-index: -1; background: var(--track);
+  transition: transform var(--dur-3) var(--ease-out), width var(--dur-3) var(--ease-out);
+}
+.segmented button {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); height: calc(var(--seg-h) - 2px); padding: 0 var(--s-3); border: 0; border-radius: 0;
+  background: transparent; color: var(--text-muted); font: var(--t-strong); white-space: nowrap; cursor: pointer; transition: color var(--dur-2), background-color var(--dur-2);
+}
+.segmented.small button { padding: 0 0.625rem; font: var(--t-meta); font-weight: 500; }
+.segmented button + button { border-left: 1px solid var(--seg-line); }
+/* The ends are as round as the box, so a focus ring follows it. */
+.segmented button:first-of-type { border-start-start-radius: calc(var(--seg-r) - 1px); border-end-start-radius: calc(var(--seg-r) - 1px); }
+.segmented button:last-of-type { border-start-end-radius: calc(var(--seg-r) - 1px); border-end-end-radius: calc(var(--seg-r) - 1px); }
+.segmented button[aria-pressed='true'] { color: var(--text); }
+.segmented:not(:has(.segmented-pill)) button[aria-pressed='true'] { background: var(--track); }
+.segmented button:not([aria-pressed='true']):active { background: color-mix(in oklab, var(--text) 8%, transparent); }
+@media (hover: hover) { .segmented button:not([aria-pressed='true'], :active):hover { background: color-mix(in oklab, var(--text) 4%, transparent); color: var(--text); } }
+/* A count is a quiet number beside its name, not a badge; one with a tone keeps its own colours. */
+.segmented button .tab-count:not([data-tone]) { min-width: 0; padding: 0; background: none; font: inherit; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--text-faint); }
+.segmented button[aria-pressed='true'] .tab-count:not([data-tone]) { color: var(--text-muted); }

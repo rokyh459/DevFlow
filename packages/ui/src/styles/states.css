@@ -1,0 +1,180 @@
+/* ════════════════════════════ Toasts and states ════════════════════════════ */
+/* The bottom right corner (Corner.tsx): toasts, and under them the files being added. */
+.corner { position: fixed; z-index: 95; right: var(--s-5); bottom: var(--s-5); display: grid; gap: var(--s-2); justify-items: end; max-width: calc(100vw - 2 * var(--s-5)); pointer-events: none; transition: translate var(--dur-3) var(--ease-out); }
+/* Above the bar with what to do with the ticked rows, never over its buttons. */
+html[data-rows-ticked] .corner { translate: 0 calc(-1 * (3rem + var(--s-3))); }
+.toasts { display: grid; gap: var(--s-2); justify-items: end; min-width: 0; pointer-events: none; }
+.toast {
+  pointer-events: auto; display: flex; align-items: center; gap: var(--s-3); max-width: min(26rem, 100%);
+  padding: var(--s-1) var(--s-1) var(--s-1) var(--s-4); border: 1px solid var(--border); border-radius: 14px;
+  background: var(--bg-raised); color: var(--text); box-shadow: var(--shadow-l); animation: rise-in var(--dur-3) var(--ease-spring);
+}
+.toast > span { min-width: 0; padding-block: var(--s-1); overflow-wrap: anywhere; }
+.toast .btn { color: var(--accent-text); }
+.toast .btn:last-child { color: var(--text-muted); }
+.toast.error { border-color: color-mix(in oklch, var(--red) 45%, var(--border)); background: color-mix(in oklch, var(--red) 12%, var(--bg-raised)); }
+
+.empty {
+  display: grid; justify-items: center; gap: var(--s-2); padding: var(--s-10) var(--s-6); text-align: center;
+  border: 1px dashed var(--border); border-radius: var(--r-card); animation: rise-in var(--dur-4) var(--ease-out);
+}
+.empty p { max-width: 30rem; text-wrap: pretty; }
+.card .empty { border: 0; padding: var(--s-6) var(--s-4); }
+.empty .art { margin-bottom: var(--s-2); }
+.card .empty .art { width: 10rem; }
+.empty-text { display: grid; justify-items: center; gap: var(--s-2); }
+/* Compact: the drawing beside the words, for an empty part of a busier page. */
+.empty.compact { grid-template-columns: auto fit-content(30rem); align-items: center; justify-content: center; justify-items: start; gap: var(--s-6); padding: var(--s-5) var(--s-6); text-align: left; }
+.empty.compact .art { width: 9rem; margin: 0; }
+.empty.compact .empty-text { justify-items: start; }
+@media (min-width: 40.01rem) { .empty.compact .empty-actions { justify-content: start; } }
+@media (max-width: 40rem) { .empty.compact { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; } .empty.compact .empty-text { justify-items: center; } }
+.empty h3 { font: var(--t-title); }
+.empty p { color: var(--text-muted); }
+.empty .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); margin-top: var(--s-2); }
+/* Ghost: the real component with its content painted over. Only paint changes here, never a size or a gap. */
+.skel { --bone: color-mix(in oklch, var(--text) 9%, var(--bg-raised)); }
+.load { display: contents; }
+/* Nothing for the first 120ms (Ghost.tsx), then it fades in. What arrives starts about as faint as the bars were, so there is no blink between them. */
+.skel > * { animation: fade-in 0.2s ease-out 0.12s backwards, pulse-soft 1.6s ease-in-out 0.5s infinite; }
+.skel.soon > * { animation: pulse-soft 1.6s ease-in-out infinite; }
+.skel .skel > * { animation: none; }
+.load[data-came] > * { animation: content-in 0.35s var(--ease-out); }
+@keyframes content-in { from { opacity: 0.25; } }
+@keyframes pulse-soft { 50% { opacity: 0.55; } }
+/* Text: a thick line through it is a bar as long as the words, on every line they wrap to. */
+.skel *, .skel *::placeholder {
+  color: transparent !important; text-shadow: none !important; transition: none !important;
+  text-decoration: line-through 0.7em var(--bone) !important; text-decoration-skip-ink: none !important;
+}
+/* Icons, pictures and dots: a block in their place. */
+.skel svg { border-radius: 4px; background: var(--bone); }
+.skel svg *, .skel img { visibility: hidden; }
+.skel :is(.avatar, .acc-lang i) { background: var(--bone) !important; }
+.skel :is(.key-icon, .routine-mark) { border-color: transparent; background: var(--bone) !important; box-shadow: none !important; }
+.skel :is(.key-icon, .routine-mark) > svg { visibility: hidden; }
+/* Rings stay rings: only their track, in the bars' colour. */
+.skel :is(.ring, .status-ring-plot) svg { border-radius: 0; background: none; }
+.skel :is(.ring, .status-ring-plot) circle { visibility: visible; stroke: var(--bone) !important; }
+.skel :is(.ring, .status-ring-plot) circle + circle { visibility: hidden; }
+.skel .habit-check { border-color: transparent !important; background: var(--bone) !important; }
+.skel :is(.home-bar > span, .status-bar > span) { background: var(--bone) !important; }
+/* A button that is only an icon is that icon. */
+.skel .btn.icon.ghost { background: none !important; } .skel .btn.icon.ghost svg { visibility: visible; }
+/* A quiet button in a card's head is its words, not a block. */
+.skel .card-actions .btn.ghost { background: none !important; } .skel .card-actions .btn.ghost .btn-label { visibility: visible; }
+.skel .card-actions .btn.ghost { text-decoration: line-through 0.7em var(--bone) !important; }
+/* Controls and pills: one block each, with nothing inside. */
+.skel :is(.btn, .icon-btn, .control, .dropdown-trigger, .segmented, .pill, .tab-count, .acc-status) {
+  border-color: transparent !important; background: var(--bone) !important; box-shadow: none !important;
+}
+.skel :is(.btn, .icon-btn, .control, .dropdown-trigger, .segmented, .pill, .tab-count, .acc-status) * { visibility: hidden; }
+.skel :is(.btn, .icon-btn, .pill, .tab-count) { text-decoration: none !important; }
+.skel .icon-btn { background: none !important; }
+.skel .icon-btn svg { visibility: visible; }
+.skel .heat-scale i { background: var(--track) !important; }
+/* Bars, dots, marks and tinted surfaces that carry a colour of their own. */
+.skel :is(.ichart-bar, .insights-stack span, .insights-spark i, .insights-key i, .gh-language-bar i, .gh-languages li i, .gh-label i, .gh-label-dot, .gh-diverge-bar i, .project-bar span, .g-face, .project-mark, .check, .ai-badge) {
+  border-color: transparent !important; background: var(--bone) !important;
+}
+.skel .insights-legend [data-series]::before, .skel .g-thread-who::before, .skel .g-agenda-row::before, .skel .project-legend li::before, .skel .chart-legend > span::before, .skel .flow-band > span { background: var(--bone) !important; }
+.skel .diff-hunk td { background: none !important; }
+.skel .insights-bar i { background: var(--bone) !important; }
+.skel :is(.gh-label, .g-chip, .g-block, .gi-chip, .gi-date, .run-mark, .card-sign, .diff-code, .diff-num, .g-agenda-row, .note-kind, .notice, .claim) { border-color: transparent !important; background: none !important; box-shadow: none !important; }
+.skel :is(.g-chip, .g-block, .gi-date, .gh-label) { background: var(--bone) !important; }
+.skel :is(.g-chip, .g-block, .gi-date) * { visibility: hidden; }
+.skel progress { opacity: 0.4; filter: grayscale(1); }
+.skel :is(.check, .g-face, .avatar, .project-mark) { text-decoration: none !important; }
+.notice { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-3) var(--s-4); border-radius: 14px; background: color-mix(in oklch, var(--pill, var(--blue)) var(--tint), transparent); }
+.notice-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); }
+.notice.red { --pill: var(--red); } .notice.amber { --pill: var(--amber); } .notice.green { --pill: var(--green); }
+.notice svg { color: var(--pill, var(--blue)); flex: none; margin-top: 2px; }
+
+.file-btn { position: relative; }
+.file-btn:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  .ripple { display: none; }
+}
+@media (forced-colors: active) {
+  .btn, .control, .dropdown-trigger, .card, .item-card, .popover, .modal { border: 1px solid CanvasText; }
+  .switch-track, .checkbox svg, .radio-dot { border: 1px solid CanvasText; }
+}
+
+/* Text that edits in place: no box until it's used. */
+.editable { display: block; width: 100%; min-width: 0; padding: 2px 4px; margin: -2px -4px; border: 0; border-radius: 6px; outline: none; background: none; color: inherit; font: inherit; resize: none; overflow: hidden; transition: background-color var(--dur-2); }
+.editable::placeholder { color: var(--text-faint); }
+.editable:hover { background: var(--bg-hover); }
+.editable:focus { background: var(--bg-hover); box-shadow: 0 0 0 2px var(--focus); }
+
+.page-spacer { flex: 1; }
+/* A project's logo or key, on its own colour. */
+.project-mark {
+  --c: var(--mark, oklch(0.53 calc(0.17 * var(--accent-c)) var(--accent-hue))); flex: none; display: grid; place-items: center; width: 1.375rem; aspect-ratio: 1; margin-inline: -2px; border-radius: 6px;
+  background: color-mix(in oklch, var(--c) 82%, black); color: oklch(0.99 0 0); font: 600 0.5rem/1 var(--ff-mono); letter-spacing: 0;
+}
+.project-mark.m { width: 1.75rem; margin: 0; border-radius: 8px; font-size: 0.625rem; }
+.project-mark[data-logo] { overflow: hidden; }
+.project-mark img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.logo-field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); border-radius: var(--r-control); }
+.logo-field.over { outline: 2px solid var(--focus); outline-offset: 4px; }
+.logo-field .project-mark { width: 2.25rem; margin-right: var(--s-1); }
+.logo-field .notice { flex-basis: 100%; }
+/* As a tile in a row of fields: as high as they are, and what went wrong gets a line of its own under the row. */
+.logo-field.compact { display: contents; }
+.logo-field.compact .notice { grid-column: 1 / -1; order: 1; }
+.logo-tile { position: relative; width: 2.75rem; height: 2.75rem; }
+.logo-pick { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: var(--r-control); background: none; cursor: pointer; }
+.logo-field .logo-pick .project-mark { width: 100%; margin: 0; border-radius: inherit; font-size: 0.75rem; }
+:is(.logo-pick:focus-visible, .logo-remove:focus-visible, .logo-field.over .logo-pick) { outline: 2px solid var(--focus); outline-offset: 2px; }
+:is(.logo-badge, .logo-remove) {
+  position: absolute; right: -6px; display: grid; place-items: center; width: 1.25rem; height: 1.25rem; padding: 0;
+  border: 1px solid var(--border-strong); border-radius: 50%; background: var(--bg-raised); color: var(--text-muted);
+}
+.logo-badge { bottom: -6px; }
+.logo-remove { top: -6px; cursor: pointer; }
+.logo-remove::after { content: ''; position: absolute; inset: -6px -6px -2px -2px; }  /* easier to hit, without covering the picture */
+@media (hover: hover) { :is(.logo-pick:hover .logo-badge, .logo-remove:hover) { border-color: var(--text-faint); color: var(--text); } }
+
+/* A row's title with a quiet second line. */
+.gh-main { flex: 1; min-width: 0; display: grid; }
+.gh-main > * { overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); white-space: nowrap; }
+.gh-main .faint { font: var(--t-meta); color: var(--text-muted); }
+.gh-main .mono { font-size: 0.8125rem; }
+
+/* Fold: content whose height eases open and shut (see Fold.tsx). */
+.panel-icon-side { transition: width var(--dur-3) var(--ease-out); }
+.panel-icon:not([data-open]) .panel-icon-side { width: 2px; }
+.panel-icon[data-open] .panel-icon-side { width: 5.5px; }
+.fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--dur-3) var(--ease-float), opacity var(--dur-2) var(--ease-out); }
+.fold[data-open] { grid-template-rows: 1fr; opacity: 1; }
+.fold-inner { min-height: 0; overflow: hidden; }
+.fold[data-open] > .fold-inner { overflow: clip; overflow-clip-margin: 4px; }  /* room for a focus ring at its edges */
+.fold-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 1.75rem; height: 1.75rem; padding: 0 6px; border: 0; border-radius: var(--r-control); background: none; color: var(--text-faint); font: var(--t-meta); font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out); }
+.fold-chevron { flex: none; transition: rotate var(--dur-3) var(--ease-float); }
+.fold-toggle[aria-expanded='true'] .fold-chevron { rotate: 90deg; }
+@media (hover: hover) { .fold-toggle:hover { background: var(--bg-hover); color: var(--text); } }
+.fold-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .fold, .fold-chevron { transition: none; } }
+
+/* ---- SideScroll: a timeline that starts at today and scrolls back. It fades out on a side that has more. ---- */
+.side-scroll { --fade-from: 0px; position: relative; }
+.side-scroll-view { direction: rtl; overflow: auto hidden; scrollbar-width: none; overscroll-behavior-x: contain; border-radius: var(--r-xs); }
+.side-scroll-view > * { direction: ltr; }
+.side-scroll-view[data-can] { cursor: grab; }
+.side-scroll-view[data-can]:active { cursor: grabbing; user-select: none; }
+.side-scroll::before, .side-scroll::after { content: ''; position: absolute; z-index: 1; inset-block: 0; width: 2.5rem; opacity: 0; pointer-events: none; transition: opacity var(--dur-2) var(--ease-out); }
+.side-scroll::before { left: var(--fade-from); background: linear-gradient(to right, var(--bg), transparent); }
+.side-scroll::after { right: 0; background: linear-gradient(to left, var(--bg), transparent); }
+.side-scroll[data-more]::before, .side-scroll[data-away]::after { opacity: 1; }
+/* It floats over the timeline and takes no room of its own. */
+.side-scroll-now { position: absolute; z-index: 3; right: var(--s-2); top: 50%; translate: 0 -50%; display: inline-flex; align-items: center; gap: var(--s-1); padding: var(--s-1) var(--s-3); border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--bg-float); color: var(--text); font: var(--t-meta); box-shadow: var(--shadow-m); cursor: pointer; }
+@media (hover: hover) { .side-scroll-now:hover { border-color: var(--border-strong); } }
+/* Tabs that don't fit go under More; they stay in the row, unseen, so their widths are known. */
+.tab-nav[data-fold] { overflow: visible; }
+.tab-nav [data-away] { position: absolute; visibility: hidden; pointer-events: none; }
+.tab-more { display: inline-flex; margin-left: auto; }
+.tab-more button { gap: 4px; }
+.tab-more button::after { display: none; }
+.key-link { cursor: pointer; }
