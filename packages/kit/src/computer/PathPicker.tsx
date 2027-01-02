@@ -105,7 +105,7 @@ export function PathPicker({ title, what, verb, many, from, browse, onChoose, cl
     <Button variant="ghost" onClick={close}>Cancel</Button>
     <Button variant="primary" type="submit" loading={busy} disabled={!paths.length}>{verb} {these}</Button>
   </>
-  const [empty, instead] = what === 'folder' ? ['No folders in here', 'Link this one, or go up.'] : ['Nothing in here', 'Go up, or type another path.']
+  const [empty, instead] = what === 'folder' ? ['No folders in here', `${verb} this one, or go up.`] : ['Nothing in here', 'Go up, or type another path.']
   return (
     <WindowForm title={title} onClose={close} onSubmit={submit} footer={footer} size={many ? 'l' : 'm'} fill>
       <Field label={what === 'folder' ? 'Folder' : what === 'file' ? 'File' : 'File or folder'} error={error || undefined}>

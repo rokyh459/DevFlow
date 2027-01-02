@@ -15,6 +15,16 @@ export function graphql(hub: FakeGitHub, { query, variables }: any): Answer {
     if (variables.number) { const d = e.discussions.find(d => d.number === variables.number); return data({ repository: { discussion: d ? full(d) : null } }) }
     return data({ repository: { id: 'R_1', hasDiscussionsEnabled: true, discussionCategories: { nodes: ['General', 'Q&A'].map(name => ({ id: `C_${name}`, name, isAnswerable: name === 'Q&A' })) }, discussions: { pageInfo: { hasNextPage: false }, nodes: e.discussions.map(full) } } })
   }
+  if (/environments\(first/.test(query)) {
+    const of = hub.deployments[`${variables.owner}/${variables.name}`] ?? {}
+    const node = (d: (typeof of)[string][number]) => ({
+      databaseId: d.id, state: d.state, createdAt: d.at, commitOid: d.sha, creator: { login: d.by ?? 'vercel' },
+      latestStatus: { state: d.state, environmentUrl: d.site ?? null, logUrl: d.log ?? null },
+      ref: d.tag ? { name: d.tag, prefix: 'refs/tags/' } : d.ref ? { name: d.ref, prefix: 'refs/heads/' } : null,
+    })
+    const asked = Object.keys(variables).filter(k => /^e\d+$/.test(k)).map(k => [`d${k.slice(1)}`, { nodes: (of[variables[k][0]] ?? []).map(node) }])
+    return data({ repository: { environments: { nodes: Object.keys(of).map(name => ({ name })) }, ...Object.fromEntries(asked) } })
+  }
   if (/createDiscussion\(/.test(query)) { const i = variables.input, e = Object.values(hub.extra).at(-1)!; const d = { number: 100 + every.length, title: i.title, body: i.body, category: i.categoryId.slice(2), thread: [] }; e.discussions.unshift(d); return data({ createDiscussion: { discussion: { number: d.number, url: '' } } }) }
   if (/addDiscussionComment\(/.test(query)) {
     const i = variables.input, d = every.find(d => `D_${d.number}` === i.discussionId), c = { id: `DC_${++hub.n}`, body: i.body }

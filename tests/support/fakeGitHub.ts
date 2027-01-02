@@ -28,6 +28,8 @@ export class FakeGitHub {
   /** What a repo has beside its code, by its name: alerts, people, rules, variables, discussions. */
   extra: Record<string, { alerts: Record<string, any[]>; people: any[]; asked: any[]; rules: Record<string, any>; variables: any[]; secrets: any[]; discussions: any[]; autoMerge: Record<string, string> }> = {}
   more(name: string) { return (this.extra[name] ??= { alerts: {}, people: [{ login: this.login, role_name: 'admin' }], asked: [], rules: {}, variables: [], secrets: [], discussions: [], autoMerge: {} }) }
+  /** By repo and environment, the newest first. */
+  deployments: Record<string, Record<string, { id: number; state: string; sha: string; ref?: string; tag?: string; by?: string; at: string; site?: string; log?: string }[]>> = {}
   boards: Record<string, { title: string; items: any[] }> = {}
   /** Run before a ref is moved, to play "someone else pushed first". */
   beforePush: (() => void) | null = null

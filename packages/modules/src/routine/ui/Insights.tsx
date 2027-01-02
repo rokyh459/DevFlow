@@ -7,6 +7,7 @@ import { ruleOn, WEEKDAYS } from '@devflow/core/routine/schedule'
 import { resultOn } from '@devflow/core/routine/streak'
 import { download, plural } from '@devflow/kit/data/format'
 import { useProjects, useRecords, useTasks } from '@devflow/kit/data/hooks'
+import { Columns } from '@devflow/kit/layout/Columns'
 import { href } from '@devflow/kit/routing/router'
 import { useCommands } from '@devflow/kit/shortcuts/shortcuts'
 import { isOn } from '@devflow/core/modules/flags'
@@ -51,7 +52,8 @@ export default function InsightsPage() {
   return (
     <Page title="Insights" icon={ChartColumn} views={!none && <Segmented size="s" label="Time shown" value={range} onChange={pick} options={RANGES} />}
       actions={!none && <Button icon={<Download size={14} />} disabled={!data?.habits.length} onClick={() => data && exportCsv(data)}>Export CSV</Button>}>
-      {none ? <EmptyState art="timeline" title="Nothing to show yet" actions={<ButtonLink variant="primary" href={href('routine/routines')}>Add a habit</ButtonLink>}>Check off a habit or use the focus timer first.</EmptyState>
+      {none ? <EmptyState art="timeline" title="Nothing to show yet" actions={<ButtonLink variant="primary"
+        href={href('routine/routines')}>Add a habit</ButtonLink>}>Check off a habit or use the focus timer first.</EmptyState>
         : <Ghost on={!data || !ready}><Charts range={range} /></Ghost>}
     </Page>
   )
@@ -69,24 +71,30 @@ function Drawn({ data, tasks, projects, journals, range }: { data: RoutineData; 
     const buckets = bucketsOf(range, today, prefs.weekStart), from = buckets[0].from, length = Math.round((Date.parse(today) - Date.parse(from)) / 86_400_000) + 1
     const asked = askedIn(data, from, today, today, prefs), focus = focusBy(days, tasks.byId, from, today), before = plusDays(from, -length), end = plusDays(from, -1)
     const moods = moodsOf(journals).filter(m => m.date >= from)
-    return { buckets, from, asked, focus, moods, all: kept(asked), was: kept(askedIn(data, before, end, today, prefs)), full: fullDays(asked), week: byWeekday(asked, prefs.weekStart), mood: moodAndDone(moods, asked), focusBefore: focusBy(days, tasks.byId, before, end).reduce((n, f) => n + f.seconds, 0) }
+    return { buckets, from, asked, focus, moods, all: kept(asked), was: kept(askedIn(data, before, end, today, prefs)), full: fullDays(asked), week: byWeekday(asked, prefs.weekStart),
+      mood: moodAndDone(moods, asked), focusBefore: focusBy(days, tasks.byId, before, end).reduce((n, f) => n + f.seconds, 0) }
   }, [data, tasks, journals, range, today, prefs, days])
   const longest = habits.filter(h => !h.archivedOn).map(h => ({ h, s: standings.get(h.id) })).filter(x => x.s?.streak).sort((a, b) => b.s!.streak - a.s!.streak)[0]
   // A routine for one day only says nothing about a habit.
   const single = new Set(data.routines.filter(r => r.schedule.kind === 'once').map(r => r.id))
-  const rows = habits.filter(h => !h.routineId || !single.has(h.routineId)).map(h => { const asked = v.asked.filter(a => a.habit.id === h.id); return { h, asked, ...kept(asked) } }).filter(r => r.of).sort((a, b) => b.rate! - a.rate! || b.done - a.done)
-  const focused = v.focus.reduce((n, f) => n + f.seconds, 0), nameFor = (key: string) => (key === 'habit' ? 'Habits' : key === 'other' ? 'Without a project' : projects.find(p => p.id === key)?.name ?? 'A project that was deleted')
+  const rows = habits.filter(h => !h.routineId || !single.has(h.routineId)).map(h => { const asked = v.asked.filter(a => a.habit.id === h.id); return { h, asked,
+    ...kept(asked) } }).filter(r => r.of).sort((a, b) => b.rate! - a.rate! || b.done - a.done)
+  const focused = v.focus.reduce((n, f) => n + f.seconds, 0), nameFor = (key: string) => (key === 'habit' ? 'Habits' : key === 'other' ? 'Without a project'
+    : projects.find(p => p.id === key)?.name ?? 'A project that was deleted')
   const numbers = habits.filter(h => h.measure === 'number').map(h => ({ h, values: valuesOf(h, days, v.from, today) })).filter(n => n.values.length > 1)
   const points = v.all.rate !== null && v.was.rate !== null ? Math.round((v.all.rate - v.was.rate) * 100) : null
   // Of days alone only what is owed on a day; a week or a month has the rest too.
   const rateIn = (b: Bucket) => kept(inBucket(range === '4w' ? v.asked.filter(a => a.daily) : v.asked, b))
-  const columns = v.buckets.map(b => { const k = rateIn(b), m = inBucket(v.moods, b); return { key: b.from, name: nameOf(b, range), mark: markOf(b, range), ...k, mood: m.length ? m.reduce((n, x) => n + x.mood, 0) / m.length : null } })
+  const columns = v.buckets.map(b => { const k = rateIn(b), m = inBucket(v.moods, b); return { key: b.from, name: nameOf(b, range), mark: markOf(b, range), ...k, mood: m.length
+    ? m.reduce((n, x) => n + x.mood, 0) / m.length : null } })
   return (
     <div className="insights">
       <div className="home-stats-box"><div className="home-stats">
-        <StatCard label="Kept up" value={percent(v.all.rate)} hint={points === null ? `${v.all.done} of ${v.all.of} done` : points === 0 ? 'As much as the time before' : `${plural(Math.abs(points), 'point')} ${points > 0 ? 'more' : 'less'} than the time before`} />
+        <StatCard label="Kept up" value={percent(v.all.rate)} hint={points === null ? `${v.all.done} of ${v.all.of} done` : points === 0 ? 'As much as the time before'
+          : `${plural(Math.abs(points), 'point')} ${points > 0 ? 'more' : 'less'} than the time before`} />
         <StatCard label="Full days" value={v.full.full} hint={v.full.of ? `Everything done, of ${plural(v.full.of, 'day')}` : 'No day is over yet'} />
-        {isOn('routine.timer') && <StatCard label="Focused" value={lengthText(Math.round(focused / 60))} hint={v.focusBefore ? `${lengthText(Math.round(v.focusBefore / 60))} the time before` : 'With the focus timer'} />}
+        {isOn('routine.timer') && <StatCard label="Focused" value={lengthText(Math.round(focused / 60))} hint={v.focusBefore ? `${lengthText(Math.round(v.focusBefore / 60))} the time before`
+          : 'With the focus timer'} />}
         {isOn('routine.streaks') && <StatCard label="Longest running streak" value={longest ? plural(longest.s!.streak, longest.s!.counted) : '–'} hint={longest?.h.title ?? 'None is running'} />}
       </div></div>
       <div className="insight-pair" data-lead>
@@ -96,7 +104,8 @@ function Drawn({ data, tasks, projects, journals, range }: { data: RoutineData; 
         </Card>
         <Card>
           <CardHeader title="By weekday" description="Which days are harder" />
-          <Columns label="Kept up" items={v.week.map(d => ({ key: String(d.weekday), name: WEEKDAYS[d.weekday], mark: WEEKDAYS[d.weekday].slice(0, 2), at: d.rate, tip: d.of ? `${percent(d.rate)}, ${d.done} of ${d.of}` : 'Nothing was due' }))} ticks={PERCENT} every />
+          <Columns label="Kept up" items={v.week.map(d => ({ key: String(d.weekday), name: WEEKDAYS[d.weekday], mark: WEEKDAYS[d.weekday].slice(0, 2), at: d.rate, tip: d.of
+            ? `${percent(d.rate)}, ${d.done} of ${d.of}` : 'Nothing was due' }))} ticks={PERCENT} every />
         </Card>
       </div>
       <Card>
@@ -106,8 +115,10 @@ function Drawn({ data, tasks, projects, journals, range }: { data: RoutineData; 
           <div key={r.h.id} className="row habit-line">
             <button type="button" className="row-open" aria-label={`History of ${r.h.title}`} onClick={() => openHistory(r.h.id)} />
             <HabitMark habit={r.h} small />
-            <div className="routine-text"><span className="routine-habit-title">{r.h.title}</span><span className="routine-meta">{r.done} of {r.of} · Strength {percent(standings.get(r.h.id)?.strength ?? 0)}</span></div>
-            <span className="habit-cells" aria-hidden="true">{v.buckets.map(b => { const k = kept(inBucket(r.asked, b)); return <i key={b.from} className="habit-cell" title={`${nameOf(b, range)}: ${k.of ? `${k.done} of ${k.of}` : 'nothing due'}`} data-level={k.rate === null ? undefined : Math.ceil(k.rate * 4)} /> })}</span>
+            <div className="routine-text"><span className="routine-habit-title">{r.h.title}</span>
+              <span className="routine-meta">{r.done} of {r.of} · Strength {percent(standings.get(r.h.id)?.strength ?? 0)}</span></div>
+            <span className="habit-cells" aria-hidden="true">{v.buckets.map(b => { const k = kept(inBucket(r.asked, b)); return <i key={b.from} className="habit-cell"
+              title={`${nameOf(b, range)}: ${k.of ? `${k.done} of ${k.of}` : 'nothing due'}`} data-level={k.rate === null ? undefined : Math.ceil(k.rate * 4)} /> })}</span>
             <b>{percent(r.rate)}</b>
           </div>))}</div> : <p className="muted">No habits due yet.</p>}
       </Card>
@@ -115,13 +126,15 @@ function Drawn({ data, tasks, projects, journals, range }: { data: RoutineData; 
       {v.moods.length > 1 && <Card>
         <CardHeader title="Mood and what you did" description={v.mood ? `Good days: ${percent(v.mood.good)} done. Others: ${percent(v.mood.rest)}.` : 'Needs more journal entries.'} />
         <h3 className="insight-panel">Mood</h3>
-        <Columns short dots label="Mood" items={columns.map(c => ({ ...c, at: c.mood === null ? null : (c.mood - 1) / 4, tip: c.mood === null ? 'No mood written down' : MOOD[Math.round(c.mood) - 1] }))} ticks={[{ at: 0, label: 'Bad' }, { at: 0.5, label: 'OK' }, { at: 1, label: 'Great' }]} bare />
+        <Columns short dots label="Mood" items={columns.map(c => ({ ...c, at: c.mood === null ? null : (c.mood - 1) / 4, tip: c.mood === null ? 'No mood written down'
+          : MOOD[Math.round(c.mood) - 1] }))} ticks={[{ at: 0, label: 'Bad' }, { at: 0.5, label: 'OK' }, { at: 1, label: 'Great' }]} bare />
         <h3 className="insight-panel">Kept up</h3>
         <Columns short label="Kept up" items={columns.map(c => ({ ...c, at: c.rate, tip: c.of ? percent(c.rate) : 'Nothing was due' }))} ticks={PERCENT} />
       </Card>}
         <div className="insight-side"><Card>
           <CardHeader title="Focus time" description="By project" />
-          {v.focus.length ? <ul className="insight-bars" data-tone="focus">{v.focus.map(f => <li key={f.key}><div><span>{nameFor(f.key)}</span><b>{lengthText(Math.max(1, Math.round(f.seconds / 60)))}</b><i aria-hidden="true"><i style={{ width: `${(f.seconds / v.focus[0].seconds) * 100}%` }} /></i></div></li>)}</ul>
+          {v.focus.length ? <ul className="insight-bars" data-tone="focus">{v.focus.map(f => <li key={f.key}><div><span>{nameFor(f.key)}</span><b>{lengthText(Math.max(1,
+            Math.round(f.seconds / 60)))}</b><i aria-hidden="true"><i style={{ width: `${(f.seconds / v.focus[0].seconds) * 100}%` }} /></i></div></li>)}</ul>
             : <p className="muted">Nothing yet.</p>}
         </Card>
         {numbers.map(n => <NumberTrend key={n.h.id} habit={n.h} values={n.values} />)}</div>
@@ -131,25 +144,6 @@ function Drawn({ data, tasks, projects, journals, range }: { data: RoutineData; 
 }
 
 const PERCENT = [{ at: 0, label: '0%' }, { at: 0.5, label: '50%' }, { at: 1, label: '100%' }]
-interface Column { key: string; name: string; mark: string; /** 0 to 1; null for none. */ at: number | null; tip: string }
-/** One value for each piece of time: columns from the bottom, or dots for what has no zero. */
-function Columns({ label, items, ticks, short, dots, bare, every }: { label: string; items: Column[]; ticks: { at: number; label: string }[]; short?: boolean; dots?: boolean; /** The panel under it has the dates. */ bare?: boolean; every?: boolean }) {
-  const step = every ? 1 : Math.ceil(items.length / 6)
-  return <>
-    <div className="cols" data-short={short || undefined} data-bare={bare || undefined} aria-hidden="true">
-      {ticks.map(t => <div key={t.label} className="flow-line" style={{ bottom: `${t.at * 100}%` }}><span>{t.label}</span></div>)}
-      {items.map((c, i) => (
-        <Tooltip key={c.key} delay={0} labelOnly content={<span className="flow-tip"><span>{c.name}</span><b>{c.tip}</b></span>}>
-          <div className="cols-band">
-            {c.at !== null && (dots ? <i style={{ bottom: `${c.at * 100}%` }} /> : <span style={{ height: `max(2px, ${c.at * 100}%)` }} />)}
-            {!bare && (items.length - 1 - i) % step === 0 && <time>{c.mark}</time>}
-          </div>
-        </Tooltip>))}
-    </div>
-    <div className="visually-hidden"><table><caption>{label}</caption><thead><tr><th>When</th><th>{label}</th></tr></thead><tbody>{items.filter(c => c.at !== null).map(c => <tr key={c.key}><th>{c.name}</th><td>{c.tip}</td></tr>)}</tbody></table></div>
-  </>
-}
-
 /** A number that is written down, over time: its own scale, because it has nothing to do with the others. */
 function NumberTrend({ habit: h, values }: { habit: Habit; values: { date: string; value: number }[] }) {
   const all = values.map(v => v.value), min = Math.min(...all), max = Math.max(...all), span = max - min || 1
@@ -158,14 +152,16 @@ function NumberTrend({ habit: h, values }: { habit: Habit; values: { date: strin
   const last = values.at(-1)!, change = last.value - values[0].value, unit = h.unit && ` ${h.unit}`
   return (
     <Card>
-      <CardHeader title={h.title} description={`${num(last.value)}${unit} on ${dayText(last.date)}, ${change === 0 ? 'the same as' : `${num(Math.abs(change))}${unit} ${change > 0 ? 'more' : 'less'} than`} on ${dayText(values[0].date)}`} />
+      <CardHeader title={h.title} description={`${num(last.value)}${unit} on ${dayText(last.date)}, ${change === 0 ? 'the same as' : `${num(Math.abs(change))}${unit} ${change > 0 ? 'more'
+        : 'less'} than`} on ${dayText(values[0].date)}`} />
       <div className="trend" aria-hidden="true">
         {(max === min ? [{ at: 50, v: max }] : [{ at: 100, v: max }, { at: 0, v: min }]).map(l => <div key={l.at} className="flow-line" style={{ bottom: `${l.at}%` }}><span>{num(l.v)}</span></div>)}
         <svg viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points={points.map(p => `${p.x},${100 - p.y}`).join(' ')} /></svg>
         {points.map((p, i) => {
           const left = i ? (points[i - 1].x + p.x) / 2 : 0, right = i < points.length - 1 ? (p.x + points[i + 1].x) / 2 : 100
           return <Tooltip key={p.date} delay={0} labelOnly content={<span className="flow-tip"><span>{dayText(p.date)}</span><b>{num(p.value)}{unit}</b></span>}>
-            <div className="trend-band" style={{ left: `${left}%`, width: `${right - left}%` }}><i data-last={i === points.length - 1 || undefined} style={{ left: `${((p.x - left) / (right - left)) * 100}%`, bottom: `${p.y}%` }} /></div></Tooltip>
+            <div className="trend-band" style={{ left: `${left}%`, width: `${right - left}%` }}><i data-last={i === points.length - 1 || undefined}
+              style={{ left: `${((p.x - left) / (right - left)) * 100}%`, bottom: `${p.y}%` }} /></div></Tooltip>
         })}
       </div>
       <div className="visually-hidden"><table><caption>{h.title}</caption><tbody>{values.map(v => <tr key={v.date}><th>{dayText(v.date)}</th><td>{num(v.value)}{unit}</td></tr>)}</tbody></table></div>

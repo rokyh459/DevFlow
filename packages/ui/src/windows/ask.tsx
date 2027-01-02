@@ -1,13 +1,13 @@
 import { TriangleAlert } from 'lucide-react'
 import { Button } from '../Button'
-import { closers, hasDraft, openWindow, asking, closeWindow, frontOf, useWindows } from './store'
+import { closers, hasDraft, findWindow, openWindow, asking, closeWindow, frontOf, useWindows } from './store'
 import { WindowForm } from './form'
 
 /** The person wants it closed: asks first when something typed would be lost. */
 export function askToClose(id: string) {
   const own = closers.get(id)
   if (own) own()
-  else if (hasDraft(id)) openWindow(close => <CloseQuestion id={id} close={close} />, { id: asking(id), icon: <TriangleAlert size={16} /> })
+  else if (hasDraft(id)) openWindow(close => <CloseQuestion id={id} close={close} />, { id: asking(id), icon: <TriangleAlert size={16} />, private: findWindow(id)?.private })
   else closeWindow(id)
 }
 /** The phone's Back: asks the window in front to close. False: none is open. */

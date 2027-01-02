@@ -13,7 +13,8 @@ interface Change { kind: string; title: string; what: What; project: string | nu
 const LISTED = 100
 const ORDER: What[] = ['Added', 'Changed', 'Restored', 'Trashed', 'Deleted']
 /** What a person would look for first. */
-const WEIGHT: EntityType[] = ['doc', 'note', 'task', 'project', 'milestone', 'phase', 'snippet', 'request', 'collection', 'routine', 'habit', 'template', 'folder', 'status', 'journal', 'day']
+const WEIGHT: EntityType[] = ['doc', 'note', 'task', 'project', 'milestone', 'phase', 'snippet', 'request', 'collection',
+  'routine', 'habit', 'template', 'folder', 'place', 'deploy', 'status', 'journal', 'day', 'moneyEntry', 'moneyDebt', 'moneyGoal', 'moneyPlan', 'moneyTemplate', 'moneyAccount', 'moneyCategory']
 
 const short = (s: string, most = 48) => { const chars = [...s]; return chars.length > most ? `${chars.slice(0, most - 1).join('').trimEnd()}…` : s }
 /** GitHub acts on what commits say: “Fixes me/app#3” closes that issue, “@name” mentions someone. An invisible space stops that. */
@@ -48,7 +49,7 @@ export function commitMessage(writes: FileWrite[], before: Map<string, { content
     const { titleField, label } = ENTITY_META[p.type], r = now ?? prev ?? {}
     changes.push({
       kind: label.toLowerCase(),
-      title: inert(String(r[titleField] || `Untitled ${label.toLowerCase()}`)),
+      title: inert(String(r[titleField] || `${titleField ? 'Untitled' : 'A'} ${label.toLowerCase()}`)),
       what: !now ? 'Deleted' : now.deletedAt ? (prev?.deletedAt ? 'Changed' : 'Trashed') : prev?.deletedAt ? 'Restored' : old ? 'Changed' : 'Added',
       project: p.type === 'project' ? null : inert(projects.get(String(r.projectId)) ?? '') || null,
       weight: WEIGHT.indexOf(p.type),

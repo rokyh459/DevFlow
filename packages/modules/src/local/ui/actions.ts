@@ -1,5 +1,5 @@
-import { folderName, local } from '@devflow/core/local/client'
-import type { Task } from '@devflow/core/model/schemas'
+import { folderName, linkFolder, local } from '@devflow/core/local/client'
+import type { Project, Task } from '@devflow/core/model/schemas'
 import { act } from '@devflow/kit/data/hooks'
 import { useUi } from '@devflow/kit/data/state'
 
@@ -18,6 +18,11 @@ export async function openIn(folder: string, kind: 'editor' | 'terminal', { app,
     if (app) localStorage.setItem(appKey(kind), app)
     say(`Opened ${folderName(file ?? at ?? folder)} in ${r.name}`)
   } catch (e) { failed(e) }
+}
+
+/** The project is made by now: a folder that can't be linked is said, and chosen again in its Folder tab. */
+export async function linkNew(project: Project, path: string) {
+  try { await linkFolder(project.id, path) } catch (e) { failed(new Error(`The folder isn’t linked. ${(e as Error).message}`)) }
 }
 
 /** Work begins with its branch, on GitHub or here: the same as what a branch there does to a task. */

@@ -27,5 +27,6 @@ export const backend: Backend = {
   syncState: backupState,
   versions: (type, record) => import('./versions').then(m => m.versions(type, record)),
   versionText: (type, record, id) => import('./versions').then(m => m.versionText(type, record, id)),
+  deleteEverywhere: next => import('./sync/everywhere').then(m => m.markDeleted(next)),
   workspaceRenamed: () => import('./sync/backup').then(m => m.renameBackupRepo()),
 }

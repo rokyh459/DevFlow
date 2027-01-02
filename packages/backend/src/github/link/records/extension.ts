@@ -1,5 +1,5 @@
 import type { Exchange, Peer, ClientSide, Item, Row } from './types'
-import { recordShape, hashOf, tableOf, merges, lasting, SHARED } from './shape'
+import { recordShape, hashOf, tableOf, merges, lasting, noteGone, SHARED } from './shape'
 import { readRow } from './store'
 import { mergeRows, firstMeeting } from './merge'
 
@@ -8,7 +8,7 @@ export function extensionSide({ env, listWorkspaces, storeOf }: Exchange) {
   async function greet(peer: Peer, ws: string) {
     const store = await storeOf(ws)
     if (!store) return
-    peer.mine.set(ws, { ready: false, hashes: new Map(), dirty: new Set(), pending: null, refused: new Map() })
+    peer.mine.set(ws, { ready: false, hashes: new Map(), dirty: new Set(), pending: null, refused: new Map(), gone: new Map() })
     await store.run(async tx => {
       const have = [...await tx.bases()].map(([k, b]) => [k, b.hash] as [string, string])
       peer.send({ type: 'rec', ws, op: 'hello', shape: recordShape(), id: await tx.peer(), have })
@@ -43,6 +43,7 @@ export function extensionSide({ env, listWorkspaces, storeOf }: Exchange) {
           for (const c of r.conflicts) { await tx.put(`conflicts/${c.id}`, c); s.dirty.add('conflicts') }
         }
         const n = hashOf(next)
+        if (next === null) noteGone(s.gone, key, here)
         if (n !== h) { await tx.put(key, next); touched.add(tableOf(key)) }
         if (n !== t) s.dirty.add(tableOf(key))
         if (theirs === null) { s.hashes.delete(key); await tx.setBase(key, null) }

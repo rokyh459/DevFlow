@@ -10,7 +10,12 @@ import { backupIdOf, getWorkspace, identityOf, listWorkspaces, slugOf } from '@d
 export const BACKUP_NAME = 'devflow-backup'
 
 /** What devflow.json in a backup repo says. `workspace` is missing in backups made before there were workspaces. */
-export interface BackupMeta { app: 'devflow'; format: number; workspace?: { id: string; name: string; emoji?: string | null; image?: string | null; color?: string } }
+export interface BackupMeta {
+  app: 'devflow'; format: number
+  workspace?: { id: string; name: string; emoji?: string | null; image?: string | null; color?: string }
+  /** It was deleted on every computer (everywhere.ts): no one restores it or backs up to it. */
+  deleted?: { at: string; next?: string }
+}
 /**
  * `fallback` for a repo that can't be read, but not when GitHub can't be reached or won't answer now: "no backup there"
  * would then be a guess, and a second backup repo made for it.
@@ -19,7 +24,7 @@ const unlessDown = <T, F>(answer: Promise<T>, fallback: F) => answer.catch((e: u
   if (e instanceof GitHubError && ![0, 401, 429].includes(e.status) && e.status < 500 && !/hourly limit/.test(e.message)) return fallback
   throw e
 })
-const readMeta = async (client: GitHub, fullName: string, branch?: string): Promise<BackupMeta | null> => {
+export const readMeta = async (client: GitHub, fullName: string, branch?: string): Promise<BackupMeta | null> => {
   const text = await unlessDown(client.getFile(splitRepo(fullName), 'devflow.json', branch), null)
   try { const meta = text ? JSON.parse(text) : null; return meta?.app === 'devflow' ? meta : null } catch { return null }
 }
@@ -31,7 +36,7 @@ const readMeta = async (client: GitHub, fullName: string, branch?: string): Prom
 export async function usable(client: GitHub, fullName: string, branch: string, workspace: string) {
   if (!(await client.getHead(splitRepo(fullName), branch))) return 'empty'
   const meta = await readMeta(client, fullName, branch)
-  if (!meta || meta.format !== FORMAT_VERSION) return null
+  if (!meta || meta.format !== FORMAT_VERSION || meta.deleted) return null
   return await isOwn(client, fullName, branch, meta, workspace) ? 'backup' : null
 }
 
@@ -82,7 +87,7 @@ export async function backupsIn(gh: GitHub, info: RepoInfo): Promise<{ branch: s
   const branches: string[] = await unlessDown(gh.listBranches(splitRepo(info.fullName)), [])
   const look = [...new Set([info.defaultBranch, ...branches.filter(b => b.startsWith(WORKSPACE_BRANCH))])].filter(b => branches.includes(b))
   const found = await Promise.all(look.map(async branch => ({ branch, meta: await readMeta(gh, info.fullName, branch) })))
-  return found.filter((f): f is { branch: string; meta: BackupMeta } => f.meta?.format === FORMAT_VERSION)
+  return found.filter((f): f is { branch: string; meta: BackupMeta } => f.meta?.format === FORMAT_VERSION && !f.meta.deleted)
 }
 
 /** This workspace's own backup among those a repo holds. */

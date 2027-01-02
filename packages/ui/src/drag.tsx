@@ -15,6 +15,12 @@ export function edgeSpeed(scroller: HTMLElement, clientY: number) {
   const v = scroller.getBoundingClientRect(), edge = 40
   return clientY < v.top + edge ? -Math.ceil((v.top + edge - clientY) / 5) : clientY > v.bottom - edge ? Math.ceil((clientY - v.bottom + edge) / 5) : 0
 }
+/** The list with one of it right after another (null: first). */
+export function placeAfter(list: readonly string[], item: string, after: string | null): string[] {
+  const rest = list.filter(x => x !== item)
+  rest.splice(after === null ? 0 : rest.indexOf(after) + 1, 0, item)
+  return rest
+}
 export const GripDots = () => (
   <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden="true" fill="currentColor">
     <circle cx="3" cy="3" r="1.25" /><circle cx="7" cy="3" r="1.25" /><circle cx="3" cy="7" r="1.25" />

@@ -221,6 +221,8 @@ export function AutoTooltips() {
       if (current === next.el) return
       const go = () => {
         if (!next.el.isConnected || (next.clipped && !isClipped(next.el as HTMLElement))) return
+        // Its panel is open: a tooltip over that would only take the Escape meant for the panel.
+        if (next.el.matches('[aria-haspopup][aria-expanded="true"]')) return
         current = next.el
         refs.setReference(next.el)
         setTip(next)

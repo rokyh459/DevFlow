@@ -87,7 +87,13 @@ function paint() {
     document.body.appendChild(el)
     root.classList.add('restoring')
     var boxes = el.querySelectorAll('.scroll-area-inner')
-    for (var i = 0; i < boxes.length && i < s.scroll.length; i++) boxes[i].scrollTop = s.scroll[i]
+    var place = function () { for (var i = 0; i < boxes.length && i < s.scroll.length; i++) if (boxes[i].scrollTop !== s.scroll[i]) boxes[i].scrollTop = s.scroll[i] }
+    place()
+    // Without its stylesheets and fonts a page is shorter and can't be scrolled as far: again at the start of each frame until
+    // all are in, or the picture would stand higher up than the page that replaces it. Their load events come a frame late.
+    var still = function () { place(); if (el.isConnected && document.readyState !== 'complete') requestAnimationFrame(still) }
+    requestAnimationFrame(still)
+    if (document.fonts) document.fonts.ready.then(place)
     window.__devflowSnapshot = s
   } catch (e) { /* a bad snapshot is just skipped */ }
 }

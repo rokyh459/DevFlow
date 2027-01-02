@@ -7,7 +7,7 @@ import { navigate } from '@devflow/kit/routing/router'
 import { freshIn, type Fresh } from './fresh'
 import { openReview } from './open'
 import { useSources } from './store'
-import { whatChanged } from './words'
+import { whatChanged } from '../../sources/words'
 
 /** What was told already. Outside the component: it may be drawn anew. */
 const told = new Map<string, Set<string>>()

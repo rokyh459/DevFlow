@@ -31,7 +31,7 @@ export async function newIssue(project: Project, snap: RepoSnapshot) {
     title: 'New issue', description: `Opens on ${repo} right away.`, submitLabel: 'Open issue', icon: <CircleDot size={16} />,
     fields: [
       { key: 'title', label: 'Title', required: true },
-      { key: 'body', label: 'Description', type: 'textarea', hint: 'Markdown.' },
+      { key: 'body', label: 'Description', type: 'textarea', placeholder: 'Markdown works' },
       ...(ls.length ? [{ key: 'labels', label: 'Labels', type: 'multiselect' as const, options: ls.map(l => ({ value: l.name, label: l.name, description: l.description || undefined, icon: <i className="gh-label-dot" style={{ background: `#${l.color}` }} /> })) }] : []),
       ...(ps.length ? [{ key: 'assignees', label: 'Assignees', type: 'multiselect' as const, half: true, options: ps.map(l => ({ value: l, label: l, icon: <Avatar login={l} /> })) }] : []),
       ...(ms.some(m => m.state === 'open') ? [{ key: 'milestone', label: 'Milestone', type: 'select' as const, half: true, options: ms.filter(m => m.state === 'open').map(m => ({ value: String(m.number), label: m.title, description: m.due ? `Due ${m.due.slice(0, 10)}` : undefined })) }] : []),

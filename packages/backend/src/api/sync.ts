@@ -15,6 +15,7 @@ import { api, ApiError, type Api } from './client'
 import { isEntity, settingSchema, type Pulled, type SentChange } from './contract'
 import { contents, takeFile } from './files'
 import { keyOf, mark, partsOf } from './outbox'
+import { canonical, parse, settle } from './settle'
 
 /*
  * Two-way sync with a server. What changed there is taken in first, then what changed here is sent; where both changed
@@ -30,9 +31,6 @@ const ROUNDS = 6
 type Obj = Record<string, unknown>
 const version = () => (typeof chrome !== 'undefined' && chrome.runtime?.getManifest ? chrome.runtime.getManifest().version : 'none')
 const text = (v: unknown) => JSON.stringify(v)
-const parse = (s: string | undefined) => { try { return s ? JSON.parse(s) as Obj : null } catch { return null } }
-/** A server may keep a record's fields in another order: read, they are in ours. */
-const canonical = (type: string, record: unknown) => (isEntity(type) ? ENTITY_SCHEMAS[type].safeParse(record).data : undefined) as Obj | undefined
 
 /* ── Settings and sounds ── */
 
@@ -81,7 +79,7 @@ async function takeSetting(path: string, value: string | null, base: string | un
 
 /* ── From the server ── */
 
-interface Tally { conflicts: number; rejected: number; touched: Set<string> }
+interface Tally { conflicts: number; rejected: number; touched: Set<string>; gone: Map<string, EntityRecord> }
 const TABLES = () => [...Object.values(ENTITY_META).map(m => db.table(m.table)), db.files, db.activity, db.kv, db.conflicts, db.rejected, db.syncBase, db.outbox]
 
 /** Take in how things are there. `files`: contents fetched before, as a transaction can't wait for the network. */
@@ -124,6 +122,8 @@ async function take(changes: Pulled[], files: Map<string, string>, tally: Tally)
       const table = db.entityTable(type)
       if (record === null) {
         if (waiting) { await agree(''); continue } // changed here meanwhile: that stays, and is sent
+        const was = await table.get(id)
+        if (was) tally.gone.set(`${type}/${id}`, was)
         await table.delete(id)
         if (type === 'doc') await db.files.delete(id)
         await db.syncBase.delete(key)
@@ -166,8 +166,11 @@ async function pull(client: Api, workspace: string, tally: Tally) {
     await take(page.changes, await contents(client, workspace, page.changes), tally)
     count += page.changes.length
     if (page.cursor !== cursor || tally.rejected !== before) await patchState({ cursor: page.cursor, ...(tally.rejected !== before ? { unread: version() } : {}) })
-    if (!page.more) return count
+    if (!page.more) break
   }
+  // Only once all of it is here: what is in a deleted project may be deleted a page later.
+  if (tally.touched.size) await db.transaction('rw', TABLES(), async () => { await settle(tally.gone) })
+  return count
 }
 
 /* ── To the server ── */
@@ -261,7 +264,7 @@ async function pushBatch(client: Api, workspace: string, tally: Tally) {
 export async function syncOnce(): Promise<SyncResult> {
   const [auth, state] = await Promise.all([getApiAuth(), getState()])
   if (!auth || !state) throw new ApiError('Sign in first.', 401)
-  const client = api(auth.token), tally: Tally = { conflicts: 0, rejected: 0, touched: new Set() }
+  const client = api(auth.token), tally: Tally = { conflicts: 0, rejected: 0, touched: new Set(), gone: new Map() }
   let pulled = 0, pushed = 0
   try {
     if (state.unread && state.unread !== version()) { await db.syncBase.clear(); await patchState({ cursor: null, unread: null }) }

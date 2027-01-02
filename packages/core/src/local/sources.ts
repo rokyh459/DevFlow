@@ -19,6 +19,8 @@ export interface SourceLink {
   every?: number
   /** Whether changes are applied without asking, when that was chosen for it. */
   auto?: boolean
+  /** Whether what changed in DevFlow is written to the file without asking, when that was chosen for it. */
+  autoWrite?: boolean
   /** What a deleted file does to its doc, when that was chosen for it. */
   gone?: Gone
   usual?: Usual
@@ -37,6 +39,8 @@ export const LISTEN_EVERY = [5, 30, 60, 300, 900, 3600, 0] as const
 export const everyOf = (link: SourceLink) => link.every ?? link.usual?.every ?? LISTEN_EVERY[0]
 /** Whether what changed on this computer goes into DevFlow without asking. */
 export const autoOf = (link: SourceLink) => link.auto ?? link.usual?.auto ?? false
+/** Whether what changed in DevFlow goes into the file without asking. Apart from `auto`, which never writes to the computer. */
+export const autoWriteOf = (link: SourceLink) => link.autoWrite ?? link.usual?.autoWrite ?? false
 
 /** When a file is deleted: ask, put its doc in Trash, or keep the doc as it is. */
 export const WHEN_GONE = ['ask', 'trash', 'keep'] as const
@@ -44,11 +48,14 @@ export type Gone = (typeof WHEN_GONE)[number]
 export const goneOf = (link: SourceLink) => link.gone ?? link.usual?.gone ?? 'ask'
 
 /** What Settings says, for those without a choice of their own. On this computer only, as the files are. */
-export interface Usual { every: number; auto: boolean; gone: Gone }
+export interface Usual { every: number; auto: boolean; autoWrite: boolean; gone: Gone }
 export const USUAL_KEY = 'devflow_listen'
 export const getUsual = async (): Promise<Usual> => {
-  const { every, auto, gone } = await getLocal<Partial<Usual>>(USUAL_KEY, {})
-  return { every: LISTEN_EVERY.find(s => s === every) ?? LISTEN_EVERY[0], auto: auto === true, gone: WHEN_GONE.find(g => g === gone) ?? 'ask' }
+  const { every, auto, autoWrite, gone } = await getLocal<Partial<Usual>>(USUAL_KEY, {})
+  return {
+    every: LISTEN_EVERY.find(s => s === every) ?? LISTEN_EVERY[0], auto: auto === true, autoWrite: autoWrite === true,
+    gone: WHEN_GONE.find(g => g === gone) ?? 'ask',
+  }
 }
 export const setUsual = async (change: Partial<Usual>) => setLocal(USUAL_KEY, { ...await getUsual(), ...change })
 
@@ -79,6 +86,8 @@ export const sources = {
   }),
   /** null: as Settings says, again. */
   auto: (link: string, auto: boolean | null) => ask('sourceAuto', { link, auto }),
+  /** null: as Settings says, again. */
+  autoWrite: (link: string, autoWrite: boolean | null) => ask('sourceAutoWrite', { link, autoWrite }),
   gone: (link: string, gone: Gone | null) => ask('sourceGone', { link, gone }),
   /** The stamps of many at once, null for one that can’t be read. Empty with an older helper. */
   stamps: async (links: string[]): Promise<Record<string, string | null>> => {
@@ -94,6 +103,14 @@ export const sources = {
   /** `expect`: the version that was looked at. Another one there by now is left as it is, and this fails. */
   write: (link: string, file: string, data: string, expect: string | null) => ask<{ sha: string }>('sourceWrite', { link, file, data, expect }),
   settle: (link: string, files: Settle[]) => ask('sourceSettle', { link, files }),
+}
+
+/** One file saved at a place that isn't linked, which the person allowed. */
+export const saving = {
+  /** Where a path really leads, and the version that is there (null: none). */
+  at: (path: string) => ask<{ path: string; sha: string | null }>('fileAt', { path }),
+  /** `path` and `expect`: as `at` gave them. */
+  save: (path: string, data: string, expect: string | null) => ask<{ sha: string }>('fileSave', { path, data, expect }),
 }
 
 /**

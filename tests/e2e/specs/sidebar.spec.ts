@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
 
+const MONEY = ['Expenses', 'Transactions']
+
 const addProjects = async (app: Page, names: string[]) => {
   for (const name of names) {
     await app.getByRole('button', { name: 'New project' }).first().click()
@@ -53,10 +55,12 @@ test('the sidebar collapses, resizes and keeps both after a reload', async ({ ap
 test('the sidebar has an edit mode: rename, hide, move, add and remove groups, and it survives a reload', async ({ app }) => {
   const sidebar = app.getByRole('complementary', { name: 'Sidebar' })
   const groups = () => app.locator('.nav-group').evaluateAll(els => els.map(g => [g.querySelector('.nav-label span')?.textContent ?? '', ...[...g.querySelectorAll('.nav-link .nav-text')].map(t => t.textContent)]))
+  const money = ['Money', ...MONEY]
   const account = ['GitHub', 'Profile', 'Notifications', 'Pull requests', 'Issues', 'Search GitHub', 'Repositories', 'Stars', 'Gists', 'Project boards', 'Packages', 'Organizations', 'People', 'Account']
   const data = ['Data', 'Databases', 'Caches', 'Object storage', 'API']
   await addProjects(app, ['Alpha', 'Beta', 'Gamma'])
-  expect(await groups()).toEqual([['', 'Home', 'Projects', 'Snippets', 'Skills', 'Approvals'], ['Routine', 'Today', 'Routines', 'Insights', 'Journal'], ['Everything', 'Tasks', 'Docs', 'Notes'], ['Your projects', 'Alpha', 'Beta', 'Gamma'], account, data])
+  expect(await groups()).toEqual([['', 'Home', 'Projects', 'Snippets', 'Skills', 'Approvals', 'Passwords'], ['Routine', 'Today', 'Routines', 'Insights', 'Journal'], money, ['Everything',
+    'Tasks', 'Docs', 'Notes'], ['Your projects', 'Alpha', 'Beta', 'Gamma'], account, data])
 
   // Outside edit mode, right-click to hide.
   for (const name of ['Snippets', 'Beta']) {
@@ -92,7 +96,8 @@ test('the sidebar has an edit mode: rename, hide, move, add and remove groups, a
   await app.getByRole('button', { name: 'Done' }).click()
 
   // Approvals is always there.
-  const expected = [['', 'Home', 'Projects', 'Skills', 'Approvals'], ['Routine', 'Today', 'Routines', 'Insights', 'Journal'], ['Everything', 'Tasks', 'Papers', 'Notes', 'Alpha'], ['Your projects', 'Beta'], account, data, ['Clients', 'Gamma']]
+  const expected = [['', 'Home', 'Projects', 'Skills', 'Approvals', 'Passwords'], ['Routine', 'Today', 'Routines', 'Insights', 'Journal'], money, ['Everything', 'Tasks', 'Papers',
+    'Notes', 'Alpha'], ['Your projects', 'Beta'], account, data, ['Clients', 'Gamma']]
   expect(await groups()).toEqual(expected)
   await app.reload()
   await expect(app.locator('#snapshot')).toHaveCount(0) // the pre-reload picture has been swapped out
@@ -108,19 +113,21 @@ test('the sidebar has an edit mode: rename, hide, move, add and remove groups, a
   await app.evaluate(() => { location.hash = '#/projects' })
   await app.getByRole('heading', { level: 1, name: 'Projects' }).waitFor()
   await addProjects(app, ['Delta'])
-  await expect.poll(groups).toEqual([['', 'Home', 'Projects', 'Skills', 'Approvals'], ['Routine', 'Today', 'Routines', 'Insights', 'Journal'], ['Everything', 'Tasks', 'Papers', 'Notes', 'Alpha', 'Beta'], account, data, ['Clients', 'Gamma', 'Delta']])
+  await expect.poll(groups).toEqual([['', 'Home', 'Projects', 'Skills', 'Approvals', 'Passwords'], ['Routine', 'Today', 'Routines', 'Insights', 'Journal'], money, ['Everything', 'Tasks',
+    'Papers', 'Notes', 'Alpha', 'Beta'], account, data, ['Clients', 'Gamma', 'Delta']])
 
   // Reset goes back to the start.
   await app.getByRole('button', { name: 'Edit sidebar' }).click()
   await app.getByRole('button', { name: 'Reset' }).click()
   await app.getByRole('button', { name: 'Done' }).click()
-  await expect.poll(groups).toEqual([['', 'Home', 'Projects', 'Snippets', 'Skills', 'Approvals'], ['Routine', 'Today', 'Routines', 'Insights', 'Journal'], ['Everything', 'Tasks', 'Docs', 'Notes'], ['Your projects', 'Alpha', 'Beta', 'Gamma', 'Delta'], account, data])
+  await expect.poll(groups).toEqual([['', 'Home', 'Projects', 'Snippets', 'Skills', 'Approvals', 'Passwords'], ['Routine', 'Today', 'Routines', 'Insights', 'Journal'], money,
+    ['Everything', 'Tasks', 'Docs', 'Notes'], ['Your projects', 'Alpha', 'Beta', 'Gamma', 'Delta'], account, data])
 })
 
 test('dragging in edit mode reorders live, and Esc cancels the drag', async ({ app }) => {
   await app.getByRole('button', { name: 'Edit sidebar' }).click()
   const order = () => app.locator('[data-section="top"] [data-edit-path]').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.editPath))
-  const start = ['home', 'projects', 'snippets', 'skills', 'approvals'], moved = ['home', 'snippets', 'projects', 'skills', 'approvals']
+  const start = ['home', 'projects', 'snippets', 'skills', 'approvals', 'passwords'], moved = ['home', 'snippets', 'projects', 'skills', 'approvals', 'passwords']
   expect(await order()).toEqual(start)
   const handle = (await app.getByRole('button', { name: /^Move Snippets/ }).boundingBox())!
   const above = (await app.locator('[data-edit-path="projects"]').boundingBox())!
@@ -150,7 +157,9 @@ test('a sidebar arranged before v3 starts over, keeping the names of pages that 
   await app.evaluate(() => localStorage.setItem('devflow-nav', JSON.stringify({ version: 2, sections: [{ id: 'track', name: 'Track', items: ['time', 'inbox'] }], labels: { inbox: 'Triage', time: 'Hours' }, hidden: ['bugs'], folded: [] })))
   await app.reload()
   await expect(app.locator('#snapshot')).toHaveCount(0)
-  await expect(app.locator('.nav-link .nav-text')).toHaveText(['Home', 'Projects', 'Snippets', 'Skills', 'Approvals', 'Today', 'Routines', 'Insights', 'Journal', 'Tasks', 'Docs', 'Notes', 'Profile', 'Notifications', 'Pull requests', 'Issues', 'Search GitHub', 'Repositories', 'Stars', 'Gists', 'Project boards', 'Packages', 'Organizations', 'People', 'Account', 'Databases', 'Caches', 'Object storage', 'API'])
+  await expect(app.locator('.nav-link .nav-text')).toHaveText(['Home', 'Projects', 'Snippets', 'Skills', 'Approvals', 'Passwords', 'Today', 'Routines', 'Insights', 'Journal', ...MONEY,
+    'Tasks', 'Docs', 'Notes', 'Profile', 'Notifications', 'Pull requests', 'Issues', 'Search GitHub', 'Repositories', 'Stars', 'Gists', 'Project boards', 'Packages', 'Organizations',
+      'People', 'Account', 'Databases', 'Caches', 'Object storage', 'API'])
   await expect(app.locator('.nav-label span')).toContainText(['Triage'])
 })
 
@@ -161,7 +170,7 @@ test('a sidebar with Google above the projects gets it below them, and Unsorted 
   await expect(app.locator('[data-section="unsorted"] .nav-label span')).toHaveText('Everything')
   await app.getByRole('button', { name: 'Edit sidebar' }).click()
   await app.getByRole('textbox', { name: 'Name for Notes' }).fill('Jots') // any edit saves the layout
-  expect(await app.evaluate(() => JSON.parse(localStorage.getItem('devflow-nav')!).sections.map((s: { id: string }) => s.id))).toEqual(['top', 'routine', 'unsorted', 'projects', 'github', 'google', 'tools'])
+  expect(await app.evaluate(() => JSON.parse(localStorage.getItem('devflow-nav')!).sections.map((s: { id: string }) => s.id))).toEqual(['top', 'routine', 'money', 'unsorted', 'projects', 'github', 'google', 'tools'])
 })
 
 test('a sidebar from when the GitHub account was one page gets it as a group below the projects, hidden if it was', async ({ app }) => {
@@ -196,7 +205,9 @@ test('a sidebar from when Unsorted was one page gets it as a group, with its nam
   await app.evaluate(() => localStorage.setItem('devflow-nav', JSON.stringify({ version: 3, sections: [{ id: 'top', name: '', items: ['snippets', 'inbox', 'home', 'projects'] }, { id: 'projects', name: 'Mine', items: [] }], labels: { inbox: 'Triage' }, hidden: [], folded: [] })))
   await app.reload()
   await expect(app.locator('#snapshot')).toHaveCount(0)
-  await expect(app.locator('.nav-link .nav-text')).toHaveText(['Snippets', 'Skills', 'Approvals', 'Home', 'Projects', 'Today', 'Routines', 'Insights', 'Journal', 'Tasks', 'Docs', 'Notes', 'Profile', 'Notifications', 'Pull requests', 'Issues', 'Search GitHub', 'Repositories', 'Stars', 'Gists', 'Project boards', 'Packages', 'Organizations', 'People', 'Account', 'Databases', 'Caches', 'Object storage', 'API'])
+  await expect(app.locator('.nav-link .nav-text')).toHaveText(['Snippets', 'Skills', 'Approvals', 'Home', 'Projects', 'Passwords', 'Today', 'Routines', 'Insights', 'Journal', ...MONEY,
+    'Tasks', 'Docs', 'Notes', 'Profile', 'Notifications', 'Pull requests', 'Issues', 'Search GitHub', 'Repositories', 'Stars', 'Gists', 'Project boards', 'Packages', 'Organizations',
+      'People', 'Account', 'Databases', 'Caches', 'Object storage', 'API'])
   await expect(app.locator('[data-section="unsorted"] .nav-label span')).toHaveText('Triage')
 })
 
@@ -235,17 +246,17 @@ test('projects in the sidebar: dragged without edit mode, pinned to the top, and
 test('a held row opens a gap as soon as it is halfway to the next place, also between Skills and Approvals', async ({ app }) => {
   const top = app.locator('.nav-group[data-section="top"]'), row = (name: string) => top.locator('.nav-item-fold', { hasText: name })
   const order = () => top.locator('.nav-link .nav-text').allTextContents()
-  await expect.poll(order).toEqual(['Home', 'Projects', 'Snippets', 'Skills', 'Approvals'])
+  await expect.poll(order).toEqual(['Home', 'Projects', 'Snippets', 'Skills', 'Approvals', 'Passwords'])
   const box = (await row('Skills').boundingBox())!
   // Held near its top edge: what counts is where the row is, not the pointer.
   await app.mouse.move(box.x + 60, box.y + 5)
   await app.mouse.down()
   await app.mouse.move(box.x + 60, box.y + 5 + box.height * 0.6, { steps: 6 })
-  await expect.poll(order).toEqual(['Home', 'Projects', 'Snippets', 'Approvals', 'Skills'])
+  await expect.poll(order).toEqual(['Home', 'Projects', 'Snippets', 'Approvals', 'Skills', 'Passwords'])
   await expect(row('Skills').locator('.nav-more')).toHaveCSS('opacity', '0')
   await expect(row('Skills').locator('.nav-link')).not.toBeFocused()
   await app.mouse.up()
   await app.reload()
   await expect(app.locator('#snapshot')).toHaveCount(0)
-  await expect.poll(order).toEqual(['Home', 'Projects', 'Snippets', 'Approvals', 'Skills'])
+  await expect.poll(order).toEqual(['Home', 'Projects', 'Snippets', 'Approvals', 'Skills', 'Passwords'])
 })

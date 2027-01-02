@@ -9,7 +9,6 @@ html[data-surface='phone'] *::-webkit-scrollbar { display: none; }
 
 /* ── The frame: a dark top with the header, and the page on a sheet over it. The same on every page. */
 html[data-surface='phone'] .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); background: var(--bg-page); }
-html[data-surface='phone'] .main > .scroll-area-glass::before { content: none; }
 html[data-surface='phone'] .page-icon { display: none; }
 html[data-surface='phone'] .page { --page-x: var(--s-4); --sheet-r: 1.75rem; max-width: none; padding: 0; gap: 0; }
 /* What stands on the dark top takes the light colours, whatever the theme. */
@@ -21,7 +20,7 @@ html[data-surface='phone'] :is(.page-top, .phone-hero) {
 html[data-surface='phone'] .page-top.sticky-head { top: 0; margin: 0; padding: var(--s-2) var(--page-x); background: var(--hero); }
 /* The sheet's round corners stay under the header while the page moves. */
 html[data-surface='phone'] .page-top::after {
-  content: ''; position: absolute; inset: calc(100% - 1px) 0 auto; height: var(--sheet-r); pointer-events: none;
+  content: ''; position: absolute; inset: calc(100% - 1px) 0 auto; height: var(--sheet-r); pointer-events: none; opacity: 1;
   background: radial-gradient(circle at 100% 100%, transparent calc(var(--sheet-r) - 0.5px), var(--hero) var(--sheet-r)) left / var(--sheet-r) 100% no-repeat, radial-gradient(circle at 0 100%, transparent calc(var(--sheet-r) - 0.5px), var(--hero) var(--sheet-r)) right / var(--sheet-r) 100% no-repeat;
 }
 html[data-surface='phone'] .page-head { min-height: 2.75rem; padding-bottom: 0; border-bottom: 0; }

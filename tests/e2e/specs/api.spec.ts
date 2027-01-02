@@ -35,7 +35,7 @@ test('a pasted cURL command is sent, saved without its secret, and sent again af
   await expect(answer).toContainText('201')
   expect(seen).toHaveLength(2)
 
-  await page.getByRole('button', { name: 'History' }).click()
+  await page.getByRole('button', { name: 'History', exact: true }).click()
   await expect(page.locator('.api-past li')).toHaveCount(2)
   await shot(page, 'api-history')
 })

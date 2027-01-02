@@ -20,6 +20,11 @@ export const MODULES: readonly ModuleDef[] = [
   },
   { id: 'handoffs', group: 'Plan', label: 'Handoffs', about: 'Where the work stands, for whoever goes on with it.', needs: ['projects'], scope: 'shared', commands: ['new.handoff', 'project.handoff'], tools: ['handoff_done'] },
   part('handoffs.tasks', 'Handoffs of a task', 'Who stops in the middle of a task says where it stands.', { needs: ['tasks'], tools: ['task_handoff'] }),
+  {
+    id: 'deployments', group: 'Plan', label: 'Deployments', about: 'Where a project runs, what is live there, and what was deployed.', needs: ['projects'], scope: 'shared',
+    commands: ['project.deployments'], tools: ['deployments', 'deployment_place_write', 'deployment_add'], records: ['place', 'deploy'],
+  },
+  part('deployments.watch', 'Watch Production', 'Every 5 minutes: whether it answers, and whether a deploy failed.', { kinds: ['app.place_down', 'app.deploy_failed'] }),
 
   { id: 'notes', group: 'Write', label: 'Notes', about: 'Short texts, in a project or on their own.', scope: 'shared', pages: ['inbox/notes'], commands: ['new.note', 'project.notes'], tools: ['note_*'] },
   {
@@ -29,7 +34,7 @@ export const MODULES: readonly ModuleDef[] = [
   part('docs.drawings', 'Drawings', 'Boxes, arrows and sketches inside a doc.'),
   part('docs.erd', 'ER diagrams', 'Tables and how they belong together, inside a doc.', { tools: ['erd_read', 'erd_edit'] }),
   part('docs.sources', 'Listen to files', 'Keeps docs and folders in step with files on your computers. You decide about each change.', {
-    asks: 'helper', kinds: ['app.source_changed'], settings: ['docs'], tools: ['file_sources'],
+    asks: 'helper', kinds: ['app.source_changed'], settings: ['docs'], tools: ['file_sources', 'file_link', 'file_changes'],
   }),
   part('docs.review', 'Weekly review', 'A doc about your week, written from your tasks.', { needs: ['projects', 'tasks'], commands: ['new.review'] }),
   { id: 'snippets', group: 'Write', label: 'Snippets', about: 'Pieces of code to use again.', scope: 'shared', pages: ['snippets'], commands: ['new.snippet'], tools: ['snippet_*'], records: ['snippet'] },
@@ -48,6 +53,25 @@ export const MODULES: readonly ModuleDef[] = [
   part('routine.auto', 'Habits that check themselves', 'Checked off by finished tasks, focus time or GitHub.'),
   part('routine.templates', 'Templates', 'Routines to start from, and your own to use again.', { commands: ['new.template'] }),
   part('routine.calendar', 'In Google Calendar', 'Keeps your routines in your calendar.'),
+  {
+    id: 'expenses', group: 'Every day', label: 'Expenses', about: 'What you earn and spend, and where it goes.', scope: 'personal',
+    pages: ['expenses', 'expenses/transactions'], commands: ['new.expense', 'new.income'],
+    records: ['moneyAccount', 'moneyCategory', 'moneyEntry'], settings: ['expenses'], tools: ['expenses_*'],
+  },
+  part('expenses.plan', 'Every month', 'Bills and income that come back, and limits for categories.', {
+    records: ['moneyPlan', 'moneyTemplate'], kinds: ['app.bill', 'app.budget'],
+  }),
+  part('expenses.goals', 'Savings goals', 'What you save for, and how far you are.', { records: ['moneyGoal'] }),
+  part('expenses.loans', 'Loans', 'What you lent and borrowed, and what is left of it.', { records: ['moneyDebt'] }),
+  part('expenses.projects', 'Project costs', 'What a project cost and brought in, in a tab of its own.', { needs: ['projects'], commands: ['project.expenses'] }),
+  {
+    id: 'passwords', group: 'Every day', label: 'Passwords', about: 'Logins, cards and keys, encrypted with a password only you know.', scope: 'personal',
+    pages: ['passwords'], commands: ['new.password', 'passwords.*'], records: ['secret'], settings: ['passwords'],
+  },
+  part('passwords.reminders', 'Reminders of passwords', 'Before a key, card or plan ends. The day is readable in your backup, what it is for isn’t.', { kinds: ['app.secret_due'] }),
+  part('passwords.projects', 'Project credentials', 'A project’s services, keys and servers, in its Deployments tab.', {
+    needs: ['deployments'], tools: ['credentials', 'credentials_write'],
+  }),
 
   { id: 'github', group: 'Connected', label: 'GitHub', about: 'Your account and the repos of your projects.', scope: 'personal', pages: ['add'] },
   part('github.account', 'Your account', 'Notifications, pull requests, issues, repos and gists.', {
@@ -77,7 +101,7 @@ export const MODULES: readonly ModuleDef[] = [
   { id: 'agents', asks: 'helper', group: 'On this computer', label: 'AI agents', about: 'Lets Claude Code, Codex and others work in DevFlow.', scope: 'personal', kinds: ['app.approval', 'app.handoff', 'app.agent_change'], settings: ['agents'] },
   {
     id: 'inspect', asks: 'recordTabs', group: 'On this computer', label: 'Inspect', about: 'Shows the requests any page makes, and makes tasks of them.',
-    scope: 'personal', pages: ['inspect'],
+    scope: 'personal', pages: ['inspect'], tools: ['page_audit'],
   },
   { id: 'capture', asks: 'recordTabs', group: 'On this computer', label: 'Bug reports', about: 'Records a bug on any page and makes a task of it.', needs: ['tasks'], scope: 'shared', pages: ['bug'] },
 ]

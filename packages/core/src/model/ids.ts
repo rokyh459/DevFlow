@@ -1,9 +1,21 @@
-import { monotonicFactory } from 'ulid'
+import { encodeTime, monotonicFactory } from 'ulid'
 
 const next = monotonicFactory()
 
 /** New record id. ULIDs sort by creation time and never collide across devices. */
 export const newId = (time?: number) => next(time)
+
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+/** An id made from what a record is for, not by chance: two devices that each make it make the same one. */
+export function idFor(what: string, time: number): string {
+  let tail = '', h = 0x811c9dc5
+  for (let n = 0; n < 16; n++) {
+    for (const c of `${n}${what}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193)
+    h ^= h >>> 15
+    tail += CROCKFORD[(h >>> 7) & 31]
+  }
+  return encodeTime(time, 10) + tail
+}
 
 export const nowIso = () => new Date().toISOString()
 

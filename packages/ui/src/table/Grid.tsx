@@ -17,7 +17,7 @@ export function Grid<T>({ props, table, pick, handlers, detailId, expanded, onEx
         <colgroup>
           {selectable && <col className="dt-col-tick" />}
           {renderDetail && <col className="dt-col-tick" />}
-          {visible.map(c => <col key={c.id} style={c.width ? { width: c.width } : undefined} />)}
+          {visible.map(c => <col key={c.id} className={c.className} style={c.width ? { width: c.width } : undefined} />)}
           {rowActions && <col className="dt-col-actions" />}
         </colgroup>
         <GridHead props={props} table={table} pick={pick} />

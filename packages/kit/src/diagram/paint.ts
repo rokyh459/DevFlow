@@ -1,6 +1,7 @@
 import { HEAD, ROW, WIDTH, type Model, type Tie } from '@devflow/core/diagram/model'
 import { clamp, type Ctx, PLAIN, TEXT, LINES, RADIUS } from './paintLook'
-import { curve, trace, byStrength } from './paintLink'
+import { curve, trace, byStrength, fillHeads } from './paintLink'
+import { endsOf } from '@devflow/core/diagram/ends'
 import { toneOf, bars, drawCard } from './paintCard'
 
 /** How the diagram looks, for any part of it at any size. Runs in the worker (paint.worker.ts), off the page's own thread. */
@@ -8,6 +9,8 @@ export interface Colors { page: string; card: string; head: string; border: stri
 export interface Scene { model: Model; xs: Float64Array; ys: Float64Array; colors: Colors; hidden: Set<string>; /** The table picked, by index: it and its neighbours stand out. */ active: number; /** The one being dragged, left out. */ held: number; /** What stands out instead of `active` and its neighbours. */ glow?: Glow | null }
 /** By index: the cards and ties that stand out, the rows that are marked, and the card it is about. */
 export interface Glow { cards: Set<number>; ties: Set<number>; rows: [number, string][]; main: number }
+/** Once for a scene: every piece of it is painted with the same. */
+const ends = new WeakMap<Scene, ReturnType<typeof endsOf>>()
 /** Under this there is no text at all, and the tables are drawn all at once. */
 export const BLOCK = 0.1
 /** How far along from `a` to `b` a size is, 0 to 1. Sizes go by ratio, as zooming does. */
@@ -41,13 +44,15 @@ export function paint(ctx: Ctx, scene: Scene, x: number, y: number, s: number, w
 
   // Lines go under the tables: the quiet ones as one path (one for each strength), then the picked table's.
   const plain = detail < PLAIN, thin = Math.max(1.25, 1 / s), own: Tie[] = []
+  let off = ends.get(scene), heads: number[] = []
+  if (!off) ends.set(scene, off = endsOf(cards, ties, xs, ys, hidden))
   const lines = (list: Iterable<Tie>, quiet: boolean) => {
     for (const tie of list) {
       if (gone[tie.from] || gone[tie.to]) continue
       if (quiet && mine(tie)) { own.push(tie); continue }
-      const g = curve(cards, xs, ys, tie)
+      const g = curve(cards, xs, ys, tie, off.get(tie))
       if (Math.max(g[0], g[2], g[4], g[6]) < x || Math.min(g[0], g[2], g[4], g[6]) > x1 || Math.max(g[1], g[7]) + 8 < y || Math.min(g[1], g[7]) - 8 > y1) continue
-      trace(ctx, g, tie.many, plain, tie.manyFrom, tie.arrow !== undefined)
+      trace(ctx, g, tie.many, plain, tie.manyFrom, tie.arrow === undefined ? undefined : heads)
     }
   }
   ctx.strokeStyle = c.line
@@ -59,6 +64,8 @@ export function paint(ctx: Ctx, scene: Scene, x: number, y: number, s: number, w
     ctx.lineWidth = thin * strong
     ctx.stroke()
   }
+  fillHeads(ctx, heads, c.line)
+  heads = []
   ctx.globalAlpha = 1
   if (own.length) {
     ctx.beginPath()
@@ -66,6 +73,7 @@ export function paint(ctx: Ctx, scene: Scene, x: number, y: number, s: number, w
     ctx.lineWidth = thin * 1.6
     ctx.strokeStyle = c.accent
     ctx.stroke()
+    fillHeads(ctx, heads, c.accent)
   }
 
   const seen: number[] = []

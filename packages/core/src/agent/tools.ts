@@ -29,7 +29,7 @@ export function agentTools(host: ToolHost): AgentTool[] {
   addRepo(builder)
   addSkillTools({ add, push, pageOf, offset })
   gateTool('skill_write', 'Change a skills repo', 'Edit or create a skill in a connected skills repo, for every project that uses it.', listSkillsRepoActions(), { of: 'skills' })
-  host.addTools({ add, push, perform, resolveIds, signature, lines: defs => lines(defs, []) })
+  host.addTools({ add, push, db: host.db, perform, resolveIds, signature, lines: defs => lines(defs, []) })
   addAccount(builder)
   addGoogle(builder)
   addSafety(builder, host)

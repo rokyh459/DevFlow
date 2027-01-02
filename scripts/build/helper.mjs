@@ -12,7 +12,7 @@ const from = 'packages/devflow-chrome-mcp'
  */
 export async function packHelper(to) {
   await buildCodeMap()
-  for (const part of ['bin', 'src', 'map', 'skills', 'package.json']) await cp(`${from}/${part}`, `${to}/${part}`, { recursive: true })
+  for (const part of ['bin', 'src', 'map', 'lighthouse', 'skills', 'package.json']) await cp(`${from}/${part}`, `${to}/${part}`, { recursive: true })
   const { version } = JSON.parse(await readFile(`${from}/node_modules/mongodb/package.json`, 'utf8').catch(() => { throw new Error(`Run npm ci --prefix ${from} first: the build carries the helper.`) }))
   await build({
     stdin: { contents: "export { MongoClient, BSON } from 'mongodb'", resolveDir: from }, outfile: `${to}/vendor/mongodb/index.js`,

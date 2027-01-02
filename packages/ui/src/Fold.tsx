@@ -18,11 +18,13 @@ export function Fold({ open, id, children, className }: { open: boolean; id?: st
 }
 
 /** The chevron that opens and closes a Fold: it turns as it does. */
-export function FoldToggle({ open, onToggle, label, controls, children, className }: {
+export function FoldToggle({ open, onToggle, label, controls, children, className, across }: {
   open: boolean; onToggle: () => void; label: string; controls?: string; children?: ReactNode; className?: string
+  /** A whole line with its name on it: no tooltip, which would only repeat it. */
+  across?: boolean
 }) {
   return (
-    <button type="button" className={cx('fold-toggle', className)} aria-expanded={open} aria-controls={controls} aria-label={label} title={label}
+    <button type="button" className={cx('fold-toggle', across && 'across', className)} aria-expanded={open} aria-controls={controls} aria-label={label} title={across ? undefined : label}
       onClick={e => { e.stopPropagation(); onToggle() }}>
       {children}<ChevronRight size={14} className="fold-chevron" aria-hidden="true" />
     </button>

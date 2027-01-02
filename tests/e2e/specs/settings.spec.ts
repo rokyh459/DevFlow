@@ -6,6 +6,22 @@ import { expect, test } from '../support/fixtures'
 const shot = async (app: Page, name: string) => { if (process.env.SHOTS_DIR) await app.screenshot({ path: `${process.env.SHOTS_DIR}/settings-${name}.png`, animations: 'disabled' }) }
 const windowOf = (app: Page) => app.locator('.win', { has: app.locator('.set-window') })
 
+test('the list of settings has room, and shows the page that is open also when it has to scroll', async ({ app }) => {
+  const nav = windowOf(app).getByRole('navigation', { name: 'Settings sections' }), first = nav.getByRole('link', { name: 'GitHub' }), last = nav.getByRole('link', { name: 'Trash' })
+  await app.setViewportSize({ width: 1280, height: 940 })
+  await app.evaluate(() => { location.hash = '#/home?settings=account' })
+  await expect(first).toBeInViewport({ ratio: 1 })
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await app.waitForTimeout(400)
+  expect((await first.boundingBox())!.height).toBeGreaterThanOrEqual(36)
+  await shot(app, 'list')
+  await app.setViewportSize({ width: 1280, height: 600 })
+  await expect(last).not.toBeInViewport()
+  await app.evaluate(() => { location.hash = '#/home?settings=trash' })
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await shot(app, 'list-short')
+})
+
 test('settings open over the page, one section at a time, and Back closes them', async ({ app }) => {
   await app.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Tasks/ }).click()
   await app.getByRole('link', { name: /^Settings, signed in/ }).click()
@@ -14,8 +30,7 @@ test('settings open over the page, one section at a time, and Back closes them',
   await expect(app).toHaveURL(/#\/inbox\?settings=account$/)
   await expect(app.getByLabel(/^Write down anything/)).toBeVisible()
   await expect(nav.getByRole('heading')).toHaveText(['You', 'Workspace', 'Features', 'Connections', 'Data'])
-  await expect(nav.getByRole('link')).toHaveCount(13)
-  await expect(nav.getByRole('link', { name: 'Trash' })).toBeInViewport({ ratio: 1 })
+  await expect(nav.getByRole('link')).toHaveCount(15)
   let size: unknown
   for (const [name, id] of [['General', 'workspace'], ['Google', 'connections'], ['Notifications', 'notifications'], ['Backup', 'backup'], ['Trash', 'trash']]) {
     await nav.getByRole('link', { name }).click()
@@ -105,7 +120,7 @@ test('on a narrow screen each section is a page of its own', async ({ app }) => 
   await app.setViewportSize({ width: 390, height: 844 })
   await app.evaluate(() => { location.hash = '#/settings' })
   const nav = app.getByRole('navigation', { name: 'Settings sections' })
-  await expect(nav.getByRole('link')).toHaveCount(13)
+  await expect(nav.getByRole('link')).toHaveCount(15)
   await shot(app, 'list-390')
   await nav.getByRole('link', { name: 'Routine' }).click()
   await expect(app).toHaveURL(/#\/settings\/routine$/)

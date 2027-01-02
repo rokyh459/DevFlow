@@ -3,7 +3,7 @@ import { joinBackup, newBackupRepo, renameBackupRepo, setUpBackup } from '@devfl
 import { backupNames, backupRepos, findBackups } from '@devflow/backend/github/sync/findBackups'
 import { syncBackup } from '@devflow/backend/github/sync/engine'
 import { FORMAT_VERSION } from '@devflow/core/sync/files'
-import { activeWorkspaceId, createWorkspace, deleteWorkspace, emptyWorkspace, listWorkspaces, removedHere, updateWorkspace } from '@devflow/core/workspace/registry'
+import { activeWorkspaceId, createWorkspace, deleteWorkspace, emptyWorkspace, listWorkspaces, removedHere, updateWorkspace, workspaceColor, workspaceInk } from '@devflow/core/workspace/registry'
 import { currentWorkspace, databaseOf, DEFAULT_WORKSPACE, withWorkspace } from '@devflow/core/workspace/scope'
 import { setAuth } from '@devflow/core/session'
 import { notify } from '@devflow/core/notify/notify'
@@ -33,6 +33,20 @@ describe('Workspaces', () => {
     expect((await db.kv.get('here'))?.value).toBe(1)
   })
 
+})
+
+describe('The colour of a workspace', () => {
+  it('is one of those to choose from or any other, and nothing else', async () => {
+    const colorAfter = async (color: string) => { await updateWorkspace(DEFAULT_WORKSPACE, { color }); return (await listWorkspaces())[0].color }
+    expect(await colorAfter('teal')).toBe('teal')
+    expect(await colorAfter('#FFE066')).toBe('#ffe066')
+    expect(workspaceColor({ color: '#ffe066' })).toBe('#ffe066')
+    expect(await colorAfter('red;background:url(x)')).toBe('blue')
+  })
+
+  it('is written on in dark when it is light', () => {
+    expect(['blue', '#ffe066', '#ffffff', '#1d4ed8', '#000000'].map(color => workspaceInk({ color }))).toEqual(['light', 'dark', 'dark', 'light', 'light'])
+  })
 })
 
 describe('Backup repos', () => {

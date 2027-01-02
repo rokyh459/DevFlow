@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { envList } from '../environments'
 import { LOGO_MAX_LENGTH } from '../logo'
 import { record, PROJECT_KEY, PROJECT_STATUS, ref, REPO_NAME, isoDate, dayDate, googleRefSchema, LINK_KIND, TASK_STATUS, PRIORITY, SIZE, DAY_BLOCK } from './base'
 
@@ -18,6 +19,8 @@ export const projectSchema = record({
   automation: z.boolean().default(true).describe('Move tasks automatically when their branches, PRs and issues change'),
   google: z.array(googleRefSchema).default([]).describe('Gmail conversations and Calendar events that belong to the project'),
   order: z.number().default(0),
+  // Optional, not defaulted: a project that has the usual ones stays the same file in the backup.
+  environments: envList.optional().describe('Where it runs, in order. Without it: Development, Staging and Production'),
 })
 
 export const phaseSchema = record({

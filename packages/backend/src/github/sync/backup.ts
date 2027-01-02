@@ -6,6 +6,7 @@ import { logBackup, logBackupFailed } from '@devflow/core/log/log'
 import { getAuth } from '@devflow/core/session'
 import type { SyncResult } from '@devflow/core/backend'
 import { syncBackup } from './engine'
+import { DeletedElsewhere, leave } from './everywhere'
 import { tracked } from './schedule'
 import { currentWorkspace, DEFAULT_WORKSPACE } from '@devflow/core/workspace/scope'
 import { getWorkspace, slugOf } from '@devflow/core/workspace/registry'
@@ -125,7 +126,12 @@ export const isBackingUp = (ws = currentWorkspace()) => { const r = runs.get(ws)
 export function runBackup(quick = false): Promise<SyncResult> {
   const ws = currentWorkspace()
   if (isBackingUp(ws)) return runs.get(ws)!.run
-  const told = (r: SyncResult) => { void logBackup(r); return r }, failed = (e: unknown) => { void logBackupFailed(e); throw e }
+  const told = (r: SyncResult) => { void logBackup(r); return r }
+  const failed = async (e: unknown): Promise<SyncResult> => {
+    if (!(e instanceof DeletedElsewhere)) { void logBackupFailed(e); throw e }
+    await leave(ws, e.next)
+    return { pulled: 0, pushed: 0, conflicts: 0, rejected: 0 }
+  }
   const mine: Promise<SyncResult> = tracked(() => github().then(client => syncBackup(client, { quick }))).then(told, failed).finally(() => { if (runs.get(ws)?.run === mine) runs.delete(ws) })
   runs.set(ws, { run: mine, since: Date.now() })
   return mine

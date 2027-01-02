@@ -3,6 +3,8 @@ import { db } from '../database/db'
 import { uniqueKey } from '../model/ids'
 import { isLive } from '../model/plan'
 import { ENTITY_META, ENTITY_SCHEMAS, ENTITY_TYPES, type AnyRecord, type EntityType, type Project, type Task } from '../model/schemas'
+import { addRings, readRings, type Rings } from '../secrets/rings'
+import { getRings, RINGS_KEY } from '../secrets/store'
 import { ActionError, defineAction } from './registry'
 
 /*
@@ -10,7 +12,8 @@ import { ActionError, defineAction } from './registry'
  * here already is never changed, so importing an old file can't undo newer work, and importing twice adds nothing.
  */
 
-export interface ExportFile { records: Partial<Record<EntityType, AnyRecord[]>>; files: { id: string; data: string }[]; /** Entries that can't be read. */ broken: number }
+export interface ExportFile { records: Partial<Record<EntityType, AnyRecord[]>>; files: { id: string; data: string }[]; /** The keys of its passwords,
+  encrypted. */ rings?: Rings; /** Entries that can't be read. */ broken: number }
 
 /** Reads an exported file; throws with what is wrong when it isn't one. */
 export function readExport(text: string): ExportFile {
@@ -28,6 +31,7 @@ export function readExport(text: string): ExportFile {
       return parsed.success ? [parsed.data as AnyRecord] : []
     })
   }
+  if (raw.passwordKeys) out.rings = readRings(raw.passwordKeys)
   if (Array.isArray(raw.files)) out.files = raw.files.filter(f => typeof f?.id === 'string' && typeof f?.data === 'string').map(f => ({ id: f.id as string, data: f.data as string }))
   return out
 }
@@ -52,8 +56,8 @@ defineAction({
   title: 'Import an export',
   description: 'Add what an exported file has and this workspace doesn’t.',
   internal: true,
-  input: z.object({ records: z.record(z.string(), z.array(row)), files: z.array(z.object({ id: z.string(), data: z.string() })) }).strict(),
-  async run(ctx, { records, files }) {
+  input: z.object({ records: z.record(z.string(), z.array(row)), files: z.array(z.object({ id: z.string(), data: z.string() })), rings: z.record(z.string(), z.unknown()).optional() }).strict(),
+  async run(ctx, { records, files, rings }) {
     const { records: missing, count } = await missingFrom({ records: records as ExportFile['records'], files, broken: 0 })
     if (!count) return { result: { added: 0 }, summary: 'Everything in that file is here already' }
     const projects = new Map((await db.projects.toArray()).map(p => [p.id, p]))
@@ -94,6 +98,7 @@ defineAction({
         added.add(r.id)
       }
     }
+    if (rings && missing.secret?.length) await ctx.put('kv', RINGS_KEY, { key: RINGS_KEY, value: addRings(await getRings(), readRings(rings)) })
     for (const f of files) if (added.has(f.id)) await ctx.put('files', f.id, f)
     return { result: { added: added.size }, summary: `Imported ${added.size} item${added.size === 1 ? '' : 's'}` }
   },

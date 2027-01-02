@@ -1,6 +1,7 @@
 import { db } from '../../database/db'
 import { isLive } from '../../model/plan'
 import type { EntityType } from '../../model/schemas'
+import { allOf } from '../../money/owned'
 import { ActionError, type ActionContext } from '../registry'
 import { descendants } from './shared'
 
@@ -42,7 +43,7 @@ export async function checkNoteTask(ctx: ActionContext, taskId: string | null | 
 export async function dependants(type: EntityType, id: string): Promise<[EntityType, string][]> {
   if (type === 'project') {
     const out: [EntityType, string][] = []
-    for (const t of ['phase', 'milestone', 'task', 'folder', 'note', 'doc', 'snippet', 'request', 'collection'] as const) {
+    for (const t of ['phase', 'milestone', 'task', 'folder', 'note', 'doc', 'snippet', 'request', 'collection', 'secret', 'place', 'deploy'] as const) {
       for (const r of await db.entityTable(t).where('projectId').equals(id).toArray()) out.push([t, r.id])
     }
     return out
@@ -57,7 +58,10 @@ export async function dependants(type: EntityType, id: string): Promise<[EntityT
     const tree = await collectionTree(id)
     return [...tree.slice(1).map(c => ['collection', c] as [EntityType, string]), ...(await db.requests.where('collectionId').anyOf(tree).toArray()).map(r => ['request', r.id] as [EntityType, string])]
   }
+  if (type === 'place') return (await db.deploys.where('placeId').equals(id).toArray()).map(d => ['deploy', d.id] as [EntityType, string])
   if (type === 'routine') return (await db.habits.where('routineId').equals(id).toArray()).map(h => ['habit', h.id] as [EntityType, string])
+  if (type === 'moneyDebt' || type === 'moneyGoal') return (await allOf(id)).map(e => ['moneyEntry', e.id] as [EntityType, string])
+  if (type === 'moneyEntry') return ((await db.moneyEntries.get(id))?.receipts ?? []).map(d => ['doc', d] as [EntityType, string])
   if (type === 'task') {
     const tasks = await descendants(id)
     const notes = await db.notes.where('taskId').anyOf([id, ...tasks.map(t => t.id)]).toArray()

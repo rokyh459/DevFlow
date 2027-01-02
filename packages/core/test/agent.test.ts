@@ -138,6 +138,10 @@ describe('the guide', () => {
       if (t.sections.length) expect(GUIDES.docs).toContain(`| ${t.use} | ${t.sections.map(s => s.title).join(', ')} |`)
     }
   })
+  it('tells an agent without the skill how to suggest something better', () => {
+    expect(GUIDES.suggestions).toContain('labels: ["suggestion"]')
+    expect(GUIDES.suggestions).toContain('Only if `overview` shows a project named DevFlow')
+  })
   it('its example renders, and its diagram draws', () => {
     const [, example] = /```md\n([\s\S]*?)\n```/.exec(GUIDES.docs)!
     expect(docProblems({ format: 'md', template: 'blank', body: example })).toEqual([])

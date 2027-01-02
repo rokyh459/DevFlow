@@ -1,5 +1,5 @@
 import React from 'react'
-import { CheckSquare, Code, FileText, StickyNote } from 'lucide-react'
+import { CheckSquare, Code, Copy, FileText, StickyNote } from 'lucide-react'
 import { cleanUrl } from '@devflow/core/bug/report'
 import { openPage } from '@devflow/core/pages'
 import { isOn } from '@devflow/core/modules/flags'
@@ -9,6 +9,7 @@ import { useUi } from '@devflow/kit/data/state'
 import { openForm, type FormField } from '@devflow/kit/forms/FormDialog'
 import { projectOptions } from '@devflow/kit/forms/options'
 import { projectOfSite, rememberSite } from '@devflow/kit/projects/siteProject'
+import type { BulkAction } from '@devflow/ui'
 import { hostOf } from './watch'
 
 /** What can be made of what the panel shows, each only while its module is on. */
@@ -20,6 +21,9 @@ export const KINDS = [
 ] as const
 export type Kind = (typeof KINDS)[number]['id']
 export const kindsNow = (some: readonly Kind[] = ['task', 'note', 'doc']) => KINDS.filter(k => some.includes(k.id) && isOn(k.module))
+
+/** In the bar for ticked rows, before what can be made of them: there with every module off too. */
+export const copyRows = <T,>(run: (rows: T[]) => void): BulkAction<T> => ({ id: 'copy', label: 'Copy', icon: <Copy size={15} />, run: (rows, clear) => { run(rows); clear() } })
 
 interface Kept { title: string; text: string; url: string; /** Of a task. */ labels?: string[]; /** A PNG as a data URL, for a task. */ shot?: string | null }
 /** Each gives the page it is on. */

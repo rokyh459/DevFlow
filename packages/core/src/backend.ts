@@ -55,6 +55,11 @@ export interface Backend {
   /** Earlier versions of a doc or a note, the newest first, and the text of one. */
   versions(type: 'doc' | 'note', record: Doc | Note): Promise<{ id: string; date: string }[]>
   versionText(type: 'doc' | 'note', record: Doc | Note, id: string): Promise<string>
+  /**
+   * Tells the person's other devices to delete the workspace being worked in, when they next sync. Here it is deleted after
+   * that. `next`: the id of the empty one that takes its place on all of them. Missing where devices can't be told.
+   */
+  deleteEverywhere?(next?: string): Promise<void>
   /** The workspace got another name. `renamed`: what was renamed with it, if anything. */
   workspaceRenamed(): Promise<{ renamed: string | null; error?: string }>
 }

@@ -1,0 +1,39 @@
+/* A project's Deployments: a card for each thing that runs, side by side where there is room. */
+.env-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--s-4); }
+.env-card {
+  display: grid; align-content: start; gap: var(--s-1); padding: var(--s-4) var(--s-5); text-align: start; cursor: pointer;
+  transition: border-color var(--dur-2), background-color var(--dur-2);
+}
+.env-card[aria-pressed='true'] { border-color: var(--accent); }
+.env-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.env-card > * { min-width: 0; overflow: hidden; white-space: nowrap; animation: fade-end linear both; animation-timeline: scroll(self inline); }
+.env-card > strong { font: var(--t-page); }
+.env-card > strong[data-none] { color: var(--text-muted); font: var(--t-title); }
+.env-card-name, .env-card-foot { color: var(--text-muted); font: var(--t-meta); }
+.env-card-foot[data-wrong] { color: var(--red); }
+@media (hover: hover) { .env-card:not([aria-pressed='true']):hover { border-color: var(--border-strong); } }
+/* On a phone a line for each: its name, and what is live at the end. */
+@media (max-width: 40rem) {
+  .env-cards { grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
+  .env-card { grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; min-height: 3rem; padding: var(--s-2) var(--s-4); }
+  .env-card > strong, .env-card > strong[data-none] { font: var(--t-strong); }
+  .env-card-foot { grid-column: 1 / -1; }
+}
+.deploy-bar > h2 { margin-right: auto; font: var(--t-page); }
+/* What runs and its history, and under them over the whole width what it needs. */
+.deploy-grid { align-items: start; }
+/* Locked or open, with a few things in it or none: the same height. */
+.deploy-side { display: flex; flex-direction: column; min-height: 19.625rem; }
+.deploy-side > .empty { flex: 1; align-content: center; }
+.deploy-none > .empty.compact .art { width: 7rem; }
+.deploy-none.card > .empty:has(+ .rows) { border-bottom: 1px solid var(--border-muted); border-radius: 0; }
+.deploy-none > .rows { margin-top: var(--s-2); }
+.deploy-places { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: var(--s-4); align-items: start; }
+.deploy-place > .facts { margin-top: var(--s-2); }
+.deploy-place .facts dt { color: var(--text-muted); }
+.deploy-place .facts dd { min-width: 0; overflow-wrap: anywhere; }
+.deploy-ask { margin-left: var(--s-2); }
+.deploy-how { margin-top: var(--s-3); padding-top: var(--s-2); border-top: 1px solid var(--border-muted); }
+.deploy-how > .fold-toggle { justify-content: space-between; font: var(--t-body); }
+.deploy-steps { display: grid; gap: var(--s-3); justify-items: start; padding-top: var(--s-2); }
+.deploy-steps > .markdown { width: 100%; min-width: 0; }

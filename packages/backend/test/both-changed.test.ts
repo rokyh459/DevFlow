@@ -1,45 +1,15 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { bytesToBase64 } from '@devflow/core/b64'
 import { execute, setJournal } from '@devflow/core/actions/registry'
-import { useDatabase, type DevFlowDB } from '@devflow/core/database/db'
+import type { DevFlowDB } from '@devflow/core/database/db'
 import type { Doc } from '@devflow/core/model/schemas'
-import { setUpBackup } from '@devflow/backend/github/sync/backup'
-import { syncBackup } from '@devflow/backend/github/sync/engine'
-import { getApiAuth } from '@devflow/backend/api/account'
-import { setApiFetch } from '@devflow/backend/api/client'
-import { connectHere, notHere, signInHere } from '@devflow/backend/api/connect'
-import { journal } from '@devflow/backend/api/outbox'
-import { syncOnce } from '@devflow/backend/api/sync'
-import { FakeApi } from '../../../tests/support/fakeApi'
-import { client, db, newDevice, project } from '../../../tests/support/helpers'
+import { on, viaGitHub, viaServer } from '../../../tests/support/devices'
+import { db, project } from '../../../tests/support/helpers'
 
 /* Two devices changed the same thing before either heard of the other. The same has to come of it wherever it is kept. */
 
+vi.setConfig({ testTimeout: 20_000 }) // several devices, each with a database of its own
 const data = (text: string) => bytesToBase64(new TextEncoder().encode(text))
-const on = async <T>(d: DevFlowDB, fn: () => Promise<T>) => { useDatabase(d); return fn() }
-interface Kept { device(): Promise<DevFlowDB>; sync(): Promise<unknown> }
-
-function viaServer(): Kept {
-  const api = new FakeApi()
-  setApiFetch(api.fetch)
-  setJournal(journal)
-  ;(globalThis as { document?: unknown }).document ??= { documentElement: { dataset: {} } }
-  return {
-    async device() {
-      const made = await newDevice()
-      api.codes.set('a@x.io', '1')
-      await signInHere('a@x.io', '1')
-      await connectHere((await notHere((await getApiAuth())!))[0] ?? null)
-      await syncOnce()
-      return made
-    },
-    sync: syncOnce,
-  }
-}
-const viaGitHub = (): Kept => ({
-  async device() { const made = await newDevice(); await setUpBackup(client()); await syncBackup(client()); return made },
-  sync: () => syncBackup(client()),
-})
 
 beforeEach(() => () => setJournal(null))
 
@@ -72,6 +42,32 @@ describe.each([['the GitHub backup', viaGitHub], ['a server', viaServer]] as con
     for (const d of [a, b]) await on(d, () => replace(doc.id, 'third'))
     for (const d of [a, b, a]) await on(d, kept.sync)
     for (const d of [a, b]) expect(await on(d, files)).toEqual([['plan.pdf', 5, data('third')]])
+  })
+
+  it.each([[0, 1], [1, 0]])('brings back a project that was deleted for good while something was added to it (%i first)', async (...order) => {
+    const kept = open(), a = await kept.device(), p = await project()
+    await execute('task.create', { projectId: p.id, title: 'Old' })
+    const other = await execute('project.create', { name: 'Other' })
+    await execute('task.create', { projectId: other.result.id, title: 'Goes' })
+    await kept.sync()
+    const b = await kept.device(), both = order.map(i => [a, b][i])
+    await on(a, async () => { for (const id of [p.id, other.result.id]) await execute('project.delete', { id }); await execute('trash.empty', {}) })
+    await on(b, () => execute('task.create', { projectId: p.id, title: 'New' }))
+    for (const d of [...both, ...both, ...both]) await on(d, kept.sync)
+    for (const d of [a, b]) expect(await on(d, async () => [(await db.projects.toArray()).map(x => x.id), (await db.tasks.toArray()).map(t => t.title)])).toEqual([[p.id], ['New']])
+  })
+
+  it('puts what was added to a project in Trash there with it', async () => {
+    const kept = open(), a = await kept.device(), p = await project()
+    await kept.sync()
+    const b = await kept.device()
+    await on(a, () => execute('project.delete', { id: p.id }))
+    const t = await on(b, () => execute('task.create', { projectId: p.id, title: 'New' }))
+    for (const d of [a, b, a, b]) await on(d, kept.sync)
+    for (const d of [a, b]) expect(await on(d, async () => (await db.tasks.get(t.result.id))!.deletedAt)).toBeTruthy()
+    await on(b, () => execute('project.restore', { id: p.id }))
+    for (const d of [b, a]) await on(d, kept.sync)
+    for (const d of [a, b]) expect(await on(d, () => db.tasks.get(t.result.id))).toMatchObject({ projectId: p.id, deletedAt: null })
   })
 
   it('puts a text together line by line, and asks only about the same line', async () => {

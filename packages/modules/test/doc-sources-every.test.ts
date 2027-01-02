@@ -38,7 +38,7 @@ it('follows the defaults, until it has a choice of its own, and again without it
 
 it('takes no default from storage that can’t be chosen', async () => {
   await setLocal(USUAL_KEY, { every: 1, auto: 'yes' })
-  expect(await getUsual()).toEqual({ every: 5, auto: false, gone: 'ask' })
+  expect(await getUsual()).toEqual({ every: 5, auto: false, autoWrite: false, gone: 'ask' })
 })
 
 it('says the helper is too old to go back to the default', async () => {
@@ -98,12 +98,15 @@ it('agents read and change the defaults and each one’s own choices, and nothin
     return r as { isError?: boolean; content: { text: string }[] }
   }
   expect((await call({ every: 300, autoApply: true, onDelete: 'trash' })).isError).toBeUndefined()
-  expect(await getUsual()).toEqual({ every: 300, auto: true, gone: 'trash' })
+  expect(await getUsual()).toEqual({ every: 300, auto: true, autoWrite: false, gone: 'trash' })
   await call({ id, every: 0, autoApply: false })
   expect(await now()).toEqual([[0, false]])
   const { content: [{ text }] } = await call({})
   for (const part of [id, 'notes', path.join(pc.home, 'notes'), 'autoApply']) expect(text).toContain(part)
-  await call({ id, onDelete: 'keep' })
+  await call({ id, autoWrite: true })
+  expect([(await sources.links())[0].autoWrite, (await getUsual()).autoWrite]).toEqual([true, false])
+  await call({ id, autoWrite: null, onDelete: 'keep' })
+  expect((await sources.links())[0].autoWrite).toBeUndefined()
   expect((await sources.links())[0].gone).toBe('keep')
   await call({ id, every: null, autoApply: null, onDelete: null })
   expect((await sources.links())[0].gone).toBeUndefined()

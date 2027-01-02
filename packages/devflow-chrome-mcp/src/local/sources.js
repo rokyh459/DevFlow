@@ -1,14 +1,14 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
+import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { expand, mimeOf } from '../localFiles.js'
-import { allLinks, baseOf, forgetLink, keepBase, keepLink, keepState, linkOf, shaOf, stateOf, writeWhole, writtenAt } from './sourceStore.js'
+import { allLinks, baseOf, folderOf, forgetLink, hasName, keepBase, keepLink, keepState, linkOf, shaOf, stateOf, writeWhole, writtenAt } from './sourceStore.js'
 
 /**
  * The files and folders on this computer that docs listen to. Only what the person linked is read or written, and only
- * when DevFlow asks: agents can choose there how often it looks and whether it applies, and get no contents. What changed, and what comes of it, DevFlow works out
- * (core/src/local/sources.ts); here it is looked at, read and written.
+ * when DevFlow asks. An agent can ask for a link, and the person allows it in DevFlow before it gets here. What changed, and what
+ * comes of it, DevFlow works out (core/src/local/sources.ts); here it is looked at, read and written.
  */
 
 export const MAX_FILE = 5 * 1024 * 1024, MAX_FILES = 500
@@ -30,7 +30,7 @@ export function sourceLink(id, from) {
   try { old = linkOf(id) } catch { /* its first */ }
   // The same place again keeps what was agreed on. Another place starts over.
   if (old && old.path !== real) sourceUnlink(id)
-  const own = Object.fromEntries(['every', 'auto', 'gone'].filter(k => old?.[k] !== undefined).map(k => [k, old[k]]))
+  const own = Object.fromEntries(['every', 'auto', 'autoWrite', 'gone'].filter(k => old?.[k] !== undefined).map(k => [k, old[k]]))
   const link = { path: real, kind, off: old?.path === real ? old.off : [], ...own }
   keepLink(id, link)
   return link
@@ -56,6 +56,13 @@ export function sourceAuto(id, auto) {
   if (auto !== null && typeof auto !== 'boolean') throw new Error('Choose whether changes are applied by themselves.')
   const { auto: _, ...link } = linkOf(id)
   keepLink(id, auto === null ? link : { ...link, auto })
+  return {}
+}
+/** Whether DevFlow writes its own changes to the files without asking. null: as its settings say. */
+export function sourceAutoWrite(id, autoWrite) {
+  if (autoWrite !== null && typeof autoWrite !== 'boolean') throw new Error('Choose whether files are updated by themselves.')
+  const { autoWrite: _, ...link } = linkOf(id)
+  keepLink(id, autoWrite === null ? link : { ...link, autoWrite })
   return {}
 }
 
@@ -180,8 +187,10 @@ export function sourceWrite(id, file, data, expect) {
   const at = placeOf(link, file), bytes = Buffer.from(String(data ?? ''), 'base64'), old = statOf(at)
   if (bytes.length > MAX_FILE) throw new Error(`Files can be up to ${mb(MAX_FILE)}.`)
   if (old && !old.isFile()) throw new Error(`${at} isn’t a file.`)
+  // A link that leads nowhere looks like no file, and would be replaced.
+  if (!old && hasName(at)) throw new Error(`${at} is a link that leads nowhere.`)
   if ((old ? shaOf(contents(at)) : null) !== (expect ?? null)) throw new Error(`${path.basename(at)} changed on this computer just now. Look at it again.`)
-  mkdirSync(path.dirname(at), { recursive: true })
+  folderOf(at)
   writeWhole(at, bytes, old ? old.mode & 0o777 : 0o644)
   return { sha: shaOf(bytes) }
 }

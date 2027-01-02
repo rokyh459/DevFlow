@@ -61,6 +61,17 @@ export function deserializeRecord(text: string, ext: string): Record<string, unk
     : /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text)
   if (!match) return { body: text.trim() ? text : '' }
   const front = ext === 'html' ? JSON.parse(match[1]) : YAML.parse(match[1]) ?? {}
-  // One blank line before and one newline after the text are framing, so it comes back byte for byte.
-  return fromErdDoc({ ...object(front), body: match[2].replace(/^\r?\n/, '').replace(/\r?\n$/, '') })
+  // One blank line before and one newline after the text are framing, so it comes back byte for byte. Only a file that was
+  // saved with Windows line ends has them there too; else a text's own last character would go.
+  const windows = /^(---|<!--devflow)\r\n/.test(text)
+  return fromErdDoc({ ...object(front), body: match[2].replace(windows ? /^\r?\n/ : /^\n/, '').replace(windows ? /\r?\n$/ : /\n$/, '') })
+}
+
+/** A file with fields this version doesn't know, which another one wrote: they go back as they were. */
+export function withExtra(text: string, ext: string, extra: Record<string, unknown>): string {
+  if (ext === 'json') return `${JSON.stringify({ ...JSON.parse(text), ...extra }, null, 2)}\n`
+  const end = ext === 'html' ? '\n-->' : '\n---\n', at = text.indexOf(end, ext === 'html' ? 0 : 3)
+  if (ext === 'md') return `${text.slice(0, at + 1)}${YAML.stringify(extra, { lineWidth: 0 })}${text.slice(at + 1)}`
+  const start = '<!--devflow\n', front = JSON.stringify({ ...JSON.parse(text.slice(start.length, at)), ...extra }, null, 2)
+  return `${start}${front.replace(/-(?=-)/g, '\\u002d')}${text.slice(at)}`
 }

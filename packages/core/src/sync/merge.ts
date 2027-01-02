@@ -4,8 +4,8 @@ import { mergeText } from './lines'
 type Obj = Record<string, unknown>
 
 const META = new Set(['updatedAt', 'updatedBy', 'via'])
-/** Lists of separate things: additions and removals on both sides are combined. */
-const SETS = new Set(['labels', 'tags', 'links', 'blockedBy', 'aliases', 'applied'])
+/** Lists of separate things: additions and removals on both sides are combined. Of a password both changed, both versions stay (secrets/sealed.ts). */
+const SETS = new Set(['labels', 'tags', 'links', 'blockedBy', 'aliases', 'applied', 'versions'])
 /** Not worth asking about: the newer side wins. */
 const NEWER_WINS = new Set(['order', 'claim', 'completedAt', 'number', 'pinned', 'deletedAt', 'repoSince', 'logo', 'repeat', 'doneFrom', 'startedAt'])
 /** A field whose two values a person has to choose between. */
@@ -67,6 +67,8 @@ export function mergeRecord(base: Obj | null, local: Obj, remote: Obj): { merged
   const merged: Obj = {}
   const conflicts: FieldConflict[] = []
   const remoteNewer = String(remote.updatedAt ?? '') > String(local.updatedAt ?? '')
+  // Of a password: its day to remind of is worked out again once it is unlocked. Nobody could say which is right before.
+  const newerWins = (field: string) => NEWER_WINS.has(field) || (field === 'due' && 'versions' in local)
 
   for (const field of new Set([...Object.keys(local), ...Object.keys(remote)])) {
     if (META.has(field)) continue
@@ -74,7 +76,7 @@ export function mergeRecord(base: Obj | null, local: Obj, remote: Obj): { merged
     if (same(l, r)) merged[field] = l
     else if (KEYED.has(field)) merged[field] = mergeKeyed(base?.[field], l, r)
     else if (SETS.has(field)) merged[field] = mergeSet(base?.[field], l, r)
-    else if (!base || NEWER_WINS.has(field)) merged[field] = !base || (!same(l, base[field]) && !same(r, base[field])) ? (remoteNewer ? r : l) : same(l, base[field]) ? r : l
+    else if (!base || newerWins(field)) merged[field] = !base || (!same(l, base[field]) && !same(r, base[field])) ? (remoteNewer ? r : l) : same(l, base[field]) ? r : l
     else if (same(l, base[field])) merged[field] = r
     else if (same(r, base[field])) merged[field] = l
     else {

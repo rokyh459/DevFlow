@@ -2,6 +2,7 @@ import { askPeer } from '@devflow/core/link/ask'
 import { getAuth } from '@devflow/core/session'
 import { isBackingUp, runBackup } from './sync/backup'
 import { getSyncMinutes, nextSyncAt, noteChange, syncState } from './sync/schedule'
+import { getWorkspace } from '@devflow/core/workspace/registry'
 import { currentWorkspace } from '@devflow/core/workspace/scope'
 import { db } from '@devflow/core/database/db'
 import { inEach, later } from '@devflow/core/each'
@@ -15,7 +16,8 @@ export const backupState = async () => ({ running: isBackingUp(), waiting: !!(aw
 export async function backUp(quick = false) {
   if (isBackingUp() || !(await canBackUp()) || await appsBackup()) return
   await runBackup(quick).catch(e => console.warn('[DevFlow] backup:', (e as Error).message))
-  await planBackup()
+  // It may have been deleted on another computer, and then here.
+  if (await getWorkspace(currentWorkspace())) await planBackup()
 }
 /** For when DevFlow or Chrome closes: what waits goes now, whatever the period says. */
 export const backUpWaiting = () => inEach(async () => { if ((await syncState()).waiting) await backUp() })

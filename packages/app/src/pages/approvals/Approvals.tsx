@@ -36,7 +36,7 @@ export function Approvals() {
   return (
     <Page title="Approvals" icon={ShieldCheck}>
       {sorted.length ? sorted.map(a => <ApprovalCard key={a.id} approval={a} />) : (
-        <EmptyState art="approvals" title="Nothing is waiting">Changes agents want to make on GitHub or Google wait here.</EmptyState>
+        <EmptyState art="approvals" title="Nothing is waiting">Changes agents want to make on GitHub, Google or this computer wait here.</EmptyState>
       )}
       {past.length > 0 && (
         <Section title="Earlier">
@@ -73,7 +73,7 @@ export function ApprovalCard({ approval }: { approval: Approval }) {
   return (
     <article className="card approval" aria-label={`${approval.agent} wants to change ${approval.repo}`}>
       <header>
-        <p><strong>{approval.agent}</strong> wants to change <strong className={approval.projectId ? 'mono' : undefined}>{approval.repo}</strong></p>
+        <p><strong>{approval.agent}</strong> wants to change <strong className={approval.projectId && approval.repo.includes('/') ? 'mono' : undefined}>{approval.repo}</strong></p>
         <span className="faint"><Clock size={12} />{minutes} min left</span>
       </header>
       <Changes approval={approval} />

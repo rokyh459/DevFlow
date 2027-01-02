@@ -30,15 +30,18 @@ automatically, for example when it's loaded unpacked from somewhere unusual:
 npx devflow-chrome-mcp install --extension-id <id from chrome://extensions>
 ```
 
-`install` does three things:
+`install` does four things:
 
 - copies the helper to `~/.devflow/app`;
 - registers it with every Chromium browser it finds (Chrome, Chrome Beta/Dev, Chromium, Brave, Edge, Vivaldi);
 - adds a `devflow` MCP server and the DevFlow skill (`~/.claude/skills/devflow`) to Claude Code if the `claude` CLI is
-  installed. A skill of that name that you made yourself is left alone.
+  installed;
+- adds the skill to Codex (`~/.codex/skills/devflow`) if it is installed.
+
+A skill of that name that you made yourself is left alone.
 
 Run it once: DevFlow's build carries the helper too, and the installed one takes over a newer copy by itself when Chrome
-starts it.
+starts it, and brings the skill up to date with it.
 
 For other agents it prints the line to add. For example:
 
@@ -50,9 +53,9 @@ For other agents it prints the line to add. For example:
 
 | Command | What it does |
 |---|---|
-| `devflow-mcp install [--extension-id <id>]… [--dir <NativeMessagingHosts dir>]… [--no-claude]` | Set up, as above. `--no-claude` leaves Claude Code alone. |
+| `devflow-mcp install [--extension-id <id>]… [--dir <NativeMessagingHosts dir>]… [--no-claude] [--no-codex]` | Set up, as above. `--no-claude` and `--no-codex` leave that agent alone. |
 | `devflow-mcp status` | Shows what's installed and whether DevFlow is connected right now. |
-| `devflow-mcp uninstall` | Removes the helper, the browser registrations and the Claude Code entry. |
+| `devflow-mcp uninstall` | Removes the helper, the browser registrations, the Claude Code entry and the skills. |
 | `devflow-mcp` | The MCP server (stdio). Agents run this; you don't need to. |
 
 ## How it works

@@ -1,8 +1,9 @@
 import type { Board } from './board'
 import { cardAt, rowOf } from './boardHits'
 import { PULL, scaleOf, levelOf, clamp } from './boardTypes'
-import { curve, trace } from './paintLink'
+import { curve, fillHeads, trace } from './paintLink'
 import { PLAIN } from './paintLook'
+import { endsOf } from '@devflow/core/diagram/ends'
 import { HEAD, ROW } from '@devflow/core/diagram/model'
 
 /** The table under the pointer or being dragged, with its lines, over the rest. */
@@ -10,11 +11,16 @@ export function drawLight(board: Board, i: number) {
   const { ctx, colors: c, xs, ys, model: { cards, ties, near } } = board, thin = Math.max(1.25, 1 / board.view.k)
   if (!cards[i] || board.hidden.has(cards[i].id)) return
   ctx.beginPath()
-  for (const t of ties) if ((t.from === i || t.to === i) && !board.hidden.has(cards[t.from].id) && !board.hidden.has(cards[t.to].id)) trace(ctx, curve(cards, xs, ys, t), t.many, scaleOf(levelOf(board.view.k * board.dpr)) < PLAIN, t.manyFrom, t.arrow !== undefined)
+  const plain = scaleOf(levelOf(board.view.k * board.dpr)) < PLAIN, off = endsOf(cards, ties, xs, ys, board.hidden), heads: number[] = []
+  for (const t of ties) {
+    if ((t.from !== i && t.to !== i) || board.hidden.has(cards[t.from].id) || board.hidden.has(cards[t.to].id)) continue
+    trace(ctx, curve(cards, xs, ys, t, off.get(t)), t.many, plain, t.manyFrom, t.arrow === undefined ? undefined : heads)
+  }
   for (const n of near[i]) if (!board.hidden.has(cards[n].id)) ctx.roundRect(xs[n], ys[n], cards[n].w, cards[n].h, 12)
   ctx.lineWidth = thin * 1.4
   ctx.strokeStyle = c.accent
   ctx.stroke()
+  fillHeads(ctx, heads, c.accent)
   if ((board.held === i || board.landing?.card === i) && board.heldImage) ctx.drawImage(board.heldImage, xs[i], ys[i], cards[i].w, cards[i].h)
   ctx.beginPath()
   ctx.roundRect(xs[i], ys[i], cards[i].w, cards[i].h, 12)

@@ -14,6 +14,9 @@
 .ws-swatches { display: flex; flex-wrap: wrap; gap: var(--s-1); }
 .ws-swatch { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border: 0; border-radius: 50%; color: oklch(0.99 0 0); cursor: pointer; box-shadow: inset 0 0 0 1px oklch(0 0 0 / 0.1); }
 .ws-swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ws-ring, var(--border-strong)); }
+.ws-swatches .swatch.custom { width: 1.5rem; height: 1.5rem; }
+.ws-swatches .swatch.custom[data-chosen] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ws-ring, var(--border-strong)); }
+.ws-swatches .swatch.custom[data-ink="dark"] { color: oklch(0.2 0 0); }
 .ws-swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .set-row .set-icon .ws-mark { width: 2rem; height: 2rem; font-size: 0.875rem; border-radius: 8px; }
 /* The first picture in a note, under its text. */

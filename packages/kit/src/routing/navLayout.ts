@@ -1,4 +1,4 @@
-import { type NavSection, type NavLayout, PAGES, isProject, ALWAYS, homeOf, LOOSE, PROJECTS_GROUP, unsortedGroup, UNSORTED_GROUP, googleGroup, GOOGLE_GROUP, ACCOUNT, githubGroup, TOOLS_GROUP, TOOLS, toolsGroup, ROUTINE_GROUP, routineGroup, NAV_KEY, defaultLayout } from './navGroups'
+import { type NavSection, type NavLayout, PAGES, isProject, ALWAYS, homeOf, LOOSE, PROJECTS_GROUP, unsortedGroup, UNSORTED_GROUP, googleGroup, GOOGLE_GROUP, ACCOUNT, githubGroup, TOOLS_GROUP, moneyGroup, MONEY_GROUP, TOOLS, toolsGroup, ROUTINE_GROUP, routineGroup, NAV_KEY, defaultLayout } from './navGroups'
 
 /** Pinned projects come first in their group; the rest keeps its order. */
 const pinsFirst = (items: string[], pins: string[]) => (pins.length ? [...items.filter(p => pins.includes(p)), ...items.filter(p => !pins.includes(p))] : items)
@@ -136,13 +136,53 @@ function withApprovals(old: NavLayout): NavLayout {
   return { ...old, sections: old.sections.map(g => ({ ...g, items: g.items.flatMap(p => (p === after ? [p, ALWAYS] : [p])) })) }
 }
 
+/** Version 17 added Money: a group under the routine's, or under the first one. */
+function withMoney(old: NavLayout): NavLayout {
+  if (old.sections.some(g => g.id === MONEY_GROUP)) return old
+  const at = Math.max(0, old.sections.findIndex(g => g.id === ROUTINE_GROUP)) + 1
+  return { ...old, sections: [...old.sections.slice(0, at), moneyGroup(), ...old.sections.slice(at)] }
+}
+
+/** Version 18: Overview is on the first page of Money, and Reports in History. Where only the one that stays was hidden, it takes the other's place. */
+const SIX = ['expenses', 'expenses/overview', 'expenses/plan', 'expenses/transactions', 'expenses/goals', 'expenses/reports']
+function withFewerMoney(old: NavLayout): NavLayout {
+  let { sections, hidden } = old
+  for (const [gone, stays] of [['expenses/overview', 'expenses'], ['expenses/reports', 'expenses/transactions']]) {
+    if (!hidden.includes(stays) || hidden.includes(gone)) continue
+    hidden = hidden.filter(p => p !== stays)
+    sections = sections.map(g => ({ ...g, items: g.items.map(p => (p === gone ? stays : p)) }))
+  }
+  return { ...old, hidden, sections: sections.map(g => (g.items.join() === SIX.join() ? { ...g, items: moneyGroup().items } : g)) }
+}
+
+/** Version 19: Money is one page. It is hidden only when every page it had was. */
+function withOneMoney(old: NavLayout): NavLayout {
+  const shown = old.sections.some(g => g.items.some(p => p.startsWith('expenses/')))
+  if (!shown || !old.hidden.includes('expenses')) return old
+  const first = old.sections.findIndex(g => g.items.some(p => p.startsWith('expenses/')))
+  return { ...old, hidden: old.hidden.filter(p => p !== 'expenses'), sections: old.sections.map((g, i) => (i === first ? { ...g, items: [...g.items, 'expenses'] } : g)) }
+}
+
+/** Version 20: Transactions has a page again, under Expenses wherever that is, and hidden where that is. */
+function withTransactions(old: NavLayout): NavLayout {
+  const page = 'expenses/transactions'
+  if (old.hidden.includes(page) || old.sections.some(g => g.items.includes(page))) return old
+  if (old.hidden.includes('expenses')) return { ...old, hidden: [...old.hidden, page] }
+  return { ...old, sections: old.sections.map(g => ({ ...g, items: g.items.flatMap(p => (p === 'expenses' ? [p, page] : [p])) })) }
+}
+
+/** Each takes a layout one version further, from version 3 on. */
+const STEPS = [
+  withUnsorted, withGoogle, withEverything, withGitHub, withWaiting, withTools, withEngines, withServices, withRoutine, withToday, withJournal, withSkills, withApprovals,
+  withMoney, withFewerMoney, withOneMoney, withTransactions,
+]
+export const NAV_VERSION = 3 + STEPS.length
+
 export function saved(): NavLayout {
   try {
     const s = JSON.parse(localStorage.getItem(NAV_KEY) ?? 'null')
     if (s?.version >= 3 && Array.isArray(s.sections) && Array.isArray(s.hidden)) {
-      // Each step takes it one version further.
-      const steps = [withUnsorted, withGoogle, withEverything, withGitHub, withWaiting, withTools, withEngines, withServices, withRoutine, withToday, withJournal, withSkills, withApprovals]
-      return steps.slice(s.version - 3).reduce((layout, step) => step(layout), s as NavLayout)
+      return STEPS.slice(s.version - 3).reduce((layout, step) => step(layout), s as NavLayout)
     }
     // Version 2 arranged pages that are gone. Names given to the ones that stayed carry over.
     if (s?.version === 2) {

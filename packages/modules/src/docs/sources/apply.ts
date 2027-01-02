@@ -5,7 +5,7 @@ import { db } from '@devflow/core/database/db'
 import { base64ToBytes } from '@devflow/core/github/bytes'
 import { sources, type Settle } from '@devflow/core/local/sources'
 import type { Doc } from '@devflow/core/model/schemas'
-import { isFolder, type Checked, type SourceChange } from './check'
+import { isFolder, nameIn, type Checked, type SourceChange } from './check'
 import { asText, bytesOfDoc, likeFile, versionOfDoc } from './content'
 
 /* What the person decided, done on both sides: first in DevFlow, then in the file, and only then is it agreed on. */
@@ -15,7 +15,7 @@ export type Decision = { change: SourceChange; take: 'disk' | 'app' | 'both' } |
 
 /** Runs what goes in DevFlow. A page has its own, which says what it did (ui/sources/decide.ts). `quiet`: only a note on a doc. */
 export type Run = <N extends 'source.apply' | 'source.mark' | 'source.move'>(name: N, input: unknown, quiet?: boolean) => Promise<ResultOf<N>>
-const byItself: Run = async (name, input) => (await execute(name, input, { via: 'system', actor: null })).result
+export const byItself: Run = async (name, input) => (await execute(name, input, { via: 'system', actor: null })).result
 
 const AT_ONCE = 8
 export async function inTurns<T, R>(items: T[], work: (item: T) => Promise<R>): Promise<R[]> {
@@ -65,9 +65,36 @@ async function stepsFor(link: string, folder: boolean, d: Decision): Promise<Ste
   }]
 }
 
-export async function apply({ link, record }: Checked, decisions: Decision[], run: Run = byItself): Promise<void> {
-  const folder = isFolder(record), steps = (await inTurns(decisions, d => stepsFor(link.link, folder, d))).flat()
-  const taken = steps.filter(s => s.item)
+/** One that couldn't be applied, and why. It is asked about again. */
+export interface Failed { path: string; error: string }
+
+/** All of it, or an error: nothing is done when one of them is another by now. */
+export async function apply(found: Checked, decisions: Decision[], run: Run = byItself): Promise<void> {
+  const folder = isFolder(found.record), steps = (await inTurns(decisions, d => stepsFor(found.link.link, folder, d))).flat()
+  const failed = await carryOut(found, decisions, steps, run)
+  if (failed.length) throw new Error(failed.length === 1 ? failed[0].error : `${failed.length} files couldn’t be written. ${failed[0].error}`)
+}
+
+/** As many of them as can be, and which couldn't. A few at a time, so that a big folder is never in memory as a whole. */
+export async function applyEach(found: Checked, decisions: Decision[], run: Run = byItself): Promise<Failed[]> {
+  const folder = isFolder(found.record), failed: Failed[] = []
+  const some = async (group: Decision[]) => {
+    const steps = (await inTurns(group, async d => {
+      try { return await stepsFor(found.link.link, folder, d) } catch (e) { failed.push({ path: nameIn(d.change), error: (e as Error).message }); return [] }
+    })).flat()
+    const ready = group.filter(d => !failed.some(f => f.path === nameIn(d.change)))
+    if (!ready.length) return
+    try { failed.push(...await carryOut(found, ready, steps, run)) } catch (e) { failed.push(...ready.map(d => ({ path: nameIn(d.change), error: (e as Error).message }))) }
+  }
+  // What goes in DevFlow goes together, so that one undo takes it back.
+  const taken = decisions.filter(d => d.take !== 'app'), written = decisions.filter(d => d.take === 'app')
+  if (taken.length) await some(taken)
+  for (let i = 0; i < written.length; i += AT_ONCE) await some(written.slice(i, i + AT_ONCE))
+  return failed
+}
+
+async function carryOut({ link, record }: Checked, decisions: Decision[], steps: Step[], run: Run): Promise<Failed[]> {
+  const folder = isFolder(record), taken = steps.filter(s => s.item)
   if (taken.length) {
     const { docs } = await run('source.apply', {
       projectId: record.projectId, folder: folder ? record.id : null, folderId: folder ? null : record.folderId, items: taken.map(s => s.item),
@@ -83,18 +110,21 @@ export async function apply({ link, record }: Checked, decisions: Decision[], ru
     if (loose.length) await run('source.mark', { items: loose.map(docId => ({ docId, source: null })) }, true)
   }
   // Each by itself from here on: one that can't be written is asked about again, and the others are done.
-  const settled: Settle[] = [], failed: string[] = [], pairs: { docId: string; source: Doc['source'] }[] = []
+  const settled: Settle[] = [], failed: Failed[] = [], pairs: { docId: string; source: Doc['source'] }[] = []
   for (const s of steps) {
     if (s.loose) continue
     try {
       if (s.write) s.disk = (await sources.write(link.link, s.path, bytesToBase64(s.write.bytes), s.write.expect)).sha
       settled.push({ path: s.path, base: s.gone ? null : { disk: s.disk, app: s.app }, was: s.was })
-    } catch (e) { failed.push((e as Error).message) }
+    } catch (e) { failed.push({ path: s.path || nameIn(decisions[0].change), error: (e as Error).message }) }
   }
-  for (const { change: c, take } of decisions) if (take === 'app' && folder && c.doc && c.doc.source?.path !== c.path) pairs.push({ docId: c.doc.id, source: { folder: record.id, path: c.path } })
+  for (const { change: c, take } of decisions) {
+    if (take !== 'app' || !folder || !c.doc || c.doc.source?.path === c.path || failed.some(f => f.path === c.path)) continue
+    pairs.push({ docId: c.doc.id, source: { folder: record.id, path: c.path } })
+  }
   if (settled.length) await sources.settle(link.link, settled)
   if (pairs.length) await run('source.mark', { items: pairs }, true)
-  if (failed.length) throw new Error(failed.length === 1 ? failed[0] : `${failed.length} files couldn’t be written. ${failed[0]}`)
+  return failed
 }
 
 /** A renamed file keeps its doc, with all that belongs to it. Nothing in either changes. */

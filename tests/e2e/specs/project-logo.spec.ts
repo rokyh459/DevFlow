@@ -45,6 +45,13 @@ test('a project gets a logo when it is made, another one later, and its key back
   await expect(edit.getByRole('alert')).toHaveCount(0)
   await expect(edit.locator('.logo-field img')).not.toHaveAttribute('src', first!)
   await shoot(app, 'edit')
+  // The logo stands beside the name, and the colours beside their label.
+  const apart = (one: string, other: string) => edit.evaluate((e, parts) => {
+    const [a, b] = parts.map(p => { const r = e.querySelector(p)!.getBoundingClientRect(); return r.top + r.height / 2 })
+    return Math.abs(a - b)
+  }, [one, other])
+  await expect.poll(() => apart('.logo-pick', '.form-lead .control')).toBeLessThan(2)
+  await expect.poll(() => apart('.field:has(> .color-field) .field-label', '.swatch.custom')).toBeLessThan(2)
   await edit.getByRole('button', { name: 'Save' }).click()
   await expect(edit).toHaveCount(0)
   await expect(title).not.toHaveAttribute('src', first!)

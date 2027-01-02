@@ -1,6 +1,6 @@
 import React, { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { autoUpdate, flip, offset, shift, size as sizeMw, useFloating } from '@floating-ui/react-dom'
-import { Check, ChevronDown, Search } from 'lucide-react'
+import { Check, ChevronDown, Plus, Search } from 'lucide-react'
 import { Portal, cx, useMergedRefs, useOutsidePress, usePlaceAgain, usePresence, useStableId } from './core'
 import { ScrollArea } from './ScrollArea'
 import { type DropdownProps, normalize, EMPTY, fold, type DropdownOption, type BaseProps } from './dropdown/types'
@@ -14,7 +14,7 @@ import { Highlight } from './dropdown/Highlight'
  */
 function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: React.Ref<HTMLButtonElement>) {
   const { options: raw, label, placeholder = 'Choose…', searchable = 'auto', searchPlaceholder = 'Search…', disabled, invalid,
-    required, size = 'm', variant = 'field', className, id, name, emptyText = 'No matches', prefix } = props
+    required, size = 'm', variant = 'field', className, id, name, emptyText = 'No matches', prefix, onAdd } = props
   const multiple = props.multiple === true
   const selected = useMemo(() => new Set<string>(multiple ? (props.value as T[]) : props.value ? [props.value as T] : []), [multiple, props.value])
 
@@ -73,10 +73,12 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
     return scored.sort((a, b) => a.rank - b.rank).map(x => x.o)
   }, [options, query])
 
+  // The row that adds one comes after the options, for the keys too.
+  const rows = filtered.length + (onAdd ? 1 : 0)
   const enabledIndex = (from: number, dir: 1 | -1) => {
-    for (let n = 0, i = from; n < filtered.length; n++, i += dir) {
-      const k = (i + filtered.length) % filtered.length
-      if (!filtered[k].disabled) return k
+    for (let n = 0, i = from; n < rows; n++, i += dir) {
+      const k = (i + rows) % rows
+      if (!filtered[k]?.disabled) return k
     }
     return -1
   }
@@ -124,19 +126,24 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
     close()
   }
 
+  const pickActive = () => {
+    if (filtered[active]) pick(filtered[active])
+    else if (onAdd && active === filtered.length) { close(); onAdd.run(query.trim()) }
+  }
+
   const onListKey = (e: React.KeyboardEvent) => {
     const move = (to: number) => { e.preventDefault(); if (to >= 0) setActive(to) }
     switch (e.key) {
       case 'ArrowDown': return move(enabledIndex(active + 1, 1))
       case 'ArrowUp': return move(enabledIndex(active - 1, -1))
       case 'Home': if (!withSearch || !query) return move(enabledIndex(0, 1)); return
-      case 'End': if (!withSearch || !query) return move(enabledIndex(filtered.length - 1, -1)); return
-      case 'PageDown': return move(enabledIndex(Math.min(active + 8, filtered.length - 1), 1))
+      case 'End': if (!withSearch || !query) return move(enabledIndex(rows - 1, -1)); return
+      case 'PageDown': return move(enabledIndex(Math.min(active + 8, rows - 1), 1))
       case 'PageUp': return move(enabledIndex(Math.max(active - 8, 0), -1))
-      case 'Enter': e.preventDefault(); if (filtered[active]) pick(filtered[active]); return
+      case 'Enter': e.preventDefault(); pickActive(); return
       case ' ':
         if (withSearch) return
-        e.preventDefault(); if (filtered[active]) pick(filtered[active]); return
+        e.preventDefault(); pickActive(); return
       case 'Escape': e.preventDefault(); e.stopPropagation(); close(); return
       case 'Tab': e.preventDefault(); close(); return
     }
@@ -197,14 +204,14 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
             {withSearch && (
               <div className="dropdown-search">
                 <Search size={14} aria-hidden="true" />
-                <input type="text" role="combobox" aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
+                <input type="text" role="combobox" data-no-draft aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
                   aria-activedescendant={active >= 0 ? optionId(active) : undefined} aria-label={label ? `Search ${label}` : 'Search options'}
                   placeholder={searchPlaceholder} value={query} onChange={e => setQuery(e.target.value)} autoComplete="off" spellCheck={false} />
               </div>
             )}
             <ScrollArea className="dropdown-scroll" focusable={false}>
               <div ref={listRef} id={listId} role="listbox" className="dropdown-list" aria-label={label ?? 'Options'}
-                aria-multiselectable={multiple || undefined} tabIndex={withSearch ? -1 : 0}
+                aria-multiselectable={multiple || undefined} aria-owns={onAdd ? optionId(filtered.length) : undefined} tabIndex={withSearch ? -1 : 0}
                 aria-activedescendant={!withSearch && active >= 0 ? optionId(active) : undefined}>
                 {filtered.map((o, i) => {
                   const isSelected = o.value === EMPTY ? !selected.size : selected.has(o.value)
@@ -239,6 +246,15 @@ function DropdownInner<T extends string>(props: DropdownProps<T>, forwarded: Rea
                 {!filtered.length && <div className="dropdown-none">{emptyText}{query && <> for “{query}”</>}</div>}
               </div>
             </ScrollArea>
+            {onAdd && (
+              <div className="dropdown-add">
+                <div id={optionId(filtered.length)} role="option" aria-selected={false} className={cx('dropdown-option', active === filtered.length && 'active')}
+                  onPointerMove={() => setActive(filtered.length)} onPointerDown={e => e.preventDefault()} onClick={() => { close(); onAdd.run(query.trim()) }}>
+                  <span className="dropdown-icon" aria-hidden="true"><Plus size={14} /></span>
+                  <span className="dropdown-text"><span className="dropdown-label">{onAdd.label}</span></span>
+                </div>
+              </div>
+            )}
             {multiple && chosen.length > 0 && (
               <div className="dropdown-foot">
                 <span className="muted">{chosen.length} selected</span>

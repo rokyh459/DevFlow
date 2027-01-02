@@ -10,9 +10,11 @@ import { IDS_PATH, adoptOldIds, idsFile } from '@devflow/core/google/ids'
 import { SETTINGS } from '../../shared/settings'
 import type { SyncResult } from '@devflow/core/backend'
 import { accountChanged } from '../account'
+import { DeletedElsewhere, stopIfDeleted } from './everywhere'
 import { syncState } from './schedule'
 import { commitMessage } from './message'
-import { localFiles, shaFrom, kindOf, inBatches, idsForNewFiles } from './localFiles'
+import { baseOf, extrasOf, localFiles, shaFrom, kindOf, inBatches, idsForNewFiles, toSend } from './localFiles'
+import { clearSent, noteSent, sentBefore } from './sent'
 
 /**
  * Two-way backup. Compares git ids of local files, the repo and what both last agreed on; takes in what changed
@@ -61,6 +63,7 @@ export async function syncBackup(client: GitHub, { quick = false } = {}): Promis
         throw new Error(lastError)
       }
       if (!info.canPush) throw new Error(`${who[0] === '@' ? who : 'Your account'} can’t write to the backup repo ${owner}/${repo}.`)
+      if (head && head.commitSha !== config.lastCommit) await stopIfDeleted(client, config, head)
       const skip = quick && !!head && head.commitSha === config.lastCommit && await sameHere(config)
       const comparedAt = skip ? config.comparedAt : nowIso()
       const { commit, ...result } = skip ? { commit: config.lastCommit, pulled: 0, pushed: 0, conflicts: 0, rejected: 0 } : await syncOnce(config, client, head)
@@ -68,6 +71,7 @@ export async function syncBackup(client: GitHub, { quick = false } = {}): Promis
       if (!done) throw new MovedError('The backup moved to another repo meanwhile.')
       return result
     } catch (error) {
+      if (error instanceof DeletedElsewhere) throw error
       failure = error
       if (error instanceof MovedError) continue // again, to where it is now
       if (!(error instanceof NonFastForwardError)) break
@@ -91,7 +95,8 @@ async function syncOnce(config: BackupConfig, client: GitHub, head: Head | null)
 
   await adoptOldIds()
   let local = await localFiles()
-  const shaHere = shaFrom(bases)
+  const extras = extrasOf(bases), asThere = new Map<string, { sha: string; content: string }>()
+  const shaHere = shaFrom(bases, extras)
   const localSha = new Map<string, string>()
   for (const [path, file] of local) localSha.set(path, await shaHere(path, file))
 
@@ -101,11 +106,13 @@ async function syncOnce(config: BackupConfig, client: GitHub, head: Head | null)
   const touched = new Set<string>()
 
   // What changed in the repo, downloaded before the database is touched: a transaction can't wait for the network.
-  const incoming: Incoming[] = []
+  const incoming: Incoming[] = [], sent = await sentBefore()
   for (const path of new Set([...remote.keys(), ...bases.keys()])) {
     const kind = kindOf(path)
     const sha = remote.get(path)
     if (!kind || kind === 'generated' || sha === bases.get(path)?.sha || sha === localSha.get(path)) continue
+    // Sent from here, but the answer never came: it is no change of another device.
+    if (sha && sent[path]?.includes(sha)) { bases.set(path, { path, sha, content: '' }); continue }
     incoming.push({ path, kind, sha, text: '' })
   }
   await inBatches(incoming.filter(p => p.sha), 8, async p => { p.text = await client.getBlob(config, p.sha!, p.kind === 'file' || p.kind === 'soundfile') })
@@ -113,7 +120,7 @@ async function syncOnce(config: BackupConfig, client: GitHub, head: Head | null)
 
   await db.transaction('rw', db.tables, async () => {
     await stay()
-    await takeIn(incoming, { bases, localSha, local, importIds, ignored, renamed, touched, result })
+    await takeIn(incoming, { bases, localSha, local, importIds, ignored, extras, asThere, renamed, touched, result })
   })
 
   // Push whatever differs. Generated files go along with real changes, so two DevFlow versions never take turns rewriting them.
@@ -124,10 +131,12 @@ async function syncOnce(config: BackupConfig, client: GitHub, head: Head | null)
   const shas = new Map<string, string>()
   const generated: FileWrite[] = []
   for (const [path, file] of local) {
-    const sha = before.get(path)?.content === file.content ? localSha.get(path)! : await shaHere(path, file)
+    const there = asThere.get(path)
+    const same = before.get(path)?.content === file.content && !extras.has(path)
+    const sha = there?.content === file.content ? there.sha : same ? localSha.get(path)! : await shaHere(path, file)
     shas.set(path, sha)
     if (remote.get(path) === sha) continue
-    const write = { path, content: file.content, binary: file.binary }
+    const write = { path, content: toSend(path, file.content, extras), binary: file.binary }
     if (file.kind === 'generated' && remote.has(path)) generated.push(write)
     else writes.push(write)
   }
@@ -141,22 +150,25 @@ async function syncOnce(config: BackupConfig, client: GitHub, head: Head | null)
   if (writes.length) {
     writes.push(...generated)
     const projects = new Map((await db.projects.toArray()).map(p => [p.id, p.name]))
+    await noteSent(sent, writes, shas)
     result.commit = (await client.commit(config, branch, head, writes, commitMessage(writes, bases, projects, !head))).commitSha
     result.pushed = writes.length
   }
 
-  await db.transaction('rw', db.syncBase, db.backup, async () => {
+  await db.transaction('rw', db.syncBase, db.backup, db.kv, async () => {
     await stay()
+    await clearSent()
     const rows: SyncBase[] = [...ignored.values()].filter(b => !local.has(b.path))
     for (const [path, file] of local) {
       const skipped = !writes.length && generated.some(g => g.path === path)
-      rows.push({ path, sha: skipped ? remote.get(path)! : shas.get(path)!, content: file.kind === 'record' || file.kind === 'ids' || file.kind === 'prefs' ? file.content : '' })
+      rows.push(baseOf(path, skipped ? remote.get(path)! : shas.get(path)!, file, extras))
     }
     // Only what is different is written: after most backups that is a few of thousands.
     const kept = new Map((await db.syncBase.toArray()).map(b => [b.path, b]))
     const next = new Set(rows.map(r => r.path))
     await db.syncBase.bulkDelete([...kept.keys()].filter(p => !next.has(p)))
-    await db.syncBase.bulkPut(rows.filter(r => { const k = kept.get(r.path); return !k || k.sha !== r.sha || k.content !== r.content || !!k.ignored !== !!r.ignored }))
+    const known = (r: SyncBase) => { const { sha, content, ignored, extra } = r; return JSON.stringify([sha, content, !!ignored, extra ?? null]) }
+    await db.syncBase.bulkPut(rows.filter(r => !kept.has(r.path) || known(kept.get(r.path)!) !== known(r)))
   })
   // Views follow the database by themselves. Announcing the records too would start another backup.
   if (touched.size) emitChange(['conflicts', 'rejected'])

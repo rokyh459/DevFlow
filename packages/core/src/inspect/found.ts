@@ -9,6 +9,9 @@ export const WEIGHT: Record<Weight, string> = { 3: 'Serious', 2: 'Should fix', 1
 export interface Place { at: string[]; html?: string; note?: string }
 export interface Found { id: string; area: Area; weight: Weight; title: string; fix: string; places: Place[]; /** Where the rule is explained. */ more?: string }
 
+/** One without its group: what a text about it needs. */
+export type Problem = Omit<Found, 'area'>
+
 export const countOf = (f: Pick<Found, 'places'>) => Math.max(1, f.places.length)
 /** The worst first; of two as bad, what is in more places. */
 export const worstFirst = (list: readonly Found[]) => [...list].sort((a, b) => b.weight - a.weight || countOf(b) - countOf(a) || a.title.localeCompare(b.title))
@@ -39,15 +42,15 @@ export const BY_HAND: { id: string; title: string; how: string }[] = [
 
 const code = (text: string) => `\`${text.replace(/[`\r\n]/g, ' ')}\``
 const LISTED = 10
-const places = (f: Found) => {
+const places = (f: Problem) => {
   const all = f.places.filter(p => p.at.length || p.note), more = all.length - LISTED
   return [...all.slice(0, LISTED).map(p => `- ${[p.at.length && code(p.at.join(' ')), p.note].filter(Boolean).join(': ')}`), ...(more > 0 ? [`- and ${more} more`] : [])].join('\n')
 }
-const times = (f: Found) => (f.places.length > 1 ? ` (${f.places.length} places)` : '')
-const about = (f: Found) => [f.fix, places(f), f.more && `More: <${f.more}>`].filter(Boolean).join('\n\n')
+const times = (f: Problem) => (f.places.length > 1 ? ` (${f.places.length} places)` : '')
+const about = (f: Problem) => [f.fix, places(f), f.more && `More: <${f.more}>`].filter(Boolean).join('\n\n')
 
 /** A task about these. Each is explained, so it can be fixed without looking anything up. */
-export function foundText(list: readonly Found[], page: string): string {
+export function foundText(list: readonly Problem[], page: string): string {
   const head = `Page: <${cleanUrl(page)}>`
   if (list.length === 1) return [head, about(list[0])].join('\n\n')
   return [head, list.map(f => `- [ ] ${f.title}${times(f)}`).join('\n'), ...list.map(f => `### ${f.title}\n\n${about(f)}`)].join('\n\n')

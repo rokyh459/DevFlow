@@ -7,7 +7,7 @@ import { createRecords } from './records'
 import { type RecordsEnv } from './records/types'
 import { NOW_KEY } from '@devflow/core/link/ask'
 import { adoptBackup } from '../sync/adopt'
-import { settleIfNeeded } from '../../shared/keys'
+import { settleIfNeeded, settlePlacesIfNeeded } from '../../shared/keys'
 import { isBackingUp } from '../sync/backup'
 import { backedElsewhere } from '../sync/schedule'
 import { getAuth } from '@devflow/core/session'
@@ -39,7 +39,8 @@ function makeLink(role: RecordsEnv['role'], answers: Answers = {}, publish?: (it
       if (tables.includes('workspaces')) void link.again()
       if (ws) onTook(ws, tables)
     },
-    ...(role === 'app' ? { settle: (ws: string) => withWorkspace(ws, settleIfNeeded) } : {
+    ...(role === 'app' ? { settle: (ws, gone) => withWorkspace(ws, () => settleIfNeeded(gone)) } : {
+      settle: (ws, gone) => withWorkspace(ws, () => settlePlacesIfNeeded(gone)),
       backed(ws, config, shas) {
         void withWorkspace(ws, async () => { if (!isBackingUp()) await backedElsewhere(() => adoptBackup(config, shas)) }).catch(e => console.warn('[DevFlow] link:', (e as Error).message))
       },

@@ -6,7 +6,8 @@ import { isFolder, type Checked } from '../../sources/check'
 import { applyAll, declineNow } from './decide'
 import { openReview } from './open'
 import type { Looked } from './store'
-import { applyWord, whatChanged } from './words'
+import { whatChanged } from '../../sources/words'
+import { applyWord } from './words'
 import './sources.css'
 
 /** Over a doc or a folder's docs: what changed in the file or folder it listens to. Nothing while nothing did. */

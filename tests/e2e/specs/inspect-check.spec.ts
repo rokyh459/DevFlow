@@ -41,7 +41,7 @@ async function open(app: Page, context: BrowserContext) {
   const tab = await app.evaluate(async url => (await chrome.tabs.query({})).find(t => t.url === url)!.id!, page)
   await app.evaluate(id => { location.hash = `#/inspect?tab=${id}` }, tab)
   await app.getByRole('link', { name: 'Check' }).click()
-  return { shop, tab, result: app.locator('.ins-result') }
+  return { shop, tab, result: app.locator('.ins-head') }
 }
 const checkNow = (app: Page) => app.getByRole('button', { name: 'Check', exact: true }).click()
 
@@ -70,16 +70,19 @@ test('a page is checked for people and search engines, and what is wrong is show
 
   await app.getByRole('checkbox', { name: 'Select Text is too light to read' }).check()
   await app.getByRole('checkbox', { name: 'Select Pictures have no description' }).check()
-  await app.getByRole('button', { name: 'Add task' }).click()
+  await app.getByRole('toolbar', { name: 'Selected rows' }).getByRole('button', { name: 'Add task' }).click()
   await app.getByRole('dialog', { name: 'Add task' }).getByRole('button', { name: 'Add task' }).click()
   await expect(app.getByText('Task added')).toBeVisible()
 })
 
 test('a page is checked again, saved as a report, and forgotten', async ({ app, context }) => {
   const { shop, tab, result } = await open(app, context)
+  // What is tested by hand is there before the first check, and stays ticked after it.
+  await app.getByRole('checkbox', { name: 'Zoom to 200%' }).check()
   await checkNow(app)
   await expect(result).toContainText('16 problems')
-  await app.getByRole('checkbox', { name: 'Zoom to 200%' }).check()
+  await expect(result).not.toContainText('fixed')
+  await expect(app.getByRole('checkbox', { name: 'Zoom to 200%' })).toBeChecked()
 
   fixed = true
   await shop.reload()

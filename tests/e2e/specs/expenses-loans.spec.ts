@@ -1,0 +1,117 @@
+import { expect, test } from '../support/fixtures'
+import { fillIn, go, says, shot, start } from '../support/money'
+
+test('money is lent, comes back in parts', async ({ app }) => {
+  await start(app)
+  await app.getByRole('button', { name: 'Add a loan' }).click()
+  const loan = app.getByRole('dialog', { name: 'New loan' })
+  await loan.getByRole('textbox', { name: /^To/ }).first().fill('Rahim')
+  await loan.getByRole('textbox', { name: /^Amount/ }).fill('50')
+  await shot(app, 'loan')
+  await loan.getByRole('button', { name: 'Add', exact: true }).click()
+  const row = app.getByTestId('loan-row')
+  await expect(row).toContainText('$50')
+  await app.getByRole('button', { name: 'Rahim paid back', exact: true }).click()
+  const pay = app.getByRole('dialog', { name: 'Rahim' })
+  await expect(pay.getByRole('textbox', { name: /^Amount/ })).toHaveValue('50')
+  await pay.getByRole('textbox', { name: /^Amount/ }).fill('20')
+  await pay.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(row).toContainText('$30 of $50')
+  await shot(app, 'loan-part')
+
+  // No more than is left, and the loan shows its amount and what was paid.
+  await app.getByRole('button', { name: 'Rahim paid back', exact: true }).click()
+  await pay.getByRole('textbox', { name: /^Amount/ }).fill('31')
+  await pay.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(pay.getByText('Only $30 is left')).toBeVisible()
+  await pay.getByRole('button', { name: 'Cancel' }).click()
+  await app.getByRole('button', { name: 'Edit the loan of Rahim' }).click()
+  const edit = app.getByRole('dialog', { name: 'Edit loan' }), amount = edit.getByRole('textbox', { name: /^Amount/ })
+  await expect(amount).toHaveValue('50')
+  await expect(edit.getByRole('list', { name: 'Payments' })).toContainText('$20')
+  await shot(app, 'loan-edit')
+  await amount.fill('10')
+  await edit.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(edit.getByText('$20 already came back')).toBeVisible()
+  await amount.fill('60')
+  await edit.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(edit).toHaveCount(0)
+  await expect(row).toContainText('$40 of $60')
+
+  await says(app, '-$40', '-$40', 'Earned $0− Spent $0− Loans $40')
+
+  // The payment is among the transactions, and opens as one of the loan.
+  await app.getByTestId('money-row').filter({ hasText: 'Rahim paid back' }).locator('.row-open').click()
+  await expect(pay.getByRole('button', { name: 'Move to Trash' })).toBeVisible()
+  await pay.getByRole('button', { name: 'Cancel' }).click()
+  // What was lent opens the loan itself.
+  await app.getByTestId('money-row').filter({ hasText: 'Lent to Rahim' }).locator('.row-open').click()
+  await expect(edit).toBeVisible()
+  await edit.getByRole('button', { name: 'Cancel' }).click()
+
+  await app.getByRole('button', { name: 'Rahim paid back', exact: true }).click()
+  await expect(pay.getByRole('textbox', { name: /^Amount/ })).toHaveValue('40')
+  await pay.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(row.getByText('· Paid back')).toBeVisible()
+  await expect(row).toContainText('$60')
+})
+
+test('a loan that lost its amount asks for it, and is right again', async ({ app }) => {
+  await start(app)
+  await app.getByRole('button', { name: 'Add a loan' }).click()
+  const form = app.getByRole('dialog', { name: 'New loan' })
+  await form.getByRole('button', { name: 'I borrowed' }).click()
+  await form.getByRole('textbox', { name: /^From/ }).fill('Karim')
+  await form.getByRole('textbox', { name: /^Amount/ }).fill('80')
+  await form.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(app.getByRole('button', { name: 'Pay back Karim' })).toBeVisible()
+  // As it was once possible: what the loan started with went to Trash by itself.
+  await app.evaluate(() => new Promise<void>((done, fail) => {
+    const open = indexedDB.open('devflow-v3')
+    open.onerror = () => fail(open.error)
+    open.onsuccess = () => {
+      const tx = open.result.transaction('moneyEntries', 'readwrite'), store = tx.objectStore('moneyEntries'), all = store.getAll()
+      all.onsuccess = () => all.result.forEach(e => store.put({ ...e, deletedAt: new Date().toISOString() }))
+      tx.oncomplete = () => { open.result.close(); done() }
+    }
+  }))
+  await app.reload()
+  await expect(app.locator('#snapshot')).toHaveCount(0)
+  await app.getByRole('button', { name: 'Set the amount of Karim' }).click()
+  const edit = app.getByRole('dialog', { name: 'Edit loan' })
+  await edit.getByRole('textbox', { name: /^Amount/ }).fill('80')
+  await shot(app, 'loan-set')
+  await edit.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(app.getByTestId('loan-row')).toContainText('$80')
+})
+
+test('a loan from before changes nothing this month', async ({ app }) => {
+  await start(app, '100')
+  await app.getByRole('button', { name: 'Add a loan' }).click()
+  const form = app.getByRole('dialog', { name: 'New loan' })
+  await form.getByRole('textbox', { name: /^To/ }).fill('Rahim')
+  await form.getByRole('textbox', { name: /^Amount/ }).fill('30')
+  await form.getByText('It was before').click()
+  await form.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(app.getByTestId('loan-row')).toContainText('$30')
+  await says(app, '$0', '$100', 'Earned $0− Spent $0')
+  await fillIn(app, 'Rahim paid back', 'Rahim', [])
+  await says(app, '$30', '$130', 'Earned $0− Spent $0+ Loans $30')
+})
+
+test('a project shows what it cost', async ({ app }) => {
+  await start(app)
+  await go(app, 'projects')
+  await app.getByRole('button', { name: 'New project' }).first().click()
+  await app.getByRole('dialog', { name: 'New project' }).getByRole('radio', { name: /No repo yet/ }).check()
+  await app.getByRole('dialog', { name: 'New project' }).getByLabel('Name').fill('Shop')
+  await app.getByRole('dialog', { name: 'New project' }).getByRole('button', { name: 'Create project' }).click()
+  await app.locator('.page').getByRole('link', { name: /^Expenses/ }).click()
+  await app.getByRole('button', { name: 'Add', exact: true }).last().click()
+  const form = app.getByRole('dialog', { name: 'New expense' })
+  await form.getByRole('textbox', { name: /^Amount/ }).fill('40')
+  await form.getByText('To charge to the client').click()
+  await form.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(app.locator('.stat-card', { hasText: 'Spent' })).toContainText('$40 to charge')
+  await shot(app, 'project')
+})

@@ -3,7 +3,7 @@ import { moduleCommands, registerModules } from '@devflow/kit/registry/registry'
 import { PARTS } from '@devflow/modules/system/ui'
 import { conflicts, overridesOf, readStored, replaceKeys, resolve, swapKeys, takenBy, toStore, withKeys } from '@devflow/core/shortcuts/bindings'
 import { COMMAND, COMMANDS } from '@devflow/core/shortcuts/commands'
-import { capsOf, clash, isKeys, partsOf, refusal, sayKeys, strokeOf, worksInText } from '@devflow/core/shortcuts/keys'
+import { capsOf, clash, isKeys, partsOf, refusal, sayKeys, strokeOf, strokesOf, worksInText } from '@devflow/core/shortcuts/keys'
 import { getShortcuts, newerShortcuts, SHORTCUTS_KEY, shareShortcuts, shortcutsFile, takeShortcuts } from '@devflow/core/shortcuts/prefs'
 import { createWorkspace } from '@devflow/core/workspace/registry'
 import { databaseOf } from '@devflow/core/workspace/scope'
@@ -55,6 +55,10 @@ describe('the commands', () => {
     expect(new Set(COMMANDS.map(c => c.id)).size).toBe(COMMANDS.length)
     for (const c of COMMANDS) for (const k of c.keys) { expect(isKeys(k), `${c.id} ${k}`).toBe(true); expect(refusal(k), `${c.id} ${k}`).toBeNull() }
     expect(resolve({}).lost).toEqual([])
+  })
+  it('never need Shift with a number or a sign: that types another sign, and is never read as those keys', () => {
+    const strokes = COMMANDS.flatMap(c => c.keys).flatMap(strokesOf).map(partsOf)
+    expect(strokes.filter(s => s.mods.includes('Shift') && /^[^A-Z]$/.test(s.key))).toEqual([])
   })
   it('all have one', () => { expect(COMMANDS.filter(c => !c.keys.length).map(c => c.id)).toEqual([]) })
 })

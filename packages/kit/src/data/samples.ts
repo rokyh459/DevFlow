@@ -27,6 +27,24 @@ const milestones = (projectId: string) => [0, 1, 2].map(i => make('milestone', i
 /** A whole plan for one project. */
 export const planOf = (projectId: string) => ({ phases: phases(projectId), milestones: milestones(projectId), tasks: tasksOf(projectId) })
 
+const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })()
+const line = (kind: string, i: number, amount: number) => [`${kind}-${i}`, { kind, title: title(i).slice(0, 14), amount, order: i, categoryId: kind === 'budget' ? `moneyCategory-${i}` : null }]
+const MONEY = {
+  moneyPlan: [make('moneyPlan', 0, {
+    month: today.slice(0, 7),
+    lines: Object.fromEntries([line('income', 0, 250_000), ...[0, 1, 2].map(i => line('bill', i, 45_000)), ...[0, 1, 2].map(i => line('budget', i, 30_000))]),
+  })],
+  moneyTemplate: [],
+  moneyDebt: ['Someone', 'Another'].map((person, i) => make('moneyDebt', i, { person, way: i ? 'borrowed' : 'lent', currency: 'USD', opening: 50_000 })),
+  moneyGoal: ['Holiday', 'New laptop'].map((name, i) => make('moneyGoal', i, { name, target: 150_000, log: { a: { date: today, amount: 40_000 } } })),
+  moneyAccount: ['Cash', 'Bank'].map((name, i) => make('moneyAccount', i, { name, currency: 'USD', opening: 250_000 })),
+  moneyCategory: ['Food', 'Transport', 'Home', 'Bills', 'Health'].map((name, i) => make('moneyCategory', i, { name })),
+  moneyEntry: Array.from({ length: 8 }, (_, i) => make('moneyEntry', i, {
+    date: today, title: title(i).slice(0, 22),
+    money: { kind: 'expense', accountId: 'moneyAccount-0', currency: 'USD', amount: 4_500, parts: [{ categoryId: `moneyCategory-${i % 5}`, amount: 4_500 }] },
+  })),
+}
+
 /** By type, as if they were everything in the database. */
 export const STAND_IN: { [T in EntityType]: TypeMap[T][] } = {
   project: PROJECTS, phase: phases(PROJECTS[0].id), milestone: milestones(PROJECTS[0].id), task: TASKS, status: [], folder: [],
@@ -40,7 +58,10 @@ export const STAND_IN: { [T in EntityType]: TypeMap[T][] } = {
   collection: [],
   routine: ['Morning', 'Start of work', 'Evening'].map((name, i) => make('routine', i, { title: name, time: '07:00' })),
   habit: Array.from({ length: 11 }, (_, i) => make('habit', i, { title: title(i).slice(0, 24), routineId: i < 9 ? `routine-${i % 3}` : null, minutes: 10 })),
-  day: [], journal: [], template: [],
+  day: [], journal: [], template: [], secret: [],
+  place: ['Website', 'API'].map((name, i) => make('place', i, { projectId: PROJECTS[0].id, name, platform: 'Vercel', url: 'https://example.com', branch: 'main', how: TEXT })),
+  deploy: [0, 1, 2, 3].map(i => make('deploy', i, { projectId: PROJECTS[0].id, placeId: `place-${i % 2}`, version: `1.${i}.0`, at: ago(i) })),
+  ...MONEY,
 }
 
 export const COMMITS: Commit[] = Array.from({ length: 12 }, (_, i) => ({ sha: `${i}`.repeat(40).slice(0, 40), message: title(i), url: '', author: 'someone', login: 'someone', date: ago(i), parents: [`${i + 1}`.repeat(40).slice(0, 40)] }))

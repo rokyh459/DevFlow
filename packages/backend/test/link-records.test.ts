@@ -6,8 +6,13 @@ import { DevFlowDB, useDatabase } from '@devflow/core/database/db'
 import { execute } from '@devflow/core/actions/registry'
 import { adoptBackup } from '@devflow/backend/github/sync/adopt'
 import { syncBackup } from '@devflow/backend/github/sync/engine'
-import { settleIfNeeded } from '@devflow/backend/shared/keys'
+import { settleIfNeeded, settlePlacesIfNeeded } from '@devflow/backend/shared/keys'
 import type { Workspace } from '@devflow/core/workspace/registry'
+import { newId } from '@devflow/core/model/ids'
+import { entryOf } from '@devflow/core/secrets/entry'
+import { newRing, openRing } from '@devflow/core/secrets/ring'
+import { type Ring, type Rings } from '@devflow/core/secrets/rings'
+import { openEntry, sealEntry } from '@devflow/core/secrets/sealed'
 import { client, ctx } from '../../../tests/support/helpers'
 
 /* The app and the extension, each with its own databases and storage, and the messages between them as text. */
@@ -37,7 +42,7 @@ function side(role: 'app' | 'extension') {
   }
   records = createRecords({
     role, took: s.took, state: s.state, database: s.db, area: area as never, workspaces: s.workspaces,
-    settle: ws => using(s.db(ws), settleIfNeeded),
+    settle: (ws, gone) => using(s.db(ws), () => (role === 'app' ? settleIfNeeded : settlePlacesIfNeeded)(gone)),
     removeWorkspace: async id => { const list = await s.workspaces(); if (list.length > 1) await area.set({ devflow_workspaces: list.filter(w => w.id !== id) }) },
   })
   s.link = createLink({}, () => {}, records)
@@ -89,7 +94,9 @@ test('a new app gets everything, then each change goes over as it is made, both 
 
 test('what both did while one was closed comes together, field by field', async () => {
   const t = await ext.do('task.create', { projectId: null, title: 'One', labels: ['a'] })
-  connect(); await inStep(); cut()
+  connect(); await inStep()
+  await vi.waitFor(async () => expect(await ext.db().linkBase.get(`tasks/${t.id}`)).toBeTruthy(), settled) // until the answer is there too
+  cut()
   await ext.do('task.update', { id: t.id, title: 'Renamed', labels: ['a', 'b'] })
   await app.do('task.update', { id: t.id, priority: 'High', labels: ['a', 'c'] })
   connect(); await inStep()
@@ -97,6 +104,36 @@ test('what both did while one was closed comes together, field by field', async 
   expect(now).toMatchObject({ title: 'Renamed', priority: 'High' })
   expect([...now.labels].sort()).toEqual(['a', 'b', 'c'])
   expect(await app.db().conflicts.count()).toBe(0)
+})
+
+test('closed before the first answer came, and both changed it after: the later one is used and the other title is kept', async () => {
+  const t = await ext.do('task.create', { projectId: null, title: 'One' })
+  app.took.mockImplementation(() => cut())
+  connect(); await inStep()
+  app.took.mockReset()
+  expect(await ext.db().linkBase.count()).toBe(0)
+  await ext.do('task.update', { id: t.id, title: 'Renamed' })
+  await new Promise(r => setTimeout(r, 5))
+  await app.do('task.update', { id: t.id, priority: 'High' })
+  connect(); await inStep()
+  expect(await app.db().tasks.get(t.id)).toMatchObject({ title: 'One', priority: 'High' })
+  expect(await app.db().conflicts.toArray()).toContainEqual(expect.objectContaining({ recordId: t.id, field: 'title', local: 'One', remote: 'Renamed' }))
+})
+
+test.each(['app', 'extension'] as const)('a project deleted for good in the %s is back when something was added to it in the other', async where => {
+  const [here, there] = where === 'app' ? [app, ext] : [ext, app]
+  const p = await ext.do('project.create', { name: 'Dev Flow' })
+  await ext.do('task.create', { projectId: p.id, title: 'Old' })
+  const empty = await ext.do('project.create', { name: 'Other' })
+  await ext.do('task.create', { projectId: empty.id, title: 'Goes' })
+  connect(); await inStep(); cut()
+  for (const { id } of [p, empty]) await here.do('project.delete', { id })
+  await here.do('trash.empty', {})
+  await there.do('task.create', { projectId: p.id, title: 'New' })
+  connect()
+  const names = async (s: Side) => [(await s.db().projects.toArray()).map(x => x.name), (await s.db().tasks.toArray()).map(t => t.title)]
+  await vi.waitFor(async () => { for (const s of [app, ext]) expect(await names(s)).toEqual([['Dev Flow'], ['New']]) }, settled)
+  await inStep()
 })
 
 test('the same text changed in both: the later one is used and the other is kept, on both sides', async () => {
@@ -237,3 +274,22 @@ test('a turn that fails on either side is made up for: nothing is left behind, a
   await vi.waitFor(async () => expect(await title(ext, t.id)).toBe('Still going'), settled)
   warn.mockRestore()
 })
+
+test('a master password set in one opens in the other, and two that were set apart are both kept', async () => {
+  const made = async (s: Side, password: string, title: string) => {
+    const { id, ring, keys } = await newRing(password), record = newId()
+    await s.do('passwords.keys', { id, ring, replaces: [], entries: [] })
+    await s.do('passwords.save', { id: record, projectId: null, due: null, versions: [await sealEntry(keys, record, entryOf({ title }))], was: [] })
+    return { id, record, password, title }
+  }
+  const rings = async (s: Side) => ((await s.db().kv.get('secrets:rings'))?.value ?? {}) as Rings
+  const mine = await made(ext, 'velvet otter juggles nine lamps', 'Mine'), theirs = await made(app, 'quiet harbour paints purple soup', 'Theirs')
+  connect()
+  await vi.waitFor(async () => {
+    for (const s of [app, ext]) expect([Object.keys(await rings(s)).sort(), await s.db().secrets.count()]).toEqual([[mine.id, theirs.id].sort(), 2])
+  }, settled)
+  for (const s of [app, ext]) for (const { id, record, password, title } of [mine, theirs]) {
+    const keys = await openRing(id, (await rings(s))[id] as Ring, { password })
+    expect((await openEntry(keys, record, (await s.db().secrets.get(record))!.versions)).title).toBe(title)
+  }
+}, 20_000)

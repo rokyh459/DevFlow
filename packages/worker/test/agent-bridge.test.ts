@@ -6,7 +6,7 @@ function fakeHelper() {
   const port = { postMessage: (m: unknown) => { sent.push(m) }, disconnect() {}, onMessage: { addListener: (f: (m: unknown) => void) => { hears.push(f) } }, onDisconnect: { addListener() {} } }
   const connect = vi.fn(() => port)
   const ask = async (message: { id: string } & Record<string, unknown>) => { hears.forEach(f => f(message)); await vi.waitFor(() => expect(sent.some(m => m.id === message.id)).toBe(true)); return sent.find(m => m.id === message.id) }
-  return { sent, connect, ask }
+  return { sent, connect, ask, hear: (m: unknown) => hears.forEach(f => f(m)) }
 }
 /** Each test has a worker that has just started, so nothing is read or connected yet. */
 let helper: ReturnType<typeof fakeHelper>
@@ -66,4 +66,25 @@ it('a helper that is older than DevFlow is started again once, and the request g
   const again = await import('@devflow/worker/mcpBridge')
   for (let i = 0; i < 3; i++) await expect(again.dbRequest({ op: 'new' })).rejects.toThrow('older than DevFlow')
   expect(starts).toBe(2)
+}, 30_000)
+
+it('the worker asks the helper itself: a message it sends would never reach it', async () => {
+  const chromeNow = (globalThis as any).chrome
+  const sendMessage = vi.fn(async () => { throw new Error('Could not establish connection. Receiving end does not exist.') })
+  vi.stubGlobal('chrome', { ...chromeNow, runtime: { ...chromeNow.runtime, sendMessage } })
+  await import('@devflow/worker/mcpBridge')
+  const { sources } = await import('@devflow/core/local/sources')
+  const answerNext = async (answer: object) => {
+    const asked = await vi.waitFor(() => { const m = helper.sent.find(m => m.type === 'db'); expect(m).toBeTruthy(); return m })
+    helper.sent.splice(helper.sent.indexOf(asked), 1)
+    helper.hear({ type: 'db-result', id: asked.id, ...answer })
+    return asked.op
+  }
+  const links = sources.links()
+  expect(await answerNext({ ok: true, result: { links: [{ link: 'a', path: '/a', kind: 'file', off: [] }] } })).toBe('local.sourceLinks')
+  expect(await links).toMatchObject([{ link: 'a' }])
+  const failed = expect(sources.state('a')).rejects.toMatchObject({ message: 'It is gone.', code: 'failed' })
+  await answerNext({ ok: false, error: 'It is gone.' })
+  await failed
+  expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'devflow:db' }))
 }, 30_000)

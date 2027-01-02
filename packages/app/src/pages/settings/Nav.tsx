@@ -12,6 +12,8 @@ export function SettingsNav({ current, go, pages, focus, extra }: { /** Its sear
   const found = useMemo(() => findSettings(q), [q]), asked = !!q.trim()
   // Its code came after the window, which took the focus.
   useEffect(() => { if (focus) box.current?.querySelector('input')?.focus({ preventScroll: true }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // The list can be longer than its window, and a link or the search opens any page.
+  useEffect(() => { if (!asked) box.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [current, asked])
   const move = (e: React.KeyboardEvent) => {
     const all = [...box.current!.querySelectorAll<HTMLElement>('input, .set-result')], at = all.indexOf(document.activeElement as HTMLElement)
     const next = e.key === 'ArrowDown' ? all[at + 1] : e.key === 'ArrowUp' ? all[at - 1] : null

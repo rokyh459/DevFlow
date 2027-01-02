@@ -4,16 +4,13 @@ import type { Doc, Folder } from '@devflow/core/model/schemas'
 import { plural } from '@devflow/kit/data/format'
 import type { FolderMore } from '@devflow/kit/folders/Folders'
 import { Pill } from '@devflow/ui'
-import { isFolder } from '../../sources/check'
+import { isFolder, mayListen } from '../../sources/check'
 import { openDetails, openListen, openReview } from './open'
 import { listeningOf, useLooked, type Looked } from './store'
 
-/** One kept in Google, or shown inside a text, has no file of its own to go with. */
-const may = (r: Doc | Folder) => isFolder(r) || (!r.file?.linked && (r.file?.store ?? 'github') === 'github' && (!r.file?.embed || !!r.file.listed))
-
 /** What the menu of a doc or a folder has for listening, and what a folder says of it under its name. */
 export function sourceItems(record: Doc | Folder, looked: ReadonlyMap<string, Looked> | undefined): FolderMore | undefined {
-  if (!isOn('docs.sources') || !may(record)) return undefined
+  if (!isOn('docs.sources') || !mayListen(record)) return undefined
   const folder = isFolder(record), own = looked?.get(record.id), at = folder ? own && { at: own, file: '' } : listeningOf(record, looked)
   if (!at) return {
     items: [{ value: 'listen-to', label: folder ? 'Listen to a folder…' : 'Listen to a file…', icon: <FolderSync size={14} /> }],

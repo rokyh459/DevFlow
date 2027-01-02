@@ -42,6 +42,8 @@ export interface BaseProps<T extends string> {
   icon?: ReactNode
   /** Words before the value on the closed button ("Status: Open"); the button shows just these when nothing is picked. */
   prefix?: string
+  /** A row under the list that is always in view: it makes a new option. `typed` is what was searched for. */
+  onAdd?: { label: string; run: (typed: string) => void }
   'aria-describedby'?: string
   'aria-invalid'?: boolean | 'true' | 'false'
 }

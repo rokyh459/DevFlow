@@ -61,4 +61,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const update = findUpdate(process.argv[2], app)
     if (update) { replaceApp(update.dir, app); log(`updated itself to ${update.version} from ${update.dir}`) }
   } catch (error) { log(`could not update itself: ${error.message}`) }
+  try {
+    // Loaded only now, so it is the new helper's, with the new helper's text.
+    const { refreshSkills } = await import('./skill.js')
+    for (const dir of refreshSkills()) log(`updated the skill in ${dir}`)
+  } catch (error) { log(`could not update the skill: ${error.message}`) }
 }

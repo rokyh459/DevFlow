@@ -107,6 +107,6 @@ export function addStart({ add, write }: Builder, host: ToolHost) {
       host.openPage(to)
       return { ok: true }
     })
-  add('guide', 'How to write it', 'How DevFlow docs, roadmaps and handoffs are written. Read "docs" before your first doc: it has the templates and blocks every doc must use; "pages" before a web-page doc: the kit every page is built with; "google" before tying projects and tasks to Gmail, Calendar or Drive; "github" for everything repo_read and repo_write can do in a repo.',
-    z.object({ topic: z.enum(['docs', 'pages', 'roadmap', 'handoff', 'google', 'github']) }).strict(), READ, async ({ topic }) => GUIDES[topic])
+  add('guide', 'How to write it', 'How DevFlow docs, roadmaps and handoffs are written. Read "docs" before your first doc: it has the templates and blocks every doc must use; "pages" before a web-page doc: the kit every page is built with; "files" to pull a folder onto this computer and keep it in sync; "google" before tying projects and tasks to Gmail, Calendar or Drive; "github" for all that repo_read and repo_write can do; "suggestions" when DevFlow took too many calls.',
+    z.object({ topic: z.enum(['docs', 'pages', 'roadmap', 'handoff', 'files', 'google', 'github', 'suggestions']) }).strict(), READ, async ({ topic }) => GUIDES[topic])
 }

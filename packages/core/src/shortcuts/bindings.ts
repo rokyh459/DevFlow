@@ -78,7 +78,7 @@ export function readStored(raw: unknown): Stored {
     (/^[\w./-]{1,60}$/.test(id) && (keys === null || (Array.isArray(keys) && keys.length <= 4 && keys.every(k => typeof k === 'string' && isKeys(k)))) ? [[id, keys && [...new Set(keys as string[])]]] : [])))
 }
 export const overridesOf = (stored: Stored): Overrides => Object.fromEntries(Object.entries(stored).filter((e): e is [string, string[]] => !!e[1]))
-/** The new ones, with null for those that are gone: the backup merges setting by setting, and one that is missing says nothing. */
+/** The new ones, with null for those that are gone: the backup merges setting by setting, and one that is missing says nothing where they weren’t the same before. */
 export const toStore = (before: Stored, next: Overrides): Stored => ({ ...Object.fromEntries(Object.keys(before).map(id => [id, null])), ...next })
 
 /** The strokes other ones can follow, with how many shortcuts start there: C, G and the like. */

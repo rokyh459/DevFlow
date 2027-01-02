@@ -3,6 +3,7 @@ import { COMMANDS } from '@devflow/core/shortcuts/commands'
 import { strokesOf } from '@devflow/core/shortcuts/keys'
 import { FakeGoogle, SCOPES } from '../support/fakeGoogle'
 import { expect, test } from '../support/fixtures'
+import { start as startMoney } from '../support/money'
 import { seed } from '../support/seed'
 
 /** Every shortcut DevFlow comes with, pressed once: what it does, with projects, GitHub and Google there. */
@@ -55,12 +56,15 @@ const WINDOW: Record<string, RegExp> = {
   'new.gdoc': /Google Doc/, 'new.gsheet': /Google Sheet/, 'new.repo': /repo/i, 'new.board': /board/i, 'new.skill': /skill/i, 'new.status': /status/i,
 }
 test('everything can be made, in the project that is open', async ({ app }) => {
+  await startMoney(app)
   await each(all(id => id.startsWith('new.')), async c => {
     await go(app, relay)
     await expect(app.locator('.page h1').first()).toBeVisible()
     await press(app, c.keys)
     // A request is written on the API page, not in a window.
     if (c.id === 'new.request') { await expect(app).toHaveURL(/#\/api\?.*request=/); return away(app) }
+    // Without a master password there is nothing to write in yet: it starts with that.
+    if (c.id === 'new.password') return expect(app.getByRole('button', { name: 'Set a master password' })).toBeVisible()
     await expect.poll(async () => (await names(app)).join(), { timeout: 8000 }).toMatch(WINDOW[c.id] ?? new RegExp(c.label.replace('New ', ''), 'i'))
     if (SHOTS) { await app.waitForTimeout(400); await app.screenshot({ path: `${SHOTS}/${c.id}.png` }) }
     // Ready to write in, so the next key is text.
@@ -98,6 +102,7 @@ test('the general ones', async ({ app }) => {
     'page.find': async () => { await expect.poll(() => app.evaluate(() => (document.activeElement as HTMLInputElement).tagName)).toBe('INPUT') },
     focus: async () => { await expect.poll(async () => (await names(app)).join()).toMatch(/focus/i) },
     sync: async () => { await expect(app.getByText(/backed up|up to date|Nothing to|Synced/i).first()).toBeVisible() },
+    'passwords.lock': async () => { await expect(app.getByText('Passwords is locked')).toBeVisible() },
     theme: async () => { await expect(app.locator('html')).toHaveAttribute('data-theme', 'dark') },
     'edit-sidebar': async () => { await expect(app.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /Done|Save/ })).toBeVisible() },
   }

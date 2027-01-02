@@ -5,7 +5,8 @@ import { deserializeRecord, parsePath, pathFor, serializeRecord } from '@devflow
 /** Something changed here that the backup doesn't have yet. */
 export interface Pending { type: EntityType; id: string; title: string; what: 'new' | 'changed' | 'trashed' | 'deleted'; projectId: string | null; at: string }
 
-const titleOf = (type: EntityType, r: Record<string, unknown>) => String(r[ENTITY_META[type].titleField] || `Untitled ${ENTITY_META[type].label.toLowerCase()}`)
+const titleOf = (type: EntityType, r: Record<string,
+  unknown>) => String(r[ENTITY_META[type].titleField] || `${ENTITY_META[type].titleField ? 'Untitled' : 'A'} ${ENTITY_META[type].label.toLowerCase()}`)
 
 /** Records that differ from what this computer and the backup last agreed on, the latest change first. */
 export async function pendingChanges(): Promise<Pending[]> {

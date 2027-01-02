@@ -30,7 +30,8 @@ describe('the catalog', () => {
   })
   it('names only what exists', () => {
     const real = {
-      commands: COMMANDS.map(c => c.id), kinds: KINDS.map(k => k.kind), pages: [...NAV.map(n => n.path), 'routine/run/x', 'projects/x', 'skills/x', 'databases/x', 'caches/x', 'storage/x', 'inbox/docs/x', 'add', 'google', ...['gmail', 'calendar', 'drive', 'docs', 'photos'].map(x => `google/${x}/x`), 'bug', 'inspect'],
+      commands: COMMANDS.map(c => c.id), kinds: KINDS.map(k => k.kind), pages: [...NAV.map(n => n.path), 'routine/run/x', 'projects/x', 'skills/x', 'databases/x', 'caches/x', 'storage/x', 'inbox/docs/x', 'add', 'google', ...['gmail', 'calendar', 'drive', 'docs', 'photos'].map(x => `google/${x}/x`),
+        'bug', 'inspect'],
       settings: [...SETTINGS_SECTIONS.map(s => s.id as string), ...Object.keys(MOVED_SETTINGS)], records: ENTITY_TYPES as readonly string[], tools: agentTools({ openPage() {} }).map(t => t.name),
     }
     for (const m of MODULES) for (const list of Object.keys(real) as (keyof typeof real)[]) for (const id of m[list] ?? [])

@@ -1,15 +1,21 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Menu } from './Menu'
+import { useTabDrag } from './tabDrag'
 
 export type TabItem = { href: string; label: string; current: boolean; count?: number }
 
 /**
  * Links that switch the view under a page header. The underline slides to the open one. `fold`: those that don't fit go
- * in a More menu, never the open one; otherwise the row slides sideways.
+ * in a More menu, never the open one; otherwise the row slides sideways. `waiting`: its counts aren't here yet, see ui.css.
+ * `onMove`: they can be dragged into another order. It gets a label, and the one it is put after (null: it is first now).
  */
-export function TabNav({ items, label, fold }: { items: TabItem[]; label: string; fold?: boolean }) {
+export function TabNav({ items: given, label, fold, waiting, onMove }: {
+  items: TabItem[]; label: string; fold?: boolean; waiting?: boolean; onMove?: (label: string, after: string | null) => void
+}) {
   const nav = useRef<HTMLElement>(null)
+  const { shown, held, on } = useTabDrag(nav, given.map(i => i.label), onMove)
+  const items = shown.map(name => given.find(i => i.label === name)!)
   const [bar, setBar] = useState<{ x: number; w: number } | null>(null)
   const [away, setAway] = useState<ReadonlySet<string>>(new Set())  // labels of the tabs in the menu
   const moved = useRef(false)
@@ -41,9 +47,11 @@ export function TabNav({ items, label, fold }: { items: TabItem[]; label: string
   useLayoutEffect(() => { if (bar) requestAnimationFrame(() => { moved.current = true }) }, [bar !== null])
   const more = items.filter(i => away.has(i.label))
   return (
-    <nav ref={nav} className="tabs tab-nav" aria-label={label} data-fold={fold || undefined}>
+    <nav ref={nav} className="tabs tab-nav" aria-label={label} data-fold={fold || undefined} data-wait={waiting || undefined} {...on}>
       {items.map(i => (
-        <a key={i.label} href={i.href} data-tab data-away={away.has(i.label) || undefined} aria-current={i.current ? 'page' : undefined}>
+        <a key={i.label} href={i.href} data-tab={i.label} data-away={away.has(i.label) || undefined} data-lifted={held === i.label || undefined}
+          aria-keyshortcuts={onMove && 'Shift+ArrowLeft Shift+ArrowRight'}
+          aria-current={i.current ? 'page' : undefined}>
           <span className="tab-label">{i.label}</span>
           {!!i.count && <span className="tab-count" aria-label={`, ${i.count}`}>{i.count > 99 ? '99+' : i.count}</span>}
         </a>

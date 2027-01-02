@@ -68,37 +68,40 @@ describe('Approvals', () => {
   })
 })
 
-describe('pinned projects', () => {
+it('Money comes under the routine, wherever that is, and only once', async () => {
+  vi.unstubAllGlobals()
+  const layout = { version: 16, sections: [{ id: 'mine', name: 'Mine', items: ['home'] }, { id: 'routine', name: 'Day', items: ['routine'] }, { id: 'projects', name: '', items: [] }], labels: {}, hidden: [], folded: [] }
+  const { sections } = await open(layout)
+  expect(sections.map(g => g.id)).toEqual(['mine', 'routine', 'money', 'projects'])
+  expect(sections[2].items).toEqual(['expenses', 'expenses/transactions'])
+  expect((await open({ ...layout, sections, version: 17 })).sections.filter(g => g.id === 'money')).toHaveLength(1)
+})
+
+describe('Money on fewer pages', () => {
   beforeEach(() => { vi.unstubAllGlobals() })
-  const [A, B, C] = ['projects/a', 'projects/b', 'projects/c']
-  const layout = { version: 15, sections: [{ id: 'top', name: '', items: ['home'] }, { id: 'projects', name: 'Your projects', items: [A, B, C] }], labels: {}, hidden: [], folded: [] }
-  const load = async (pins: string[]) => {
-    await open(layout)
-    const { useNavLayout } = await import('@devflow/kit/routing/useNavLayout')
-    useNavLayout.getState().setProjects([A, B, C], pins)
-    return { get: useNavLayout.getState, projects: () => useNavLayout.getState().sections.find(g => g.id === 'projects')!.items }
+  const four = ['expenses', 'expenses/plan', 'expenses/goals', 'expenses/transactions']
+  const at = async (items: string[], hidden: string[] = [], labels = {}, version = 18) => {
+    const layout = await open({ version, sections: [{ id: 'top', name: '', items: ['home'] }, { id: 'money', name: 'Cash', items }], labels, hidden, folded: [] })
+    return { ...layout, money: layout.sections.find(g => g.id === 'money')! }
   }
-  it('come first in their group', async () => {
-    expect((await load([C])).projects()).toEqual([C, A, B])
+  it('has the names it had, from every version', async () => {
+    const six = ['expenses', 'expenses/overview', 'expenses/plan', 'expenses/transactions', 'expenses/goals', 'expenses/reports']
+    for (const [items, version] of [[four, 18], [six, 17]] as const) {
+      const { money, labels } = await at([...items], [], { expenses: 'Day by day' }, version)
+      expect([money.name, money.items, labels]).toEqual(['Cash', ['expenses', 'expenses/transactions'], { expenses: 'Day by day' }])
+    }
   })
-  it('stay above the others wherever something is dropped', async () => {
-    const { get, projects } = await load([C])
-    get().dropItem(B, 'projects', null)
-    expect(projects()).toEqual([C, B, A])
-    get().dropItem(C, 'projects', A)
-    expect(projects()).toEqual([C, B, A])
+  it('is hidden only when all of them were', async () => {
+    const some = await at(['expenses/plan'], ['expenses', 'expenses/goals', 'expenses/transactions'])
+    expect([some.money.items, some.hidden]).toEqual([['expenses'], ['expenses/transactions']])
+    const none = await at([], four)
+    expect([none.money.items, none.hidden]).toEqual([[], ['expenses', 'expenses/transactions']])
   })
-  it('are stepped over by the keyboard: the first of the others goes on to the group above', async () => {
-    const { get, projects } = await load([C])
-    get().nudgeItem(A, -1)
-    expect(projects()).toEqual([C, B])
-    expect(get().sections[0].items.at(-1)).toBe(A)
-  })
-  it('groups are dropped after another, or first', async () => {
-    const { get } = await load([])
-    get().dropSection('projects', null)
-    expect(get().sections.map(g => g.id).slice(0, 2)).toEqual(['projects', 'top'])
-    get().dropSection('projects', 'top')
-    expect(get().sections.map(g => g.id).slice(0, 2)).toEqual(['top', 'projects'])
+  it('has Transactions under Expenses, wherever that was moved, and hidden with it', async () => {
+    expect((await at(['expenses'], [], {}, 19)).money.items).toEqual(['expenses', 'expenses/transactions'])
+    const moved = await open({ version: 19, sections: [{ id: 'top', name: '', items: ['expenses', 'home'] }], labels: {}, hidden: [], folded: [] })
+    expect(moved.sections[0].items.slice(0, 3)).toEqual(['expenses', 'expenses/transactions', 'home'])
+    const gone = await at([], ['expenses'], {}, 19)
+    expect([gone.money.items, gone.hidden]).toEqual([[], ['expenses', 'expenses/transactions']])
   })
 })

@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Minus, PanelRight, PictureInPicture2, X } from 'lucide-react'
+import { Maximize2, Minimize2, Minus, PanelRight, PictureInPicture2, X } from 'lucide-react'
 import { reducedMotion, returnFocus } from '../core'
 import { IconButton } from '../Button'
 import { type Win, useWindows, MIN, EDGE, set, NARROW, keepIn, SIDE, setSideWidth, raise, move, minimizeWindow, closeWindow } from './store'
@@ -55,6 +55,19 @@ export function WindowFrame({ win: w, front, sideWidth }: { win: Win; front: boo
     return () => anim.cancel()
   }, [w.closing])
 
+  // It grows out of where it was, and goes back there.
+  const before = useRef<DOMRect | null>(null)
+  const fill = () => { before.current = ref.current!.getBoundingClientRect(); set(id, { filled: !w.filled }) }
+  useLayoutEffect(() => {
+    const from = before.current, el = ref.current!
+    before.current = null
+    if (!from || reducedMotion()) return
+    const to = el.getBoundingClientRect()
+    const anim = el.animate([{ transformOrigin: '0 0', transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})` }, { transformOrigin: '0 0', transform: 'none' }],
+      { duration: 250, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' })
+    return () => anim.cancel()
+  }, [w.filled])
+
   /** Follows the pointer until it's let go. */
   const follow = (kind: 'move' | 'size', el: HTMLElement, e: React.PointerEvent, change: (dx: number, dy: number, at: PointerEvent) => void) => {
     if (e.button !== 0) return
@@ -84,7 +97,7 @@ export function WindowFrame({ win: w, front, sideWidth }: { win: Win; front: boo
   const drag = (e: React.PointerEvent<HTMLElement>) => {
     const bar = (e.target as HTMLElement).closest<HTMLElement>('.win-bar')
     // What a panel puts in the bar only bubbles to here, not to the bar. Text being edited there is left alone.
-    if (!bar || !e.currentTarget.contains(bar) || (e.target as HTMLElement).closest('.win-tools, input, textarea') || e.button !== 0 || matchMedia(NARROW).matches) return
+    if (!bar || !e.currentTarget.contains(bar) || (e.target as HTMLElement).closest('.win-tools, input, textarea') || e.button !== 0 || w.filled || matchMedia(NARROW).matches) return
     const at = e.currentTarget.getBoundingClientRect()
     const grip = { x: side ? Math.min((e.clientX - at.left) * (w.width / at.width), w.width - 24) : e.clientX - at.left, y: e.clientY - at.top }
     // It takes a real pull, so a click on something in the bar stays a click.
@@ -100,7 +113,7 @@ export function WindowFrame({ win: w, front, sideWidth }: { win: Win; front: boo
   /** On the title bar: arrows move it, with Shift they resize it. */
   const steer = (e: React.KeyboardEvent) => {
     const [dx, dy] = { ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] }[e.key] ?? []
-    if (e.target !== e.currentTarget || dx === undefined || dy === undefined) return
+    if (e.target !== e.currentTarget || w.filled || dx === undefined || dy === undefined) return
     e.preventDefault()
     if (e.shiftKey) size(dx ? 'e' : 's', dx, dy, ref.current!.getBoundingClientRect())
     else set(id, keepIn(w.x + dx, w.y + dy, w.width))
@@ -127,7 +140,7 @@ export function WindowFrame({ win: w, front, sideWidth }: { win: Win; front: boo
   }, [drawn])
 
   return (
-    <section ref={ref} data-window={id} data-private={w.private || undefined} data-drawing={drawn ? undefined : ''} role={side ? 'complementary' : 'dialog'} aria-label={w.title} tabIndex={-1} className="win" data-place={w.place} data-still={still || undefined}
+    <section ref={ref} data-window={id} data-private={w.private || undefined} data-drawing={drawn ? undefined : ''} role={side ? 'complementary' : 'dialog'} aria-label={w.title} tabIndex={-1} className="win" data-place={w.place} data-filled={w.filled || undefined} data-still={still || undefined}
       data-front={front || undefined} data-minimized={w.minimized || undefined} data-busy={busy ?? undefined}
       style={side ? { width: sideWidth, zIndex: w.z } : { left: w.x, top: w.y, width: w.width, height: w.height ?? undefined, maxHeight: `calc(100dvh - ${w.y + EDGE}px)`, zIndex: w.z }}
       onPointerDown={drag} onPointerDownCapture={() => raise(id)} onFocusCapture={() => raise(id)}>
@@ -141,6 +154,7 @@ export function WindowFrame({ win: w, front, sideWidth }: { win: Win; front: boo
           <IconButton small className="win-place" label={side ? 'Pop out into a window' : 'Put at the side'} onClick={() => move(id, side ? 'float' : 'side')}>
             {side ? <PictureInPicture2 size={15} /> : <PanelRight size={15} />}
           </IconButton>
+          {w.big && <IconButton small label={w.filled ? 'Leave full screen' : 'Full screen'} onClick={fill}>{w.filled ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</IconButton>}
           <IconButton small label="Minimize" onClick={() => minimizeWindow(id)}><Minus size={16} /></IconButton>
           <IconButton small label="Close" onClick={() => askToClose(id)}><X size={16} /></IconButton>
         </div>

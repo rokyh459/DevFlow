@@ -1,4 +1,4 @@
-import { Archive, Bell, Blocks, Bot, Boxes, CircleUser, FileText, Github, HardDrive, Keyboard, Palette, Plug, Repeat, Trash2 } from 'lucide-react'
+import { Archive, Bell, Blocks, Bot, Boxes, CircleUser, FileText, Github, HardDrive, Keyboard, KeyRound, Palette, Plug, Repeat, Trash2, Wallet } from 'lucide-react'
 import { screens } from '../backend'
 
 /** Settings, a page for each part of it, under the heading it belongs to. `find`: what else it is looked for by. */
@@ -10,6 +10,8 @@ export const SETTINGS_SECTIONS = [
   { id: 'workspace', group: 'Workspace', label: 'General', icon: Boxes, find: 'workspace name logo color delete switch status statuses todo done' },
   { id: 'modules', group: 'Workspace', label: 'Modules', icon: Blocks, find: 'features turn on off hide parts plugins' },
   { id: 'routine', group: 'Features', label: 'Routine', icon: Repeat, find: 'habits day week' },
+  { id: 'expenses', group: 'Features', label: 'Expenses', icon: Wallet, find: 'money currency accounts categories rates' },
+  { id: 'passwords', group: 'Features', label: 'Passwords', icon: KeyRound, find: 'master password recovery key lock categories security' },
   { id: 'docs', group: 'Features', label: 'Docs', icon: FileText, find: 'listen files folders this computer check how often default source sync' },
   { id: 'connections', group: 'Connections', label: 'Google', icon: Plug, find: 'connections gmail calendar drive docs sheets photos contacts connect' },
   { id: 'agents', group: 'Connections', label: 'AI agents', icon: Bot, find: 'mcp claude codex permissions approvals' },

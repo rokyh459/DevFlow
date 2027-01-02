@@ -29,7 +29,7 @@ export async function openResult(url: string) {
   if (now().page === page) return
   set({ ...NOTHING, page, busy: now().busy })
   const was = await resultOf(url)
-  if (was && now().page === page && !now().found) set({ last: { at: was.at, count: Object.values(was.counts).reduce((a, n) => a + n, 0) }, hand: was.hand })
+  if (was && now().page === page && !now().found) set({ last: was.counts && { at: was.at, count: Object.values(was.counts).reduce((a, n) => a + n, 0) }, hand: was.hand })
 }
 
 /** What has to be looked up in the page, or it isn't the page any more. */
@@ -63,7 +63,7 @@ export const check = () => during('page', async (tabId, url, page) => {
   const all = [...fromAxe(rules), ...checkSeo(facts, site), ...checkSpeed(speed), ...checkSafety(safety, headers), ...(tried?.found ? [tried.found] : [])]
   const found = worstFirst(all), links = tried?.checked ?? null, counts = counted(found, links), was = await resultOf(url), hand = was?.hand ?? []
   await keepResult(url, { at: Date.now(), counts, hand })
-  return { found, change: was && compare(was.counts, counts), last: null, hand, speed: measures(speed), links }
+  return { found, change: was?.counts ? compare(was.counts, counts) : null, last: null, hand, speed: measures(speed), links }
 })
 
 export const checkLinks = () => during('links', async (tabId, url) => {
@@ -77,7 +77,7 @@ export const checkLinks = () => during('links', async (tabId, url) => {
 export async function tickHand(id: string, on: boolean) {
   const { url } = useWatch.getState(), hand = [...now().hand.filter(h => h !== id), ...(on ? [id] : [])], was = await resultOf(url)
   set({ hand })
-  if (was) await keepResult(url, { ...was, hand })
+  await keepResult(url, { at: Date.now(), counts: null, ...was, hand })
 }
 /** false: it is gone, or hidden now. */
 export const show = async (at: string[]) => {

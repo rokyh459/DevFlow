@@ -2,11 +2,12 @@
   "manifest_version": 3,
   "name": "DevFlow",
   "description": "Plan projects around their GitHub repos: roadmaps, tasks, notes and docs, backed up to your own private repo. AI agents can work in it too.",
-  "version": "0.59.5",
+  "version": "0.66.0",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",
     "unlimitedStorage",
+    "clipboardWrite",
     "alarms",
     "contextMenus",
     "notifications",
@@ -61,7 +62,7 @@
     }
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; frame-src 'self' blob: https:; img-src 'self' data: blob: https:",
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; frame-src 'self' blob: https:; img-src 'self' data: blob: https:",
     "sandbox": "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads; default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; script-src * data: blob: 'unsafe-inline' 'unsafe-eval'; style-src * data: blob: 'unsafe-inline'; img-src * data: blob:; font-src * data: blob:; media-src * data: blob:; connect-src * data: blob:; frame-src * data: blob:; worker-src * data: blob:"
   },
   "sandbox": {

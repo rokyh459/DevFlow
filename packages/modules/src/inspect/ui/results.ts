@@ -1,12 +1,10 @@
-import { cleanUrl } from '@devflow/core/bug/report'
 import type { Counts } from '@devflow/core/inspect/found'
-import { hostOf } from './watch'
+import { hostOf, pageOf } from './address'
 
 /** The last check of each page: what was wrong and how often, and what was tested by hand. Never what is on the page. */
-export interface Result { at: number; counts: Counts; hand: string[] }
+export { pageOf }
+export interface Result { at: number; /** null: only tested by hand so far. */ counts: Counts | null; hand: string[] }
 const KEY = 'inspect.results', PAGES = 100
-/** A page is the same one wherever it was scrolled to. */
-export const pageOf = (url: string) => cleanUrl(url).split('#')[0]
 
 const all = async () => ((await chrome.storage.local.get(KEY))[KEY] ?? {}) as Record<string, Result>
 let turn: Promise<unknown> = Promise.resolve()

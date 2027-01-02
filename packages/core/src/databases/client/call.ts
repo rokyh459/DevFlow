@@ -16,8 +16,16 @@ export class DbError extends Error {
 export type Target = Pick<DbServer, 'engine' | 'host' | 'port' | 'user' | 'password' | 'database' | 'tls' | 'srv' | 'bucket' | 'readOnly' | 'container'>
 export const wire = (s: Target): Target => ({ engine: s.engine, host: s.host, port: s.port, user: s.user, password: s.password, database: s.database, tls: s.tls, srv: s.srv, bucket: s.bucket, readOnly: s.readOnly, container: s.container })
 
-/** One request to the helper, from any page: the databases' own, and those of project folders (core/local). */
-export async function send<T>(request: Record<string, unknown> & { op: string }, fresh = false): Promise<T> {
+type Request = Record<string, unknown> & { op: string }
+let direct: ((request: Request, fresh: boolean) => Promise<unknown>) | null = null
+/** The background worker holds the connection to the helper, and Chrome never delivers a message to whoever sent it: there, requests go straight to it. */
+export const askHelperWith = (ask: typeof direct) => { direct = ask }
+
+/** One request to the helper, from any page or the worker: the databases' own, and those of project folders (core/local). */
+export async function send<T>(request: Request, fresh = false): Promise<T> {
+  if (direct) {
+    try { return await direct(request, fresh) as T } catch (e) { throw new DbError((e as Error).message, (e as Partial<DbError>).code ?? 'failed') }
+  }
   if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) throw new DbError('This works in the DevFlow extension.', 'no-helper')
   const answer = await chrome.runtime.sendMessage({ type: 'devflow:db', request, fresh }).catch((e: Error) => ({ ok: false, error: e.message }))
   if (!answer?.ok) throw new DbError(answer?.error ?? 'DevFlow’s background worker didn’t answer.', 'failed')
@@ -26,7 +34,7 @@ export async function send<T>(request: Record<string, unknown> & { op: string },
 }
 
 /** Work that takes as long as there is data: the helper starts it and is asked how it is doing until it ends. */
-async function run<T>(request: Record<string, unknown> & { op: string }, say?: (step: string) => void): Promise<T> {
+async function run<T>(request: Request, say?: (step: string) => void): Promise<T> {
   const { job } = await send<{ job: string }>(request)
   for (let step = ''; ;) {
     const now = await send<{ step: string; done: boolean; result?: T; error?: string }>({ op: 'job', server: request.server, job, step })

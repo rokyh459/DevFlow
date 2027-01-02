@@ -1,4 +1,4 @@
-import { DownloadCloud, Timer, Trash2 } from 'lucide-react'
+import { DownloadCloud, HardDriveDownload, Timer, Trash2 } from 'lucide-react'
 import { getUsual, LISTEN_EVERY, setUsual, USUAL_KEY, WHEN_GONE, type Usual } from '@devflow/core/local/sources'
 import { useStored } from '@devflow/kit/data/format'
 import { useBusy } from '@devflow/kit/data/hooks'
@@ -8,7 +8,7 @@ import { SetGroup, SetRow, SetSection } from '@devflow/ui/SettingRows'
 import { everyOptions, goneOptions } from './sources/words'
 import './sources/sources.css'
 
-const FIRST: Usual = { every: LISTEN_EVERY[0], auto: false, gone: WHEN_GONE[0] }
+const FIRST: Usual = { every: LISTEN_EVERY[0], auto: false, autoWrite: false, gone: WHEN_GONE[0] }
 
 /** Settings → Docs: how the files and folders are followed that docs listen to, unless one has its own choice. */
 export function DocsPanel() {
@@ -26,6 +26,10 @@ export function DocsPanel() {
         </SetRow>
         <SetRow id="docs-apply" icon={<DownloadCloud size={16} />} title="Apply changes automatically" hint="Except conflicts" onReset={reset('Apply changes automatically', 'auto')}>
           {usual && <Switch label="Apply changes automatically" checked={usual.auto} disabled={busy} onChange={auto => set({ auto })} />}
+        </SetRow>
+        <SetRow id="docs-write" icon={<HardDriveDownload size={16} />} title="Update files automatically" hint="When their doc changes in DevFlow. Except conflicts"
+          onReset={reset('Update files automatically', 'autoWrite')}>
+          {usual && <Switch label="Update files automatically" checked={usual.autoWrite} disabled={busy} onChange={autoWrite => set({ autoWrite })} />}
         </SetRow>
         <SetRow id="docs-gone" icon={<Trash2 size={16} />} title="When a file is deleted" onReset={reset('When a file is deleted', 'gone')}>
           {usual && <Select size="s" className="source-every" searchable={false} label="What to do with deleted files by default" value={usual.gone} disabled={busy}

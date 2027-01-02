@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { loadFlags } from '@devflow/core/modules/flags'
 import { openSettings, useRoute } from '@devflow/kit/routing/router'
 import { Button, cx, ScrollArea, WindowPanel } from '@devflow/ui'
+import { SETTINGS_HEIGHT } from '../../shell/settingsHeight'
 import { SettingsNav } from './Nav'
 import { SettingsPanel, useGo, useSettingsSection } from './Panel'
 
@@ -20,7 +21,7 @@ export function InWindow() {
   // Where there is only room for one of the two (settings.css).
   const [list, setList] = useState(atFirst), go = (place: string) => { setList(false); open(place) }
   return (
-    <WindowPanel label="Settings" name={`Settings: ${current.label}`} className="set-window" bare width={960} height={672}>
+    <WindowPanel label="Settings" name={`Settings: ${current.label}`} className="set-window" bare width={960} height={SETTINGS_HEIGHT}>
       <ScrollArea className={cx('set-window-side', list && 'shown')} innerClassName="set-window-list" focusable={false}><SettingsNav current={current.id} focus={atFirst} go={go} /></ScrollArea>
       <ScrollArea className={cx('set-window-main', !list && 'shown')} innerClassName="set-window-page" focusable={false}><Button size="s" variant="ghost" className="set-window-back" icon={<ChevronLeft size={15} />} onClick={() => setList(true)}>All settings</Button>
         <SettingsPanel section={current.id} {...{ at, go, again }} /></ScrollArea>

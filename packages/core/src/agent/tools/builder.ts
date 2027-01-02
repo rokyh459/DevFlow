@@ -4,15 +4,15 @@ import type { JsonSchema } from './jsonSchema'
 import type { AnyRecord, Doc, Task } from '../../model/schemas'
 import { toSchema, recordSchema, lines, signature } from './shape'
 import { ActionError, execute, getAction } from '../../actions/registry'
-import { resolveIds, WAIT_MS } from './ids'
-import { news, answer } from './tell'
+import { askPerson } from './ask'
+import { resolveIds } from './ids'
+import { news } from './tell'
 import { db } from '../../database/db'
 import { taskKey } from '../../model/plan'
 import { erdBlocks, erdFromAgent } from '../../erd/block'
 import { erdState } from '../erd'
 import { checkDoc } from '../../docs/validate'
 import { fromAgent } from '../../drawing/agents'
-import { requestRepoActions, waitForApproval } from '../../actions/repoActions'
 
 interface Extra { prepare?: (input: Sent, agent: Agent) => Promise<{ input: Sent; drawn: string[] }>; quiet?: boolean; hidden?: boolean }
 export interface GateDef { name: string; description: string; input: z.ZodType }
@@ -111,8 +111,7 @@ export function createBuilder() {
         if (!checked.success) throw new ActionError(`${c.action}: ${checked.error.issues.map(i => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ')}. It takes ${signature(def)}.`)
         changes.push({ action: c.action, input })
       }
-      const out = await requestRepoActions(changes, { agent: agent.name, session: agent.session })
-      return out.state === 'done' ? { status: 'done', results: out.results, summary: out.summary } : answer(await waitForApproval(out.approvalId, WAIT_MS))
+      return askPerson(changes, agent)
     },
   })
 

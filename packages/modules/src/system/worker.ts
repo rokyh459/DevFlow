@@ -2,13 +2,16 @@ import { later } from '@devflow/core/each'
 import { isOn } from '@devflow/core/modules/flags'
 import type { WorkerPart } from '@devflow/core/modules/worker'
 import { captureWorker } from '../capture/worker'
+import { deploymentsWorker } from '../deployments/worker'
 import { docsWorker } from '../docs/worker'
+import { expensesWorker } from '../expenses/worker'
 import { inspectWorker } from '../inspect/worker'
+import { noDates, passwordsWorker } from '../passwords/worker'
 import { routineWorker } from '../routine/worker'
 import { tasksWorker } from '../tasks/worker'
 
 /** What the modules that are on do in the background. Called in the workspace the work is for, with its flags read. */
-const PARTS: WorkerPart[] = [tasksWorker, docsWorker, routineWorker, inspectWorker, captureWorker]
+const PARTS: WorkerPart[] = [tasksWorker, deploymentsWorker, docsWorker, routineWorker, expensesWorker, passwordsWorker, inspectWorker, captureWorker]
 
 const every = <K extends keyof WorkerPart>(what: K) => PARTS.flatMap(p => (p[what] ?? []) as NonNullable<WorkerPart[K]>[number][]).filter(x => isOn(x.module))
 /** One that fails doesn't keep the others from their turn. */
@@ -16,6 +19,8 @@ const each = async <T extends object>(list: T[], name: (x: T) => string, run: (x
   for (const x of list) await run(x).catch(e => console.warn(`[DevFlow] ${name(x)}:`, (e as Error).message))
 }
 
+/** What a module that is off leaves behind, where it promised not to. */
+export const tidyOff = () => noDates().catch(e => console.warn('[DevFlow] password reminders:', (e as Error).message))
 export const tickModules = (o: { read: boolean }) => each(every('tick'), x => x.name, x => x.run(o))
 export const followModules = (tables: string[] | undefined) => {
   for (const f of every('follow')) if (!tables || tables.some(t => f.tables.includes(t))) later(f.key, f.delay, async () => { if (isOn(f.module)) await f.run() })

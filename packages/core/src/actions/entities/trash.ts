@@ -10,7 +10,7 @@ async function withTrashed(ids: string[]) {
   const out = new Set(ids)
   for (let size = -1; size !== out.size;) {
     size = out.size
-    for (const r of rows) if ([r.projectId, r.parentId, r.taskId, r.folderId, r.routineId].some(id => id && out.has(id) && at.get(id) === r.deletedAt)) out.add(r.id)
+    for (const r of rows) if ([r.projectId, r.parentId, r.taskId, r.folderId, r.routineId, r.placeId].some(id => id && out.has(id) && at.get(id) === r.deletedAt)) out.add(r.id)
   }
   return [...out]
 }

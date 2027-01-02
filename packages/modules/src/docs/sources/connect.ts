@@ -4,8 +4,8 @@ import { newId } from '@devflow/core/model/ids'
 import type { Doc, Folder } from '@devflow/core/model/schemas'
 import { act } from '@devflow/kit/data/hooks'
 import { inTurns } from './apply'
-import { isFolder } from './check'
 import { versionOfDoc } from './content'
+import { listen } from './listen'
 
 /** More files by themselves are better chosen as their folder: each is looked at by itself from then on. */
 const MOST = 100
@@ -51,13 +51,6 @@ export async function addFrom(paths: string[], place: { projectId: string | null
   return { ids: all.map(a => a.id), folders: made.folders.map(f => f.folder), big: seen.reduce((n, s) => n + s.big, 0), deaf }
 }
 
-/** A doc or folder that is here already listens to a file or folder. What differs is asked about, nothing is taken over by itself. */
-export async function listenTo(record: Doc | Folder, path: string): Promise<void> {
-  const want = isFolder(record) ? 'folder' : 'file', look = newId()
-  try { if ((await sources.link(look, path)).kind !== want) throw new Error(want === 'folder' ? 'Choose a folder.' : 'Choose a file.') } finally { await sources.unlink(look) }
-  const { path: real } = await sources.link(record.id, path)
-  // So that the other computers know it listens, and can say where theirs is.
-  if (isFolder(record) || record.source) return
-  const source = { folder: null, path: nameOf(real.replace(/\\/g, '/')) }
-  await act('source.mark', { items: [{ docId: record.id, source }] }, { quiet: true, undo: false, throws: true })
-}
+/** A doc or folder that is here already listens to a file or folder, as the person on a page chose. */
+export const listenTo = (record: Doc | Folder, path: string) =>
+  listen(record, path, async (name, input) => (await act(name, input, { quiet: true, undo: false, throws: true }))!)
