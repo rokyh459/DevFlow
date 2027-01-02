@@ -1,6 +1,7 @@
 import { nextNumber } from '@devflow/core/actions/entities/shared'
 import { nowIso, uniqueKey } from '@devflow/core/model/ids'
 import { db } from '@devflow/core/database/db'
+import { type Gone, settlePlaces } from './places'
 
 /**
  * Two computers can give the same number or key to different things while offline. The older one keeps it;
@@ -36,9 +37,15 @@ export async function settleKeys(): Promise<{ table: 'projects' | 'tasks'; id: s
   return changed
 }
 
-/** Settle them if there is anything to settle. */
-export async function settleIfNeeded() {
+/** Only looked at first, as a transaction over everything makes the rest wait. */
+export async function settlePlacesIfNeeded(gone?: Gone) {
+  if ((await settlePlaces(gone, true)).length) await db.transaction('rw', db.tables, async () => { await settlePlaces(gone) })
+}
+
+/** Settle them, and what lost its place, if there is anything to settle. */
+export async function settleIfNeeded(gone?: Gone) {
   const twice = (list: unknown[]) => new Set(list).size !== list.length
+  await settlePlacesIfNeeded(gone)
   const [projects, tasks] = await Promise.all([db.projects.toArray(), db.tasks.toArray()])
   if (twice(projects.map(p => p.key)) || twice(tasks.filter(t => t.number && t.projectId).map(t => `${t.projectId}/${t.number}`))) await db.transaction('rw', db.tables, settleKeys)
 }

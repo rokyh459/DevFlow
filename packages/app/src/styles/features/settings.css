@@ -22,11 +22,8 @@
 .set-window { display: grid; grid-template-columns: 14rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .set-window-side { min-height: 0; border-right: 1px solid var(--border-muted); background: var(--bg-sunk); }
 .set-window-list { padding: var(--s-3); }
-/* All of the list is in view in a window of the usual height. */
-.set-window .set-side { gap: var(--s-3); }
-.set-window .set-nav { gap: 0.625rem; }
-.set-window .set-nav-group { gap: 0; }
-.set-window .set-nav a { height: 1.875rem; }
+/* Scrolled to, a page is clear of the fade at the edge. */
+.set-window .set-nav a { scroll-margin-block: 2.25rem; }
 .set-window-main { min-height: 0; }
 .set-window-page { padding: var(--s-6) var(--s-6) var(--s-8); }
 @container sheet (max-width: 48rem) { .set-window-page { padding-inline: var(--s-4); } }
@@ -67,6 +64,7 @@
 .set-group-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: var(--control-h-s); padding-left: var(--s-1); }
 .set-group-head h3 { font: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); display: flex; align-items: center; gap: var(--s-2); }
 .set-group { display: grid; border: 1px solid var(--border-muted); border-radius: var(--r-card); background: var(--bg); box-shadow: var(--shadow-s); }
+.set-group:empty { display: none; }
 .set-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--s-3); row-gap: var(--s-3); min-height: 3.75rem; padding: var(--s-3) var(--s-4); }
 .set-row[data-icon] { grid-template-columns: 2rem minmax(0, 1fr) auto; }
 .set-row + .set-row { border-top: 1px solid var(--border-muted); }

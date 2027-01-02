@@ -1,6 +1,6 @@
 {
   "name": "devflow-chrome-mcp",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Connect AI agents (Claude Code, Codex, Cursor, …) to the DevFlow Chrome extension over MCP.",
   "type": "module",
   "bin": {
@@ -10,6 +10,7 @@
     "bin",
     "src",
     "map",
+    "lighthouse",
     "skills",
     "README.md"
   ],

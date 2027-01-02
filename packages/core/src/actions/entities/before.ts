@@ -7,6 +7,8 @@ import { changedRoutine, newRoutine } from '../../routine/history'
 import { checkRepoFree, checkPhase, checkFolder, checkFolderName, checkNoteTask, folderTree, collectionTree } from './checks'
 import { placeStatus, nextOrder, checkStatus } from './shared'
 import { placeTask } from './placement'
+import { beforeMoney } from '../../money/check'
+import { checkDeployment } from '../../deployments/places'
 
 const dayText = (day: string) => new Date(`${day}T00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 /** For the message after finishing a task that repeats. */
@@ -29,7 +31,12 @@ export async function beforeCreate(type: EntityType, ctx: ActionContext, input: 
     return { ...placed, order: input.order || await nextOrder('task', t => t.projectId === (placed.projectId ?? null)) }
   }
   if (type === 'status') { await checkStatus(input); return { ...input, order: input.order || await nextOrder('status', s => s.for === (input.for ?? 'task')) } }
+  if (type === 'moneyEntry') return beforeMoney(type, ctx, input)
+  if (type === 'moneyAccount') return { ...input, order: input.order || await nextOrder(type, () => true) }
+  if (type === 'moneyCategory') return { ...input, order: input.order || await nextOrder(type, r => r.kind === (input.kind ?? 'expense')) }
   if (input.projectId) await ctx.need('project', input.projectId)
+  if (type === 'deploy') return checkDeployment(type, ctx, input)
+  if (type === 'place') return { ...await checkDeployment(type, ctx, input), order: input.order || await nextOrder(type, p => p.projectId === input.projectId) }
   if (type === 'routine' || type === 'habit') return { ...await newRoutine(type, ctx, input), order: input.order || await nextOrder(type, r => type === 'routine' || r.routineId === (input.routineId ?? null)) }
   if (type === 'phase') return { ...input, order: input.order || await nextOrder('phase', p => p.projectId === input.projectId) }
   if (type === 'milestone') {
@@ -62,6 +69,8 @@ export async function beforeUpdate(type: EntityType, ctx: ActionContext, record:
   if (type === 'task') return placeTask(ctx, patch, record as Task)
   if (type === 'status') { await checkStatus(patch, record as Status); return patch }
   const before: AnyRecord = record
+  if (type === 'moneyEntry' || type === 'moneyAccount' || type === 'moneyCategory' || type === 'moneyDebt') return beforeMoney(type, ctx, patch, before)
+  if (type === 'place' || type === 'deploy') patch = await checkDeployment(type, ctx, patch, before)
   if (type === 'project') patch = await placeStatus(ctx, 'project', patch)
   if (type === 'routine' || type === 'habit') {
     if (patch.projectId && patch.projectId !== before.projectId) await ctx.need('project', patch.projectId)

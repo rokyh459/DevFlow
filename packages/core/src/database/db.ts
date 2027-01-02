@@ -2,6 +2,7 @@ import { fromErdDoc } from '../erd/block'
 import Dexie, { type Table } from 'dexie'
 import type {
   Activity, Day, Doc, EntityRecord, EntityType, Folder, Habit, Journal, Template, Milestone, Note, Phase, Project, Routine, Snippet, ApiRequest, Collection, Status, Task, Via,
+  MoneyAccount, MoneyCategory, MoneyDebt, MoneyEntry, MoneyGoal, MoneyPlan, MoneyTemplate, Secret, Place, Deploy,
 } from '../model/schemas'
 import { ENTITY_META } from '../model/schemas'
 import type { RepoSnapshot } from '../github/repo'
@@ -54,6 +55,8 @@ export interface SyncBase {
   content: string
   /** A remote file DevFlow refused and has no valid version of; left alone until it changes. */
   ignored?: boolean
+  /** Fields in it that this version of DevFlow doesn't know: written back with it. */
+  extra?: Record<string, unknown>
 }
 
 /** Something changed here that a server hasn't got yet (backend/api). One row per thing, however often it changed. */
@@ -173,6 +176,16 @@ export class DevFlowDB extends Dexie {
   days!: Table<Day, string>
   journals!: Table<Journal, string>
   routineTemplates!: Table<Template, string>
+  moneyAccounts!: Table<MoneyAccount, string>
+  moneyCategories!: Table<MoneyCategory, string>
+  moneyEntries!: Table<MoneyEntry, string>
+  moneyPlans!: Table<MoneyPlan, string>
+  moneyTemplates!: Table<MoneyTemplate, string>
+  moneyDebts!: Table<MoneyDebt, string>
+  moneyGoals!: Table<MoneyGoal, string>
+  secrets!: Table<Secret, string>
+  places!: Table<Place, string>
+  deploys!: Table<Deploy, string>
   files!: Table<FileRow, string>
   activity!: Table<Activity, string>
   runs!: Table<Run, string>
@@ -230,6 +243,11 @@ export class DevFlowDB extends Dexie {
     this.version(11).stores({ requests: 'id, projectId' })
     this.version(12).stores({ requests: 'id, projectId, collectionId', collections: 'id, projectId, parentId' })
     this.version(13).stores({ outbox: 'key, id' })
+    this.version(14).stores({
+      moneyAccounts: 'id', moneyCategories: 'id', moneyEntries: 'id, date, projectId', moneyPlans: 'id, month', moneyTemplates: 'id', moneyDebts: 'id', moneyGoals: 'id',
+    })
+    this.version(15).stores({ secrets: 'id, projectId, due' })
+    this.version(16).stores({ places: 'id, projectId', deploys: 'id, projectId, placeId' })
   }
 
   entityTable(type: EntityType): Table<EntityRecord, string> {

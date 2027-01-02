@@ -14,6 +14,8 @@ export interface WindowOptions {
   address?: Record<string, string>
   /** How to build it again after a reload or on the next visit (set by windowKind). Without it, it isn't kept. */
   restore?: WindowRestore
+  /** Its title bar has a button that makes it as big as the app. For what is read, like a long answer. */
+  big?: boolean
   /** Not even its name is kept in the picture of the page for a reload. Open it with openWindow: a windowKind's data is stored. */
   private?: boolean
 }
@@ -29,6 +31,9 @@ export interface Win {
   address?: Record<string, string>
   restore?: WindowRestore
   private?: boolean
+  big?: boolean
+  /** As big as the app now. Its own place and size wait for it. */
+  filled?: boolean
   /** Set by what's inside: the title, and a name that tells it apart in the dock. */
   title: string
   name: string
@@ -81,14 +86,14 @@ export const hasDraft = (id: string) => !!findWindow(id)?.touched
 /** There's one side: what was there goes to the dock. */
 const clearSide = (but: string) => useWindows.getState().list.forEach(w => { if (w.id !== but && w.place === 'side' && shown(w)) set(w.id, { minimized: true }) })
 
-export function openWindow(content: Content, { id = `window-${++count}`, icon = <AppWindow size={16} />, place = 'float', address, restore, private: hidden }: WindowOptions = {}) {
+export function openWindow(content: Content, { id = `window-${++count}`, icon = <AppWindow size={16} />, place = 'float', address, restore, private: hidden, big }: WindowOptions = {}) {
   if (findWindow(id)) { restoreWindow(id); return id }
   if (place === 'side') clearSide(id)
   // Each new one opens a step down and to the right, so the title bars behind it can still be read.
   const step = (useWindows.getState().list.filter(x => x.place === 'float' && shown(x)).length % 6) * 32
   const width = Math.min(480, innerWidth - 2 * EDGE)
   useWindows.setState(s => ({ list: [...s.list.filter(w => w.id !== id), {
-    id, key: ++count, content, icon, place, address, restore, private: hidden, title: '', name: '', width, ...centred(width, step), height: null, minimized: false, closing: false, from: document.activeElement, ring: ringOn(document.activeElement), z: topZ(), touched: false,
+    id, key: ++count, content, icon, place, address, restore, private: hidden, big, title: '', name: '', width, ...centred(width, step), height: null, minimized: false, closing: false, from: document.activeElement, ring: ringOn(document.activeElement), z: topZ(), touched: false,
   }] }))
   return id
 }
@@ -114,8 +119,8 @@ export function closeWindow(id: string) {
 export function move(id: string, place: WindowPlace) {
   const w = findWindow(id)
   if (!w) return
-  if (place === 'side') { clearSide(id); set(id, { place, z: topZ() }) }
-  else set(id, { place, z: topZ(), ...keepIn(innerWidth - w.width - 96, 72, w.width) })
+  if (place === 'side') { clearSide(id); set(id, { place, filled: false, z: topZ() }) }
+  else set(id, { place, filled: false, z: topZ(), ...keepIn(innerWidth - w.width - 96, 72, w.width) })
 }
 export const setSideWidth = (w: number) => { const sideWidth = sideLimit(w); localStorage.setItem(SIDE.key, String(sideWidth)); useWindows.setState({ sideWidth }) }
 

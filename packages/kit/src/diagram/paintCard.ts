@@ -132,4 +132,3 @@ function fitText(ctx: Ctx, text: string, width: number, size = 0) {
   return out
 }
 
-export const rowAt = (card: Card, name: string) => { const n = card.shown.findIndex(f => f.name === name); return n < 0 ? Math.min(HEAD, card.h) / 2 : HEAD + n * ROW + ROW / 2 + 1 }

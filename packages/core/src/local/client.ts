@@ -26,6 +26,8 @@ export interface LocalService { service: string | null; container: string | null
 export interface LocalCompose { file: string | null; services: LocalService[]; error?: string; /** Starting all of them, now or the last time. Left out by an older helper. */ up?: (ScriptRef & Omit<ScriptRun, 'ports'>) | null }
 /** A folder with .env files: names of keys, never values. `extra`: in its .env and not in the example. */
 export interface EnvPlace { dir: string; example: string | null; files: string[]; count: number; missing: string[]; extra: string[]; error?: string }
+/** Names, by what writing does to them. `kept`: how many others the file has. */
+export interface EnvWritten { added: string[]; changed: string[]; same: string[]; kept: number }
 export interface FolderStatus { folder: string; git: LocalGit | null }
 /** `remote`: not on this computer yet. `at`: the worktree that has it. */
 export interface LocalBranch { name: string; date: string; remote: string | null; at: string | null }
@@ -39,9 +41,9 @@ export interface LocalMap extends MapScan { stale: boolean; map: GraphDocument |
 
 /** The browser goes on with the helper it started, also when DevFlow's files are newer by now. */
 export const oldHelper = () => new DbError('The helper on this computer is older than DevFlow. Reload DevFlow on the browser’s extensions page, or restart the browser. If this stays, run the helper’s installer again.', 'old-helper')
-/** A helper from before this answers that it doesn't know the request. */
+/** A helper from before this answers that it doesn't know the request, or that it is the older one. */
 export const ask = <T>(op: string, more: Record<string, unknown> = {}) => send<T>({ op: `local.${op}`, ...more }).catch(e => {
-  if (e instanceof DbError && /Unknown database request/.test(e.message)) throw oldHelper()
+  if (e instanceof DbError && /Unknown database request|^The helper on this computer is older/.test(e.message)) throw oldHelper()
   throw e
 }) as Promise<T>
 
@@ -67,6 +69,8 @@ export const local = {
   compose: (folder: string, action: 'start' | 'stop') => ask('compose', { folder, action }),
   containerLog: (folder: string, service: string) => ask<{ text: string; running: boolean; startedAt: string | null } & Partial<Pick<LocalService, 'code' | 'health'>>>('containerLog', { folder, service }),
   env: (folder: string) => ask<{ places: EnvPlace[] }>('env', { folder }),
+  /** Puts values in a .env that git ignores; what else is in it stays. `look`: only says what it would do. A value never comes back. */
+  envWrite: (folder: string, at: { dir: string; file: string; set: Record<string, string>; look?: boolean }) => ask<EnvWritten>('envWrite', { folder, ...at }),
   map: (folder: string, { have, quick }: { have?: string | null; quick?: boolean } = {}) => ask<LocalMap>('map', { folder, have: have ?? undefined, quick }),
   mapScan: (folder: string) => ask<LocalMap>('mapScan', { folder }),
   /** The same of another branch or commit, read from git: nothing in the folder changes. Asked again until it isn't scanning. */

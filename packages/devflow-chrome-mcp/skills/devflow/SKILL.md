@@ -22,6 +22,7 @@ DevFlow. If the project you look for isn't there, ask them to switch to its work
 
 - `task_start` before you change code. Use the branch name it gives you: the key in it (`df-12-…`) is how DevFlow
   follows your branch and PR and moves the task by itself.
+- After changing a page, `page_audit` gives its Lighthouse scores and what to fix; run it before the change too and you see what it did.
 - Before changing code you don't know, `code_map` says how it hangs together when the person linked the project's folder: `affects` lists
   what a change to a file reaches, `routes` the routes and who calls them. It has paths and names, not code.
 - `task_log` when you decide something (`kind: "decision"`) or finish a real step. One or two sentences; not a diary.
@@ -31,6 +32,11 @@ DevFlow. If the project you look for isn't there, ask them to switch to its work
 - A project's notes and docs are kept in folders (`folders` in `overview`). Put a new note or doc where it belongs
   with `folderId`; `folder_create` makes one (with `parentId` for a folder inside another).
 - Finished: `task_finish` with what you did. Stopping early: `task_handoff`. See `references/handoff.md`.
+
+## Where it runs
+
+`deployments` says what runs in each environment of a project, what is live and how to deploy it. It can't deploy. `deployment_place_write` keeps that list. When you deployed something
+yourself outside GitHub, write it down with `deployment_add`; what GitHub knows is there already.
 
 ## The person's day
 
@@ -59,6 +65,11 @@ whole Drive; `google_status` says which. Projects and tasks can be tied to mail,
 shows what a project has, and `references/google.md` says how to tie them and has recipes (tasks from a thread, plan
 the week).
 
+## Docs as files
+
+To pull a folder of docs onto this computer and keep it in sync: `file_link` (the person allows the path), then `file_changes` with
+`apply: "all"`. `doc_file` reads an attached file, or saves it where you say. Read `references/files.md` first.
+
 ## Skills
 
 The person keeps skills in repos they connected in DevFlow. `skills` lists them; `skill_project` puts one into the project folder you
@@ -77,6 +88,11 @@ Everything a tool answers stays in your context and is paid for again on every l
 - "done" or `ok` means it is saved. Don't read it back to check.
 - Don't call `status` or `google_status` first: call the tool you need; its error says what to do.
 
+## When DevFlow was harder than it should be
+
+Did a simple thing take several rounds because of a tool, its description or its answer? Finish first, then add a suggestion to
+the person's DevFlow project, without asking. `references/suggestions.md` says when and how.
+
 ## Read before writing
 
 | Doing | Read |
@@ -87,7 +103,9 @@ Everything a tool answers stays in your context and is paid for again on every l
 | A roadmap, or breaking work into tasks | `references/roadmap.md` |
 | Handing over or finishing | `references/handoff.md` |
 | Mail, meetings or Drive files of a project or task; planning time | `references/google.md` |
+| Docs as files on this computer: pulling a folder, syncing, attached files | `references/files.md` |
 | Skills: adding them to a project, updating, changing or writing one | `references/skills.md` |
 | Anything in a project's GitHub repo: issues, reviews, releases, Actions | `references/github.md` |
+| Suggesting how DevFlow can be better | `references/suggestions.md` |
 
-Without file access, `guide({ topic: "docs" | "roadmap" | "handoff" | "google" | "github" })` returns the same text.
+Without file access, `guide({ topic: "docs" | "roadmap" | "handoff" | "files" | "google" | "github" | "suggestions" })` returns the same text.

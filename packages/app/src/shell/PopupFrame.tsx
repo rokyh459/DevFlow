@@ -38,6 +38,7 @@ export function PopupHead() {
     await chrome.sidePanel.open({ windowId: win.id! })
     closePopup()
   }
+  const inspect = () => { if (tab?.id !== undefined) void openInspect(tab.id).then(closePopup) }
   const backUp = async () => {
     if (backup.state === 'attention' || backup.state === 'error') return navigate('settings/backup')
     await syncNow()
@@ -54,16 +55,15 @@ export function PopupHead() {
       {isOn('projects') && <IconButton small label="Projects" className="p-projects" onClick={() => { setNav(false); navigate('projects') }}><FolderKanban size={14} /></IconButton>}
       <NotificationBell size={14} onOpen={() => setNav(false)} />
       <IconButton small label={backup.state === 'ok' ? `Sync now · ${backup.text}` : backup.text} className="p-sync" data-state={backup.state} disabled={backup.running} onClick={backUp}><RefreshCw size={14} className={backup.running ? 'spin' : ''} /><span className="p-sync-dot" /></IconButton>
-      {isOn('inspect') && tab?.id !== undefined && /^https?:/.test(tab.url ?? '') && (
-        <IconButton small label="Inspect this page" onClick={() => void openInspect(tab.id!).then(closePopup)}><ScanSearch size={14} /></IconButton>
-      )}
+      {/* Over any page, so it is always in its place: the panel says when a page can't be inspected. */}
+      {isOn('inspect') && <IconButton small label="Inspect this page" onClick={inspect}><ScanSearch size={14} /></IconButton>}
       <IconButton small label="Open side panel" className="p-side" onClick={panel}><PanelIcon open={false} side="right" size={16} /></IconButton>
       <IconButton small label="Open this page in a tab" tooltipSide="left" onClick={() => toTab(location.hash)}><Maximize2 size={14} /></IconButton>
     </header>
   )
 }
 
-/** The page the popup was opened on. Chrome tells its address for that click. */
+/** The tab the popup was opened on. */
 function useTabBehind() {
   const [tab, setTab] = useState<chrome.tabs.Tab | null>(null)
   useEffect(() => { void chrome.tabs.query({ active: true, currentWindow: true }).then(([t]) => setTab(t ?? null), () => {}) }, [])

@@ -36,7 +36,7 @@ npm run test:mcp && npm run test:map                         # the helper, the c
 npm run check:server                                         # all three apps build with a server behind them
 npm run test:e2e                                             # builds, then the browser tests
 npm run dev                                                  # hot reload, as a second extension in build/extension-dev/
-npm run build:extension -- none                              # without "none" it raises the version in three files
+npm run build:extension -- patch                             # raises the version in three files: patch, minor or major
 ```
 
 Browser tests use port 4599, so two runs at once each need a network of their own (three at most on 12 cores):
@@ -80,6 +80,8 @@ One feature or fix is one commit.
 - The service worker can't load code later and has no `DOMParser`.
 - Another backend: change `packages/backend/src/index.ts` and `packages/app/src/backend/index.ts` together.
 - Connections, passwords and tokens never go in the backup. The journal never goes to agents.
+- What is in Passwords goes there only sealed by `core/src/secrets`, and never to agents, not even that it exists. Its screens are `data-private`.
+  The one exception: a project's credentials, only what the person allowed (read, add, change, delete) in its Deployments tab, and only while Passwords is open.
 - After changing a record's schema: `npm run contract`.
 - A database that was opened by a newer version can't go back. Repair with a new version in `packages/core/src/database/db.ts`.
 

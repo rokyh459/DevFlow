@@ -1,18 +1,17 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { BookmarkPlus, ChevronDown, ChevronUp, CircleCheck, CircleSlash, CircleX, Copy, Download } from 'lucide-react'
+import React, { useMemo, useRef, useState } from 'react'
+import { BookmarkPlus, CircleCheck, CircleSlash, CircleX, Copy, Download } from 'lucide-react'
 import type { ApiAnswer, Timing } from '@devflow/core/api/client'
 import type { Outcome } from '@devflow/core/api/run'
-import { highlightCode } from '@devflow/core/docs/highlight'
+import { FindBox, useColours, useMarks } from '@devflow/kit/code/CodeText'
 import { download, fileSize, plural } from '@devflow/kit/data/format'
 import { useUi } from '@devflow/kit/data/state'
-import { EmptyState, IconButton, Pill, Popover, SearchField, Segmented } from '@devflow/ui'
+import { EmptyState, IconButton, Pill, Popover, Segmented } from '@devflow/ui'
 import { ToolSlot, Tools } from './fields'
 
 const header = (a: ApiAnswer, name: string) => a.headers.find(([k]) => k.toLowerCase() === name)?.[1] ?? ''
 export const typeOf = (a: ApiAnswer) => header(a, 'content-type').split(';')[0].trim().toLowerCase()
 const CUT = { size: 'First 5 MB shown.', time: 'Timed out. Partial answer.', broken: 'Connection lost. Partial answer.' }
-/** Colouring more than this makes the page stop. */
-const MAX_COLOUR = 200_000, MAX_SHOWN = 500_000
+const MAX_SHOWN = 500_000
 export const toneOf = (s: number) => (s < 300 ? 'green' : s < 400 ? 'blue' : s < 500 ? 'amber' : 'red') as 'green' | 'blue' | 'amber' | 'red'
 const ofBase64 = (data: string) => Uint8Array.from(atob(data), c => c.charCodeAt(0))
 const span = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`)
@@ -69,44 +68,9 @@ function Console({ result: { wire: w, logs } }: { result: Outcome }) {
   const sent = w && `${w.method} ${w.url}\n${w.headers.map(([k, v]) => `${k}: ${/^(proxy-)?authorization$/i.test(k) ? v.replace(/(\S+\s+)?(.{4}).*/, '$1$2…') : v}`).join('\n')}${w.body !== undefined ? `\n\n${w.body.slice(0, 20_000)}` : w.parts ? `\n\n${w.parts.map(p => `${p.name}: ${p.file ? `(${p.file.name})` : p.value}`).join('\n')}` : w.file ? `\n\n(${w.file.name})` : ''}`
   return <div className="api-console">
     <Tools><CopyIt what="console" text={[...logs.map(l => l.text), ...(sent ? [sent] : [])].join('\n')} /></Tools>
-    {logs.length > 0 && <div className="api-code mono">{logs.map((l, i) => <pre key={i} data-level={l.level}>{l.text}</pre>)}</div>}
-    {w && <pre className="api-code mono" tabIndex={0} aria-label="The request as it was sent">{sent}</pre>}
+    {logs.length > 0 && <div className="code-text mono">{logs.map((l, i) => <pre key={i} data-level={l.level}>{l.text}</pre>)}</div>}
+    {w && <pre className="code-text mono" tabIndex={0} aria-label="The request as it was sent">{sent}</pre>}
   </div>
-}
-
-/** Where the words are in the text on the page, marked without changing it. */
-function useMarks(box: React.RefObject<HTMLElement | null>, words: string, again: unknown) {
-  const [state, setState] = useState({ n: 0, at: 0 }), ranges = useRef<Range[]>([])
-  useEffect(() => {
-    const css = CSS as typeof CSS & { highlights?: Map<string, unknown> }, el = box.current, find = words.toLowerCase()
-    ranges.current = []
-    if (el && find) {
-      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), nodes: [Text, number][] = []
-      let all = ''
-      while (walk.nextNode()) { const n = walk.currentNode as Text; nodes.push([n, all.length]); all += n.data }
-      const low = all.toLowerCase(), place = (at: number, i: number): [Text, number, number] => { while (i + 1 < nodes.length && nodes[i + 1][1] <= at) i++; return [nodes[i][0], at - nodes[i][1], i] }
-      for (let at = low.indexOf(find), i = 0; at >= 0 && ranges.current.length < 2000; at = low.indexOf(find, at + find.length)) { const r = new Range(), [a, x, j] = place(at, i), [b, y] = place(at + find.length - 1, j); r.setStart(a, x); r.setEnd(b, y + 1); i = j; ranges.current.push(r) }
-    }
-    setState({ n: ranges.current.length, at: 0 })
-    if (css.highlights && typeof Highlight !== 'undefined') css.highlights.set('api-found', new Highlight(...ranges.current))
-    return () => { css.highlights?.delete('api-found'); css.highlights?.delete('api-here') }
-  }, [words, again]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const r = ranges.current[state.at], css = CSS as typeof CSS & { highlights?: Map<string, unknown> }, el = box.current
-    if (!r || !el) return
-    if (css.highlights && typeof Highlight !== 'undefined') css.highlights.set('api-here', new Highlight(r))
-    const a = r.getBoundingClientRect(), b = el.getBoundingClientRect()
-    if (a.top < b.top + 40 || a.bottom > b.bottom - 20) el.scrollTop += a.top - b.top - b.height / 2
-  }, [state]) // eslint-disable-line react-hooks/exhaustive-deps
-  return { ...state, go: (d: number) => setState(s => ({ ...s, at: s.n ? (s.at + d + s.n) % s.n : 0 })) }
-}
-
-/** How a body of this type is coloured. */
-export const languageFor = (type: string, text: string) => (/json/.test(type) || /^\s*[[{]/.test(text) ? 'json' : /html|xml|svg/.test(type) ? 'xml' : /css/.test(type) ? 'css' : /javascript/.test(type) ? 'javascript' : null)
-export function CodeText({ text, language, label }: { text: string; language: string | null; label: string }) {
-  const [html, setHtml] = useState<string | null>(null)
-  useEffect(() => { let live = true; setHtml(null); if (text.length < MAX_COLOUR) highlightCode(text, language).then(h => { if (live) setHtml(h) }, () => {}); return () => { live = false } }, [text, language])
-  return <pre className="api-code mono" tabIndex={0} aria-label={label}>{html ? <code className="hl" dangerouslySetInnerHTML={{ __html: html }} /> : <code>{text}</code>}</pre>
 }
 
 type Look = 'pretty' | 'raw' | 'preview'
@@ -118,8 +82,7 @@ function Body({ answer: a, type, onExample }: { answer: ApiAnswer; type: string;
     if (/json/.test(type) || /^\s*[[{]/.test(raw)) try { return { text: JSON.stringify(JSON.parse(raw), null, 2), language: 'json' } } catch { /* as it is */ }
     return { text: raw, language: /html|xml|svg/.test(type) ? 'xml' : /css/.test(type) ? 'css' : /javascript/.test(type) ? 'javascript' : null }
   }, [a, look])
-  const [html, setHtml] = useState<string | null>(null)
-  useEffect(() => { let live = true; setHtml(null); if (text.length < MAX_COLOUR) highlightCode(text, language).then(h => { if (live) setHtml(h) }, () => {}); return () => { live = false } }, [text, language])
+  const html = useColours(text, language)
   const marks = useMarks(pre, look === 'preview' ? '' : find.trim(), `${look}${html?.length}`)
   const save = () => {
     const last = new URL(a.url).pathname.split('/').pop() || 'answer', ext = { 'application/json': '.json', 'text/html': '.html', 'text/csv': '.csv', 'application/pdf': '.pdf', 'image/png': '.png', 'image/jpeg': '.jpg' }[type] ?? ''
@@ -132,8 +95,7 @@ function Body({ answer: a, type, onExample }: { answer: ApiAnswer; type: string;
       <Tools>
         {a.text !== undefined && <>
           <Segmented<Look> size="s" label="How to show it" value={look} onChange={setLook} options={[{ value: 'pretty', label: 'Pretty' }, { value: 'raw', label: 'Raw' }, ...(page ? [{ value: 'preview' as const, label: 'Preview' }] : [])]} />
-          {look !== 'preview' && <span className="api-find"><SearchField size="s" value={find} onChange={setFind} placeholder="Find" aria-label="Find in the answer" onKeyDown={e => { if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); marks.go(e.shiftKey ? -1 : 1) } }} />
-            {find.trim() && <><span className="faint" role="status">{marks.n ? `${marks.at + 1} of ${marks.n}` : 'None'}</span><IconButton small label="The one before" disabled={!marks.n} onClick={() => marks.go(-1)}><ChevronUp size={14} /></IconButton><IconButton small label="The next one" disabled={!marks.n} onClick={() => marks.go(1)}><ChevronDown size={14} /></IconButton></>}</span>}
+          {look !== 'preview' && <FindBox value={find} onChange={setFind} marks={marks} label="Find in the answer" />}
           <CopyIt what="answer" text={text} />
         </>}
         <IconButton small label="Download the answer" onClick={save}><Download size={14} /></IconButton>
@@ -143,7 +105,7 @@ function Body({ answer: a, type, onExample }: { answer: ApiAnswer; type: string;
         : a.text === undefined ? <p className="muted">This isn’t text ({type || 'of an unknown kind'}). Download it to open it.</p>
         // Somebody else's page: drawn with no scripts, and on an origin of its own.
         : look === 'preview' ? <iframe className="api-preview" title="The answer as a page" sandbox="" srcDoc={`<base href="${a.url.replace(/["&<]/g, c => `&#${c.charCodeAt(0)};`)}">${a.text}`} />
-        : <pre ref={pre} className="api-code mono" tabIndex={0} aria-label="Answer body">{html && text.length < MAX_COLOUR ? <code className="hl" dangerouslySetInnerHTML={{ __html: html }} /> : <code>{text.slice(0, MAX_SHOWN)}</code>}</pre>}
+        : <pre ref={pre} className="code-text mono" tabIndex={0} aria-label="Answer body">{html ? <code className="hl" dangerouslySetInnerHTML={{ __html: html }} /> : <code>{text.slice(0, MAX_SHOWN)}</code>}</pre>}
       {text.length > MAX_SHOWN && <p className="section-hint">Showing the first part.</p>}
     </div>
   )

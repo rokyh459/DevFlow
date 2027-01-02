@@ -4,7 +4,7 @@ import { extensionSide } from './records/extension'
 import Dexie from 'dexie'
 import { deleteWorkspace, LIST_KEY, listWorkspaces as allWorkspaces } from '@devflow/core/workspace/registry'
 import { databaseName, databaseOf, keyWorkspace } from '@devflow/core/workspace/scope'
-import { type RecordsEnv, type Peer, type Store, type Msg, PAUSE } from './records/types'
+import { type RecordsEnv, type ClientSide, type Peer, type Store, type Msg, PAUSE } from './records/types'
 import { sharedStore, workspaceStore } from './records/store'
 import { SHARED, SHARED_TABLES, TABLES, SETTINGS } from './records/shape'
 
@@ -52,6 +52,16 @@ export function createRecords(env: RecordsEnv) {
     }), 100 * 2 ** times)
   }
 
+  /** The extension: once no more comes, as what was in a deleted project may be deleted by a later message. */
+  const settling = new Map<string, ReturnType<typeof setTimeout>>()
+  function settleSoon(ws: string, s: ClientSide) {
+    clearTimeout(settling.get(ws))
+    settling.set(ws, setTimeout(() => {
+      settling.delete(ws)
+      void inTurn(async () => { const gone = s.gone; s.gone = new Map(); await env.settle?.(ws, gone) })
+    }, PAUSE * 5))
+  }
+
   const ctx: Exchange = { env, peers, databases, listWorkspaces, storeOf }
   const { hello, takePush, tellRows, tellBacked } = appSide(ctx)
   const { greet, greetAll, takeRows, push } = extensionSide(ctx)
@@ -84,6 +94,7 @@ export function createRecords(env: RecordsEnv) {
       if (m.ws === SHARED) await greetAll(peer)
     } else if (m.op === 'backed') env.backed?.(m.ws, m.config, m.shas)
     await push(peer, m.ws)
+    if (s.gone.size) settleSoon(m.ws, s)
   }
 
   /* Noticing changes: Dexie says which tables of which database were written, also by a page. */
@@ -143,7 +154,7 @@ export function createRecords(env: RecordsEnv) {
     },
     /** Tests: everything that was asked for is done. */
     idle: () => turn,
-    end() { Dexie.on('storagemutated').unsubscribe(onMutated as never); if (timer) clearTimeout(timer) },
+    end() { Dexie.on('storagemutated').unsubscribe(onMutated as never); if (timer) clearTimeout(timer); settling.forEach(clearTimeout) },
   }
 }
 export type Records = ReturnType<typeof createRecords>

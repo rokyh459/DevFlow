@@ -79,7 +79,6 @@ button.db-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 
 .db-form-or::before, .db-form-or::after { content: ''; flex: 1; height: 1px; background: var(--border-muted); }
 /* The rest of the settings: one line that says what is set, until it is opened. */
 .db-form-more { border-top: 1px solid var(--border-muted); padding-top: var(--s-2); }
-.db-form-more > .fold-toggle { width: 100%; height: auto; min-height: var(--control-h); justify-content: flex-start; gap: var(--s-3); padding: 0 var(--s-2); color: var(--text-muted); }
 .db-form-more > .fold-toggle strong { flex: none; font: var(--t-strong); color: var(--text); }
 .db-form-more > .fold-toggle span { flex: 1; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; animation: fade-end linear both; animation-timeline: scroll(self inline); }
 .db-form-more .form-grid { padding: var(--s-3) 0 2px; }

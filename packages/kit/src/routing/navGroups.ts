@@ -1,4 +1,4 @@
-import { APPROVALS, GITHUB, GOOGLE, NAV, ROUTINE, SERVICES as DATA, UNSORTED } from './nav'
+import { APPROVALS, GITHUB, GOOGLE, MONEY, NAV, ROUTINE, SERVICES as DATA, UNSORTED } from './nav'
 
 /**
  * The nav's layout belongs to the user: their groups (named or not) in their order, the pages in each, names
@@ -38,10 +38,14 @@ export const toolsGroup = (): NavSection => ({ id: TOOLS_GROUP, name: 'Data', it
 export const ROUTINE_GROUP = 'routine'
 const DAILY = ROUTINE.map(i => i.path)
 export const routineGroup = (): NavSection => ({ id: ROUTINE_GROUP, name: 'Routine', items: [...DAILY] })
+/** Money: what is earned and spent. */
+export const MONEY_GROUP = 'money'
+const SPENT = MONEY.map(i => i.path)
+export const moneyGroup = (): NavSection => ({ id: MONEY_GROUP, name: 'Money', items: [...SPENT] })
 export const unsortedGroup = (name = 'Everything'): NavSection => ({ id: UNSORTED_GROUP, name, items: [...LOOSE] })
 
 export const defaultLayout = (): NavLayout => ({
-  sections: [{ id: 'top', name: '', items: PAGES.filter(p => ![...LOOSE, ...ACCOUNT, ...SERVICES, ...TOOLS, ...DAILY].includes(p)) }, routineGroup(), unsortedGroup(), { id: PROJECTS_GROUP, name: 'Your projects', items: [] }, githubGroup(), googleGroup(), toolsGroup()],
+  sections: [{ id: 'top', name: '', items: PAGES.filter(p => ![...LOOSE, ...ACCOUNT, ...SERVICES, ...TOOLS, ...DAILY, ...SPENT].includes(p)) }, routineGroup(), moneyGroup(), unsortedGroup(), { id: PROJECTS_GROUP, name: 'Your projects', items: [] }, githubGroup(), googleGroup(), toolsGroup()],
   labels: {}, hidden: [], folded: [], all: false,
 })
 
@@ -52,6 +56,7 @@ export const homeOf = (path: string, sections: NavSection[]) => {
   if (SERVICES.includes(path)) return Math.max(0, sections.findIndex(s => s.id === GOOGLE_GROUP))
   if (TOOLS.includes(path)) return Math.max(0, sections.findIndex(s => s.id === TOOLS_GROUP))
   if (DAILY.includes(path)) return Math.max(0, sections.findIndex(s => s.id === ROUTINE_GROUP))
+  if (SPENT.includes(path)) return Math.max(0, sections.findIndex(s => s.id === MONEY_GROUP))
   if (!isProject(path)) return 0
   const i = sections.findIndex(s => s.id === PROJECTS_GROUP)
   return i < 0 ? sections.length - 1 : i

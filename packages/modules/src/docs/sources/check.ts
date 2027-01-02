@@ -1,4 +1,5 @@
 import { folderTree } from '@devflow/core/actions/entities/checks'
+import { MAX_FILE_BYTES } from '@devflow/core/actions/entities/files'
 import { nameOf } from '@devflow/core/actions/entities/sources'
 import { execute } from '@devflow/core/actions/registry'
 import { db } from '@devflow/core/database/db'
@@ -28,6 +29,13 @@ export interface Move { docId: string; from: string; to: string; file: SourceFil
 export interface Checked { link: SourceLink; record: Doc | Folder; changes: SourceChange[]; moves: Move[]; /** Over the limit, so they are left out. */ big: string[] }
 
 export const isFolder = (r: Doc | Folder): r is Folder => 'parentId' in r
+/** One kept in Google, or shown inside a text, has no file of its own to go with. */
+export const mayListen = (r: Doc | Folder) => isFolder(r) || (!r.file?.linked && (r.file?.store ?? 'github') === 'github' && (!r.file?.embed || !!r.file.listed))
+/** What a change is called in a list: a doc's own file has no path. */
+export const nameIn = (c: SourceChange) => c.path || c.name
+/** Changed in DevFlow while the file is the one last agreed on, or isn't there: writing it loses nothing. Not one that is too big to be a file here. */
+export const canWrite = (c: SourceChange) => c.side === 'out' && !!c.doc && !tooBig(c)
+export const tooBig = (c: SourceChange) => c.side === 'out' && (c.doc?.file?.size ?? 0) > MAX_FILE_BYTES
 
 /** A name a file can have everywhere. */
 const safe = (name: string) => name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-').replace(/^\.+|[. ]+$/g, '').trim() || 'Untitled'
@@ -132,8 +140,8 @@ export async function check(link: SourceLink, links: SourceLink[], follow = true
   }
   if (agreed.length) await sources.settle(link.link, agreed)
   if (pairs.length) await execute('source.mark', { items: pairs })
-  const { path, kind, off: left, every, auto, gone } = state
-  return { link: { ...link, path, kind, off: left, every, auto, gone }, record, moves, changes: changes.sort((a, b) => a.path.localeCompare(b.path)), big }
+  const { path, kind, off: left, every, auto, autoWrite, gone } = state
+  return { link: { ...link, path, kind, off: left, every, auto, autoWrite, gone }, record, moves, changes: changes.sort((a, b) => a.path.localeCompare(b.path)), big }
 }
 
 /** What the changes are called together, until one of them is another: so each is told once. */

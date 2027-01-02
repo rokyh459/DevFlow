@@ -131,7 +131,7 @@ function ServerForm({ start, onClose }: { start: Start; onClose: () => void }) {
           </>}
         </div>
         <div className="db-form-more">
-          <FoldToggle open={more} onToggle={() => setMore(!more)} label="Options" controls={moreId}>
+          <FoldToggle across open={more} onToggle={() => setMore(!more)} label="Options" controls={moreId}>
             <strong>Options</strong><span>{[v.name.trim(), !sqlite && (v.tls ? 'Encrypted' : 'Not encrypted'), v.readOnly ? 'Read-only' : 'Can make changes'].filter(Boolean).join(' · ')}</span>
           </FoldToggle>
           <Fold open={more} id={moreId}><div className="form-grid">

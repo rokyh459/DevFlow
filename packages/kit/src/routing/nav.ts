@@ -1,4 +1,6 @@
-import { Webhook, Bell, BookMarked, Building2, CalendarDays, ChartColumn, CircleDot, Code2, Container, Database, FileCode2, FileSpreadsheet, FileText, FolderKanban, GitPullRequest, GraduationCap, HardDrive, Home, Image, ListChecks, ListTodo, Mail, Package, Repeat, Search, Settings, ShieldCheck, SquareKanban, Star, StickyNote, type LucideIcon, UserCog, UserRound, Users, Zap, NotebookPen } from 'lucide-react'
+import { Webhook, Bell, BookMarked, Building2, CalendarDays, ChartColumn, CircleDot, Code2, Container, Database, FileCode2, FileSpreadsheet, FileText, FolderKanban, GitPullRequest,
+  GraduationCap, HardDrive, Home, Image, KeyRound, ListChecks, ListTodo, Mail, Package, Repeat, Search, Settings, ShieldCheck, SquareKanban, Star, StickyNote, Goal, PiggyBank,
+    ReceiptText, Wallet, type LucideIcon, UserCog, UserRound, Users, Zap, NotebookPen } from 'lucide-react'
 
 export interface NavItem { path: string; label: string; icon: LucideIcon }
 /** All tasks, docs and notes, in a project or not: a group of its own in the sidebar, one page each. */
@@ -13,6 +15,11 @@ export const ROUTINE: NavItem[] = [
   { path: 'routine/routines', label: 'Routines', icon: Repeat },
   { path: 'routine/insights', label: 'Insights', icon: ChartColumn },
   { path: 'routine/journal', label: 'Journal', icon: NotebookPen },
+]
+/** What is earned and spent. */
+export const MONEY: NavItem[] = [
+  { path: 'expenses', label: 'Expenses', icon: Wallet },
+  { path: 'expenses/transactions', label: 'Transactions', icon: ReceiptText },
 ]
 /** The person's own GitHub account, a page for each part of it. */
 export const GITHUB: NavItem[] = [
@@ -50,13 +57,20 @@ export const NAV: NavItem[] = [
   { path: 'projects', label: 'Projects', icon: FolderKanban },
   { path: 'snippets', label: 'Snippets', icon: Code2 },
   { path: 'skills', label: 'Skills', icon: GraduationCap },
+  { path: 'passwords', label: 'Passwords', icon: KeyRound },
   ...ROUTINE,
+  ...MONEY,
   ...SERVICES,
   ...UNSORTED,
   ...GITHUB,
   ...GOOGLE,
 ]
 /** Sections whose pages each have a place of their own in the sidebar: the page open now, as a nav path. */
-export const navPath = ([section = 'home', page]: string[]) => (section === 'routine' && page === 'run' ? section : page && ['inbox', 'github', 'google', 'routine'].includes(section) ? `${section}/${page}` : section)
+const placeOf = ([section = 'home', page]: string[]) => {
+  // What else was under it is that one page now.
+  if (section === 'expenses') return page === 'transactions' ? `${section}/${page}` : section
+  return section === 'routine' && page === 'run' ? section : page && ['inbox', 'github', 'google', 'routine'].includes(section) ? `${section}/${page}` : section
+}
+export const navPath = placeOf
 export const APPROVALS: NavItem = { path: 'approvals', label: 'Approvals', icon: ShieldCheck }
 export const SETTINGS: NavItem = { path: 'settings', label: 'Settings', icon: Settings }

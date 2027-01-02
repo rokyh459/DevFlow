@@ -1,7 +1,7 @@
 import { db, type SyncBase } from '@devflow/core/database/db'
 import { newId } from '@devflow/core/model/ids'
 import { ENTITY_TYPES, type Activity } from '@devflow/core/model/schemas'
-import { base64Sha, deserializeRecord, filePath, gitBlobSha, parsePath, pathFor, serializeRecord } from '@devflow/core/sync/files'
+import { base64Sha, deserializeRecord, filePath, gitBlobSha, parsePath, pathFor, serializeRecord, withExtra } from '@devflow/core/sync/files'
 import { generatedFiles } from './generated'
 import { IDS_PATH, idsFile } from '@devflow/core/google/ids'
 import { SETTINGS } from '../../shared/settings'
@@ -22,10 +22,21 @@ export const kindOf = (path: string): Kind | null => {
   return parsePath(path) ? 'record' : null // anything else isn't ours and is never touched
 }
 const shaOf = (f: { content: string; binary?: boolean }) => (f.binary ? base64Sha(f.content) : gitBlobSha(f.content))
+/** Fields of a file that this version of DevFlow doesn't know, by its path. */
+export type Extras = Map<string, Record<string, unknown>>
+export const extrasOf = (bases: Map<string, SyncBase>): Extras => new Map([...bases].flatMap(([path, b]) => (b.extra ? [[path, b.extra] as const] : [])))
+/** A file as it goes to the repo. */
+export const toSend = (path: string, content: string, extras: Extras) =>
+  (extras.has(path) ? withExtra(content, parsePath(path)!.ext, extras.get(path)!) : content)
+/** What is kept of a file both sides have. */
+export const baseOf = (path: string, sha: string, file: LocalFile, extras: Extras): SyncBase => {
+  const extra = extras.get(path), merged = file.kind === 'record' || file.kind === 'ids' || file.kind === 'prefs'
+  return { path, sha, content: merged ? file.content : '', ...(extra ? { extra } : {}) }
+}
 /** The git id of a file here. What is still as it was last agreed on has the id it had then. */
-export const shaFrom = (bases: Map<string, SyncBase>) => async (path: string, f: LocalFile) => {
+export const shaFrom = (bases: Map<string, SyncBase>, extras = extrasOf(bases)) => async (path: string, f: LocalFile) => {
   const base = bases.get(path)
-  return base && !base.ignored && base.content && base.content === f.content ? base.sha : shaOf(f)
+  return base && !base.ignored && base.content && base.content === f.content ? base.sha : shaOf({ ...f, content: toSend(path, f.content, extras) })
 }
 
 export async function localFiles(): Promise<Map<string, LocalFile>> {

@@ -120,6 +120,9 @@
 
 /* Colour */
 .color-field { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+/* One line with its label, or two where there is no room. */
+.field:has(> .color-field) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-4); }
+.field:has(> .color-field) > .field-msgs { flex-basis: 100%; }
 .swatch {
   position: relative; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border-radius: 50%; cursor: pointer;
   border: 2px solid var(--bg-raised); background: var(--swatch); box-shadow: 0 0 0 1px var(--border); color: oklch(1 0 0);

@@ -5,27 +5,32 @@ import path from 'node:path'
  * Which keys a project's .env files have, and which ones are missing. Only names of keys leave here, never a value, and
  * nothing about one either.
  */
-const EXAMPLES = ['.env.example', '.env.sample', '.env.template', '.env.dist'], OWN = ['.env', '.env.local']
-const MAX_BYTES = 256 * 1024, MAX_PLACES = 40
+export const EXAMPLES = ['.env.example', '.env.sample', '.env.template', '.env.dist'], OWN = ['.env', '.env.local']
+export const MAX_BYTES = 256 * 1024
+const MAX_PLACES = 40
 
 /**
- * The names in the text of a .env file. A value may go on over more lines (a private key does), and what is in there can look
- * like a name with a value: quotes are followed to their end, and a key pasted without quotes to its END line.
+ * The keys in the text of a .env file, each with its lines (`from` up to `to`) and what stands after its `=`. A value may go
+ * on over more lines (a private key does), and what is in there can look like a name with a value: quotes are followed to
+ * their end, and a key pasted without quotes to its END line. `open`: one was never closed, so nothing after it is known.
  */
-export function keysOf(text) {
-  const keys = new Set(), lines = text.replace(/^\uFEFF/, '').split(/\r?\n/)
+export function entriesOf(text) {
+  const entries = [], lines = text.replace(/^\uFEFF/, '').split(/\r?\n/)
+  let open = false
   for (let i = 0; i < lines.length; i++) {
     const [, key, rest] = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]{0,99})\s*=\s*(.*)$/.exec(lines[i]) ?? []
-    if (key) keys.add(key)
-    const value = key ? rest : lines[i], quote = key && /^["'`]/.exec(value)?.[0]
+    const from = i, value = key ? rest : lines[i], quote = key && /^["'`]/.exec(value)?.[0]
     if (quote) {
       const ends = s => { for (let n = 0; n < s.length; n++) { if (s[n] === '\\' && quote === '"') n++; else if (s[n] === quote) return true } return false }
       // One that is never closed: what comes after can't be told from its value, so nothing more is read.
       if (!ends(value.slice(1))) { do i++; while (i < lines.length && !ends(lines[i])) }
     } else if (/-----BEGIN /.test(value) && !/-----END /.test(value)) { do i++; while (i < lines.length && !/-----END /.test(lines[i])) }
+    if (i >= lines.length) open = true
+    if (key) entries.push({ key, from, to: Math.min(i + 1, lines.length), raw: [rest, ...lines.slice(from + 1, i + 1)].join('\n').trimEnd() })
   }
-  return keys
+  return { entries, lines, open }
 }
+export const keysOf = text => new Set(entriesOf(text).entries.map(e => e.key))
 
 const read = file => {
   let size

@@ -43,7 +43,7 @@ test('a check measures speed, looks at safety, and tries the links when asked', 
     }
   }
 
-  await expect(app.locator('.ins-result')).toContainText('problems')
+  await expect(app.locator('.ins-head')).toContainText('problems')
   await only(/^Speed/)
   await expect(app.locator('.ins-totals div').filter({ hasText: 'First paint' })).toHaveAttribute('data-tone', /amber|red/)
   await row('Nothing is shown for too long').getByRole('button').first().click()
@@ -75,5 +75,5 @@ test('a check measures speed, looks at safety, and tries the links when asked', 
   await shop.reload()
   await app.getByRole('button', { name: 'Check again' }).click()
   await expect(app.locator('.ins-links')).toContainText('3 links · 0 broken')
-  await expect(app.locator('.ins-result')).toContainText(/[1-9]\d* fixed/)
+  await expect(app.locator('.ins-head')).toContainText(/[1-9]\d* fixed/)
 })

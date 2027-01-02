@@ -125,6 +125,11 @@
   .dock-grip { display: none; }
   .dock ul { flex: 1; }
 }
+/* ── As big as the app ── */
+.win[data-filled][data-place] { inset: 8px !important; width: auto !important; height: auto !important; max-width: none; max-height: none !important; }
+html[data-docked] .win[data-filled][data-place] { bottom: 72px !important; }
+.win[data-filled] .win-edge { display: none; }
+.win[data-filled] .win-bar { cursor: default; }
 @media (prefers-reduced-motion: reduce) { .win, .win[data-place] { animation: fade-in 0.2s; } .dock { transition: none; } }
 @media (forced-colors: active) { .win, .dock, .win-card { border: 1px solid CanvasText; } }
 

@@ -48,18 +48,22 @@ test('something on a page is picked: its size and colours, its CSS as a snippet,
   await expect(fact('Font')).toHaveText('Arial, 14px, 400')
   await expect(fact('Text')).toHaveText('#cccccc')
   await expect(fact('Background')).toHaveText('#777777')
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await app.getByRole('button', { name: 'Copy', exact: true }).click()
+  await expect(app.getByText('Copied', { exact: true })).toBeVisible()
+  expect(await app.evaluate(() => navigator.clipboard.readText())).toContain('Size: `120 × 44`')
   await expect(fact('Contrast')).toContainText('Needs 4.5')
   await expect(fact('Screen readers')).toHaveText('Pay now, button')
-  await expect(app.locator('.ins-css pre')).toContainText('border-radius: 8px;')
-  await expect(app.locator('.ins-css pre')).not.toContainText('auto')
+  await expect(app.locator('.ins-code pre')).toContainText('border-radius: 8px;')
+  await expect(app.locator('.ins-code pre')).not.toContainText('auto')
 
   await app.getByRole('button', { name: 'Save CSS' }).click()
   await app.getByRole('dialog', { name: 'Save CSS' }).getByRole('button', { name: 'Save CSS' }).click()
   await expect(app.getByText('CSS saved')).toBeVisible()
 
-  await app.getByRole('button', { name: 'What it is in' }).click()
-  await expect(app.locator('.ins-address')).toHaveText('div#bar')
-  await expect(app.locator('.ins-css pre')).toContainText('gap: 12px;')
+  await app.getByRole('button', { name: 'Pick its parent' }).click()
+  await expect(app.locator('.ins-head h2')).toHaveText('div#bar')
+  await expect(app.locator('.ins-code pre')).toContainText('gap: 12px;')
 
   const view = await shop.evaluate(() => [innerWidth, innerHeight])
   await app.evaluate(([w, h]) => {

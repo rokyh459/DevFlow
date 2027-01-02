@@ -1,6 +1,8 @@
 import { textOf } from '@devflow/core/actions/entities/sources'
+import { ActionError } from '@devflow/core/actions/registry'
 import { db } from '@devflow/core/database/db'
 import { base64ToBytes } from '@devflow/core/github/bytes'
+import { bytesOf } from '@devflow/core/google/files'
 import type { Doc } from '@devflow/core/model/schemas'
 import { gitBlobSha } from '@devflow/core/sync/paths'
 
@@ -40,4 +42,14 @@ export function likeFile(text: string, file: Uint8Array | null): Uint8Array {
   const now = file ? new TextDecoder('utf-8', { ignoreBOM: true }).decode(file) : ''
   const windows = now.includes('\r\n') && !/[^\r]\n/.test(now)
   return new TextEncoder().encode(`${now.startsWith('\uFEFF') ? '\uFEFF' : ''}${windows ? text.replace(/\r?\n/g, '\r\n') : text}`)
+}
+
+/** A doc as the file it is, wherever it is kept. Fails with what to do when it isn't here. */
+export async function attached(id: string): Promise<{ doc: Doc; bytes: Uint8Array; name: string }> {
+  const doc = await db.docs.get(id)
+  if (!doc || doc.deletedAt) throw new ActionError('There is no such doc, or it is in Trash.', 'not_found')
+  if (doc.format !== 'file') return { doc, bytes: new TextEncoder().encode(doc.body), name: doc.title }
+  const kept = (doc.file?.store ?? 'github') === 'github' && !doc.file?.linked
+  if (kept && !await db.files.get(id)) throw new ActionError('Its contents haven’t come from the backup yet. Try again once DevFlow has synced.', 'conflict')
+  return { doc, bytes: await bytesOf(doc), name: doc.file?.name ?? doc.title }
 }

@@ -87,17 +87,17 @@ describe('project folders, bug reports and agents', () => {
   it('go from the project, the task menu, Chrome’s menu and Settings', async () => {
     const seen = () => ({
       tabs: every('projectTabs').map(t => t.path).filter(t => ['notes', 'docs', 'handoff', 'folder'].includes(t)), inFolder: every('folderActions').map(a => a.value), menu: !!menuOfModule('bug'),
-      shown: [shows('commands', 'project.folder'), shows('commands', 'folder.work'), shows('tools', 'code_map'), shows('pages', 'bug'), shows('settings', 'agents'), shows('commands', 'settings.agents'), shows('kinds', 'app.approval')],
+      shown: [shows('commands', 'project.folder'), shows('commands', 'folder.work'), shows('tools', 'code_map'), shows('tools', 'page_audit'), shows('pages', 'bug'), shows('settings', 'agents'), shows('commands', 'settings.agents'), shows('kinds', 'app.approval')],
     })
     const before = seen()
     expect(before.shown.every(Boolean)).toBe(true)
     expect(before).toMatchObject({ tabs: ['notes', 'docs', 'handoff', 'folder'], inFolder: ['local-branch', 'local-worktree'], menu: true })
-    await turn({ local: false, capture: false, agents: false })
+    await turn({ local: false, capture: false, agents: false, inspect: false })
     const off = seen()
     expect(off).toMatchObject({ tabs: ['notes', 'docs', 'handoff'], inFolder: [], menu: false })
     expect(off.shown.some(Boolean)).toBe(false)
     expect([shows('commands', 'project.tasks'), shows('pages', 'approvals')]).toEqual([true, true])
-    await turn({ local: true, capture: true, agents: true })
+    await turn({ local: true, capture: true, agents: true, inspect: true })
     expect(seen()).toEqual(before)
   })
 })

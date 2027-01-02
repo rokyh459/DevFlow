@@ -19,9 +19,10 @@ import { backend, worker } from '@devflow/backend'
 import { clearOldTrash } from '@devflow/core/storage/trash'
 import { announceApprovals } from './approvals'
 import { checkNotifications, checkRunsSoon, handleNotificationClicks } from './notifications'
-import { DbFailure, connectBridge, dbRequest, reconnectBridge } from './mcpBridge'
+import { askHelper, connectBridge, DbFailure, reconnectBridge } from './mcpBridge'
 import { isOn, loadFlags } from '@devflow/core/modules/flags'
-import { fromRecordedPage, recordedTabClosed, startRecording, stopRecording, tidyRecording, actedModules, alarmModules, calendarModules, calendarTables, followModules, isModuleAlarm, makeMenus, menuOfModule, menusInStep, tickModules } from '@devflow/modules/system/worker'
+import { fromRecordedPage, recordedTabClosed, startRecording, stopRecording, tidyRecording, actedModules, alarmModules, calendarModules, calendarTables, followModules, isModuleAlarm,
+  makeMenus, menuOfModule, menusInStep, tickModules, tidyOff } from '@devflow/modules/system/worker'
 import { inEach, later } from '@devflow/core/each'
 import { logVersion, watchProblems } from '@devflow/core/log/log'
 import { getSharedKV, setSharedKV } from '@devflow/core/database/shared'
@@ -68,6 +69,7 @@ const told = new Map<string, number>()
 async function followFlags() {
   const ws = currentWorkspace(), before = told.get(ws), now = await loadFlags()
   told.set(ws, now)
+  await tidyOff()
   // Chrome keeps the menu while the worker sleeps, so what changed is only known here.
   if (ws === homeWorkspace() && now !== before) menusInStep()
   if (before === undefined || now === before) return
@@ -207,7 +209,7 @@ interface Sent {
   'devflow:backup-now': unknown; 'devflow:backup-state': unknown; 'devflow:mcp-connect': unknown
   'devflow:record-stop': unknown; 'devflow:deadlines-now': unknown
   'devflow:link-ask': { method: keyof Asks; params: Asks[keyof Asks]['params'] }
-  'devflow:db': { request: Parameters<typeof dbRequest>[0]; fresh?: boolean }
+  'devflow:db': { request: Parameters<typeof askHelper>[0]; fresh?: boolean }
   'devflow:decide': { id: string; decision: Parameters<typeof decideApproval>[1] }
   'devflow:act': { name: string; input: unknown; actor?: string | null }
   'devflow:record-start': { had?: boolean }
@@ -219,8 +221,7 @@ const handlers: { [K in keyof Sent]: (m: Sent[K]) => Promise<unknown> } = {
   'devflow:mcp-connect': async () => { await connectBridge() },
   // The Databases page. A failure comes back as an answer, so its code survives the trip.
   'devflow:db': async m => {
-    if (m.request?.op === 'ping' && m.fresh) await reconnectBridge()
-    try { return { result: await dbRequest(m.request) } } catch (e) { return { failure: { message: (e as Error).message, code: e instanceof DbFailure ? e.code : 'failed' } } }
+    try { return { result: await askHelper(m.request, m.fresh) } } catch (e) { return { failure: { message: (e as Error).message, code: e instanceof DbFailure ? e.code : 'failed' } } }
   },
   'devflow:decide': async m => ({ approval: await decideApproval(m.id, m.decision) }),
   // The popup's changes: it may close before a write is done, so the worker makes it (packages/kit/src/data/hooks.ts run).

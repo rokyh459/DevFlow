@@ -11,7 +11,9 @@ export interface BugReport {
   recording: boolean
 }
 
-export const MAX_PROBLEMS = 100, MAX_LINE = 1000
+export const MAX_PROBLEMS = 100
+/** React’s hydration errors say which element differs only after a thousand characters. */
+const MAX_LINE = 6000
 const KINDS: readonly string[] = ['error', 'console', 'request', 'resource']
 const SECRET = /pass|pwd|token|secret|key|auth|sig|session|code|otp|jwt|credential/i
 /** An address without what signs somebody in: the values of such parameters, a name and password, and what is after the #. */

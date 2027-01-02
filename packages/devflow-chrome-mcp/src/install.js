@@ -2,10 +2,10 @@ import { createRequire } from 'node:module'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, constants, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
-import { homedir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { HOST_NAME, RELEASE_ID, browsers, findInstalledDevFlow, home, manifestDir, socketPath, builtExtensionId } from './paths.js'
+import { installSkills, removeSkills } from './skill.js'
 import { replaceApp, supersedes } from './update.js'
 import { line, lineReader } from './framing.js'
 import { VERSION } from './version.js'
@@ -17,28 +17,14 @@ const launcher = () => path.join(home(), process.platform === 'win32' ? 'devflow
 const ok = msg => console.log(`  ✓ ${msg}`)
 const warn = msg => console.log(`  ! ${msg}`)
 
-const skillSource = () => path.join(packageRoot, 'skills', 'devflow')
-const skillDir = () => path.join(process.env.CLAUDE_CONFIG_DIR || path.join(homedir(), '.claude'), 'skills', 'devflow')
-/** Put there by install, so uninstall and updates never touch a skill someone wrote themselves. */
-const SKILL_MARK = '.installed-by-devflow'
-
-/** The skill that teaches Claude Code DevFlow's doc format, roadmaps and handoffs. */
-function installSkill() {
-  const dir = skillDir()
-  if (existsSync(dir) && !existsSync(path.join(dir, SKILL_MARK))) return false
-  rmSync(dir, { recursive: true, force: true })
-  cpSync(skillSource(), dir, { recursive: true })
-  writeFileSync(path.join(dir, SKILL_MARK), `${VERSION}\n`)
-  return true
-}
-
 function parseArgs(argv) {
-  const opts = { ids: [], dirs: [], claude: true }
+  const opts = { ids: [], dirs: [], claude: true, codex: true }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--extension-id') opts.ids.push(argv[++i])
     else if (a === '--dir') opts.dirs.push(path.resolve(argv[++i]))
     else if (a === '--no-claude') opts.claude = false
+    else if (a === '--no-codex') opts.codex = false
     else if (a === '--from-app') { opts.fromApp = true; opts.claude = false }
     else if (a === '--help' || a === '-h') opts.help = true
     else throw new Error(`Unknown option ${a}`)
@@ -101,12 +87,13 @@ function ownNode() {
 export async function install(argv) {
   const opts = parseArgs(argv)
   if (opts.help) {
-    console.log(`devflow-mcp install [--extension-id <id>]... [--dir <NativeMessagingHosts dir>]... [--no-claude]
+    console.log(`devflow-mcp install [--extension-id <id>]... [--dir <NativeMessagingHosts dir>]... [--no-claude] [--no-codex]
 
 Connects AI agents to the DevFlow Chrome extension:
   1. copies this server to ${appDir()}
   2. registers it with Chrome (and Chromium, Brave, Edge, Vivaldi if installed) as "${HOST_NAME}"
-  3. adds the "devflow" MCP server and skill to Claude Code (if the claude CLI is installed)`)
+  3. adds the "devflow" MCP server and skill to Claude Code (if the claude CLI is installed)
+  4. adds the skill to Codex (if it is installed)`)
     return
   }
   console.log(`DevFlow MCP ${VERSION}\n`)
@@ -120,7 +107,7 @@ Connects AI agents to the DevFlow Chrome extension:
   else if (existsSync(path.join(packageRoot, 'vendor'))) replaceApp(packageRoot, appDir())
   else if (path.resolve(packageRoot) !== path.resolve(appDir())) {
     rmSync(appDir(), { recursive: true, force: true })
-    for (const part of ['bin', 'src', 'map', 'skills', 'package.json']) if (existsSync(path.join(packageRoot, part))) cpSync(path.join(packageRoot, part), path.join(appDir(), part), { recursive: true })
+    for (const part of ['bin', 'src', 'map', 'lighthouse', 'skills', 'package.json']) if (existsSync(path.join(packageRoot, part))) cpSync(path.join(packageRoot, part), path.join(appDir(), part), { recursive: true })
     copyDependencies(packageRoot, appDir())
   }
   ok(`Installed to ${appDir()}`)
@@ -169,9 +156,9 @@ Connects AI agents to the DevFlow Chrome extension:
   if (opts.claude && registerClaude()) ok('Added the "devflow" MCP server to Claude Code')
   else if (opts.claude) warn('Claude Code CLI not found; add the server to your agent by hand (below).')
 
-  if (opts.claude) {
-    if (installSkill()) ok(`Added the DevFlow skill to ${skillDir()}`)
-    else warn(`${skillDir()} already holds a skill of your own, so DevFlow's was not installed.`)
+  for (const { name, dir, done } of installSkills(['claude', 'codex'].filter(id => opts[id]))) {
+    if (done) ok(`Added the DevFlow skill to ${name} (${dir})`)
+    else warn(`${dir} already holds a skill of your own, so DevFlow's was not installed.`)
   }
 
   console.log(`
@@ -195,9 +182,9 @@ export async function uninstall() {
     if (process.platform === 'win32' && b.reg) spawnSync('reg', ['delete', `HKCU\\Software\\${b.reg}\\NativeMessagingHosts\\${HOST_NAME}`, '/f'], { stdio: 'ignore' })
   }
   if (spawnSync('claude', ['mcp', 'remove', '--scope', 'user', 'devflow'], { stdio: 'ignore' }).status === 0) ok('Removed from Claude Code')
-  if (existsSync(path.join(skillDir(), SKILL_MARK))) { rmSync(skillDir(), { recursive: true, force: true }); ok('Removed the DevFlow skill') }
+  for (const name of removeSkills()) ok(`Removed the DevFlow skill from ${name}`)
   // Only what install and the helper created, in case DEVFLOW_HOME points at a folder with other things in it.
-  for (const name of ['app', 'runtime', path.basename(launcher()), 'tools.json', 'host.log', 'bridge.sock', 'bridge.pid']) rmSync(path.join(home(), name), { recursive: true, force: true })
+  for (const name of ['app', 'runtime', 'lighthouse', path.basename(launcher()), 'tools.json', 'host.log', 'bridge.sock', 'bridge.pid']) rmSync(path.join(home(), name), { recursive: true, force: true })
   try { rmdirSync(home()) } catch { /* not empty: leave it */ }
   ok(`Removed the helper from ${home()}`)
 }

@@ -6,6 +6,7 @@ import { currentLogin } from '../session'
 import { emitChange } from '../events'
 import { changedIn } from '../log/changed'
 import { logEvent } from '../log/log'
+import { forUndo } from '../secrets/store'
 import type { ResultOf } from './results'
 
 /**
@@ -191,21 +192,24 @@ export async function execute<N extends string>(name: N, rawInput: unknown, opts
     },
   }
 
-  let runId: string | null = null
+  /** Null too when there is nothing in it to undo. */
+  let runId: string | null = null, entry = ''
   const output = await db.transaction('rw', written(), async () => {
     const out = await def.run(ctx, parsed.data)
     if (changes.length) {
       const projectId = projectOf(changes), changed = def.quiet ? [] : changedIn(changes)
-      runId = newId()
+      const kept = forUndo(changes)
+      entry = newId()
+      if (kept.length) runId = entry
       if (!def.quiet) await db.activity.put({
-        id: runId, at: now, actor, via, action: name, summary: out.summary, projectId,
+        id: entry, at: now, actor, via, action: name, summary: out.summary, projectId,
         targets: changes.filter(c => tableType[c.table]).slice(0, 50).map(c => ({ type: tableType[c.table], id: c.id })), ...(changed.length ? { changed } : {}),
       })
-      await db.runs.put({ id: runId, at: now, actor, via, action: name, summary: out.summary, status: 'done', projectId, changes, ...(def.quiet ? { quiet: 1 as const } : {}) })
+      if (kept.length) await db.runs.put({ id: entry, at: now, actor, via, action: name, summary: out.summary, status: 'done', projectId, changes: kept, ...(def.quiet ? { quiet: 1 as const } : {}) })
       const quiet = await db.runs.where('quiet').equals(1).count()
       const extra = def.quiet ? quiet - KEEP_QUIET : (await db.runs.count()) - quiet - KEEP_RUNS
       if (extra > 0) await (def.quiet ? db.runs.where('quiet').equals(1) : db.runs.orderBy('at').filter(r => !r.quiet)).limit(extra).delete()
-      await journal?.([...changes, ...(def.quiet ? [] : [{ table: 'activity', id: runId }])])
+      await journal?.([...changes, ...(def.quiet ? [] : [{ table: 'activity', id: entry }])])
     }
     return out
   })
@@ -232,6 +236,9 @@ function undoKeyed(current: Row = {}, before: Row = {}, after: Row = {}) {
  * Undo one run, field by field: a field someone changed again since is left alone. A created record goes to
  * Trash. GitHub events stay marked as applied, so an undone automatic move doesn't happen again.
  */
+/** Says of an undo that it was about Passwords, so that agents aren't told (agent/tools/safety.ts). */
+const secretsOf = (changes: Change[]) => (changes.every(c => c.table === 'secrets') ? changes.map(c => ({ type: 'secret' as const, id: c.id })) : [])
+
 export async function undoRun(runId: string, opts: { actor?: string | null; via?: Via } = {}): Promise<Run> {
   const run = await db.runs.get(runId)
   if (!run) throw new ActionError('That change is too old to undo, or the id is wrong.', 'not_found')
@@ -264,7 +271,7 @@ export async function undoRun(runId: string, opts: { actor?: string | null; via?
     }
     await db.runs.update(runId, { status: 'undone' })
     const entry = newId()
-    if (!run.quiet) await db.activity.put({ id: entry, at: now, actor, via, action: 'undo', summary: `Undid: ${run.summary}`, projectId: run.projectId, targets: [] })
+    if (!run.quiet) await db.activity.put({ id: entry, at: now, actor, via, action: 'undo', summary: `Undid: ${run.summary}`, projectId: run.projectId, targets: secretsOf(run.changes) })
     await journal?.([...run.changes, ...(run.quiet ? [] : [{ table: 'activity', id: entry }])])
   })
   emitChange([...new Set(run.changes.map(c => c.table)), ...(run.quiet ? [] : ['activity'])])

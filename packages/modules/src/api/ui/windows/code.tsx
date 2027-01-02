@@ -1,27 +1,27 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { Code as CodeIcon, Cookie as CookieIcon, Copy, X } from 'lucide-react'
 import { changeApi, type Cookie } from '@devflow/core/api/client'
 import { LANGUAGES, toCode, type Language } from '@devflow/core/api/codegen'
 import type { Auth, RequestDraft } from '@devflow/core/api/request'
 import type { Variable } from '@devflow/core/api/variables'
-import { highlightCode } from '@devflow/core/docs/highlight'
+import { CodeText } from '@devflow/kit/code/CodeText'
 import { useUi } from '@devflow/kit/data/state'
 import { Button, Checkbox, EmptyState, IconButton, Input, Select, WindowPanel, openWindow } from '@devflow/ui'
 import { useApiSettings } from '../state'
+import '../api.css'
 
 /* ── As code ── */
 
 export const openCode = (draft: RequestDraft, vars: Variable[], auth: Auth) => openWindow(<Code draft={draft} vars={vars} auth={auth} />, { icon: <CodeIcon size={16} /> })
 const LANG = 'devflow_api_language'
 function Code({ draft, vars, auth }: { draft: RequestDraft; vars: Variable[]; auth: Auth }) {
-  const [lang, setLang] = useState<Language>(() => { const v = localStorage.getItem(LANG); return LANGUAGES.find(l => l.value === v)?.value ?? 'curl' }), [filled, setFilled] = useState(false), [html, setHtml] = useState<string | null>(null)
+  const [lang, setLang] = useState<Language>(() => { const v = localStorage.getItem(LANG); return LANGUAGES.find(l => l.value === v)?.value ?? 'curl' }), [filled, setFilled] = useState(false)
   const text = useMemo(() => toCode(lang, draft, filled ? vars : [], auth), [lang, filled])
-  useEffect(() => { let live = true; setHtml(null); highlightCode(text, LANGUAGES.find(l => l.value === lang)!.colour).then(h => { if (live) setHtml(h) }, () => {}); return () => { live = false } }, [text])
   return <WindowPanel label="The request as code" width={680}>
     <div className="form-grid">
       <div className="api-body-kind"><Select size="s" className="api-kind" label="Language" value={lang} options={LANGUAGES.map(l => ({ value: l.value, label: l.label }))} onChange={v => { if (v) { setLang(v); localStorage.setItem(LANG, v) } }} /><Button size="s" icon={<Copy size={14} />} onClick={() => void navigator.clipboard.writeText(text).then(() => useUi.getState().toast({ text: 'Copied the code' }))}>Copy</Button></div>
       <Checkbox label="Fill in the variables" description="Passwords and tokens too" checked={filled} onChange={setFilled} />
-      <pre className="api-code mono" tabIndex={0} aria-label="Code">{html ? <code className="hl" dangerouslySetInnerHTML={{ __html: html }} /> : <code>{text}</code>}</pre>
+      <CodeText text={text} language={LANGUAGES.find(l => l.value === lang)!.colour} label="Code" />
     </div>
   </WindowPanel>
 }

@@ -1,4 +1,5 @@
 import { agentTools, runTool, toolList, type AgentTool } from '@devflow/core/agent/tools'
+import { askHelperWith } from '@devflow/core/databases/client'
 import { STATUS_KEY, type BridgeStatus, type ConnectedAgent } from '@devflow/core/agent/bridge'
 import { backend, worker } from '@devflow/backend'
 import { addModuleTools } from '@devflow/modules/system/agent'
@@ -147,6 +148,13 @@ export async function dbRequest(request: { op: string } & Record<string, unknown
     return sendOnce(request)
   }
 }
+
+/** What DevFlow's own code asks, in a page or here. `fresh` connects again first: the helper was just installed or updated. */
+export async function askHelper(request: Parameters<typeof dbRequest>[0], fresh = false) {
+  if (request?.op === 'ping' && fresh) await reconnectBridge()
+  return dbRequest(request)
+}
+askHelperWith(askHelper)
 
 /** A helper from before databases never answers, so a ping waits only a few seconds. */
 async function sendOnce(request: { op: string } & Record<string, unknown>): Promise<unknown> {

@@ -76,6 +76,7 @@ html[data-signin] .boot-stage { grid-column: 1; margin: 0; border-radius: 0; }
   flex: none; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: var(--r-xs); overflow: hidden;
   background: var(--ws-color); color: oklch(0.99 0 0); font: 600 0.75rem/1 var(--ff); user-select: none;
 }
+.ws-mark[data-ink="dark"] { color: oklch(0.2 0 0); }
 .ws-mark[data-size="s"] { width: 1.125rem; height: 1.125rem; font-size: 0.625rem; border-radius: 4px; }
 .ws-mark[data-size="l"] { width: 2rem; height: 2rem; font-size: 0.9375rem; border-radius: 8px; }
 .ws-mark[data-emoji] { background: color-mix(in oklch, var(--ws-color) 22%, transparent); font-size: 1em; }

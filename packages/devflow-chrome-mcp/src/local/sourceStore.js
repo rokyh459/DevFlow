@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { home } from '../paths.js'
 
@@ -21,6 +21,13 @@ const at = (id, ...more) => {
 export function writeWhole(file, data, mode = 0o600) {
   const mine = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.devflow`)
   try { writeFileSync(mine, data, { mode }); renameSync(mine, file) } catch (e) { rmSync(mine, { force: true }); throw e }
+}
+/** Whether anything has this name, a link that leads nowhere too. */
+export const hasName = file => { try { return !!lstatSync(file) } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return false; throw e } }
+/** The folder a file goes in, made when it isn't there. */
+export function folderOf(file) {
+  const dir = path.dirname(file)
+  try { mkdirSync(dir, { recursive: true }) } catch (e) { throw new Error(['ENOTDIR', 'EEXIST'].includes(e.code) ? `${dir} can’t be a folder: a file has that name.` : `${dir} can’t be made: ${e.message}`) }
 }
 const read = file => { try { return JSON.parse(readFileSync(file, 'utf8')) } catch (e) { if (e.code === 'ENOENT') return null; throw new Error(`${file} can’t be read: ${e.message}`) } }
 

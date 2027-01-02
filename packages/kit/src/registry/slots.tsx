@@ -9,7 +9,8 @@ import { every } from './registry'
  */
 
 /** What each place tells those that fill it. */
-interface Places { home: object; corner: object; overview: { project: Project }; taskFacts: { task: Task }; linkedFile: { doc: Doc }; homeSide: HomeProps; homeMore: HomeProps; homeWide: HomeProps; projectHead: { project: Project }; projectAside: { project: Project } }
+interface Places { home: object; corner: object; overview: { project: Project }; taskFacts: { task: Task }; linkedFile: { doc: Doc }; homeSide: HomeProps; homeMore: HomeProps; homeWide: HomeProps
+  deployment: { project: Project; env: string }; projectHead: { project: Project }; projectAside: { project: Project } }
 type Name = keyof Places
 type Load<P> = () => Promise<React.ComponentType<P>>
 type Any = React.ComponentType<never>

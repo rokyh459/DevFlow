@@ -1,11 +1,11 @@
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readdirSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { home } from '../paths.js'
+import { environment } from './environment.js'
 
 /**
  * A project's services: the scripts of its package.json files, and the containers of its Compose file. A script runs in a
@@ -109,13 +109,6 @@ function scriptOf(root, dir, name) {
   if (!all || !Object.hasOwn(all, name)) throw new Error(`There is no script ${name} there any more.`)
   if (name.startsWith('-') || (process.platform === 'win32' && !/^[\w:.@/-]+$/.test(name))) throw new Error(`A script called ${name} can’t be started from here.`)
   return { cwd, manager: managerOf(cwd, root) }
-}
-
-/** A browser may start this with a short PATH: where these programs usually are comes after it. */
-function environment() {
-  const h = homedir(), more = [path.dirname(process.execPath), path.join(h, '.local/bin'), path.join(h, '.local/share/pnpm'), path.join(h, 'Library/pnpm'), path.join(h, '.bun/bin'), path.join(h, '.yarn/bin'), '/usr/local/bin', '/opt/homebrew/bin']
-  const { DEVFLOW_HOME: _, ...env } = process.env, key = Object.keys(env).find(k => k.toUpperCase() === 'PATH') ?? 'PATH'
-  return { ...env, [key]: [env[key], ...more].filter(Boolean).join(path.delimiter), FORCE_COLOR: '0', BROWSER: 'none' }
 }
 
 export async function start(root, dir, name) {

@@ -1,5 +1,7 @@
+import { MONEY_PREFS_KEY } from '@devflow/core/money/prefs'
+import { RINGS_KEY } from '@devflow/core/secrets/store'
 import { z } from 'zod'
-import { ENTITY_META, ENTITY_SCHEMAS, ENTITY_TYPES, type EntityType } from '@devflow/core/model/schemas'
+import { ENTITY_META, ENTITY_SCHEMAS, ENTITY_TYPES, type EntityRecord, type EntityType } from '@devflow/core/model/schemas'
 import { canon } from '../share'
 import type { Row } from './types'
 
@@ -24,7 +26,10 @@ export const typeOf = Object.fromEntries(ENTITY_TYPES.map(t => [ENTITY_META[t].t
 /** In the order they are written: a file before the doc that shows it. */
 export const TABLES = ['files', ...ENTITY_TYPES.map(t => ENTITY_META[t].table), 'conflicts', 'activity', 'kv', 'backup']
 /** Rows of kv that belong to the person, not to this copy of DevFlow. */
-export const KV = ['notify:prefs', 'routine:prefs', 'skills:repos', 'shortcuts:keys', 'modules', 'google:ids', 'google:deadlinesStatus'], KV_STARTS = ['notify:sound:', 'notify:sounddata:']
+export const KV = [
+  'notify:prefs', 'routine:prefs', MONEY_PREFS_KEY, 'skills:repos', 'shortcuts:keys', 'modules', 'google:ids', RINGS_KEY, 'google:deadlinesStatus',
+]
+export const KV_STARTS = ['notify:sound:', 'notify:sounddata:']
 /** Per-workspace settings in chrome.storage.local. */
 export const SETTINGS = ['devflow_sync_minutes', 'devflow_deadline_calendar', 'devflow_file_store']
 /** The workspaces themselves and their settings go as one more, with no name. */
@@ -36,6 +41,10 @@ export const tableOf = (key: string) => key.slice(0, key.indexOf('/'))
 export const idOf = (key: string) => key.slice(key.indexOf('/') + 1)
 /** Only ever added to: one that is missing somewhere hasn't arrived, it wasn't deleted. */
 export const lasting = (key: string) => key.startsWith('activity/') || key.startsWith('backup/')
+/** Remembers what the other side deleted for good, in case something here is still in it. */
+export function noteGone(gone: Map<string, EntityRecord>, key: string, was: Row | null) {
+  if (was && typeOf[tableOf(key)]) gone.set(`${typeOf[tableOf(key)]}/${idOf(key)}`, was as EntityRecord)
+}
 /** Merged field by field, so the version both had is kept whole. */
 export const merges = (key: string) => tableOf(key) in typeOf || KV.includes(idOf(key))
 

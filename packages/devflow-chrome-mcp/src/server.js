@@ -112,6 +112,7 @@ export function runServer() {
           // Every agent carries this along in every session: only what no tool says itself.
           instructions: 'DevFlow is where the user plans and tracks their projects: roadmaps, tasks, notes, docs and each project’s GitHub repo. '
             + 'Start with `overview`; in a git repo pass its remote URL as `repo`. `task_start` gives a task with all it needs, `task_log` records progress, `task_finish` or `task_handoff` ends your turn on it. '
+            + 'If a simple thing in DevFlow took several rounds, finish it, then read `guide({ topic: "suggestions" })` and suggest how to make it better. '
             + 'Projects and tasks go by key (DF, DF-12) wherever an id goes. A list may come as { cols, rows }: a row for each item, null for what it lacks. '
             + 'Read `guide` before writing a doc or a roadmap. `undo` takes back changes inside DevFlow. Changes to GitHub (`repo_write`) and Google (`gmail_write`, `sheets_write` …) wait for the user; if one is denied, do not make it another way. '
             + 'To upload a file on this computer pass its `localPath`, not its contents. '

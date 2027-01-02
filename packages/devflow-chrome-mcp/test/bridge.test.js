@@ -99,6 +99,8 @@ const until = async (check, ms = 5000) => {
 test('agent ⇄ server ⇄ host ⇄ DevFlow', async () => {
   const client = mcpClient()
   const init = await client.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '0' } })
+  // Near the start, as some agents cut the rest.
+  assert.ok(init.result.instructions.slice(0, 600).includes('guide({ topic: "suggestions" })'))
   assert.equal(init.result.serverInfo.name, 'devflow')
   client.notify('notifications/initialized')
 

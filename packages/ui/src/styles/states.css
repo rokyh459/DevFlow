@@ -79,7 +79,7 @@ html[data-rows-ticked] .corner { translate: 0 calc(-1 * (3rem + var(--s-3))); }
 }
 .skel .insights-legend [data-series]::before, .skel .g-thread-who::before, .skel .g-agenda-row::before, .skel .project-legend li::before, .skel .chart-legend > span::before, .skel .flow-band > span { background: var(--bone) !important; }
 .skel .diff-hunk td { background: none !important; }
-.skel .insights-bar i { background: var(--bone) !important; }
+.skel :is(.dt-thumb, .cal-day[data-chosen], .cols-band > span, .cols-band > i, .insights-bar i) { background: var(--bone) !important; box-shadow: none !important; }
 .skel :is(.gh-label, .g-chip, .g-block, .gi-chip, .gi-date, .run-mark, .card-sign, .diff-code, .diff-num, .g-agenda-row, .note-kind, .notice, .claim) { border-color: transparent !important; background: none !important; box-shadow: none !important; }
 .skel :is(.g-chip, .g-block, .gi-date, .gh-label) { background: var(--bone) !important; }
 .skel :is(.g-chip, .g-block, .gi-date) * { visibility: hidden; }
@@ -117,16 +117,12 @@ html[data-rows-ticked] .corner { translate: 0 calc(-1 * (3rem + var(--s-3))); }
 .project-mark.m { width: 1.75rem; margin: 0; border-radius: 8px; font-size: 0.625rem; }
 .project-mark[data-logo] { overflow: hidden; }
 .project-mark img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.logo-field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); border-radius: var(--r-control); }
-.logo-field.over { outline: 2px solid var(--focus); outline-offset: 4px; }
-.logo-field .project-mark { width: 2.25rem; margin-right: var(--s-1); }
-.logo-field .notice { flex-basis: 100%; }
-/* As a tile in a row of fields: as high as they are, and what went wrong gets a line of its own under the row. */
-.logo-field.compact { display: contents; }
-.logo-field.compact .notice { grid-column: 1 / -1; order: 1; }
+/* A tile in a row of fields: as high as they are, and what went wrong gets a line of its own under the row. */
+.logo-field { display: contents; }
+.logo-field .notice { grid-column: 1 / -1; order: 1; }
 .logo-tile { position: relative; width: 2.75rem; height: 2.75rem; }
 .logo-pick { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: var(--r-control); background: none; cursor: pointer; }
-.logo-field .logo-pick .project-mark { width: 100%; margin: 0; border-radius: inherit; font-size: 0.75rem; }
+.logo-pick .project-mark { width: 100%; border-radius: inherit; font-size: 0.75rem; }
 :is(.logo-pick:focus-visible, .logo-remove:focus-visible, .logo-field.over .logo-pick) { outline: 2px solid var(--focus); outline-offset: 2px; }
 :is(.logo-badge, .logo-remove) {
   position: absolute; right: -6px; display: grid; place-items: center; width: 1.25rem; height: 1.25rem; padding: 0;
@@ -152,6 +148,11 @@ html[data-rows-ticked] .corner { translate: 0 calc(-1 * (3rem + var(--s-3))); }
 .fold-inner { min-height: 0; overflow: hidden; }
 .fold[data-open] > .fold-inner { overflow: clip; overflow-clip-margin: 4px; }  /* room for a focus ring at its edges */
 .fold-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 1.75rem; height: 1.75rem; padding: 0 6px; border: 0; border-radius: var(--r-control); background: none; color: var(--text-faint); font: var(--t-meta); font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out); }
+.fold-toggle.across {  /* A whole line: its text lines up with what is around it, and the background goes past it on both sides. */
+  width: calc(100% + 2 * var(--s-3)); height: auto; min-height: var(--control-h); justify-content: flex-start; gap: var(--s-3);
+  margin-inline: calc(-1 * var(--s-3)); padding: 0 var(--s-3); color: var(--text-muted);
+}
+@media (hover: none) { .fold-toggle.across { min-height: 2.75rem; } }
 .fold-chevron { flex: none; transition: rotate var(--dur-3) var(--ease-float); }
 .fold-toggle[aria-expanded='true'] .fold-chevron { rotate: 90deg; }
 @media (hover: hover) { .fold-toggle:hover { background: var(--bg-hover); color: var(--text); } }
@@ -174,6 +175,14 @@ html[data-rows-ticked] .corner { translate: 0 calc(-1 * (3rem + var(--s-3))); }
 /* Tabs that don't fit go under More; they stay in the row, unseen, so their widths are known. */
 .tab-nav[data-fold] { overflow: visible; }
 .tab-nav [data-away] { position: absolute; visibility: hidden; pointer-events: none; }
+.tab-nav[data-wait] > * { animation: unseen 5s step-end; } /* not seen before its counts are here, but never longer than this */
+@keyframes unseen { from { visibility: hidden; } }
+/* Held by the mouse, to put it elsewhere in the row (tabDrag.ts). The underline stays over it. */
+.tab-nav a[data-lifted] {
+  z-index: 1; border-radius: var(--r-control) var(--r-control) 0 0; background: var(--bg-float); color: var(--text); box-shadow: var(--shadow-m);
+}
+.tab-nav .tab-bar { z-index: 1; }
+html[data-holding], html[data-holding] * { cursor: grabbing !important; user-select: none; }
 .tab-more { display: inline-flex; margin-left: auto; }
 .tab-more button { gap: 4px; }
 .tab-more button::after { display: none; }

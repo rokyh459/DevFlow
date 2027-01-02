@@ -94,6 +94,12 @@ const SCENES = {
     <rect className="back" x="28" y="42" width="54" height="46" rx="10" /><Line x={40} y={57} w={22} /><Line x={40} y={69} w={14} /><rect className="back" x="118" y="42" width="54" height="46" rx="10" /><Line x={140} y={57} w={20} /><Line x={146} y={69} w={14} />
     <g className="front"><path className="paper" d="M100 14c10 8 22 12 36 12v34c0 26-16 42-36 53-20-11-36-27-36-53V26c14 0 26-4 36-12z" /><path className="as" d="M100 25c8 6 17 9 27 9.500V60c0 20-12 32-27 41-15-9-27-21-27-41V34.500c10-.5 19-3.5 27-9.500z" /><path className="a tick" d="M87 62l9 9.5 17-19" /></g>
   </>,
+  locked: <>
+    <g transform="rotate(-7 78 62)"><rect className="back" x="42" y="26" width="72" height="74" rx="9" /><Line x={54} y={42} w={16} /><Line x={54} y={54} w={16} /></g>
+    <g transform="rotate(7 124 62)"><rect className="back" x="90" y="26" width="72" height="74" rx="9" /><Line x={134} y={42} w={16} /><Line x={134} y={54} w={16} /></g>
+    <g className="front"><path className="a" d="M84 56V42a16 16 0 0 1 32 0v14" /><rect className="paper" x="62" y="54" width="76" height="56" rx="11" />
+      <circle className="af" cx="100" cy="78" r="8" /><path className="a" d="M100 84v10" /></g>
+  </>,
   routine: <>
     <circle className="as" cx="136" cy="40" r="17" /><path className="a" d="M136 12v-5M136 73v-5M108 40h-5M169 40h-5M116 20l-3.500-3.500M159.500 16.500L156 20M159.500 63.500L156 60" />
     <rect className="back" x="58" y="30" width="78" height="70" rx="11" />

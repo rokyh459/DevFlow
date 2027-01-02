@@ -1,0 +1,191 @@
+/* Money: its page and its forms. Rows and marks are the routine's (routine/ui/styles). */
+.money-amount { flex: none; display: grid; justify-items: end; font: var(--t-strong); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.money-amount[data-in], .money-list b[data-in] { color: var(--green); }
+.money-amount small { font: var(--t-meta); color: var(--text-muted); }
+.money-type { font-variant-numeric: tabular-nums; }
+.money-trash { margin-right: auto; }
+
+.money-start { display: grid; gap: var(--s-4); width: min(20rem, 100%); margin-inline: auto; text-align: start; }
+
+/* The page: the month on top, its lists in two columns, and what was paid. It follows the room it has, not the window. */
+.money-month { container: money / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
+.money-nav b { min-width: 8.5rem; text-align: center; font: var(--t-strong); font-variant-numeric: tabular-nums; }
+.money-cols { display: grid; gap: var(--s-4); }
+/* One that is alone in its row takes all of it. With all five there are two over three, where that fits. */
+@container money (min-width: 39rem) {
+  .money-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .money-cols > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+/* When it was stands after the name, or under it where it doesn't fit. */
+.money-recent .routine-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-2); }
+@container money (min-width: 56rem) {
+  .money-cols:has(> :nth-child(5)) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .money-cols:has(> :nth-child(5)) > :nth-child(n) { grid-column: span 2; }
+  .money-cols:has(> :nth-child(5)) > :nth-child(-n + 2) { grid-column: span 3; }
+}
+.money-top { container: main / inline-size; display: grid; gap: var(--s-4); }
+.money-top p { margin: 0; }
+.money-big { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--s-3); }
+.money-big > :first-child { flex: 1 1 14rem; align-content: center; }
+.money-big > p { display: grid; gap: var(--s-1); min-width: 0; }
+.money-big span { display: flex; align-items: center; gap: var(--s-2); color: var(--text-muted); font: var(--t-meta); }
+.money-tile {
+  position: relative; display: grid; align-content: center; gap: var(--s-1); flex: 0 1 12rem; min-width: 0; padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-item); background: var(--bg-sunk); transition: background-color var(--dur-2);
+}
+.money-tile span > :last-child:not(:first-child) { margin-left: auto; }
+/* It covers the tile, so a click anywhere on it counts. */
+.money-tile > .row-open { position: absolute; inset: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
+.money-tile > .row-open:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (hover: hover) { .money-tile:has(> button):hover { background: var(--bg-hover); } }
+.money-big b { font: var(--t-title); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.money-big > :first-child b { font-size: var(--fs-2xl); line-height: 1.1; letter-spacing: -0.02em; }
+.money-big b[data-below], .money-sum b[data-below] { color: var(--red); }
+/* Where what came in went. Its colours are said by the sum under it. */
+.money-bar { display: flex; gap: 2px; height: 0.625rem; overflow: hidden; border-radius: var(--r-pill); background: var(--track); }
+.money-bar > i { min-width: 3px; background: var(--part-tone); transition: width var(--dur-3) var(--ease); }
+[data-part='spent'] { --part-tone: var(--accent); }
+.money-bar[data-over] > [data-part='spent'] { --part-tone: var(--red); }
+[data-part='saved'] { --part-tone: var(--green); }
+[data-part='loans'] { --part-tone: var(--amber); }
+.money-sum { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-6); margin: 0; color: var(--text-muted); font: var(--t-meta); font-variant-numeric: tabular-nums; }
+.money-sum b { display: block; color: var(--text); font: var(--t-title); }
+.money-bar + .money-sum > [data-part]::before { content: ''; display: inline-block; width: 0.5rem; height: 0.5rem; margin-right: var(--s-1); border-radius: 2px; background: var(--part-tone); }
+/* Under the big number it is one line of text. */
+@container main (min-width: 30.01rem) { .money-top > .money-sum b { display: inline; margin-left: var(--s-1); font: var(--t-strong); } }
+/* Two in a row where there is little room, whatever the amounts are: its height is known before they are. */
+@container (max-width: 30rem) { .money-sum { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.money-unknown { margin: 0; color: var(--text-muted); }
+
+.money-filters { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.money-filters > .control { flex: 1 1 14rem; min-width: 0; width: auto; }
+.money-filters > .segmented { height: var(--control-h); }
+.money-filters > .dropdown-trigger { flex: 0 1 12rem; min-width: 0; }
+.money-left { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-control); background: var(--accent-soft); }
+.money-left > p { flex: 1 1 12rem; }
+.money-left b { font-variant-numeric: tabular-nums; }
+.money-top > .money-chips { padding: 0; }
+.money-top > .money-chips button { padding: var(--s-1) var(--s-3); }
+.money-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding-top: var(--s-4); border-top: 1px solid var(--border-muted); }
+.money-add > .segmented { height: var(--control-h); }
+.money-add > .control, .money-add > button { flex: 1 1 7rem; min-width: 0; width: auto; }
+.money-add > .control:has(input:not(.money-type)) { flex-grow: 2; }
+.money-add > .dropdown-trigger { flex: 1.3 1 9rem; }
+.money-add-end { display: flex; align-items: center; gap: var(--s-2); margin-left: auto; }
+.money-said { color: var(--text-muted); font: var(--t-strong); font-variant-numeric: tabular-nums; }
+/* How many and what they come to, in one line where that fits; then a band for each day. */
+.money-found-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-6); }
+.money-found-head h2 { margin: 0; font: var(--t-title); }
+.money-found-head > .money-sum { flex: 1 1 20rem; justify-content: end; }
+.money-days > section { margin-top: var(--s-4); }
+.money-days h3 {
+  display: flex; justify-content: space-between; gap: var(--s-3); margin: 0 calc(-1 * var(--s-3)); padding: var(--s-2) var(--s-3); border-radius: var(--r-control);
+  background: var(--bg-sunk); color: var(--text-muted); font: var(--t-meta); font-variant-numeric: tabular-nums;
+}
+.money-days h3 > b { color: var(--text); }
+.money-days .rows { margin: var(--s-1) calc(-1 * var(--s-3)) 0; }
+/* The name and what it was for are two columns, one under the other where they don't fit. */
+.money-days .routine-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-4); }
+.money-days .routine-text > * { flex: 1 1 13rem; min-width: 0; }
+.money-days .money-amount { min-width: min(8rem, 25%); }
+.money-days > .dt-pager { padding: var(--s-4) 0 0; }
+
+/* A few rows at a time. The pages are at the foot, and a short last page leaves them where they are. */
+.money-paged { display: flex; flex-direction: column; }
+.money-paged > .rows[data-paged] { align-content: start; min-height: 19rem; }
+.money-paged > .rows[data-paged] > .row { min-height: 3.6rem; }
+.money-paged > .dt-pager { flex-wrap: nowrap; margin-top: auto; padding: var(--s-4) 0 0; }
+.money-paged .dt-steps > :is(:first-child, :last-child) { display: none; }
+.money-list > header { display: flex; justify-content: flex-end; }
+:is(.money-list, .money-paged) > .rows { margin: var(--s-2) calc(-1 * var(--s-3)) calc(-1 * var(--s-2)); }
+.money-none { flex: 1; display: grid; place-content: center; justify-items: center; gap: var(--s-3); min-height: 5rem; color: var(--text-muted); font: var(--t-meta); text-align: center; }
+.money-row { padding: var(--s-2) var(--s-3); }
+.money-under { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+
+/* One strip instead of a card for each number. */
+.money-stats { display: flex; flex-wrap: wrap; gap: 1px; overflow: hidden; border: 1px solid var(--border-muted); border-radius: var(--r-card); background: var(--border-muted); }
+.money-stats > .stat-card { flex: 1 1 0; min-width: 0; padding: var(--s-3) var(--s-5); border: 0; border-radius: 0; background: var(--bg); }
+.money-stats .stat-hint { font-variant-numeric: tabular-nums; }
+.money-stats .stat-value { font: var(--t-title); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+@media (max-width: 40rem) { .page-head .page-views:has(> .money-nav) { flex: 0 1 auto; margin-left: auto; } .money-nav b { min-width: 0; } }
+.money-form .segmented { display: flex; width: 100%; }
+.money-form .segmented button { flex: 1 0 auto; justify-content: center; }
+.money-split-start { justify-self: start; }
+.money-split { display: grid; gap: var(--s-2); }
+.money-split > div { display: grid; grid-template-columns: minmax(0, 1fr) 8rem auto; align-items: center; gap: var(--s-2); }
+.money-split footer { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); color: var(--text-muted); font: var(--t-meta); }
+.money-split [data-wrong] { color: var(--red); }
+
+.money-rate { width: 9rem; }
+.set-group-head > .money-currency { flex: 0 0 11rem; }
+.money-chips { display: flex; flex-wrap: wrap; gap: var(--s-2); padding: var(--s-4); }
+.money-chips button {
+  display: flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-3) var(--s-1) var(--s-1); border: 1px solid var(--border);
+  border-radius: var(--r-control); background: var(--bg-raised); color: var(--text); font: var(--t-body); cursor: pointer;
+}
+.money-chips button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.money-home { display: flex; justify-content: space-between; gap: var(--s-3); padding: var(--s-2) var(--s-3); border-radius: var(--r-control); color: var(--text-muted); text-decoration: none; }
+.money-home b { font: var(--t-strong); color: var(--text); font-variant-numeric: tabular-nums; }
+@media (hover: hover) { .money-home:hover, .money-chips button:hover { background: var(--bg-hover); } }
+/* What for gets a line of its own before any of them is too short to read. */
+@container main (max-width: 48rem) {
+  .money-add > .control:has(input:not(.money-type)) { flex-basis: 55%; }
+}
+@container main (max-width: 30rem) {
+  .money-big > :first-child { flex-basis: 100%; }
+  .money-tile { flex: 1 1 0; }
+  .money-add > .segmented { display: flex; flex: 1 1 100%; }
+  .money-add > .segmented button { flex: 1; justify-content: center; }
+}
+@container money (max-width: 39rem) {
+  .money-filters > .control { flex-basis: 100%; }
+  .money-filters > .segmented { display: flex; flex: 1 1 100%; }
+  .money-filters > .segmented button { flex: 1; justify-content: center; }
+  .money-filters > .dropdown-trigger { flex: 1 1 8rem; }
+}
+/* Even cells: five in a row, or three and two, or two in each; one that is alone takes the whole line. */
+@container (max-width: 52rem) { .money-stats > .stat-card { padding-inline: var(--s-4); } }
+@container (max-width: 42rem) { .money-stats:has(> :nth-child(5)) > .stat-card { flex-basis: 30%; } }
+@container (max-width: 30rem) {
+  .money-stats > .stat-card { padding: var(--s-3); }
+  .money-stats:has(> :nth-child(4)) > .stat-card { flex-basis: 40%; }
+}
+@media (max-width: 40rem) { .money-chips button { min-height: 2.75rem; } }
+
+/* A row's button and bar, and what is attached. */
+.money-rows { margin: var(--s-2) calc(-1 * var(--s-3)) calc(-1 * var(--s-2)); }
+.money-pay { position: relative; z-index: 1; }
+.money-rows [data-late] { color: var(--red); }
+/* The name and its amount are one line, what is to know about it another, with the bar between them. */
+.money-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 var(--s-3); min-width: 0; }
+.money-body > .routine-text { display: contents; }
+.money-body .routine-habit-title { grid-area: 1 / 1; min-width: 0; overflow-wrap: anywhere; }
+.money-body .money-amount { grid-area: 1 / 2; }
+.money-body .routine-meta { grid-area: 3 / 1 / auto / -1; }
+.money-end { flex: none; }
+/* Its words end where the card's do. */
+.money-plain { color: var(--accent-text); }
+:is(.money-end > .money-plain, .money-recent > header .btn) { margin-right: calc(-1 * var(--s-3)); }
+.money-done { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 2.875rem; gap: var(--s-1); color: var(--text-muted); font: var(--t-meta); white-space: nowrap; }
+.money-done > svg { color: var(--green); }
+.money-row[data-done] :is(.routine-habit-title, .money-amount) { color: var(--text-muted); }
+.money-part {
+  --tone: var(--accent); grid-area: 2 / 1 / auto / -1; height: 4px; margin-block: var(--s-2) var(--s-1); border-radius: var(--r-pill);
+  background: linear-gradient(var(--tone), var(--tone)) no-repeat 0 / max(var(--part), var(--least)) 100%, var(--track);
+}
+.money-part[data-tone='saved'] { --tone: var(--green); }
+.money-part[data-tone='near'] { --tone: var(--amber); }
+.money-part[data-tone='over'] { --tone: var(--red); }
+.money-receipts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.money-receipts > span { display: inline-flex; align-items: center; gap: var(--s-1); max-width: 100%; overflow-wrap: anywhere; }
+.money-log { display: grid; gap: var(--s-1); margin: 0; padding: 0; list-style: none; grid-column: 1 / -1; }
+.money-log li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--s-2); font-variant-numeric: tabular-nums; }
+
+/* A file to import. */
+.money-preview { display: grid; gap: var(--s-2); margin: var(--s-3) 0 0; padding: 0; list-style: none; }
+.money-preview { grid-column: 1 / -1; max-height: 20rem; overflow-y: auto; }
+.money-preview li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--s-2); overflow-wrap: anywhere; }
+.money-preview li[data-off] .money-amount { color: var(--text-muted); }
+.money-file { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); grid-column: 1 / -1; overflow-wrap: anywhere; }
+.money-found { grid-column: 1 / -1; margin: 0; color: var(--text-muted); }
+.skel .money-part { background: var(--bone) !important; }

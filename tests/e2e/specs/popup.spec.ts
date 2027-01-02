@@ -140,3 +140,22 @@ test('a change made just before the popup closes is kept, and a window open in i
   // Once there it stays there.
   expect(seen.slice(first).every(Boolean)).toBe(true)
 })
+
+test('Inspect has its button over any page, and its panel says when there is nothing to inspect', async ({ app, context, extensionId }) => {
+  await app.reload() // signed in
+  const popup = await context.newPage()
+  await popup.setViewportSize({ width: 800, height: 600 })
+  await popup.goto(`chrome-extension://${extensionId}/popup-app.html`) // over DevFlow's own page
+  // Playwright can't open Chrome's own panel: what it is asked for is kept, and opened here.
+  const tab = await popup.evaluate(async () => {
+    chrome.sidePanel.setOptions = async o => { document.body.dataset.panel = o.path }
+    chrome.sidePanel.open = async o => { document.body.dataset.beside = String(o.tabId); return new Promise(() => {}) }
+    return (await chrome.tabs.getCurrent())!.id!
+  })
+  await popup.getByRole('button', { name: 'Inspect this page' }).click()
+  const body = popup.locator('body')
+  await expect(body).toHaveAttribute('data-beside', String(tab))
+  await expect(body).toHaveAttribute('data-panel', `index.html#/inspect?tab=${tab}`)
+  await app.evaluate(id => { location.hash = `#/inspect?tab=${id}` }, tab)
+  await expect(app.getByText('Only websites can be inspected')).toBeVisible()
+})

@@ -9,7 +9,7 @@
   if (window[here]) return
   Object.defineProperty(window, here, { value: true })
   const say = (kind, text, at) => {
-    const problem = { kind, text: String(text).slice(0, 2000), at: at ? String(at).slice(0, 500) : undefined }
+    const problem = { kind, text: String(text).slice(0, 12000), at: at ? String(at).slice(0, 500) : undefined }
     try { window.postMessage({ devflowProblem: problem }, '*') } catch { /* leaving */ }
   }
   /** A request that was answered, or wasn't: `start` is performance.now() when it was made. */

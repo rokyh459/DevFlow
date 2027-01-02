@@ -76,7 +76,7 @@ test('projects, tasks and all the rest can be off: every page still opens, and a
   await go('home')
   await heading('Home')
   await look('home-neither')
-  for (const name of ['Notes', 'Docs', 'Snippets', 'Skills', 'Routine', 'GitHub', 'Google', 'Data', 'API requests', 'AI agents']) await flip(name, false)
+  for (const name of ['Expenses', 'Notes', 'Docs', 'Snippets', 'Skills', 'Routine', 'GitHub', 'Google', 'Data', 'API requests', 'AI agents']) await flip(name, false)
   await look('modules-none')
   await go('home')
   await expect(app.getByText('Make this page yours')).toBeVisible()

@@ -196,7 +196,7 @@ test('the time in Settings counts for what has none of its own', async ({ page, 
   await page.getByRole('option', { name: 'Every 5 minutes' }).click()
   await expect(usual).toContainText('Every 5 minutes')
   await expect(pick).toContainText('Default (every 5 minutes)', { timeout: 40_000 })
-  const auto = page.getByRole('switch', { name: 'Apply changes automatically' }), act = details.getByRole('combobox', { name: 'What to do with a change' })
+  const auto = page.getByRole('switch', { name: 'Apply changes automatically' }), act = details.getByRole('combobox', { name: 'What to do with a change', exact: true })
   await expect(auto).not.toBeChecked()
   await expect(act).toContainText('Default (ask me)')
   await shot(page, 'settings-docs')

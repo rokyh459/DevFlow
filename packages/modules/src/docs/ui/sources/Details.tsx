@@ -46,7 +46,7 @@ export function Details({ record, link, file, close }: { record: Doc | Folder; l
         <SetRow icon={kind === 'folder' && !file ? <FolderIcon size={16} /> : <FileText size={16} />} title={own} hint={<span className="source-path">{where}</span>}>
           {!file && <Button size="s" aria-label={`Choose another ${kind}`} onClick={() => { close(); openListen(record, path) }}>Change…</Button>}
         </SetRow>
-        {file ? <FolderChoices link={at.link} close={close} /> : <OwnChoices link={at.link} usual={at.link.usual ?? { every: LISTEN_EVERY[0], auto: false, gone: 'ask' }} />}
+        {file ? <FolderChoices link={at.link} close={close} /> : <OwnChoices link={at.link} usual={at.link.usual ?? { every: LISTEN_EVERY[0], auto: false, autoWrite: false, gone: 'ask' }} />}
         {!!at.found?.big.length && !file && <SetRow icon={<CircleAlert size={16} />} title="Left out, over 5 MB" hint={at.found.big.join(', ')} />}
       </SetGroup>
       {!file && off.length > 0 && <SetGroup title="Not listening to">

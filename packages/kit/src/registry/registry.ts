@@ -7,7 +7,7 @@ import type { UiPart } from './parts'
  * while a file loads.
  */
 
-type Lists = 'settingsFind' | 'home' | 'corner' | 'taskActions' | 'search' | 'projectData' | 'projectTabs' | 'allPages' | 'folderActions' | 'online' | 'overview' | 'taskFacts' | 'linkedFile' | 'details' | 'searchMore' | 'homeSide' | 'homeMore' | 'homeWide' | 'projectHead' | 'projectAside' | 'projectActions' | 'projectCode' | 'taskMenu'
+type Lists = 'settingsFind' | 'home' | 'corner' | 'taskActions' | 'search' | 'projectData' | 'projectTabs' | 'allPages' | 'folderActions' | 'online' | 'overview' | 'taskFacts' | 'linkedFile' | 'details' | 'searchMore' | 'homeSide' | 'homeMore' | 'homeWide' | 'projectHead' | 'projectAside' | 'projectActions' | 'projectCode' | 'projectFolder' | 'taskMenu' | 'environmentUse' | 'deployment'
 type Given<K extends keyof UiPart> = NonNullable<UiPart[K]>
 
 let parts: UiPart[] = []

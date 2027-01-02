@@ -73,7 +73,11 @@ export const setParams = (values: Record<string, string | null>, replace = false
 const TRAIL_KEY = 'devflow:trail'
 const trail: Record<number, string> = (() => { try { return JSON.parse(sessionStorage.getItem(TRAIL_KEY) ?? '{}') } catch { return {} } })()
 let step = 0
-const pageOf = (hash: string) => hash.replace(/^#\/?/, '').split('?')[0].replace(/\/+$/, '') || 'home'
+/** Inspect's tabs are one page: a Back that came with the first switch would push its title aside. */
+const pageOf = (hash: string) => {
+  const path = hash.replace(/^#\/?/, '').split('?')[0].replace(/\/+$/, '')
+  return path.startsWith('inspect/') ? 'inspect' : path || 'home'
+}
 const mark = () => {
   const known = (history.state as { devflowStep?: number } | null)?.devflowStep
   if (typeof known === 'number') step = known

@@ -5,6 +5,8 @@ import type { Agent, AgentTool } from './tools'
 export interface ToolKit {
   add<I>(name: string, title: string, description: string, input: z.ZodType<I>, annotations: AgentTool['annotations'], run: (input: I, agent: Agent) => Promise<unknown>, covers?: string[]): void
   push(tool: AgentTool): void
+  /** Asks the helper on this computer. Without it there is none. */
+  db?(request: { op: string } & Record<string, unknown>): Promise<unknown>
   /** Runs a local action as the agent. */
   perform(action: string, input: unknown, agent: Agent): Promise<{ summary: string; runId: string | null; result: unknown }>
   /** Keys such as DF-12 become ids. */

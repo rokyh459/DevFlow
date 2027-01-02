@@ -81,7 +81,7 @@ export async function checkStatus(input: Fields, before?: Status) {
 
 export const FIELD_NAMES: Record<string, string> = {
   routineId: 'routine', part: 'part of the day', minutes: 'length', remind: 'reminder', checkedBy: 'how it is checked off', endDate: 'last day',
-  customStatus: 'status',
+  customStatus: 'status', money: 'amount', pays: 'what it pays', opening: 'opening balance',
   projectId: 'project', folderId: 'folder', milestoneId: 'milestone', parentId: 'parent', phaseId: 'phase', taskId: 'task', blockedBy: 'dependencies',
   dueDate: 'due date', dueTime: 'due time', dueBlock: 'part of the day', startDate: 'start date', targetDate: 'target date', finishLine: 'finish line', acceptance: 'acceptance list', body: 'text',
 }

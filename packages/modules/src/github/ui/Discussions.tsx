@@ -38,7 +38,7 @@ export function Discussions({ project, snap }: { project: Project; snap: RepoSna
     title: 'New discussion', submitLabel: 'Start discussion', icon: <MessagesSquare size={16} />,
     fields: [
       { key: 'title', label: 'Title', required: true }, { key: 'category', label: 'Category', type: 'select', initial: d!.categories[0]?.name, options: d!.categories.map(c => ({ value: c.name, label: c.name, hint: c.about || undefined })) },
-      { key: 'body', label: 'Text', type: 'textarea', required: true, hint: 'Markdown works.' },
+      { key: 'body', label: 'Text', type: 'textarea', required: true, placeholder: 'Markdown works' },
     ],
     onSubmit: async v => { if (!(await repoAct('discussion.open', { projectId: project.id, title: v.title, category: v.category, body: v.body }))) return 'GitHub didn’t accept it.'; r.reload() },
   })

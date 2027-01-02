@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Bot, Bug, CheckSquare, ChevronDown, Code2, Database, FileText, Flag, FolderGit2, FolderKanban, Github, GraduationCap, Handshake, Mail, Repeat, ScanSearch, StickyNote, Webhook, type LucideIcon } from 'lucide-react'
+import { Bot, Bug, CheckSquare, ChevronDown, Code2, Database, FileText, Flag, FolderGit2, FolderKanban, Github, GraduationCap, Handshake, KeyRound, Mail, Repeat, Rocket, ScanSearch, StickyNote,
+  Webhook, type LucideIcon, Wallet } from 'lucide-react'
 import { act } from '@devflow/kit/data/hooks'
 import { confirmAction } from '@devflow/kit/forms/FormDialog'
 import { plural } from '@devflow/kit/data/format'
@@ -12,8 +13,8 @@ import { RadioGroup, Switch } from '@devflow/ui'
 import { SetGroup, SetNote, SetRow, SetSection } from '@devflow/ui/SettingRows'
 
 const ICON: Record<string, LucideIcon> = {
-  projects: FolderKanban, tasks: CheckSquare, roadmap: Flag, handoffs: Handshake, notes: StickyNote, docs: FileText, snippets: Code2, skills: GraduationCap,
-  routine: Repeat, github: Github, google: Mail, data: Database, api: Webhook, local: FolderGit2, agents: Bot, inspect: ScanSearch, capture: Bug,
+  projects: FolderKanban, tasks: CheckSquare, roadmap: Flag, handoffs: Handshake, deployments: Rocket, notes: StickyNote, docs: FileText, snippets: Code2, skills: GraduationCap,
+  routine: Repeat, expenses: Wallet, passwords: KeyRound, github: Github, google: Mail, data: Database, api: Webhook, local: FolderGit2, agents: Bot, inspect: ScanSearch, capture: Bug,
 }
 const listed = new Intl.ListFormat('en'), either = new Intl.ListFormat('en', { type: 'disjunction' })
 const names = (ids: string[]) => listed.format(ids.map(id => MODULE.get(id)!.label))

@@ -71,10 +71,12 @@ function dropSecrets(copy: HTMLElement) {
   copy.querySelectorAll('[data-secret], input[type="password"]').forEach(el => { if (el instanceof HTMLInputElement) { el.removeAttribute('value'); el.value = '' } else el.textContent = '••••••••' })
 }
 
-/** Where even a name says too much: nothing in it is kept, nor what its box is called. */
-function dropPrivate(copy: HTMLElement) {
-  for (const el of [copy, ...copy.querySelectorAll('[data-private]')]) {
+/** Where even a name says too much (what is in Passwords): nothing in it is kept, nor what its box is called. Only how tall it is, or what is around it would jump. */
+function dropPrivate(from: HTMLElement, copy: HTMLElement) {
+  const own = [from, ...from.querySelectorAll<HTMLElement>('[data-private]')], copies = [copy, ...copy.querySelectorAll<HTMLElement>('[data-private]')]
+  for (const [i, el] of copies.entries()) {
     if (!el.hasAttribute('data-private')) continue
+    if (own[i].offsetHeight) el.style.minHeight = `${own[i].offsetHeight}px`
     el.replaceChildren()
     for (const name of ['aria-label', 'title']) el.removeAttribute(name)
   }
@@ -109,7 +111,7 @@ export function saveSnapshotOnLeave(popup = false) {
     const drawn: string[] = []
     // Copied into a document that isn't shown: in this one every picture would be fetched again on the way out.
     const still = document.implementation.createHTMLDocument('')
-    const copyOf = (el: HTMLElement) => { const copy = still.importNode(el, true); if (!popup) { copyDrawings(el, copy, drawn); keepFocusRing(el, copy) } dropPresses(copy); dropPrivate(copy); dropSecrets(copy); return copy }
+    const copyOf = (el: HTMLElement) => { const copy = still.importNode(el, true); if (!popup) { copyDrawings(el, copy, drawn); keepFocusRing(el, copy) } dropPresses(copy); dropPrivate(el, copy); dropSecrets(copy); return copy }
     const copy = copyOf(root)
     copy.querySelectorAll('dialog, .boot').forEach(el => el.remove())
     // Windows and their dock are portalled to <body>, outside #root: the picture has them too, after the page, so the

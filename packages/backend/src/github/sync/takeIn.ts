@@ -1,4 +1,5 @@
-import { type Kind, idsForNewFiles, tryParse } from './localFiles'
+import { type Extras, type Kind, idsForNewFiles, tryParse } from './localFiles'
+import { asWritten, unknownFields, whole } from './versions'
 import { type SyncBase, db } from '@devflow/core/database/db'
 import { type EntityType, activitySchema, ENTITY_META, ENTITY_SCHEMAS, type EntityRecord, type Doc } from '@devflow/core/model/schemas'
 import { takeIds } from '@devflow/core/google/ids'
@@ -11,6 +12,7 @@ import { mergeRecord } from '@devflow/core/sync/merge'
 import { noteConflicts } from '../../shared/conflicts'
 import { keepBoth } from '../../shared/keepBoth'
 import { settleKeys } from '../../shared/keys'
+import { settlePlaces } from '../../shared/places'
 
 /** A file that changed in the repo, already downloaded. Without `sha` it is gone there. */
 export interface Incoming { path: string; kind: Kind; sha?: string; text: string }
@@ -23,6 +25,9 @@ interface Known {
   importIds: Awaited<ReturnType<typeof idsForNewFiles>>
   /** Files left as they are in the repo, and no longer read. */
   ignored: Map<string, SyncBase>
+  extras: Extras
+  /** Taken in as they are, though this version writes them another way: with a field it doesn't know, say. */
+  asThere: Map<string, { sha: string; content: string }>
   /** Files made by hand, that get the name DevFlow gives them. */
   renamed: Set<string>
   /** Tables that changed here. */
@@ -31,7 +36,7 @@ interface Known {
 }
 
 /** Puts what changed in the repo in the database, merged with what changed here. Runs inside the caller's transaction. */
-export async function takeIn(incoming: Incoming[], { bases, localSha, local, importIds, ignored, renamed, touched, result }: Known) {
+export async function takeIn(incoming: Incoming[], { bases, localSha, local, importIds, ignored, extras, asThere, renamed, touched, result }: Known) {
   const pulled: { type: EntityType; id: string }[] = []
   for (const { path, kind, sha, text } of incoming) {
     let base = bases.get(path)
@@ -118,7 +123,7 @@ export async function takeIn(incoming: Incoming[], { bases, localSha, local, imp
     const candidate = ENTITY_SCHEMAS[type].safeParse({
       createdAt: current?.createdAt ?? now, createdBy: current?.createdBy ?? null, deletedAt: null,
       ...(type === 'doc' ? { format: parsed.ext === 'json' ? 'file' : parsed.ext === 'html' ? 'page' : parsed.ext } : {}),
-      ...raw, id, ...(byHand ? { updatedAt: now, updatedBy: null, via: 'repo' } : {}),
+      ...whole(type, raw, byHand ? null : baseRecord), id, ...(byHand ? { updatedAt: now, updatedBy: null, via: 'repo' } : {}),
     })
     if (!candidate.success) { await reject(candidate.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('\n')); continue }
     const next = candidate.data as EntityRecord
@@ -129,8 +134,12 @@ export async function takeIn(incoming: Incoming[], { bases, localSha, local, imp
     ignored.delete(path)
     if (!parsed.canonical) renamed.add(path)
 
-    if (!current || unchangedHere) await table.put(next)
-    else {
+    const extra = byHand ? null : unknownFields(type, raw)
+    if (extra) extras.set(path, extra); else extras.delete(path)
+    if (!current || unchangedHere) {
+      await table.put(next)
+      if (!byHand && parsed.canonical && !asWritten(raw, next)) asThere.set(path, { sha, content: serializeRecord(type, next) })
+    } else {
       const { merged, conflicts } = mergeRecord(baseRecord, { ...current }, { ...next })
       await table.put(merged as EntityRecord)
       await noteConflicts(type, id, path, conflicts)
@@ -140,7 +149,18 @@ export async function takeIn(incoming: Incoming[], { bases, localSha, local, imp
     touched.add(ENTITY_META[type].table)
     pulled.push({ type, id })
   }
-  if (pulled.length) await settleKeys()
+  if (touched.size) {
+    // What both had and is gone now. Something new may have been put in it meanwhile.
+    const gone = new Map<string, EntityRecord>()
+    for (const b of bases.values()) {
+      const p = b.ignored || !b.content ? null : parsePath(b.path)
+      if (!p?.canonical || await db.entityTable(p.type).get(p.stem)) continue
+      const was = ENTITY_SCHEMAS[p.type].safeParse(tryParse(b.content, p.ext))
+      if (was.success) gone.set(`${p.type}/${p.stem}`, was.data as EntityRecord)
+    }
+    await settlePlaces(gone)
+    await settleKeys()
+  }
   const byHandCount = [...renamed].length
   if (byHandCount) {
     await db.activity.put({

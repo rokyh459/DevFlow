@@ -5,10 +5,11 @@ import { Button, EmptyState, WindowForm } from '@devflow/ui'
 import type { Decision } from '../../sources/apply'
 import { recordOf, type SourceChange } from '../../sources/check'
 import { viewOf, type ChangeView } from '../../sources/view'
+import { whatChanged } from '../../sources/words'
 import { ChangeBody } from './ChangeBody'
 import { applyAll, applyNow, declineNow } from './decide'
 import { useLooked, useSources } from './store'
-import { applyWord, whatChanged } from './words'
+import { applyWord } from './words'
 import './sources.css'
 
 /** Everything that changed, one file at a time: what is different, and yes or no to it. */

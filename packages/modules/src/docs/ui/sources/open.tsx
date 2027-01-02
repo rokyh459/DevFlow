@@ -14,7 +14,7 @@ import { lookNow } from './store'
 
 const Review = lazy(() => import('./Review').then(m => ({ default: m.Review })))
 const Details = lazy(() => import('./Details').then(m => ({ default: m.Details })))
-const Picker = lazy(() => import('./Picker').then(m => ({ default: m.Picker })))
+const Picker = lazy(() => import('@devflow/kit/computer/ComputerPicker').then(m => ({ default: m.ComputerPicker })))
 
 /** What changed, to apply or decline. `path`: the file to begin with. */
 export const openReview = (link: string, path?: string) =>
@@ -27,7 +27,8 @@ export const openDetails = (record: Doc | Folder, link: string, file = '') =>
 /** Has a doc or folder that is here already listen to one on this computer. */
 export const openListen = (record: Doc | Folder, from?: string) => {
   const folder = isFolder(record), name = folder ? record.name : record.title
-  openWindow(close => <Suspense><Picker title={`“${name}” listens to`} what={folder ? 'folder' : 'file'} verb="Listen to" from={from} close={close} onChoose={async ([path]) => {
+  const asks = { title: `“${name}” listens to`, what: folder ? 'folder' : 'file', verb: 'Listen to', from, browse: sources.browse } as const
+  openWindow(close => <Suspense><Picker {...asks} close={close} onChoose={async ([path]) => {
     const { listenTo } = await import('../../sources/connect')
     await listenTo(record, path)
     await lookNow(record.id)
@@ -37,7 +38,7 @@ export const openListen = (record: Doc | Folder, from?: string) => {
 
 /** Brings files and folders in, and listens to them. Only a project has folders. */
 export const openAdd = (place: { projectId: string | null; folderId: string | null }) =>
-  openWindow(close => <Suspense><Picker title="From this computer" what={place.projectId ? 'any' : 'file'} verb="Add" many close={close} onChoose={async paths => {
+  openWindow(close => <Suspense><Picker browse={sources.browse} title="From this computer" what={place.projectId ? 'any' : 'file'} verb="Add" many close={close} onChoose={async paths => {
     const { addFrom } = await import('../../sources/connect')
     const { ids, folders, big, deaf } = await addFrom(paths, place)
     for (const id of ids) void lookNow(id)

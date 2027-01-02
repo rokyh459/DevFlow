@@ -41,7 +41,7 @@ test('the installed helper replaces itself, then runs as the new one', { skip: p
     const profile = path.join(tmp, 'config', 'google-chrome', 'Profile 1'); mkdirSync(profile, { recursive: true })
     json(path.join(folder, 'manifest.json'), { name: 'DevFlow' })
     json(path.join(profile, 'Preferences'), { extensions: { settings: { [ID]: { path: folder } } } })
-    host = spawn(process.execPath, [path.join(app, 'bin', 'devflow-mcp.js'), 'host', origin], { env: { ...process.env, HOME: tmp, XDG_CONFIG_HOME: path.join(tmp, 'config'), DEVFLOW_HOME: home }, stdio: ['pipe', 'pipe', 'inherit'] })
+    host = spawn(process.execPath, [path.join(app, 'bin', 'devflow-mcp.js'), 'host', origin], { env: { ...process.env, HOME: tmp, XDG_CONFIG_HOME: path.join(tmp, 'config'), DEVFLOW_HOME: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '' }, stdio: ['pipe', 'pipe', 'inherit'] })
     const said = () => { try { return readFileSync(path.join(home, 'host.log'), 'utf8') } catch { return '' } }
     for (let i = 0; i < 100 && !/listening/.test(said()); i++) await new Promise(r => setTimeout(r, 100))
     assert.match(said(), /updated itself to 0\.7\.0[^]*listening/)

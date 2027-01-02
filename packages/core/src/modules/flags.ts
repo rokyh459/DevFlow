@@ -67,8 +67,9 @@ export const shows = (list: keyof Owned, id: string) => {
 /** To start from: which modules are off. Parts are left as they are. */
 export const PRESETS: { id: string; label: string; about: string; off: string[] }[] = [
   { id: 'all', label: 'Everything', about: 'All there is.', off: [] },
-  { id: 'developer', label: 'Developer', about: 'Projects, code, GitHub and agents.', off: ['routine', 'google'] },
-  { id: 'personal', label: 'Personal', about: 'Tasks, notes, your day and Google.', off: ['projects', 'roadmap', 'handoffs', 'snippets', 'skills', 'github', 'data', 'api', 'local', 'agents', 'inspect', 'capture'] },
+  { id: 'developer', label: 'Developer', about: 'Projects, code, GitHub and agents.', off: ['routine', 'expenses', 'google'] },
+  { id: 'personal', label: 'Personal', about: 'Tasks, notes, your day, money and Google.',
+    off: ['projects', 'roadmap', 'handoffs', 'deployments', 'snippets', 'skills', 'github', 'data', 'api', 'local', 'agents', 'inspect', 'capture'] },
 ]
 export const choicesOf = (preset: (typeof PRESETS)[number]): Choices => Object.fromEntries(MODULES.filter(m => !parentOf(m.id)).map(m => [m.id, !preset.off.includes(m.id)]))
 /** The one the modules are as now, if any. */

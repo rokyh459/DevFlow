@@ -1,0 +1,7 @@
+/* Text that is only read, and what is found in it (CodeText.tsx). */
+.code-find { display: flex; align-items: center; gap: var(--s-1); min-width: 0; }
+.code-find > :first-child { width: 9rem; min-width: 0; }
+.code-text { margin: 0; max-height: 70vh; overflow: auto; padding: var(--s-3); border: 1px solid var(--border-muted); border-radius: var(--r-control); background: var(--bg-sunk); font-size: var(--fs-xs); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-text:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+::highlight(code-found) { background-color: var(--accent-soft); }
+::highlight(code-here) { background-color: var(--accent); color: var(--bg); }

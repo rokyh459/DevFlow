@@ -76,6 +76,20 @@ test('whether changes are applied by themselves is kept, also at another place, 
   await ask('Unlink', id)
 })
 
+test('whether files are updated by themselves is kept apart from that, and forgotten with null', async () => {
+  const at = make('auto-write', { 'a.md': 'a' }), id = newId(), state = async () => { const { auto, autoWrite } = await ask('State', id); return [auto, autoWrite] }
+  await ask('Link', id, { path: at })
+  await ask('Auto', id, { auto: true })
+  assert.deepEqual(await state(), [true, undefined])
+  await ask('AutoWrite', id, { autoWrite: true })
+  await ask('Link', id, { path: at })
+  assert.deepEqual(await state(), [true, true])
+  for (const bad of ['yes', 1, undefined]) await assert.rejects(ask('AutoWrite', id, { autoWrite: bad }), /updated by themselves/)
+  await ask('AutoWrite', id, { autoWrite: null })
+  assert.deepEqual(await state(), [true, undefined])
+  await ask('Unlink', id)
+})
+
 test('what a deleted file does is kept, and forgotten with null', async () => {
   const at = make('gone', { 'a.md': 'a' }), id = newId(), gone = async () => (await ask('State', id)).gone
   await ask('Link', id, { path: at })
@@ -158,12 +172,14 @@ test('writes only what it was shown, whole, and keeps the file’s rights', asyn
 test('nothing outside the link is read or written', async () => {
   const at = make('in', { 'a.md': 'a' }), id = newId(), out = make('out', { 'o.md': 'o' })
   symlinkSync(out, path.join(at, 'door'))
+  symlinkSync(path.join(at, 'nowhere'), path.join(at, 'broken'))
   await ask('Link', id, { path: at })
   for (const file of ['../out/o.md', '/etc/passwd', 'x/../../out/o.md', 'door/o.md', 'door/new.md', '.git/hooks/pre-commit', 'node_modules/x.js', '..', '', 'a\\b', null]) {
     await assert.rejects(ask('Read', id, { file, which: 'disk' }), /linked folder/, String(file))
     await assert.rejects(ask('Write', id, { file, data: b64('x'), expect: null }), /linked folder/, String(file))
   }
   assert.deepEqual(readdirSync(out), ['o.md'])
+  await assert.rejects(ask('Write', id, { file: 'broken', data: b64('x'), expect: null }), /leads nowhere/)
   const one = newId()
   await ask('Link', one, { path: path.join(at, 'a.md') })
   await assert.rejects(ask('Read', one, { file: '../out/o.md', which: 'disk' }), /isn’t the file/)

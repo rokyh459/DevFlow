@@ -13,7 +13,7 @@ test('what a page says is checked, cut and cleaned', () => {
   expect(problemOf({ kind: 'request', text: 'GET https://a.test/x?token=abc answered 500', extra: 1 })).toEqual({ kind: 'request', text: 'GET https://a.test/x?token=… answered 500', count: 1 })
   expect(problemOf({ kind: 'error', text: 'a', at: 'at pay (https://a.test/app.js?key=abc:20:5)' })!.at).toBe('at pay (https://a.test/app.js?key=…:20:5)')
   expect(problemOf({ kind: 'request', text: 'http://127.0.0.1:4710 failed' })!.text).toBe('http://127.0.0.1:4710/ failed')
-  expect(problemOf({ kind: 'error', text: 'y'.repeat(9000) })!.text).toHaveLength(1000)
+  expect(problemOf({ kind: 'error', text: 'y'.repeat(9000) })!.text).toHaveLength(6000)
 })
 
 test('the same problem is counted, and the list has an end', () => {

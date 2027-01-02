@@ -1,7 +1,12 @@
 import { create } from 'zustand'
+import type { DbError } from '@devflow/core/databases/client'
 import { addCalls, callOf, type Call } from '@devflow/core/inspect/calls'
 import { addBroke, brokeOf, type Broke } from '@devflow/core/inspect/problems'
 import { asksOpen, scriptIds } from '@devflow/core/inspect/scripts'
+import { lighthouse } from '@devflow/core/inspect/lighthouse/client'
+import { hostOf } from './address'
+import { forgetPages } from './lighthouse/pagesRun'
+import { forgetRuns } from './lighthouse/runs'
 import { forgetResults } from './results'
 
 /*
@@ -17,8 +22,8 @@ const NOTHING: Watched = { tabId: null, place: 'looking', url: '', title: '', ca
 export const useWatch = create<Watched>(() => NOTHING)
 const set = useWatch.setState, now = useWatch.getState
 
+export { hostOf }
 export const siteOf = (url: string) => { const u = new URL(url); return `${u.protocol}//${u.hostname}/*` }
-export const hostOf = (url: string) => { try { return new URL(url).host } catch { return '' } }
 
 /** The site whose pages get the scripts as they load, and the page they were last in. */
 let site = '', doc = ''
@@ -101,6 +106,10 @@ export async function forgetSite() {
   if (tabId === null || !url) return
   await takeOut(tabId)
   await forgetResults(hostOf(url))
+  await forgetRuns(hostOf(url))
+  await forgetPages(hostOf(url))
+  // Without the helper, or with one from before Lighthouse, it keeps nothing.
+  await lighthouse.forget(hostOf(url)).catch((e: DbError) => { if (e.code === 'failed') throw e })
   await chrome.permissions.remove({ origins: [siteOf(url)] })
 }
 export const reload = () => { const { tabId } = now(); if (tabId !== null) void chrome.tabs.reload(tabId) }

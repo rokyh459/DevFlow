@@ -8,6 +8,7 @@ export const docsUi: UiPart = {
   settingsFind: [{ module: 'docs', items: [
     { id: 'docs-check', section: 'docs', label: 'Check for changes', find: 'files your docs listen to how often sync' },
     { id: 'docs-apply', section: 'docs', label: 'Apply changes automatically', find: 'files docs listen' },
+    { id: 'docs-write', section: 'docs', label: 'Update files automatically', find: 'files docs listen write computer sync' },
     { id: 'docs-gone', section: 'docs', label: 'When a file is deleted', find: 'docs trash keep' },
   ] }],
   commands: {

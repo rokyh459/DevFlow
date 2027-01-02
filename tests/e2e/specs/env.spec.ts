@@ -16,6 +16,17 @@ test('the folder says which .env keys are missing, never their values', async ({
   await expect(page.getByRole('region', { name: 'Not in .env.example' }).getByRole('listitem')).toHaveText(['OLD_FLAG'])
   await expect(page.locator('.folder-page')).not.toContainText('hush')
   await shot(page, 'env')
+  // Many of them go by what they start with, in columns whose tops line up.
+  writeFileSync(join(at, '.env.example'), ['APP', 'DB', 'LOG', 'MAIL', 'REDIS', 'AWS'].flatMap(g => [1, 2, 3].map(n => `${g}_KEY_${n}=\n`)).join('') + 'PORT=\n')
+  await page.evaluate(() => dispatchEvent(new Event('focus')))
+  await expect(page.getByRole('list', { name: 'MAIL' }).getByRole('listitem')).toHaveText(['MAIL_KEY_1', 'MAIL_KEY_2', 'MAIL_KEY_3'])
+  const tops = await page.locator('.env-groups').first().evaluate(el => {
+    const by = new Map<number, number>()
+    for (const h of el.querySelectorAll('h5')) { const r = h.getBoundingClientRect(), x = Math.round(r.x); by.set(x, Math.min(by.get(x) ?? Infinity, Math.round(r.y))) }
+    return [...by.values()]
+  })
+  expect(tops.length).toBeGreaterThan(1); expect(new Set(tops).size).toBe(1)
+  writeFileSync(join(at, '.env.example'), 'DATABASE_URL=\nMAIL_KEY=\nPORT=3000\n')
   // Mended in an editor: read again on coming back.
   writeFileSync(join(at, '.env'), 'DATABASE_URL=a\nMAIL_KEY=b\nPORT=c\n')
   await page.evaluate(() => dispatchEvent(new Event('focus')))

@@ -1,0 +1,67 @@
+.lh-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+.lh-top > .btn { margin-inline-start: auto; }
+.lh-busy { display: flex; align-items: center; gap: var(--s-3); min-height: 3rem; padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4); border-radius: var(--r-control); background: var(--bg-sunk); }
+.lh-busy > span:not(.spinner) { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+.lh [data-tone='green'] { --lh: var(--green); }
+.lh [data-tone='amber'] { --lh: var(--amber); }
+.lh [data-tone='red'] { --lh: var(--red); }
+.lh-scores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-1); padding: var(--s-2); }
+.lh-scores, .lh-speed { border: 1px solid var(--border-muted); border-radius: var(--r-item); background: var(--bg); }
+.lh-score, .lh-metrics button { border: 0; border-radius: var(--r-control); background: none; color: inherit; font: inherit; cursor: pointer; transition: background-color var(--dur-2) var(--ease); }
+.lh-score { display: grid; justify-items: center; align-content: start; gap: var(--s-2); padding: var(--s-3) var(--s-1); font: var(--t-meta); text-align: center; }
+.lh-score[aria-pressed='true'], .lh-metrics button[aria-expanded='true'] { background: var(--bg-selected); }
+.lh-score:focus-visible, .lh-metrics button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lh-ring { position: relative; display: grid; place-items: center; width: 3.5rem; height: 3.5rem; color: var(--lh, var(--text-muted)); }
+.lh-ring svg { position: absolute; inset: 0; rotate: -90deg; fill: none; stroke: currentColor; stroke-width: 3.5; }
+.lh-ring circle:first-child { opacity: 0.18; }
+.lh-ring circle + circle { stroke-linecap: round; }
+.lh-ring strong { font: 600 var(--fs-l)/1 var(--ff); font-variant-numeric: tabular-nums; }
+.lh-speed { display: grid; grid-template-columns: minmax(0, 1fr); }
+.lh-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.25rem, 1fr)); gap: var(--s-1); padding: var(--s-2); }
+.lh-metrics button { display: grid; gap: 2px; min-height: 2.75rem; padding: var(--s-2); text-align: start; }
+.lh-metrics span { color: var(--text-muted); font: var(--t-meta); }
+.lh-metrics strong { color: var(--lh, inherit); font: 600 var(--fs-l)/1.2 var(--ff); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lh-about { margin: 0; padding: 0 var(--s-4) var(--s-3); color: var(--text-muted); }
+.lh-film { display: flex; gap: var(--s-2); margin: 0; padding: var(--s-3) var(--s-4) var(--s-4); overflow-x: auto; border-top: 1px solid var(--border-muted); list-style: none; }
+.lh-film li { display: grid; flex: none; justify-items: center; gap: var(--s-1); color: var(--text-muted); font: var(--t-meta); font-variant-numeric: tabular-nums; }
+.lh-film img { width: auto; height: 6rem; border: 1px solid var(--border-muted); border-radius: var(--r-xs); }
+.lh-others { margin: 0; padding: 0 var(--s-4) var(--s-3) var(--s-10); color: var(--text-muted); list-style: none; }
+.lh-others li { padding-block: var(--s-1); overflow-wrap: anywhere; }
+@media (hover: hover) { .lh-score:hover, .lh-metrics button:hover { background: var(--bg-hover); } }
+.lh-score:disabled { cursor: default; }
+.lh-up { color: var(--lh); font-variant-numeric: tabular-nums; }
+.lh-trends { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-3); padding: var(--s-1) var(--s-4) var(--s-3); }
+.lh-trends figure { display: grid; align-content: space-between; gap: var(--s-1); margin: 0; }
+.lh-trends figcaption { color: var(--text-muted); font: var(--t-meta); }
+.lh-trends svg { width: 100%; height: 1.75rem; border-bottom: 1px solid var(--border-muted); }
+.lh-trends polyline { fill: none; stroke: var(--lh, var(--text-muted)); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.lh-runs, .lh-changed ul { margin: 0; padding: 0; list-style: none; }
+.lh-runs li { border-top: 1px solid var(--border-muted); }
+.lh-runs a { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 2rem); align-items: center; gap: var(--s-2); min-height: 2.75rem; padding: var(--s-1) var(--s-4); }
+.lh-runs a { color: inherit; text-decoration: none; }
+.lh-runs a[aria-current] { background: var(--bg-selected); }
+.lh-runs a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.lh-runs strong { color: var(--lh, var(--text-muted)); font: var(--t-strong); font-variant-numeric: tabular-nums; text-align: end; }
+.lh-changed { padding: 0 var(--s-4) var(--s-3) var(--s-10); }
+.lh-changed h3 { margin: 0 0 var(--s-1); color: var(--text-muted); font: var(--t-meta); }
+.lh-changed ul + h3 { margin-top: var(--s-3); }
+@media (hover: hover) { .lh-score:disabled:hover { background: none; } .lh-runs a:hover { background: var(--bg-hover); } }
+.lh-pages { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.lh-pages :is(th, td) { padding: var(--s-2) var(--s-1); text-align: end; }
+.lh-pages :is(th, td):not(:first-child) { width: 3.5rem; white-space: nowrap; }
+.lh-pages :is(th, td):first-child { padding-inline-start: var(--s-4); text-align: start; }
+.lh-pages :is(th, td):last-child:not(:first-child) { width: 4rem; padding-inline-end: var(--s-4); }
+.lh-pages tbody tr { position: relative; border-top: 1px solid var(--border-muted); }
+.lh-pages tbody td { height: 2.75rem; color: var(--lh, inherit); font: var(--t-strong); overflow-wrap: anywhere; }
+.lh-pages td > span { display: block; }
+.lh-pages a { color: inherit; text-decoration: none; }
+.lh-pages a::after { content: ''; position: absolute; inset: 0; }
+.lh-pages a:focus-visible { outline: none; }
+.lh-pages a:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+.lh-pages th button { padding: var(--s-1) 0; border: 0; background: none; color: var(--text-muted); font: var(--t-meta); cursor: pointer; }
+.lh-pages th[aria-sort] button { color: var(--text); font-weight: 600; }
+.lh-pages th[aria-sort='ascending'] button::after { content: '↑'; }
+.lh-pages th[aria-sort='descending'] button::after { content: '↓'; }
+.lh-pages th button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lh-bad { color: var(--red); font: var(--t-meta); }
+@media (hover: hover) { .lh-pages tbody tr:has(a):hover { background: var(--bg-hover); } }

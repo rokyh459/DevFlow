@@ -16,6 +16,7 @@ type Load<P = object> = () => Promise<ComponentType<P>>
 export interface HomeProps { projects: Project[]; repos: RepoSnapshot[] }
 export interface ProjectCode { where: 'existing' | 'new' | 'none'; repo: string | null }
 export interface ProjectCodeProps { value: ProjectCode; slug: string; onChange(code: ProjectCode): void }
+export interface ProjectFolderProps { value: string; error?: string; onChange(path: string): void }
 export interface ProjectDataProps { project: Project; ready: boolean; row: HTMLElement | null }
 
 /** For the pages. Everything heavy is behind an import(), so a module costs a page nothing until it is used. */
@@ -56,8 +57,14 @@ export interface UiPart {
   projectActions?: Of<{ value: string; label(project: Project): string; icon(project: Project): ComponentType<{ size?: number }>; offer(project: Project): boolean; run(project: Project): unknown }>[]
   /** Where a new project's code is: asked in its form, and seen to once the project is made. */
   projectCode?: Of<{ load: Load<ProjectCodeProps>; made(project: Project, code: ProjectCode, slug: string): Promise<unknown> }>[]
+  /** The folder a new project may have on this computer. `check` fails with why it can't be that one, before the project is made. */
+  projectFolder?: Of<{ load: Load<ProjectFolderProps>; check(path: string): Promise<unknown>; link(project: Project, path: string): Promise<unknown> }>[]
   /** On a project's Overview, under its milestones. */
   overview?: Of<{ load: Load<{ project: Project }> }>[]
+  /** Under what runs in one environment of a project (`env`: its id). */
+  deployment?: Of<{ load: Load<{ project: Project; env: string }> }>[]
+  /** Which of a project's environments something of it is in: those can't be removed. 'unknown' while it can't be seen: see `removed` in core/model/environments.ts. */
+  environmentUse?: Of<{ used(projectId: string): Promise<string[] | 'unknown'> }>[]
   /** In a task's menu, whether it is open or not. */
   taskMenu?: Of<{ items(task: Task, project: Project | null): { value: string; label: string; icon: ComponentType<{ size?: number }>; disabled?: boolean }[]; run(value: string, task: Task, project: Project | null): unknown }>[]
   /** Among the facts of a task: a <dt> and a <dd>. */

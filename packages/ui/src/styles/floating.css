@@ -120,4 +120,5 @@
 }
 .dropdown-check[data-on] { background: var(--accent); border-color: var(--accent); }
 .dropdown-none { padding: var(--s-4) var(--s-3); color: var(--text-muted); text-align: center; font: var(--t-meta); }
+.dropdown-add { padding: var(--s-1); border-top: 1px solid var(--border-muted); }
 .dropdown-foot { display: flex; align-items: center; justify-content: space-between; padding: var(--s-2) var(--s-3); border-top: 1px solid var(--border-muted); font: var(--t-meta); }

@@ -1,4 +1,4 @@
-import type { Doc, EntityType, Routine, Task, TypeMap } from '../model/schemas'
+import type { Doc, EntityType, MoneyDebt, MoneyGoal, MoneyPlan, MoneyTemplate, Routine, Task, TypeMap } from '../model/schemas'
 
 /** What the actions answer that aren’t one record made or changed, for those whose answer is read. */
 export interface ActionResults {
@@ -9,8 +9,13 @@ export interface ActionResults {
   'doc.link': Doc
   'docs.create': { documentId: string; url: string }
   'docs.fromDevflow': { documentId: string }
+  'expenses.goal.save': MoneyGoal
+  'expenses.loan.start': MoneyDebt
+  'expenses.loan.update': MoneyDebt
+  'expenses.monthly.line': MoneyPlan
   'gmail.draft': { draftId: string }
   'gmail.draft.update': { draftId: string }
+  'passwords.save': { id: string }
   'pr.open': { number: number; url: string }
   'roadmap.apply': { refs: Record<string, string> }
   'routine.make': Routine

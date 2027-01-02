@@ -27,7 +27,7 @@ function unflatten(flat: Flat): Record<string, unknown> {
   }
   return out
 }
-const parse = (text: string | undefined): unknown => { try { return JSON.parse(text || '{}') } catch { return {} } }
+const parse = (text: string | undefined): unknown => { try { return JSON.parse(text || '{}') } catch { return null } }
 
 /** `read` makes whole settings of whatever is stored, filling in the defaults. */
 export const settingsFile = <T>(key: string, read: (raw: unknown) => T) => ({
@@ -36,13 +36,21 @@ export const settingsFile = <T>(key: string, read: (raw: unknown) => T) => ({
     const raw = await getKV<unknown>(key, null)
     return raw ? `${JSON.stringify(unflatten(flatten(read(raw))), null, 2)}\n` : null
   },
-  /** Take in the backup's settings: one changed there wins over the same one here only if this computer left it alone. */
+  /**
+   * Take in the backup's settings: one changed there wins over the same one here only if this computer left it alone.
+   * One that is missing there was taken away, when both had it before. But not one that has a default: DevFlow always
+   * writes those, so it comes from a version that doesn't know it.
+   */
   async take(text: string, baseText: string | undefined) {
+    if (!isObject(parse(text))) return // can’t be read: what is here stays
     const here = flatten(read(await getKV<unknown>(key, {}))), there = flatten(read(parse(text))), base = flatten(read(parse(baseText)))
+    const written = flatten(parse(text)), had = baseText ? flatten(parse(baseText)) : {}
     const out: Flat = {}
     for (const k of new Set([...Object.keys(here), ...Object.keys(there)])) {
       const m = here[k], t = there[k], b = base[k]
-      const v = t === undefined || (m !== undefined && t === b) ? m : t
+      const goneThere = t === undefined && had[k] !== undefined && m === b, goneHere = m === undefined && had[k] !== undefined && t === b
+      if (goneThere || goneHere) continue
+      const v = t === undefined || written[k] === undefined || (m !== undefined && t === b) ? m ?? t : t
       if (v !== undefined) out[k] = v
     }
     await db.kv.put({ key, value: read(unflatten(out)) })

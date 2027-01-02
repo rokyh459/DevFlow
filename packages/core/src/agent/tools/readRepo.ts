@@ -3,6 +3,7 @@ import * as reads from '../../github/reads'
 import { parseRepo, splitRepo } from '../../github/types'
 import type { RestComment, RestIssue, RestPull, RestReview } from '../../github/wire/work'
 import { getProject } from './context'
+import { notBackup } from '../backupRepo'
 import { ActionError } from '../../actions/registry'
 import { github } from '../../github/token'
 import { pageOf, PAGE } from './tell'
@@ -12,6 +13,7 @@ export interface RepoRead { projectId: string; what: string; path?: string; numb
 export const readRepo = async (i: RepoRead): Promise<unknown> => {
     const p = { repo: i.projectId.includes('/') ? parseRepo(i.projectId) : (await getProject(i.projectId)).repo }
     if (!p.repo) throw new ActionError('This project has no GitHub repo.', 'conflict')
+    await notBackup(p.repo)
     const gh = await github()
     const ref = splitRepo(p.repo)
     const base = `/repos/${p.repo}`

@@ -7,6 +7,7 @@ import { refreshRepo } from '../../github/automation'
 import { tidy, repoBrief, offset } from './tell'
 import { readRepo } from './readRepo'
 import { lean } from '../compact'
+import { notBackup } from '../backupRepo'
 import { listRepoActions } from '../../actions/repoActions'
 import { ACCOUNT_READS, readAccount, listAccountActions } from '../../actions/account'
 import { ROLES, type Role, SEARCHES } from '../../github/work'
@@ -19,6 +20,7 @@ export function addRepo({ add, gateTool }: Builder) {
     async i => {
       const p = await getProject(i.projectId)
       if (!p.repo) throw new ActionError('This project has no GitHub repo.', 'conflict')
+      await notBackup(p.repo)
       const cached = await cachedSnapshot(p.repo)
       const s = i.fresh || !cached || Date.now() - Date.parse(cached.at) > 5 * 60_000 ? await refreshRepo(p) : cached
       const open = <T extends { state: string }>(l: T[]) => (i.state === 'all' ? l : l.filter(x => x.state === 'open'))

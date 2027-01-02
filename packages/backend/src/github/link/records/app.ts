@@ -1,5 +1,6 @@
+import type { EntityRecord } from '@devflow/core/model/schemas'
 import type { Exchange, Peer, Msg, Item, Row } from './types'
-import { recordShape, hashOf, lasting, SHARED, tableOf } from './shape'
+import { recordShape, hashOf, lasting, noteGone, SHARED, tableOf, typeOf } from './shape'
 import { sendRows } from './send'
 import { readRow } from './store'
 import { mergeRows } from './merge'
@@ -32,7 +33,7 @@ export function appSide({ env, peers, databases, storeOf }: Exchange) {
   async function takePush(peer: Peer, m: Extract<Msg, { op: 'push' }>) {
     const store = await storeOf(m.ws), seen = peer.seen.get(m.ws)
     if (!store || !seen) return peer.send({ type: 'rec', ws: m.ws, op: 'again' })
-    const touched = new Set<string>()
+    const touched = new Set<string>(), gone = new Map<string, EntityRecord>()
     const answer = await store.run(async tx => {
       if ((await tx.id()) !== seen.id) return null
       const out: Item[] = []
@@ -49,6 +50,7 @@ export function appSide({ env, peers, databases, storeOf }: Exchange) {
           for (const c of r.conflicts) { await tx.put(`conflicts/${c.id}`, c); touched.add('conflicts') }
         } // deleted there, changed here: the change wins
         const n = hashOf(next)
+        if (next === null) noteGone(gone, key, here)
         if (n !== h) { await tx.put(key, next); touched.add(tableOf(key)) }
         if (next === null) seen.hashes.delete(key); else seen.hashes.set(key, n)
         if (n !== hashOf(raw)) out.push({ key, row: next })
@@ -59,9 +61,9 @@ export function appSide({ env, peers, databases, storeOf }: Exchange) {
     peer.send({ type: 'rec', ws: m.ws, op: 'pushed', rows: answer })
     if (!touched.size) return
     env.took(m.ws, [...touched])
-    if (touched.has('tasks') || touched.has('projects')) await env.settle?.(m.ws)
+    if ([...touched].some(t => t in typeOf)) await env.settle?.(m.ws, gone)
     // Other browsers with the extension, and what was put in order just now.
-    await tellRows(m.ws, [...touched])
+    await tellRows(m.ws, Object.keys(typeOf).some(t => touched.has(t)) ? [...new Set([...touched, ...Object.keys(typeOf)])] : [...touched])
   }
 
   async function tellRows(ws: string, tables: string[]) {

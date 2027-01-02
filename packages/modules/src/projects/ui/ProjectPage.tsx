@@ -5,7 +5,6 @@ import { useCommands } from '@devflow/kit/shortcuts/shortcuts'
 import { downloadProjects } from '@devflow/kit/downloads/downloads'
 import { downloadItem, pickedFormat, zipFormats } from '@devflow/kit/downloads/formats'
 import { useUi } from '@devflow/kit/data/state'
-import { useLiveQuery } from 'dexie-react-hooks'
 import type { Project } from '@devflow/core/model/schemas'
 import { Page } from '@devflow/kit/layout/Page'
 import { ProjectMark } from '@devflow/kit/forms/options'
@@ -18,7 +17,8 @@ import { changePrefs, usePrefs } from '@devflow/kit/data/notifyPrefs'
 import { ActivityFeed } from '@devflow/kit/activity/Feed'
 import { COLORS, Overview } from './Overview'
 import { useProjectQuick } from '@devflow/kit/projects/quick'
-import { useLinkedCount } from '@devflow/kit/computer/shared'
+import { useTabCounts } from './tabCounts'
+import { inOrder, useTabOrder } from './tabOrder'
 import { shows } from '@devflow/core/modules/flags'
 import { lazyOf, Slot, warm } from '@devflow/kit/registry/slots'
 import { every } from '@devflow/kit/registry/registry'
@@ -30,25 +30,29 @@ import { refShown } from '@devflow/core/google/links'
 const Loading = () => { useHoldSnapshot(true); return null }
 const DataTab = React.lazy(() => import('./DataTab').then(m => ({ default: m.DataTab })))
 
-const TABS = [['', 'Overview'], ['roadmap', 'Roadmap'], ['tasks', 'Tasks'], ['handoff', 'Handoff'], ['notes', 'Notes'], ['docs', 'Docs'], ['folder', 'Folder'], ['data', 'Data'], ['github', 'GitHub'], ['google', 'Google'], ['activity', 'Activity']] as const
+const TABS = [['', 'Overview'], ['roadmap', 'Roadmap'], ['tasks', 'Tasks'], ['handoff', 'Handoff'], ['notes', 'Notes'], ['docs', 'Docs'], ['folder', 'Folder'],
+  ['deployments', 'Deployments'], ['expenses', 'Expenses'], ['data', 'Data'], ['github', 'GitHub'], ['google', 'Google'], ['activity', 'Activity']] as const
+const PATHS = TABS.map(([path]) => path), pathOf = (label: string) => TABS.find(t => t[1] === label)![0]
 
 export function ProjectPage({ id }: { id: string }) {
   const found = useRecord('project', id)
   // Until it is here, the whole page with a stand-in for it, under the same head and tabs.
   const waiting = found === undefined, project = waiting ? STAND_IN.project[0] : found
   const route = useRoute()
-  const tab = route.path[2] ?? ''
+  // Credentials had a tab of its own: links to it still work.
+  const tab = route.path[2] === 'credentials' ? 'deployments' : route.path[2] ?? ''
   // The open folder stays open between Notes and Docs: they share the folders.
   const folder = tab === 'notes' || tab === 'docs' ? route.params.get('folder') : null
   const firstTab = useRef(tab) // it comes in with the page; the ones after it fade in on their own
   if (firstTab.current !== tab) firstTab.current = '-'
-  const data = useLinkedCount(id)
-  const google = useGoogle()
+  const google = useGoogle(), seen = useTabCounts(id, google === undefined ? undefined : !!google)
   const linked = project?.google?.filter(r => r.kind !== 'file' && refShown(r)).length ?? 0
-  const theirs = useLiveQuery(async () => Object.fromEntries(await Promise.all(every('projectTabs').flatMap(t => (t.count ? [t.count(id).then(n => [t.path, n] as const)] : [])))), [id])
-  const counts: Record<string, number | undefined> = { ...theirs, data: data || undefined, google: linked || undefined }
+  const counts: Record<string, number | undefined> = { ...seen.counts, google: linked || undefined }
+  const { kept, move } = useTabOrder()
   // The Data tab is there while a module has something for it, the Google tab Google is connected, or while the project still holds something from it.
-  const tabs = TABS.filter(([path]) => (path === 'google' ? shows('commands', 'project.google') && (!!google || linked > 0) : path === 'data' ? every('projectData').length > 0 : shows('commands', `project.${path || 'overview'}`)))
+  const isThere = (path: string) => (path === 'google' ? shows('commands', 'project.google') && (seen.google || linked > 0)
+    : path === 'data' ? every('projectData').length > 0 : shows('commands', `project.${path || 'overview'}`))
+  const tabs = inOrder(kept, PATHS).filter(isThere).map(path => TABS.find(t => t[0] === path)!)
   const own = every('projectTabs').find(t => t.path === tab), Own = own && lazyOf(own.load), One = own?.open && lazyOf(own.open)
   // What is likely opened next: a doc from the list.
   React.useEffect(() => { if (own?.open) warm(own.open) }, [own])
@@ -73,7 +77,8 @@ export function ProjectPage({ id }: { id: string }) {
   return (
     <Page title={<Ghost on={waiting} quiet><ProjectMark project={project} size="m" /><EditableText fit className="page-title-edit" value={project.name} label="Project name" onSave={name => name && act('project.update', { id, name }, { quiet: true })} /></Ghost>}
       actions={<Ghost on={waiting} quiet><ProjectActions project={project} /></Ghost>}
-      tabs={<TabNav fold label="Project" items={tabs.map(([path, label]) => ({ href: href(projectHref(id, path), { folder: path === 'notes' || path === 'docs' ? folder : null }), label, current: tab === path, count: counts[path] }))} />}>
+      tabs={<TabNav fold waiting={seen.waiting} label="Project" onMove={(label, after) => move(PATHS, pathOf(label), after === null ? null : pathOf(after))}
+        items={tabs.map(([path, label]) => ({ href: href(projectHref(id, path), { folder: path === 'notes' || path === 'docs' ? folder : null }), label, current: tab === path, count: counts[path] }))} />}>
       <div key={tab} className="tab-body" data-enter={firstTab.current !== tab || undefined}>
         <Ghost on={waiting}>{off ? <ModuleOff label={off} /> : Own ? <React.Suspense fallback={<Loading />}><Own project={project} /></React.Suspense>
           : tab === 'data' ? <React.Suspense fallback={<Loading />}><DataTab project={project} /></React.Suspense> : tab === 'activity' ? <ActivityFeed projectId={id} /> : <Overview project={project} />}</Ghost>
@@ -91,10 +96,10 @@ async function exportSheet(project: Project) {
 
 const editProject = (project: Project) => openForm({
   title: 'Edit project', submitLabel: 'Save', fields: [
+    { key: 'logo', label: 'Logo', type: 'logo', initial: project.logo ?? '', preview: v => <ProjectMark size="m" project={{ key: project.key, color: v.color, logo: v.logo }} /> },
     { key: 'name', label: 'Name', required: true, initial: project.name },
     { key: 'goal', label: 'Goal', initial: project.goal, placeholder: 'What should it achieve?' },
-    { key: 'description', label: 'About', type: 'textarea', initial: project.description, placeholder: 'Background, links, how to run it…', hint: 'Shown on the overview. Markdown works.' },
-    { key: 'logo', label: 'Logo', type: 'logo', initial: project.logo ?? '', hint: 'PNG, JPG, WebP or SVG', preview: v => <ProjectMark size="m" project={{ key: project.key, color: v.color, logo: v.logo }} /> },
+    { key: 'description', label: 'About', type: 'textarea', initial: project.description, placeholder: 'Background, links, how to run it…', info: 'Shown on the overview. Markdown works.' },
     { key: 'color', label: 'Colour', type: 'color', initial: project.color ?? COLORS[0], swatches: COLORS },
   ],
   onSubmit: async values => { await act('project.update', { id: project.id, ...values, logo: values.logo || null }, { quiet: true }) },

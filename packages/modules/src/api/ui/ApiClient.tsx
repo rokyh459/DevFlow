@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, FileInput, History, Plus, SlidersHorizontal, Webhook, X } from 'lucide-react'
 import { changeApi, forgetApi } from '@devflow/core/api/client'
 import { blankRequest, draftOf, type RequestDraft } from '@devflow/core/api/request'
@@ -51,6 +51,7 @@ const SAMPLES = ['Create an order', 'List orders', 'Sign in', 'Health'].map((tit
 const nothing = () => ''
 
 function Client({ projectId, ready }: { projectId: string | null; ready: boolean }) {
+  const [beside, setBeside] = useState<HTMLElement | null>(null)
   const all = useRecords('request'), folders = useRecords('collection'), settings = useApiSettings(ready), projects = useProjects() ?? [], asked = useRoute().params.get('request'), { drafts, tabs, loaded } = useWork()
   const list = useMemo(() => all?.filter(r => !projectId || r.projectId === projectId), [all, projectId]), mine = useMemo(() => folders?.filter(f => !projectId || f.projectId === projectId), [folders, projectId])
   useEffect(() => { if (ready) void restoreOpen() }, [ready])
@@ -72,8 +73,8 @@ function Client({ projectId, ready }: { projectId: string | null; ready: boolean
     <div className="api-split" data-open={draft ? true : undefined}>
       {!empty && <Sidebar folders={mine} requests={list} open={asked} drafts={drafts} projectId={projectId} onNew={fresh} nameOf={id => projects.find(p => p.id === id)?.name ?? ''} />}
       <div className="api-work">
-        {shown.length > 0 && <Tabs tabs={shown} open={asked} list={list} drafts={drafts} alone={empty} onNew={fresh} />}
-        {draft ? <Editor key={asked} id={asked!} saved={saved} draft={draft} settings={settings.data} folders={folders!} alone={empty} />
+        {shown.length > 0 && <Tabs tabs={shown} open={asked} list={list} drafts={drafts} alone={empty} onNew={fresh} onSlot={setBeside} />}
+        {draft ? <Editor key={asked} id={asked!} saved={saved} draft={draft} settings={settings.data} folders={folders!} alone={empty} beside={beside} />
           : asked && !isNew(asked) && <EmptyState art="missing" title="This request isn’t here" actions={<Button onClick={fresh}>New request</Button>}>It was deleted or moved.</EmptyState>}
       </div>
     </div>
@@ -81,8 +82,8 @@ function Client({ projectId, ready }: { projectId: string | null; ready: boolean
 }
 
 /** The open requests, side by side. */
-function Tabs({ tabs, open, list, drafts, alone, onNew }: { alone: boolean; tabs: string[]; open: string | null; list: ApiRequest[]; drafts: Record<string, RequestDraft>; onNew: () => void }) {
-  const row = useRef<HTMLDivElement>(null)
+function Tabs({ tabs, open, list, drafts, alone, onNew, onSlot }: { onSlot: (el: HTMLElement | null) => void; alone: boolean; tabs: string[]; open: string | null; list: ApiRequest[]; drafts: Record<string, RequestDraft>; onNew: () => void }) {
+  const row = useRef<HTMLDivElement>(null), narrow = useMedia('(max-width: 40rem)')
   useEffect(() => { row.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [open, tabs.length])
   const close = (id: string) => {
     const at = tabs.indexOf(id), beside = tabs[at + 1] ?? tabs[at - 1] ?? null, { draft, back } = closeTab(id)
@@ -103,5 +104,6 @@ function Tabs({ tabs, open, list, drafts, alone, onNew }: { alone: boolean; tabs
       </span>
     })}</div>
     <IconButton small label="New request" onClick={onNew}><Plus size={15} /></IconButton>
+    {narrow && <span ref={onSlot} className="api-tabs-tools" />}
   </div>
 }

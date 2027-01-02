@@ -1,4 +1,4 @@
-import { autoOf, goneOf, type SourceLink } from '@devflow/core/local/sources'
+import { autoOf, autoWriteOf, goneOf, type SourceLink } from '@devflow/core/local/sources'
 import { versionOfTables } from '@devflow/core/database/changes'
 import { recordOf, type Checked } from './check'
 
@@ -15,7 +15,7 @@ const last = new Map<string, { key: string; at: number; found: Checked | null }>
 
 /** What the answer for a link depends on. Null when the helper gave no stamp: then it is always looked at. */
 export const keyOf = (link: SourceLink, links: SourceLink[], stamp: string | null | undefined) =>
-  (stamp ? [stamp, docsNow(), autoOf(link), goneOf(link), links.flatMap(l => (l.kind === 'file' ? [l.link] : [])).join()].join('|') : null)
+  (stamp ? [stamp, docsNow(), autoOf(link), autoWriteOf(link), goneOf(link), links.flatMap(l => (l.kind === 'file' ? [l.link] : [])).join()].join('|') : null)
 export function lastFound(link: string, key: string | null) {
   const had = last.get(link)
   return key && had?.key === key && Date.now() - had.at < LONGEST ? had : null

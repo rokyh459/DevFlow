@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { onPhone } from '@devflow/kit/routing/surface'
-import { Check, Github, ImageUp, Mail, Palette, Smile, Trash2, Type, X } from 'lucide-react'
-import { deleteWorkspace, updateWorkspace, WORKSPACE_COLORS, workspaceColor, type Workspace } from '@devflow/core/workspace/registry'
+import { Check, Github, ImageUp, Mail, Palette, Plus, Smile, Trash2, Type, X } from 'lucide-react'
+import { deleteWorkspace, isOwnColor, updateWorkspace, WORKSPACE_COLORS, workspaceColor, workspaceInk, type Workspace } from '@devflow/core/workspace/registry'
 import { makeLogo } from '@devflow/core/media/logo'
 import { currentWorkspace } from '@devflow/core/workspace/scope'
 import { backend } from '@devflow/backend'
@@ -11,11 +11,11 @@ import { authSharedWith } from '@devflow/core/session'
 import { useAuth } from '@devflow/kit/data/format'
 import { useGoogle } from '@devflow/kit/google/google'
 import { useUi } from '@devflow/kit/data/state'
-import { confirmAction } from '@devflow/kit/forms/FormDialog'
 import { openWorkspace, useCurrentWorkspace, useWorkspaces } from '@devflow/kit/workspace/workspace'
 import { WorkspaceMark } from '@devflow/kit/workspace/WorkspaceMark'
-import { Button, Input } from '@devflow/ui'
+import { Button, ColorPicker, Input, Popover } from '@devflow/ui'
 import { SetGroup, SetRow, SetSection } from '@devflow/ui/SettingRows'
+import { askWhere } from './askWhere'
 import { StatusSettings } from './Statuses'
 import { isOn } from '@devflow/core/modules/flags'
 
@@ -32,11 +32,18 @@ export function WorkspacePanel() {
       <Accounts others={list.filter(w => w.id !== ws.id)} />
       <StatusSettings />
       <SetGroup title="Delete">
-        <SetRow id="delete-workspace" icon={<Trash2 size={16} />} title={`Delete ${ws.name} from this ${onPhone() ? 'phone' : 'computer'}`}
-          hint={list.length > 1 ? 'Its backup repo stays.' : 'This is your only workspace.'}>
+        <SetRow id="delete-workspace" icon={<Trash2 size={16} />} title={`Delete ${ws.name}`} hint={list.length > 1 ? undefined : 'This is your only workspace.'}>
           <Button size="s" variant="danger" disabled={list.length < 2} icon={<Trash2 size={13} />}
-            onClick={() => confirmAction(`Delete ${ws.name} here?`, `Everything in it leaves this ${onPhone() ? 'phone' : 'computer'}. Its GitHub backup and Google files stay. Changes not backed up yet are lost.`, 'Delete workspace',
-              async () => { const next = list.find(w => w.id !== ws.id)!; await deleteWorkspace(ws.id); await openWorkspace(next.id) })}>Delete</Button>
+            onClick={() => void askWhere({
+              title: `Delete ${ws.name}?`, submitLabel: 'Delete workspace', description: 'Google files stay.',
+              here: `Everything in it leaves this ${onPhone() ? 'phone' : 'computer'}. Its GitHub backup and Google files stay. Changes not backed up yet are lost.`,
+              remove: async everywhere => {
+                const next = list.find(w => w.id !== ws.id)!
+                if (everywhere) await backend.deleteEverywhere!()
+                await deleteWorkspace(ws.id)
+                await openWorkspace(next.id)
+              },
+            })}>Delete</Button>
         </SetRow>
       </SetGroup>
     </SetSection>
@@ -48,6 +55,7 @@ function Identity({ ws }: { ws: Workspace }) {
   const [emoji, setEmoji] = useState(ws.logo.emoji ?? '')
   const [busy, setBusy] = useState(false)
   const file = useRef<HTMLInputElement>(null)
+  const own = isOwnColor(ws.color)
   useEffect(() => { setName(ws.name); setEmoji(ws.logo.emoji ?? '') }, [ws.name, ws.logo.emoji])
 
   const save = async (patch: Parameters<typeof updateWorkspace>[1]) => {
@@ -92,6 +100,10 @@ function Identity({ ws }: { ws: Workspace }) {
               {ws.color === c && <Check size={12} />}
             </button>
           ))}
+          <Popover label="Custom colour" placement="bottom-end" whole className="color-pop" trigger={t => (
+            <button {...t} type="button" className="swatch custom" data-chosen={own || undefined} data-ink={workspaceInk(ws)} style={{ '--swatch': ws.color } as React.CSSProperties}
+              aria-label={`Custom colour${own ? `, ${ws.color}` : ''}`} title="Another colour">{own ? <Check size={12} strokeWidth={3} /> : <Plus size={12} strokeWidth={3} />}</button>
+          )}><ColorPicker value={own ? ws.color : ''} onChange={c => save({ color: c })} /></Popover>
         </div>
       </SetRow>
     </SetGroup>

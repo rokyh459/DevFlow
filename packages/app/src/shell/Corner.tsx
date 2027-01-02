@@ -13,11 +13,12 @@ export function Corner() {
   return <div className="corner"><Toasts /><Uploads /><Downloads /><Slot name="corner" /></div>
 }
 
+/** Private: what one says may be the name of a password's field, and after a reload it is over anyway. */
 function Toasts() {
   const toasts = useUi(s => s.toasts)
   const dismiss = useUi(s => s.dismiss)
   return (
-    <div className="toasts" role="status" aria-live="polite">
+    <div className="toasts" role="status" aria-live="polite" data-private>
       {toasts.map(t => (
         <div key={t.id} className={`toast ${t.tone ?? ''}`}>
           <span>{t.text}</span>

@@ -21,6 +21,9 @@ export function SelectAll({ count, total, noun, onChange }: { count: number; tot
   )
 }
 
+/** From roomy to tight: the first that fits is used (table-views.css). In the last the names are gone, so they are tooltips. */
+const FITS = ['full', 'short', 'count', 'stacked', 'icons'] as const
+
 /** While rows are ticked: a bar at the bottom of the screen, centred over the list, with the count and what to do. A screen with a list of its own can show it too. */
 export function SelectionDock<T>({ anchor, count, total, noun, onSelectAll, actions, rows, onClear }: {
   anchor: React.RefObject<HTMLElement | null>; count: number; total: number; noun: readonly [string, string]; onSelectAll?: () => void
@@ -54,30 +57,42 @@ export function SelectionDock<T>({ anchor, count, total, noun, onSelectAll, acti
     return () => removeEventListener('keydown', onKey)
   }, [open, onClear])
   useMark('rowsTicked', open && state === 'open')
+  const bar = useRef<HTMLDivElement | null>(null)
+  const [bare, setBare] = useState(false)
+  // After every change of what is in it, its count included; not while it leaves.
+  useLayoutEffect(() => {
+    const el = bar.current
+    if (!open || !el) return
+    const fit = FITS.find(f => { el.dataset.fit = f; return el.scrollWidth <= el.clientWidth }) ?? 'icons'
+    setBare(fit === 'icons')
+  })
   if (!mounted) return null
   const plain = shown.actions.filter(a => !a.danger)
   const danger = shown.actions.filter(a => a.danger)
   const button = (a: BulkAction<T>) => a.formats?.length ? (
     <Menu key={a.id} label={`${a.label} as`} placement="top" items={a.formats} onPick={f => a.run(shown.rows, onClear, f)}
-      trigger={t => <button type="button" className="dt-dock-btn" aria-label={a.label} disabled={a.disabled} {...t}>{a.icon}<span>{a.label}</span></button>} />
+      trigger={t => <button type="button" className="dt-dock-btn" aria-label={a.label} title={bare ? a.label : undefined} disabled={a.disabled} {...t}>{a.icon}<span>{a.label}</span></button>} />
   ) : (
-    <button key={a.id} type="button" className={cx('dt-dock-btn', a.danger && 'danger')} aria-label={a.label} disabled={a.disabled} onClick={() => a.run(shown.rows, onClear)}>
+    <button key={a.id} type="button" className={cx('dt-dock-btn', a.danger && 'danger')} aria-label={a.label} title={bare ? a.label : undefined}
+      disabled={a.disabled} onClick={() => a.run(shown.rows, onClear)}>
       {a.icon}<span>{a.label}</span>
     </button>
   )
   return createPortal(
     <div className="dt-dock-wrap" style={box ? { left: box.left, width: box.width } : undefined}>
       <div className="dt-dock" role="toolbar" aria-label="Selected rows" data-state={open ? state : 'closed'}
-        ref={el => { if (el) el.inert = !open }}>  {/* set directly: React 18 doesn't know the attribute */}
+        ref={el => { bar.current = el; if (el) el.inert = !open }}>  {/* set directly: React 18 doesn't know the attribute */}
         <span className="dt-dock-count" aria-live="polite">
           <span className="dt-dock-num" key={shown.count}>{shown.count}</span>
-          <span>of {plural(total, noun)} selected</span>
+          <span className="dt-dock-of">of {plural(total, noun)}</span>
+          <span className="dt-dock-word">selected</span>
         </span>
         {onSelectAll && <button type="button" className="dt-dock-btn subtle" onClick={onSelectAll}>Select all {total.toLocaleString()}</button>}
         <span className="dt-dock-rule" aria-hidden="true" />
         {plain.map(button)}
         {danger.length > 0 && <span className="dt-dock-rule" aria-hidden="true" />}
         {danger.map(button)}
+        <span className="dt-dock-rule end" aria-hidden="true" />
         <Tooltip content="Clear selection" shortcut="Esc" labelOnly>
           <button type="button" className="dt-dock-btn icon" aria-label="Clear selection" onClick={onClear}><X size={15} /></button>
         </Tooltip>

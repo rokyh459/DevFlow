@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { APPROVALS, NAV } from './nav'
 import { useUi } from '../data/state'
 import { type NavLayout, NAV_KEY, type NavSection, homeOf, defaultLayout } from './navGroups'
-import { normalize, saved, placeItem, placeSection } from './navLayout'
+import { NAV_VERSION, normalize, saved, placeItem, placeSection } from './navLayout'
 import { useSidebar } from './sidebar'
 
 interface NavLayoutState extends NavLayout {
@@ -43,7 +43,7 @@ export const useNavLayout = create<NavLayoutState>((set, get) => {
     const { sections, labels, hidden, folded, all } = { ...get(), ...next }
     const layout = normalize({ sections, labels, hidden, folded, all }, get().projects, get().pins)
     set(layout)
-    localStorage.setItem(NAV_KEY, JSON.stringify({ ...layout, version: 16 }))
+    localStorage.setItem(NAV_KEY, JSON.stringify({ ...layout, version: NAV_VERSION }))
   }
   const without = (path: string) => get().sections.map(sec => ({ ...sec, items: sec.items.filter(p => p !== path) }))
   return {

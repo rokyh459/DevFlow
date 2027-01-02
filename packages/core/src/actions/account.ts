@@ -5,6 +5,7 @@ import { type GitHub } from '../github/client'
 import { github } from '../github/token'
 import * as account from '../github/account'
 import * as work from '../github/work'
+import { withoutBackups } from '../agent/backupRepo'
 import { forgetRepo } from '../github/reads'
 import type { RestGist } from '../github/wire/repos'
 import { newId, nowIso } from '../model/ids'
@@ -228,7 +229,8 @@ export async function readAccount(what: typeof ACCOUNT_READS[number], at: Accoun
   }
   if (what === 'search') {
     if (!at.find) throw new ActionError('Say what to find. GitHub’s qualifiers work: repo:owner/name, language:ts, is:open …')
-    const kind = at.kind ?? 'repos', r = await work.search(kind, at.find, at.page)
+    const kind = at.kind ?? 'repos', found = await work.search(kind, at.find, at.page)
+    const r = kind === 'code' ? { ...found, items: await withoutBackups(found.items as work.FoundCode[]) } : found
     const people = () => (r.items as (Partial<work.FoundUser> & { url: string })[]).map(({ avatar: _a, url: _u, ...x }) => x)
     return { total: r.total, items: kind === 'issues' ? brief(r.items as work.WorkItem[]) : people(), ...next(r.more) }
   }

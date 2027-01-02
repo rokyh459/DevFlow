@@ -10,10 +10,12 @@ import './entities/links'
 import './entities/files'
 import './entities/sources'
 import './entities/trash'
+import './entities/environments'
 import { createInput, titleOf, updateInput, FIELD_NAMES } from './entities/shared'
 import { beforeCreate, beforeUpdate, nextOf } from './entities/before'
 import { moveSubtasks } from './entities/order'
 import { dependants, checkRepoFree } from './entities/checks'
+import { checkMoneyDelete, checkMoneyRestore } from '../money/check'
 
 for (const type of ENTITY_TYPES) {
   if (DAY_TYPES.includes(type)) continue // only through the routine's own actions
@@ -58,6 +60,7 @@ for (const type of ENTITY_TYPES) {
     destructive: true,
     async run(ctx, { id }) {
       const record = await ctx.need(type, id)
+      await checkMoneyDelete(type, record)
       if (type === 'phase') {
         for (const m of await db.milestones.where('phaseId').equals(id).toArray()) if (isLive(m)) await ctx.update('milestone', m.id, { phaseId: null })
       }
@@ -82,7 +85,8 @@ for (const type of ENTITY_TYPES) {
       const record: AnyRecord | undefined = await ctx.get(type, id)
       if (!record) throw new ActionError(`There is no ${lower} with id ${id}.`, 'not_found')
       if (!record.deletedAt) throw new ActionError(`That ${lower} isn’t in Trash.`, 'conflict')
-      if (type !== 'project' && type !== 'routine' && type !== 'habit' && record.projectId) await ctx.need('project', record.projectId)
+      await checkMoneyRestore(type, ctx, record)
+      if (type !== 'project' && type !== 'routine' && type !== 'habit' && type !== 'moneyEntry' && record.projectId) await ctx.need('project', record.projectId)
       if (type === 'project' && record.repo) await checkRepoFree(record.repo, id)
       for (const [t, child] of await dependants(type, id)) {
         if ((await ctx.get(t, child))?.deletedAt === record.deletedAt) await ctx.trash(t, child, null)

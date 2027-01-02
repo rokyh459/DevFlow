@@ -5,10 +5,11 @@ import { WindowPanel } from '@devflow/ui/windows/form'
 import { useMedia } from '@devflow/kit/data/hooks'
 import { dropParams, href, openSettings, settingsFloat, WINDOW_ROOM, type Route } from '@devflow/kit/routing/router'
 import { settingsIn } from '@devflow/kit/settings/place'
+import { SETTINGS_HEIGHT } from './settingsHeight'
 
 const ID = 'settings'
 const InWindow = React.lazy(() => import('../pages/settings/InWindow').then(m => ({ default: m.InWindow })))
-const content = <Suspense fallback={<WindowPanel label="Settings" className="set-window" bare width={960} height={672}>{null}</WindowPanel>}><InWindow /></Suspense>
+const content = <Suspense fallback={<WindowPanel label="Settings" className="set-window" bare width={960} height={SETTINGS_HEIGHT}>{null}</WindowPanel>}><InWindow /></Suspense>
 
 /** Settings over any page: `?settings=<place>`. The address opens it, and closing it takes it out again. */
 export function useSettingsWindow(route: Route) {
