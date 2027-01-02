@@ -94,7 +94,9 @@ test('a new app gets everything, then each change goes over as it is made, both 
 
 test('what both did while one was closed comes together, field by field', async () => {
   const t = await ext.do('task.create', { projectId: null, title: 'One', labels: ['a'] })
-  connect(); await inStep(); cut()
+  connect(); await inStep()
+  await vi.waitFor(async () => expect(await ext.db().linkBase.get(`tasks/${t.id}`)).toBeTruthy(), settled) // until the answer is there too
+  cut()
   await ext.do('task.update', { id: t.id, title: 'Renamed', labels: ['a', 'b'] })
   await app.do('task.update', { id: t.id, priority: 'High', labels: ['a', 'c'] })
   connect(); await inStep()
@@ -102,6 +104,20 @@ test('what both did while one was closed comes together, field by field', async 
   expect(now).toMatchObject({ title: 'Renamed', priority: 'High' })
   expect([...now.labels].sort()).toEqual(['a', 'b', 'c'])
   expect(await app.db().conflicts.count()).toBe(0)
+})
+
+test('closed before the first answer came, and both changed it after: the later one is used and the other title is kept', async () => {
+  const t = await ext.do('task.create', { projectId: null, title: 'One' })
+  app.took.mockImplementation(() => cut())
+  connect(); await inStep()
+  app.took.mockReset()
+  expect(await ext.db().linkBase.count()).toBe(0)
+  await ext.do('task.update', { id: t.id, title: 'Renamed' })
+  await new Promise(r => setTimeout(r, 5))
+  await app.do('task.update', { id: t.id, priority: 'High' })
+  connect(); await inStep()
+  expect(await app.db().tasks.get(t.id)).toMatchObject({ title: 'One', priority: 'High' })
+  expect(await app.db().conflicts.toArray()).toContainEqual(expect.objectContaining({ recordId: t.id, field: 'title', local: 'One', remote: 'Renamed' }))
 })
 
 test.each(['app', 'extension'] as const)('a project deleted for good in the %s is back when something was added to it in the other', async where => {

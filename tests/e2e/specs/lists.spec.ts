@@ -2,7 +2,7 @@ import { expect, test } from '../support/fixtures'
 
 test('Enter right after typing in the search of a list chooses the row that was found', async ({ app }) => {
   await app.evaluate(() => { location.hash = '#/settings/notifications' })
-  const box = app.getByRole('combobox', { name: /^Sound for/ }).first()
+  const box = app.getByRole('combobox', { name: 'Which sound', exact: true }) // the list has the same name while it closes
   await box.click()
   const search = app.locator('.dropdown-search input')
   await expect(search).toBeFocused()
